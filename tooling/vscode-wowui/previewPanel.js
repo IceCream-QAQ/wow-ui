@@ -130,8 +130,16 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  .workspace-row {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    overflow: hidden;
+  }
   .stage-wrap {
     flex: 1;
+    min-width: 0;
     overflow: auto;
     display: flex;
     align-items: flex-start;
@@ -140,6 +148,122 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
     background-image: radial-gradient(rgba(128,128,128,0.18) 1px, transparent 1px);
     background-size: 16px 16px;
     position: relative;
+  }
+  .props-drawer {
+    width: 268px;
+    flex-shrink: 0;
+    display: none;
+    flex-direction: column;
+    background: var(--vscode-sideBar-background, #252526);
+    border-left: 1px solid var(--vscode-panel-border, #3c3c3c);
+    overflow: hidden;
+  }
+  .props-drawer.open { display: flex; }
+  .props-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+  }
+  .props-filter {
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+    padding: 2px 6px;
+    font-size: 11px;
+    color: var(--vscode-input-foreground, #eee);
+    background: var(--vscode-input-background, #3c3c3c);
+    border: 1px solid var(--vscode-input-border, #555);
+    border-radius: 3px;
+    outline: none;
+  }
+  .props-filter:focus { border-color: var(--vscode-focusBorder, #1677ff); }
+  .props-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+  .props-empty {
+    padding: 14px 10px;
+    opacity: 0.65;
+    font-size: 11px;
+    text-align: center;
+  }
+  .prop-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 5px 9px;
+    border-bottom: 1px solid rgba(128,128,128,0.1);
+    border-left: 2px solid transparent;
+  }
+  .prop-row.modified {
+    border-left-color: #1677ff;
+    background: rgba(22, 119, 255, 0.05);
+  }
+  .prop-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .prop-name {
+    font-weight: 600;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .prop-name:hover { color: #69b1ff; }
+  .prop-tag {
+    font-size: 9px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(128,128,128,0.18);
+    opacity: 0.85;
+    flex-shrink: 0;
+  }
+  .prop-tag.signal {
+    background: rgba(19, 194, 194, 0.2);
+    color: #36cfc9;
+  }
+  .prop-reset {
+    margin-left: auto;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 10px;
+    opacity: 0.8;
+    display: none;
+  }
+  .prop-row.modified .prop-reset { display: inline-flex; align-items: center; }
+  .prop-editor-wrap {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .prop-input, .prop-select {
+    width: 100%;
+    height: 22px;
+    padding: 2px 6px;
+    font-size: 11px;
+    color: var(--vscode-input-foreground, #eee);
+    background: var(--vscode-input-background, #3c3c3c);
+    border: 1px solid var(--vscode-input-border, #555);
+    border-radius: 3px;
+    outline: none;
+  }
+  .prop-input:focus, .prop-select:focus { border-color: var(--vscode-focusBorder, #1677ff); }
+  .prop-color-picker {
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--vscode-input-border, #555);
+    border-radius: 3px;
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
   }
   .canvas-frame {
     position: relative;
@@ -154,6 +278,26 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
     display: block;
     user-select: none;
     -webkit-user-drag: none;
+  }
+  .inspect-layer {
+    position: absolute;
+    pointer-events: none;
+    display: none;
+  }
+  #inspect-border-box {
+    background: rgba(250, 173, 20, 0.14);
+    border: 1.5px solid rgba(22, 119, 255, 0.92);
+    border-radius: 2px;
+    z-index: 16;
+  }
+  #inspect-padding-box {
+    background: rgba(82, 196, 26, 0.18);
+    z-index: 17;
+  }
+  #inspect-content-box {
+    background: rgba(22, 119, 255, 0.22);
+    border: 1px dashed rgba(22, 119, 255, 0.75);
+    z-index: 18;
   }
   #inspect-hud {
     position: absolute;
@@ -232,6 +376,7 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
       <select id="scenario-select" title="[WowPreview] Scenario" style="max-width:190px;"></select>
       <span class="sep"></span>
       <button id="inspect-btn" title="Inspect Box Model & Click to Reveal .wowui Source">Inspect</button>
+      <button id="props-btn" title="Interactive @param & Signal Controls Panel">Props</button>
       <button id="mode-toggle-btn" title="Toggle Auto (Live) vs Static AST Only">Auto</button>
       <button id="rebuild-btn" title="Rebuild Project for Live Runtime">↻ Rebuild</button>
       <span id="metrics-text" class="metrics">--</span>
@@ -253,11 +398,23 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
     </div>
   </div>
 
-  <div id="stage-wrap" class="stage-wrap">
-    <div id="canvas-frame" class="canvas-frame" tabindex="0">
-      <img id="preview-img" alt="WowUI Live Preview Surface" />
-      <div id="inspect-hud"></div>
+  <div class="workspace-row">
+    <div id="stage-wrap" class="stage-wrap">
+      <div id="canvas-frame" class="canvas-frame" tabindex="0">
+        <img id="preview-img" alt="WowUI Live Preview Surface" />
+        <div id="inspect-border-box" class="inspect-layer"></div>
+        <div id="inspect-padding-box" class="inspect-layer"></div>
+        <div id="inspect-content-box" class="inspect-layer"></div>
+        <div id="inspect-hud"></div>
+      </div>
     </div>
+    <aside id="props-drawer" class="props-drawer" aria-label="Component Props & Signals">
+      <div class="props-header">
+        <input id="props-filter" class="props-filter" type="text" placeholder="Filter @param / Signal..." />
+        <button id="props-reset-all-btn" title="Reset all modified props to defaults" style="height:22px;font-size:11px;padding:0 6px;">↺ Reset</button>
+      </div>
+      <div id="props-list" class="props-list"></div>
+    </aside>
   </div>
 
   <div id="diag-drawer" class="diag-drawer"></div>
@@ -289,13 +446,25 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
   let lastSentMoveX = NaN;
   let lastSentMoveY = NaN;
   let lastFrameSequence = 0;
+  let lastPngBase64 = '';
   let currentDiagnostics = [];
+  let currentProps = [];
+  let propsSchemaKey = '';
+  let propsDrawerOpen = false;
+  let activeFilePath = '';
+  const propDebounceTimers = new Map();
+  const propRowDomByName = new Map();
 
   const modeBadge = document.getElementById('mode-badge');
   const themeSelect = document.getElementById('theme-select');
   const viewportSelect = document.getElementById('viewport-select');
   const scenarioSelect = document.getElementById('scenario-select');
   const inspectBtn = document.getElementById('inspect-btn');
+  const propsBtn = document.getElementById('props-btn');
+  const propsDrawer = document.getElementById('props-drawer');
+  const propsFilter = document.getElementById('props-filter');
+  const propsResetAllBtn = document.getElementById('props-reset-all-btn');
+  const propsList = document.getElementById('props-list');
   const modeToggleBtn = document.getElementById('mode-toggle-btn');
   const rebuildBtn = document.getElementById('rebuild-btn');
   const splitLayoutBtn = document.getElementById('split-layout-btn');
@@ -304,6 +473,9 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
   const stageWrap = document.getElementById('stage-wrap');
   const canvasFrame = document.getElementById('canvas-frame');
   const imgEl = document.getElementById('preview-img');
+  const inspectBorderBox = document.getElementById('inspect-border-box');
+  const inspectPaddingBox = document.getElementById('inspect-padding-box');
+  const inspectContentBox = document.getElementById('inspect-content-box');
   const inspectHud = document.getElementById('inspect-hud');
   const statusText = document.getElementById('status-text');
   const diagDrawer = document.getElementById('diag-drawer');
@@ -344,7 +516,8 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
         scale: getDeviceScale(),
         scenarioId: state.scenarioId || null,
         inspectEnabled: state.inspectEnabled,
-        mode: state.mode
+        mode: state.mode,
+        vectorInspectOverlay: true
       }
     });
   }
@@ -394,12 +567,305 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
     emitOptions();
   });
 
+  function hideInspectLayers() {
+    inspectBorderBox.style.display = 'none';
+    inspectPaddingBox.style.display = 'none';
+    inspectContentBox.style.display = 'none';
+    inspectHud.style.display = 'none';
+  }
+
+  function applyInspectHighlightOverlay(loc) {
+    if (!loc || !loc.box) {
+      hideInspectLayers();
+      return;
+    }
+    const b = loc.box;
+    const bw = Math.max(1, b.width || 0);
+    const bh = Math.max(1, b.height || 0);
+
+    inspectBorderBox.style.left = b.x + 'px';
+    inspectBorderBox.style.top = b.y + 'px';
+    inspectBorderBox.style.width = bw + 'px';
+    inspectBorderBox.style.height = bh + 'px';
+    inspectBorderBox.style.display = 'block';
+
+    const bl = Math.max(0, b.borderLeft || 0);
+    const bt = Math.max(0, b.borderTop || 0);
+    const br = Math.max(0, b.borderRight || 0);
+    const bb = Math.max(0, b.borderBottom || 0);
+    const padX = b.x + bl;
+    const padY = b.y + bt;
+    const padW = Math.max(0, bw - bl - br);
+    const padH = Math.max(0, bh - bt - bb);
+    const hasPad = ((b.paddingTop || 0) + (b.paddingRight || 0) + (b.paddingBottom || 0) + (b.paddingLeft || 0)) > 0.5;
+    if (hasPad && padW > 1 && padH > 1) {
+      inspectPaddingBox.style.left = padX + 'px';
+      inspectPaddingBox.style.top = padY + 'px';
+      inspectPaddingBox.style.width = padW + 'px';
+      inspectPaddingBox.style.height = padH + 'px';
+      inspectPaddingBox.style.display = 'block';
+    } else {
+      inspectPaddingBox.style.display = 'none';
+    }
+
+    const cw = b.contentWidth > 0 ? b.contentWidth : padW;
+    const ch = b.contentHeight > 0 ? b.contentHeight : padH;
+    const cx = b.contentWidth > 0 ? b.contentX : padX;
+    const cy = b.contentHeight > 0 ? b.contentY : padY;
+    if (cw > 1 && ch > 1) {
+      inspectContentBox.style.left = cx + 'px';
+      inspectContentBox.style.top = cy + 'px';
+      inspectContentBox.style.width = cw + 'px';
+      inspectContentBox.style.height = ch + 'px';
+      inspectContentBox.style.display = 'block';
+    } else {
+      inspectContentBox.style.display = 'none';
+    }
+
+    const shortFile = loc.filePath ? loc.filePath.split(/[\\/]/).pop() : '';
+    const padNote = hasPad
+      ? ('  pad ' + Math.round(b.paddingTop || 0) + '/' + Math.round(b.paddingRight || 0) + '/' + Math.round(b.paddingBottom || 0) + '/' + Math.round(b.paddingLeft || 0))
+      : '';
+    inspectHud.textContent = (loc.elementSummary || b.tag)
+      + '  ' + Math.round(b.width) + '×' + Math.round(b.height)
+      + padNote
+      + (shortFile ? '  ·  ' + shortFile + ':' + loc.line : '');
+    inspectHud.style.display = 'block';
+    inspectHud.style.left = Math.max(4, Math.min(logicalW - 240, b.x)) + 'px';
+    inspectHud.style.top = (b.y > 28 ? b.y - 26 : b.y + b.height + 6) + 'px';
+  }
+
   inspectBtn.addEventListener('click', () => {
     state.inspectEnabled = !state.inspectEnabled;
     inspectBtn.classList.toggle('active', state.inspectEnabled);
-    if (!state.inspectEnabled) inspectHud.style.display = 'none';
+    if (!state.inspectEnabled) hideInspectLayers();
     emitOptions();
   });
+
+  propsBtn.addEventListener('click', () => {
+    propsDrawerOpen = !propsDrawerOpen;
+    propsBtn.classList.toggle('active', propsDrawerOpen);
+    propsDrawer.classList.toggle('open', propsDrawerOpen);
+    scheduleAutoFitResize();
+  });
+
+  propsFilter.addEventListener('input', () => {
+    propsSchemaKey = '';
+    renderPropsPanel(currentProps);
+  });
+
+  propsResetAllBtn.addEventListener('click', () => {
+    vscode.postMessage({ type: 'resetProps', name: null });
+  });
+
+  function sendPropUpdate(name, value, immediate) {
+    if (propDebounceTimers.has(name)) {
+      clearTimeout(propDebounceTimers.get(name));
+      propDebounceTimers.delete(name);
+    }
+    if (immediate) {
+      vscode.postMessage({ type: 'setProp', name, value: String(value) });
+      return;
+    }
+    const timer = setTimeout(() => {
+      propDebounceTimers.delete(name);
+      vscode.postMessage({ type: 'setProp', name, value: String(value) });
+    }, 90);
+    propDebounceTimers.set(name, timer);
+  }
+
+  function updatePropsButtonBadge(list) {
+    const total = list.length;
+    const modCount = list.filter((p) => p.isModified).length;
+    if (total === 0) {
+      propsBtn.textContent = 'Props';
+    } else if (modCount > 0) {
+      propsBtn.textContent = 'Props (' + total + ' · ' + modCount + '*)';
+    } else {
+      propsBtn.textContent = 'Props (' + total + ')';
+    }
+  }
+
+  function renderPropsPanel(list) {
+    currentProps = Array.isArray(list) ? list : [];
+    updatePropsButtonBadge(currentProps);
+
+    const filterVal = (propsFilter.value || '').trim().toLowerCase();
+    const filtered = filterVal
+      ? currentProps.filter((p) =>
+          String(p.name || '').toLowerCase().includes(filterVal) ||
+          String(p.category || '').toLowerCase().includes(filterVal) ||
+          String(p.typeName || '').toLowerCase().includes(filterVal))
+      : currentProps;
+
+    const nextSchemaKey = filtered
+      .map((p) => p.name + ':' + p.category + ':' + p.editorKind + ':' + (Array.isArray(p.enumOptions) ? p.enumOptions.join(',') : ''))
+      .join('|');
+
+    if (nextSchemaKey !== propsSchemaKey) {
+      propsSchemaKey = nextSchemaKey;
+      propRowDomByName.clear();
+      propsList.innerHTML = '';
+
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'props-empty';
+        empty.textContent = currentProps.length === 0
+          ? 'No editable @param or Signal<T> properties on this component.'
+          : 'No matching properties.';
+        propsList.appendChild(empty);
+        return;
+      }
+
+      for (const p of filtered) {
+        const row = document.createElement('div');
+        row.className = 'prop-row' + (p.isModified ? ' modified' : '');
+
+        const meta = document.createElement('div');
+        meta.className = 'prop-meta';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'prop-name';
+        nameSpan.textContent = p.name;
+        nameSpan.title = p.name + ' : ' + (p.typeName || p.editorKind) + (p.sourceLine > 0 ? (' (line ' + p.sourceLine + ')') : '');
+        nameSpan.addEventListener('click', () => {
+          if (activeFilePath && p.sourceLine > 0) {
+            vscode.postMessage({ type: 'revealDiagnostic', filePath: activeFilePath, line: p.sourceLine, column: 1 });
+          }
+        });
+        meta.appendChild(nameSpan);
+
+        const tagSpan = document.createElement('span');
+        tagSpan.className = 'prop-tag' + (String(p.category).toLowerCase() === 'signal' ? ' signal' : '');
+        tagSpan.textContent = p.category || '@param';
+        meta.appendChild(tagSpan);
+
+        const resetBtn = document.createElement('button');
+        resetBtn.className = 'prop-reset';
+        resetBtn.textContent = '↺';
+        resetBtn.title = 'Reset ' + p.name;
+        resetBtn.addEventListener('click', () => {
+          vscode.postMessage({ type: 'resetProps', name: p.name });
+        });
+        meta.appendChild(resetBtn);
+        row.appendChild(meta);
+
+        const editorWrap = document.createElement('div');
+        editorWrap.className = 'prop-editor-wrap';
+        let primaryControl = null;
+        let colorControl = null;
+
+        if (p.editorKind === 'bool') {
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = String(p.value).toLowerCase() === 'true';
+          cb.disabled = Boolean(p.isReadOnly);
+          const lbl = document.createElement('span');
+          lbl.style.fontSize = '11px';
+          lbl.style.opacity = '0.85';
+          lbl.textContent = cb.checked ? 'true' : 'false';
+          cb.addEventListener('change', () => {
+            lbl.textContent = cb.checked ? 'true' : 'false';
+            sendPropUpdate(p.name, cb.checked ? 'true' : 'false', true);
+          });
+          editorWrap.appendChild(cb);
+          editorWrap.appendChild(lbl);
+          primaryControl = { kind: 'bool', cb, lbl };
+        } else if (p.editorKind === 'enum' && Array.isArray(p.enumOptions) && p.enumOptions.length > 0) {
+          const sel = document.createElement('select');
+          sel.className = 'prop-select';
+          sel.disabled = Boolean(p.isReadOnly);
+          for (const optVal of p.enumOptions) {
+            const opt = document.createElement('option');
+            opt.value = optVal;
+            opt.textContent = optVal;
+            sel.appendChild(opt);
+          }
+          sel.value = p.value || p.enumOptions[0];
+          sel.addEventListener('change', () => {
+            sendPropUpdate(p.name, sel.value, true);
+          });
+          editorWrap.appendChild(sel);
+          primaryControl = { kind: 'select', el: sel };
+        } else if (p.editorKind === 'int' || p.editorKind === 'float') {
+          const num = document.createElement('input');
+          num.type = 'number';
+          num.className = 'prop-input';
+          num.step = p.editorKind === 'int' ? '1' : '0.5';
+          num.value = p.value ?? '0';
+          num.disabled = Boolean(p.isReadOnly);
+          num.addEventListener('input', () => sendPropUpdate(p.name, num.value, false));
+          num.addEventListener('change', () => sendPropUpdate(p.name, num.value, true));
+          editorWrap.appendChild(num);
+          primaryControl = { kind: 'input', el: num };
+        } else if (p.editorKind === 'color') {
+          const cp = document.createElement('input');
+          cp.type = 'color';
+          cp.className = 'prop-color-picker';
+          const hexMatch = /^#[0-9a-fA-F]{6}/.exec(p.value || '');
+          cp.value = hexMatch ? hexMatch[0] : '#1677ff';
+          const txt = document.createElement('input');
+          txt.type = 'text';
+          txt.className = 'prop-input';
+          txt.value = p.value || '#1677FF';
+          cp.addEventListener('input', () => {
+            txt.value = cp.value.toUpperCase();
+            sendPropUpdate(p.name, txt.value, false);
+          });
+          txt.addEventListener('input', () => {
+            if (/^#[0-9a-fA-F]{6}$/.test(txt.value.trim())) cp.value = txt.value.trim();
+            sendPropUpdate(p.name, txt.value.trim(), false);
+          });
+          editorWrap.appendChild(cp);
+          editorWrap.appendChild(txt);
+          primaryControl = { kind: 'input', el: txt };
+          colorControl = cp;
+        } else {
+          const txt = document.createElement('input');
+          txt.type = 'text';
+          txt.className = 'prop-input';
+          txt.value = p.value ?? '';
+          txt.disabled = Boolean(p.isReadOnly);
+          txt.addEventListener('input', () => sendPropUpdate(p.name, txt.value, false));
+          txt.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') sendPropUpdate(p.name, txt.value, true);
+          });
+          editorWrap.appendChild(txt);
+          primaryControl = { kind: 'input', el: txt };
+        }
+
+        row.appendChild(editorWrap);
+        propsList.appendChild(row);
+        propRowDomByName.set(p.name, { row, primaryControl, colorControl });
+      }
+      return;
+    }
+
+    // In-place update preserving active keyboard focus & caret position!
+    for (const p of filtered) {
+      const dom = propRowDomByName.get(p.name);
+      if (!dom) continue;
+      dom.row.classList.toggle('modified', Boolean(p.isModified));
+      const ctrl = dom.primaryControl;
+      if (!ctrl) continue;
+      if (ctrl.kind === 'bool') {
+        const checked = String(p.value).toLowerCase() === 'true';
+        ctrl.cb.checked = checked;
+        ctrl.lbl.textContent = checked ? 'true' : 'false';
+      } else if (ctrl.kind === 'select') {
+        if (document.activeElement !== ctrl.el && p.value) {
+          ctrl.el.value = p.value;
+        }
+      } else if (ctrl.kind === 'input') {
+        if (document.activeElement !== ctrl.el) {
+          ctrl.el.value = p.value ?? '';
+          if (dom.colorControl && /^#[0-9a-fA-F]{6}/.test(p.value || '')) {
+            dom.colorControl.value = String(p.value).slice(0, 7);
+          }
+        }
+      }
+    }
+  }
 
   modeToggleBtn.addEventListener('click', () => {
     state.mode = state.mode === 'static' ? 'auto' : 'static';
@@ -439,6 +905,7 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
     if (rx === lastSentMoveX && ry === lastSentMoveY) return;
     pendingMove = { x: rx, y: ry };
     if (!moveTimer) {
+      const intervalMs = state.inspectEnabled ? 14 : 33;
       moveTimer = setTimeout(() => {
         moveTimer = null;
         if (pendingMove) {
@@ -450,7 +917,7 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
             vscode.postMessage({ type: 'pointer', kind: 'move', x: next.x, y: next.y });
           }
         }
-      }, 33);
+      }, intervalMs);
     }
   });
 
@@ -541,6 +1008,14 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
       return;
     }
 
+    if (msg.type === 'inspectHighlight') {
+      if (msg.cursor) {
+        imgEl.style.cursor = msg.cursor;
+      }
+      applyInspectHighlightOverlay(msg.inspectHighlight);
+      return;
+    }
+
     if (msg.type === 'frame' && msg.frame) {
       const f = msg.frame;
       if (typeof f.frameSequence === 'number' && f.frameSequence > 0 && f.frameSequence < lastFrameSequence) {
@@ -549,13 +1024,17 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
       if (typeof f.frameSequence === 'number' && f.frameSequence > 0) {
         lastFrameSequence = f.frameSequence;
       }
+      if (f.filePath) {
+        activeFilePath = f.filePath;
+      }
       logicalW = f.logicalWidth || 960;
       logicalH = f.logicalHeight || 640;
 
       imgEl.style.width = logicalW + 'px';
       imgEl.style.height = logicalH + 'px';
       imgEl.style.cursor = f.cursor || 'default';
-      if (f.pngBase64) {
+      if (f.pngBase64 && f.pngBase64 !== lastPngBase64) {
+        lastPngBase64 = f.pngBase64;
         imgEl.src = 'data:image/png;base64,' + f.pngBase64;
       }
 
@@ -591,18 +1070,8 @@ function buildPreviewWebviewHtml(cspSource, initialOptions) {
         }
       }
 
-      if (f.inspectHighlight && f.inspectHighlight.box) {
-        const b = f.inspectHighlight.box;
-        const shortFile = f.inspectHighlight.filePath ? f.inspectHighlight.filePath.split(/[\\/]/).pop() : '';
-        inspectHud.textContent = (f.inspectHighlight.elementSummary || b.tag)
-          + '  ' + Math.round(b.width) + '×' + Math.round(b.height)
-          + (shortFile ? '  ·  ' + shortFile + ':' + f.inspectHighlight.line : '');
-        inspectHud.style.display = 'block';
-        inspectHud.style.left = Math.max(4, Math.min(logicalW - 220, b.x)) + 'px';
-        inspectHud.style.top = (b.y > 28 ? b.y - 26 : b.y + b.height + 6) + 'px';
-      } else {
-        inspectHud.style.display = 'none';
-      }
+      applyInspectHighlightOverlay(f.inspectHighlight);
+      renderPropsPanel(f.props);
 
       renderDiagnostics(f.diagnostics);
     }
@@ -641,7 +1110,8 @@ class WowUiPreviewController {
       scale: 1,
       scenarioId: null,
       inspectEnabled: false,
-      mode: 'auto'
+      mode: 'auto',
+      vectorInspectOverlay: true
     };
     this.changeDebounceTimer = null;
     this.lastFrame = null;
@@ -688,6 +1158,17 @@ class WowUiPreviewController {
       this.lastFrame = params;
       if (this.panel && this.panel.webview) {
         this.panel.webview.postMessage({ type: 'frame', frame: params });
+      }
+      return;
+    }
+
+    if (method === 'preview/inspectHighlight' && params.sessionId === this.sessionId) {
+      if (this.panel && this.panel.webview) {
+        this.panel.webview.postMessage({
+          type: 'inspectHighlight',
+          cursor: params.cursor,
+          inspectHighlight: params.inspectHighlight
+        });
       }
       return;
     }
@@ -794,9 +1275,7 @@ class WowUiPreviewController {
         viewportPreset: this.viewportPreset
       });
 
-      panel.webview.onDidReceiveMessage((msg) => {
-        this._handleWebviewMessage(msg);
-      });
+      panel.webview.onDidReceiveMessage((msg) => this._handleWebviewMessage(msg));
 
       panel.onDidDispose(() => {
         if (this.panel === panel) {
@@ -1079,6 +1558,25 @@ class WowUiPreviewController {
       const frame = await this.client.request('preview/rebuild', {
         sessionId: this.sessionId,
         forceRebuild: true
+      });
+      this._postFrame(frame);
+      return;
+    }
+
+    if (msg.type === 'setProp' && typeof msg.name === 'string' && msg.name.length > 0) {
+      const frame = await this.client.request('preview/setProp', {
+        sessionId: this.sessionId,
+        name: msg.name,
+        value: msg.value !== undefined && msg.value !== null ? String(msg.value) : ''
+      });
+      this._postFrame(frame);
+      return;
+    }
+
+    if (msg.type === 'resetProps') {
+      const frame = await this.client.request('preview/resetProps', {
+        sessionId: this.sessionId,
+        name: typeof msg.name === 'string' && msg.name.length > 0 ? msg.name : null
       });
       this._postFrame(frame);
       return;

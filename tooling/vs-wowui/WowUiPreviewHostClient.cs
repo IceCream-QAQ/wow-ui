@@ -39,6 +39,9 @@ namespace WowUI.VisualStudio
 
         [DataMember(Name = "mode")]
         public string Mode { get; set; } = "auto";
+
+        [DataMember(Name = "vectorInspectOverlay", EmitDefaultValue = false)]
+        public bool VectorInspectOverlay { get; set; }
     }
 
     [DataContract]
@@ -89,6 +92,40 @@ namespace WowUI.VisualStudio
     }
 
     [DataContract]
+    public sealed class WowUiPreviewProp
+    {
+        [DataMember(Name = "name")]
+        public string Name { get; set; } = string.Empty;
+
+        [DataMember(Name = "typeName")]
+        public string TypeName { get; set; } = string.Empty;
+
+        [DataMember(Name = "category")]
+        public string Category { get; set; } = "@param";
+
+        [DataMember(Name = "editorKind")]
+        public string EditorKind { get; set; } = "string";
+
+        [DataMember(Name = "value")]
+        public string Value { get; set; } = string.Empty;
+
+        [DataMember(Name = "defaultValue")]
+        public string? DefaultValue { get; set; }
+
+        [DataMember(Name = "isReadOnly")]
+        public bool IsReadOnly { get; set; }
+
+        [DataMember(Name = "isModified")]
+        public bool IsModified { get; set; }
+
+        [DataMember(Name = "enumOptions")]
+        public string[]? EnumOptions { get; set; }
+
+        [DataMember(Name = "sourceLine")]
+        public int SourceLine { get; set; }
+    }
+
+    [DataContract]
     public sealed class WowUiPreviewBox
     {
         [DataMember(Name = "nodeId")]
@@ -114,6 +151,42 @@ namespace WowUI.VisualStudio
 
         [DataMember(Name = "height")]
         public float Height { get; set; }
+
+        [DataMember(Name = "contentX")]
+        public float ContentX { get; set; }
+
+        [DataMember(Name = "contentY")]
+        public float ContentY { get; set; }
+
+        [DataMember(Name = "contentWidth")]
+        public float ContentWidth { get; set; }
+
+        [DataMember(Name = "contentHeight")]
+        public float ContentHeight { get; set; }
+
+        [DataMember(Name = "paddingTop")]
+        public float PaddingTop { get; set; }
+
+        [DataMember(Name = "paddingRight")]
+        public float PaddingRight { get; set; }
+
+        [DataMember(Name = "paddingBottom")]
+        public float PaddingBottom { get; set; }
+
+        [DataMember(Name = "paddingLeft")]
+        public float PaddingLeft { get; set; }
+
+        [DataMember(Name = "borderTop")]
+        public float BorderTop { get; set; }
+
+        [DataMember(Name = "borderRight")]
+        public float BorderRight { get; set; }
+
+        [DataMember(Name = "borderBottom")]
+        public float BorderBottom { get; set; }
+
+        [DataMember(Name = "borderLeft")]
+        public float BorderLeft { get; set; }
     }
 
     [DataContract]
@@ -245,12 +318,34 @@ namespace WowUI.VisualStudio
         [DataMember(Name = "inspectHighlight")]
         public WowUiPreviewSourceLocation? InspectHighlight { get; set; }
 
+        [DataMember(Name = "props")]
+        public WowUiPreviewProp[]? Props { get; set; }
+
         /// <summary>
         /// Frozen WPF bitmap decoded on the background transport thread so the Visual Studio UI thread
         /// assigns <c>Image.Source</c> in O(1) without Base64 or PNG decompression stalls.
         /// </summary>
         [IgnoreDataMember]
         public BitmapSource? DecodedBitmap { get; internal set; }
+    }
+
+    [DataContract]
+    public sealed class WowUiPreviewInspectHighlight
+    {
+        [DataMember(Name = "sessionId")]
+        public string SessionId { get; set; } = string.Empty;
+
+        [DataMember(Name = "filePath")]
+        public string FilePath { get; set; } = string.Empty;
+
+        [DataMember(Name = "cursor")]
+        public string Cursor { get; set; } = "crosshair";
+
+        [DataMember(Name = "inspectHighlight")]
+        public WowUiPreviewSourceLocation? InspectHighlight { get; set; }
+
+        [DataMember(Name = "props")]
+        public WowUiPreviewProp[]? Props { get; set; }
     }
 
     [DataContract]
@@ -296,10 +391,13 @@ namespace WowUI.VisualStudio
         private Stream? _stdin;
         private Stream? _stdout;
         private CancellationTokenSource? _readerCts;
+        private string? _lastDecodedPngBase64;
+        private BitmapSource? _lastDecodedBitmap;
         private int _nextId;
         private bool _disposed;
 
         public event EventHandler<WowUiPreviewFrame>? FrameReceived;
+        public event EventHandler<WowUiPreviewInspectHighlight>? InspectHighlightReceived;
         public event EventHandler<WowUiPreviewStatus>? StatusChanged;
         public event EventHandler<WowUiPreviewSourceLocation>? SourceRevealed;
 
@@ -355,17 +453,39 @@ namespace WowUI.VisualStudio
                 {
                     Path.Combine(dir, "artifacts", "preview-host", "wowui-preview-host.exe"),
                     Path.Combine(dir, "artifacts", "preview-host", "wowui-preview-host.dll"),
+                    Path.Combine(dir, "tooling", "WowUI.PreviewHost", "bin", "Release", "net11.0", "win-x64", "wowui-preview-host.exe"),
+                    Path.Combine(dir, "tooling", "WowUI.PreviewHost", "bin", "Release", "net11.0", "win-x64", "wowui-preview-host.dll"),
                     Path.Combine(dir, "tooling", "WowUI.PreviewHost", "bin", "Release", "net11.0", "wowui-preview-host.exe"),
                     Path.Combine(dir, "tooling", "WowUI.PreviewHost", "bin", "Release", "net11.0", "wowui-preview-host.dll"),
                     Path.Combine(dir, "tooling", "WowUI.PreviewHost", "bin", "Debug", "net11.0", "wowui-preview-host.exe"),
                     Path.Combine(dir, "tooling", "WowUI.PreviewHost", "bin", "Debug", "net11.0", "wowui-preview-host.dll")
                 };
+                string? newest = null;
+                var newestUtc = DateTime.MinValue;
                 foreach (var c in relCandidates)
                 {
                     if (File.Exists(c))
                     {
-                        return BuildLaunchTuple(c);
+                        var utc = File.GetLastWriteTimeUtc(c);
+                        if (c.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var companionDll = Path.ChangeExtension(c, ".dll");
+                            if (File.Exists(companionDll))
+                            {
+                                var dllUtc = File.GetLastWriteTimeUtc(companionDll);
+                                if (dllUtc > utc) utc = dllUtc;
+                            }
+                        }
+                        if (newest == null || utc > newestUtc)
+                        {
+                            newestUtc = utc;
+                            newest = c;
+                        }
                     }
+                }
+                if (newest != null)
+                {
+                    return BuildLaunchTuple(newest);
                 }
 
                 var proj = Path.Combine(dir, "tooling", "WowUI.PreviewHost", "WowUI.PreviewHost.csproj");
@@ -552,6 +672,27 @@ namespace WowUI.VisualStudio
             return DecodeFrameOnBackground(raw);
         }
 
+        public async Task<WowUiPreviewFrame?> SetPropAsync(
+            string sessionId,
+            string name,
+            string value,
+            CancellationToken ct = default)
+        {
+            var payload = new SetPropDto { SessionId = sessionId, Name = name, Value = value ?? string.Empty };
+            var raw = await SendRequestRawAsync("preview/setProp", SerializeJson(payload), ct).ConfigureAwait(false);
+            return DecodeFrameOnBackground(raw);
+        }
+
+        public async Task<WowUiPreviewFrame?> ResetPropsAsync(
+            string sessionId,
+            string? name = null,
+            CancellationToken ct = default)
+        {
+            var payload = new ResetPropsDto { SessionId = sessionId, Name = name };
+            var raw = await SendRequestRawAsync("preview/resetProps", SerializeJson(payload), ct).ConfigureAwait(false);
+            return DecodeFrameOnBackground(raw);
+        }
+
         public Task CloseSessionAsync(string sessionId, CancellationToken ct = default)
         {
             var payload = new CloseDto { SessionId = sessionId };
@@ -684,6 +825,11 @@ namespace WowUI.VisualStudio
                 var frame = DecodeFrameOnBackground(paramsJson);
                 if (frame != null) FrameReceived?.Invoke(this, frame);
             }
+            else if (string.Equals(method, "preview/inspectHighlight", StringComparison.Ordinal))
+            {
+                var hl = DeserializeJson<WowUiPreviewInspectHighlight>(paramsJson!);
+                if (hl != null) InspectHighlightReceived?.Invoke(this, hl);
+            }
             else if (string.Equals(method, "preview/status", StringComparison.Ordinal))
             {
                 var status = DeserializeJson<WowUiPreviewStatus>(paramsJson!);
@@ -696,12 +842,20 @@ namespace WowUI.VisualStudio
             }
         }
 
-        private static WowUiPreviewFrame? DecodeFrameOnBackground(string? json)
+        private WowUiPreviewFrame? DecodeFrameOnBackground(string? json)
         {
             if (string.IsNullOrEmpty(json)) return null;
             var frame = DeserializeJson<WowUiPreviewFrame>(json!);
             if (frame != null && !string.IsNullOrEmpty(frame.PngBase64))
             {
+                var cachedBase64 = _lastDecodedPngBase64;
+                var cachedBmp = _lastDecodedBitmap;
+                if (cachedBmp != null && string.Equals(cachedBase64, frame.PngBase64, StringComparison.Ordinal))
+                {
+                    frame.DecodedBitmap = cachedBmp;
+                    return frame;
+                }
+
                 try
                 {
                     var bytes = Convert.FromBase64String(frame.PngBase64);
@@ -715,6 +869,8 @@ namespace WowUI.VisualStudio
                         bmp.EndInit();
                         bmp.Freeze();
                         frame.DecodedBitmap = bmp;
+                        _lastDecodedPngBase64 = frame.PngBase64;
+                        _lastDecodedBitmap = bmp;
                     }
                 }
                 catch
@@ -1113,6 +1269,21 @@ namespace WowUI.VisualStudio
         {
             [DataMember(Name = "sessionId")] public string SessionId { get; set; } = string.Empty;
             [DataMember(Name = "forceRebuild")] public bool ForceRebuild { get; set; } = true;
+        }
+
+        [DataContract]
+        private sealed class SetPropDto
+        {
+            [DataMember(Name = "sessionId")] public string SessionId { get; set; } = string.Empty;
+            [DataMember(Name = "name")] public string Name { get; set; } = string.Empty;
+            [DataMember(Name = "value")] public string Value { get; set; } = string.Empty;
+        }
+
+        [DataContract]
+        private sealed class ResetPropsDto
+        {
+            [DataMember(Name = "sessionId")] public string SessionId { get; set; } = string.Empty;
+            [DataMember(Name = "name", EmitDefaultValue = false)] public string? Name { get; set; }
         }
 
         [DataContract]

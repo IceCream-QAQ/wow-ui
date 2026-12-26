@@ -16,24 +16,58 @@ function resolvePreviewHostLaunchSpec(extensionPath, workspaceRoot, configuredPa
   const exeName = process.platform === 'win32' ? 'wowui-preview-host.exe' : 'wowui-preview-host';
   const dllName = 'wowui-preview-host.dll';
 
-  const candidates = [
+  const bundledCandidates = [
     path.join(extensionPath, 'preview', exeName),
-    path.join(extensionPath, 'preview', dllName),
+    path.join(extensionPath, 'preview', dllName)
+  ];
+
+  for (const bundled of bundledCandidates) {
+    if (fs.existsSync(bundled)) {
+      if (bundled.toLowerCase().endsWith('.dll')) {
+        return { command: 'dotnet', args: [bundled, '--stdio'] };
+      }
+      return { command: bundled, args: ['--stdio'] };
+    }
+  }
+
+  const workspaceCandidates = [
     path.join(workspaceRoot, 'artifacts', 'preview-host', exeName),
     path.join(workspaceRoot, 'artifacts', 'preview-host', dllName),
+    path.join(workspaceRoot, 'tooling', 'WowUI.PreviewHost', 'bin', 'Release', 'net11.0', 'win-x64', exeName),
+    path.join(workspaceRoot, 'tooling', 'WowUI.PreviewHost', 'bin', 'Release', 'net11.0', 'win-x64', dllName),
     path.join(workspaceRoot, 'tooling', 'WowUI.PreviewHost', 'bin', 'Release', 'net11.0', exeName),
     path.join(workspaceRoot, 'tooling', 'WowUI.PreviewHost', 'bin', 'Release', 'net11.0', dllName),
     path.join(workspaceRoot, 'tooling', 'WowUI.PreviewHost', 'bin', 'Debug', 'net11.0', exeName),
     path.join(workspaceRoot, 'tooling', 'WowUI.PreviewHost', 'bin', 'Debug', 'net11.0', dllName)
   ];
 
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      if (candidate.toLowerCase().endsWith('.dll')) {
-        return { command: 'dotnet', args: [candidate, '--stdio'] };
+  let newestCandidate = null;
+  let newestMtime = -1;
+  for (const candidate of workspaceCandidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        let mtime = fs.statSync(candidate).mtimeMs;
+        if (!candidate.toLowerCase().endsWith('.dll')) {
+          const companionDll = path.join(path.dirname(candidate), dllName);
+          if (fs.existsSync(companionDll)) {
+            mtime = Math.max(mtime, fs.statSync(companionDll).mtimeMs);
+          }
+        }
+        if (mtime > newestMtime) {
+          newestMtime = mtime;
+          newestCandidate = candidate;
+        }
       }
-      return { command: candidate, args: ['--stdio'] };
+    } catch {
+      // Ignore transient stat failures.
     }
+  }
+
+  if (newestCandidate) {
+    if (newestCandidate.toLowerCase().endsWith('.dll')) {
+      return { command: 'dotnet', args: [newestCandidate, '--stdio'] };
+    }
+    return { command: newestCandidate, args: ['--stdio'] };
   }
 
   const projectPath = path.join(workspaceRoot, 'tooling', 'WowUI.PreviewHost', 'WowUI.PreviewHost.csproj');

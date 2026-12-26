@@ -150,45 +150,41 @@ internal static class PreviewExtendedLayoutEvaluator
             var node = stack.Pop();
             if (!arena.IsAlive(node)) continue;
 
-            var nodeScope = StyleResolver.GetNodeScope(arena, node);
-            box.Value = default;
-            var matchedAny = false;
-            var hadAnyApplicableSheet = false;
-
-            for (var s = 0; s < sheets.Count; s++)
+            // Never clobber PortalOverlayManager fixed backdrop/portal infrastructure nodes
+            var tag = arena.GetTag(node);
+            if (tag is not (ElementTag.Overlay or ElementTag.Portal))
             {
-                var sheet = sheets[s];
-                if (sheet.IsScoped && sheet.ScopeId != nodeScope)
-                {
-                    continue;
-                }
+                var nodeScope = StyleResolver.GetNodeScope(arena, node);
+                box.Value = LayoutStyleTable.GetStyle(arena, node);
+                var matchedAny = false;
 
-                hadAnyApplicableSheet = true;
-                var rules = sheet.Rules;
-                for (var r = 0; r < rules.Count; r++)
+                for (var s = 0; s < sheets.Count; s++)
                 {
-                    var rule = rules[r];
-                    if (rule.MediaQuery is not null && !rule.MediaQuery.Matches(in mediaEnv))
+                    var sheet = sheets[s];
+                    if (sheet.IsScoped && sheet.ScopeId != nodeScope)
                     {
                         continue;
                     }
-                    if (rule.Selector.Matches(arena, node, sheet.ScopeId))
+
+                    var rules = sheet.Rules;
+                    for (var r = 0; r < rules.Count; r++)
                     {
-                        rule.Apply(arena, node, box);
-                        matchedAny = true;
+                        var rule = rules[r];
+                        if (rule.MediaQuery is not null && !rule.MediaQuery.Matches(in mediaEnv))
+                        {
+                            continue;
+                        }
+                        if (rule.Selector.Matches(arena, node, sheet.ScopeId))
+                        {
+                            rule.Apply(arena, node, box);
+                            matchedAny = true;
+                        }
                     }
                 }
-            }
 
-            if (hadAnyApplicableSheet)
-            {
                 if (matchedAny)
                 {
                     LayoutStyleTable.SetStyle(arena, node, in box.Value);
-                }
-                else if (LayoutStyleTable.TryGetTable(arena, out var table) && table is not null && table.HasStyle(arena, node))
-                {
-                    table.Clear(arena, node);
                 }
             }
 

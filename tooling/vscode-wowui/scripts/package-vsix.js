@@ -618,7 +618,7 @@ if (require.main === module) {
       targetPlatform = args[++i];
     } else if (args[i] === '--version') {
       if (!args[i + 1]) {
-        console.error('Error: --version requires a 3-part SemVer string (e.g. 0.3.2).');
+        console.error('Error: --version requires a 3-part SemVer string (e.g. 0.4.0).');
         process.exit(1);
       }
       version = args[++i];

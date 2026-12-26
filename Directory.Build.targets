@@ -40,7 +40,7 @@
   <Target Name="_WowUiPruneCompilerFromInRepoRuntimeAssets"
           AfterTargets="ResolvePackageAssets"
           BeforeTargets="ResolveLockFileReferences;ResolveLockFileCopyLocalFiles;AddTransitiveProjectReferences"
-          Condition="'$(MSBuildProjectName)' != 'WowUI.Compiler' and '$(MSBuildProjectName)' != 'WowUI.Tests'">
+          Condition="'$(MSBuildProjectName)' != 'WowUI.Compiler' and '$(MSBuildProjectName)' != 'WowUI.Tests' and '$(MSBuildProjectName)' != 'WowUI.PreviewHost' and '$(MSBuildProjectName)' != 'WowUI.PreviewHost.Tests'">
     <ItemGroup>
       <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)"
                              Condition="'%(RuntimeCopyLocalItems.Filename)' == 'WowUI.Compiler'" />
@@ -54,7 +54,7 @@
   <Target Name="_WowUiIsolateCompilerProjectReferenceBeforeResolve"
           AfterTargets="AddTransitiveProjectReferences"
           BeforeTargets="ResolveProjectReferences"
-          Condition="'@(ProjectReference)' != '' and '$(MSBuildProjectName)' != 'WowUI.Tests'">
+          Condition="'@(ProjectReference)' != '' and '$(MSBuildProjectName)' != 'WowUI.Tests' and '$(MSBuildProjectName)' != 'WowUI.PreviewHost' and '$(MSBuildProjectName)' != 'WowUI.PreviewHost.Tests'">
     <ItemGroup>
       <ProjectReference Condition="'%(ProjectReference.Filename)' == 'WowUI.Compiler'
                                and '%(ProjectReference.OutputItemType)' != 'Analyzer'">
@@ -68,7 +68,7 @@
   <Target Name="_WowUiPruneCompilerBeforeCompileAndPublish"
           AfterTargets="ResolveReferences"
           BeforeTargets="CoreCompile;GenerateBuildDependencyFile;CopyFilesToOutputDirectory;ComputeFilesToPublish"
-          Condition="'$(MSBuildProjectName)' != 'WowUI.Compiler' and '$(MSBuildProjectName)' != 'WowUI.Tests'">
+          Condition="'$(MSBuildProjectName)' != 'WowUI.Compiler' and '$(MSBuildProjectName)' != 'WowUI.Tests' and '$(MSBuildProjectName)' != 'WowUI.PreviewHost' and '$(MSBuildProjectName)' != 'WowUI.PreviewHost.Tests'">
     <ItemGroup>
       <ReferencePath Remove="@(ReferencePath)"
                      Condition="'%(ReferencePath.Filename)' == 'WowUI.Compiler'" />

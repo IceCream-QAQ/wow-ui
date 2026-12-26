@@ -15,14 +15,19 @@ public sealed class PreviewSessionManager : IDisposable
     private readonly Dictionary<string, PreviewSession> _sessions = new(StringComparer.Ordinal);
     private readonly OverlayExternalFileResolver _sharedResolver = new();
     private SkiaFontManager? _sharedFontManager;
+    private WowUI.Reactive.ReactiveScheduler? _sharedScheduler;
     private bool _disposed;
 
     public event Action<PreviewFrameNotification>? FrameProduced;
+    public event Action<PreviewInspectHighlightNotification>? InspectHighlightChanged;
     public event Action<PreviewStatusNotification>? StatusChanged;
     public event Action<PreviewRevealSourceNotification>? SourceRevealed;
 
     public PreviewSessionManager()
     {
+        // Enable zero-reflection IDevToolsInspectableComponent metadata even when PreviewHost is published in Release mode.
+        AppContext.SetSwitch(WowUI.Core.WowDevToolsFeature.SwitchName, true);
+
         _workerThread = new Thread(RunPump)
         {
             IsBackground = true,
@@ -34,6 +39,7 @@ public sealed class PreviewSessionManager : IDisposable
     private void RunPump()
     {
         _sharedFontManager = new SkiaFontManager();
+        _sharedScheduler = new WowUI.Reactive.ReactiveScheduler();
         try
         {
             foreach (var work in _queue.GetConsumingEnumerable())
@@ -117,8 +123,10 @@ public sealed class PreviewSessionManager : IDisposable
                 session = new PreviewSession(
                     p.SessionId,
                     _sharedFontManager!,
+                    _sharedScheduler!,
                     _sharedResolver,
                     frame => FrameProduced?.Invoke(frame),
+                    highlight => InspectHighlightChanged?.Invoke(highlight),
                     status => StatusChanged?.Invoke(status),
                     reveal => SourceRevealed?.Invoke(reveal),
                     Post);
@@ -186,6 +194,18 @@ public sealed class PreviewSessionManager : IDisposable
         var session = await InvokeAsync(() => _sessions.TryGetValue(p.SessionId, out var s) ? s : null).ConfigureAwait(false);
         if (session is null) return null;
         return await session.RebuildAndRenderAsync(ct).ConfigureAwait(false);
+    }
+
+    public Task<PreviewFrameNotification?> SetPropAsync(PreviewSetPropParams p)
+    {
+        return InvokeAsync<PreviewFrameNotification?>(() =>
+            _sessions.TryGetValue(p.SessionId, out var s) ? s.SetProp(p.Name, p.Value) : null);
+    }
+
+    public Task<PreviewFrameNotification?> ResetPropsAsync(PreviewResetPropsParams p)
+    {
+        return InvokeAsync<PreviewFrameNotification?>(() =>
+            _sessions.TryGetValue(p.SessionId, out var s) ? s.ResetProps(p.Name) : null);
     }
 
     public Task<bool> CloseAsync(string sessionId)

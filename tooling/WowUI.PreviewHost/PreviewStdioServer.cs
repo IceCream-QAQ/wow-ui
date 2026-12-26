@@ -16,7 +16,7 @@ public static class PreviewStdioServer
 
     private static readonly PreviewInitializeResult InitResult = new(
         Name: "wowui-preview-host",
-        Version: "0.3.0",
+        Version: "0.4.0",
         Renderer: "SkiaCpuRaster + HotReload + StaticAST",
         SupportsLiveMode: true,
         SupportsStaticFallback: true,
@@ -63,12 +63,15 @@ public static class PreviewStdioServer
 
         Action<PreviewFrameNotification> onFrame = frame =>
             SendNotification("preview/frame", JsonSerializer.Serialize(frame, PreviewJsonContext.Default.PreviewFrameNotification));
+        Action<PreviewInspectHighlightNotification> onInspectHighlight = highlight =>
+            SendNotification("preview/inspectHighlight", JsonSerializer.Serialize(highlight, PreviewJsonContext.Default.PreviewInspectHighlightNotification));
         Action<PreviewStatusNotification> onStatus = status =>
             SendNotification("preview/status", JsonSerializer.Serialize(status, PreviewJsonContext.Default.PreviewStatusNotification));
         Action<PreviewRevealSourceNotification> onReveal = reveal =>
             SendNotification("preview/revealSource", JsonSerializer.Serialize(reveal, PreviewJsonContext.Default.PreviewRevealSourceNotification));
 
         manager.FrameProduced += onFrame;
+        manager.InspectHighlightChanged += onInspectHighlight;
         manager.StatusChanged += onStatus;
         manager.SourceRevealed += onReveal;
 
@@ -239,6 +242,36 @@ public static class PreviewStdioServer
                                 }
                             }
                         }
+                        else if (method == "preview/setProp" && hasParams)
+                        {
+                            var p = JsonSerializer.Deserialize(paramsEl.GetRawText(), PreviewJsonContext.Default.PreviewSetPropParams);
+                            if (p is not null)
+                            {
+                                var frame = await manager.SetPropAsync(p).ConfigureAwait(false);
+                                if (hasId)
+                                {
+                                    var res = frame is null
+                                        ? "null"
+                                        : JsonSerializer.Serialize(frame, PreviewJsonContext.Default.PreviewFrameNotification);
+                                    await WriteRawFramedAsync($"{{\"jsonrpc\":\"2.0\",\"id\":{rawId},\"result\":{res}}}").ConfigureAwait(false);
+                                }
+                            }
+                        }
+                        else if (method == "preview/resetProps" && hasParams)
+                        {
+                            var p = JsonSerializer.Deserialize(paramsEl.GetRawText(), PreviewJsonContext.Default.PreviewResetPropsParams);
+                            if (p is not null)
+                            {
+                                var frame = await manager.ResetPropsAsync(p).ConfigureAwait(false);
+                                if (hasId)
+                                {
+                                    var res = frame is null
+                                        ? "null"
+                                        : JsonSerializer.Serialize(frame, PreviewJsonContext.Default.PreviewFrameNotification);
+                                    await WriteRawFramedAsync($"{{\"jsonrpc\":\"2.0\",\"id\":{rawId},\"result\":{res}}}").ConfigureAwait(false);
+                                }
+                            }
+                        }
                         else if (method == "preview/close" && hasParams)
                         {
                             var p = JsonSerializer.Deserialize(paramsEl.GetRawText(), PreviewJsonContext.Default.PreviewCloseParams);
@@ -274,6 +307,7 @@ public static class PreviewStdioServer
         finally
         {
             manager.FrameProduced -= onFrame;
+            manager.InspectHighlightChanged -= onInspectHighlight;
             manager.StatusChanged -= onStatus;
             manager.SourceRevealed -= onReveal;
             writeLock.Dispose();

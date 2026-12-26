@@ -24,7 +24,7 @@
     Optional directory where a copy of WowUI.VisualStudio.vsix is placed (default: artifacts/vsix).
 
 .PARAMETER VsixVersion
-    Optional explicit 2-to-4-part VSIX manifest version override (for example 0.3.2).
+    Optional explicit 2-to-4-part VSIX manifest version override (for example 0.4.0).
 
 .PARAMETER NoAutoRevision
     Disable automatic monotonic 4th-segment VSIX revision stamping and use the exact version from source.extension.vsixmanifest.
@@ -679,9 +679,23 @@ public static class WowUiVsixContractResolver
         if ($null -eq $btnHot -or $btnHot.Mode -ne 'hot-patched') {
             throw "Expected AntButton custom-token style edit to hot-patch cleanly, got mode=$($btnHot.Mode)."
         }
+
+        # Verify Interactive Props RPC (Props discovery, SetPropAsync live mutation, ResetPropsAsync)
+        if ($null -eq $btnFrame.Props -or ($btnFrame.Props | Where-Object { $_.Name -eq 'Type' -and $_.EditorKind -eq 'enum' }).Count -lt 1) {
+            throw 'Expected AntButton PreviewFrame.Props to expose enum Type parameter.'
+        }
+        $btnPropDanger = $previewClient.SetPropAsync('vs-smoke-btn', 'Danger', 'true', [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
+        if ($null -eq $btnPropDanger -or ($btnPropDanger.Props | Where-Object { $_.Name -eq 'Danger' -and $_.Value -eq 'true' -and $_.IsModified }).Count -lt 1) {
+            throw 'Expected SetPropAsync(Danger=true) to mark Danger modified and re-render.'
+        }
+        $btnPropReset = $previewClient.ResetPropsAsync('vs-smoke-btn', $null, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
+        if ($null -eq $btnPropReset -or ($btnPropReset.Props | Where-Object { $_.IsModified }).Count -ne 0) {
+            throw 'Expected ResetPropsAsync(null) to clear all modified prop flags.'
+        }
+
         $previewClient.CloseSessionAsync('vs-smoke-btn', [System.Threading.CancellationToken]::None).GetAwaiter().GetResult() | Out-Null
 
-        # Verify DI page component (MainView.wowui) boots into live mode via bundled PreviewHost
+        # Verify DI page component (MainView.wowui) boots into live mode & hot-compiles unsaved C# <script> edits via in-process Roslyn!
         $mainViewPath = Join-Path $repoRoot 'samples\WowUI.Demo.QuickStart\MainView.wowui'
         $mainViewSource = [System.IO.File]::ReadAllText($mainViewPath)
         $mvOpts = [Activator]::CreateInstance($previewOptionsType)
@@ -693,6 +707,11 @@ public static class WowUiVsixContractResolver
         $mvFrame = $previewClient.OpenAsync('vs-smoke-mv', $mainViewPath, $mainViewSource, $repoRoot, $mvOpts, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
         if ($null -eq $mvFrame -or $mvFrame.Mode -ne 'live' -or $mvFrame.NodeCount -lt 8) {
             throw "Expected live MainView preview via DI synthesis, got mode=$($mvFrame.Mode), nodes=$($mvFrame.NodeCount)."
+        }
+        $mvRoslynEdit = $mainViewSource.Replace('public Signal<int> ClickCount { get; } = new(0);', "public Signal<int> ClickCount { get; } = new(0);`npublic Signal<string> VsHotBadge { get; } = new(`"VSIX-ROSLYN`");")
+        $mvRoslynFrame = $previewClient.UpdateDocumentAsync('vs-smoke-mv', $mainViewPath, $mvRoslynEdit, $false, [System.Threading.CancellationToken]::None).GetAwaiter().GetResult()
+        if ($null -eq $mvRoslynFrame -or $mvRoslynFrame.Mode -ne 'live' -or ($mvRoslynFrame.Props | Where-Object { $_.Name -eq 'VsHotBadge' -and $_.Value -eq 'VSIX-ROSLYN' }).Count -lt 1) {
+            throw "Expected unsaved MainView <script> edit to hot-compile in-process via Roslyn into live mode, got mode=$($mvRoslynFrame.Mode), status=$($mvRoslynFrame.StatusMessage)."
         }
         $previewClient.CloseSessionAsync('vs-smoke-mv', [System.Threading.CancellationToken]::None).GetAwaiter().GetResult() | Out-Null
 

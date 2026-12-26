@@ -1,23 +1,31 @@
+using System.Collections;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using WowUI.Compiler.Core;
+using WowUI.Controls;
 using WowUI.Core;
+using WowUI.Platform.Abstractions;
 using WowUI.Reactive;
+using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 
 namespace WowUI.PreviewHost;
 
 /// <summary>
-/// Locates the owning <c>.csproj</c> for a <c>.wowui</c> file, performs cancellable incremental
-/// <c>dotnet build</c> invocations, loads user assemblies via shadow-copied memory streams into a collectible
-/// <see cref="AssemblyLoadContext"/> (zero file locks on Windows), discovers <see cref="WowPreviewAttribute"/>
-/// scenarios, and applies AntDesign / ArcDesign / component-level themes cleanly.
+/// Locates the owning <c>.csproj</c> for a <c>.wowui</c> file, performs fast warm incremental
+/// <c>dotnet build</c> invocations, caches shadow-copied assemblies in a timestamp-validated collectible
+/// <see cref="AssemblyLoadContext"/> pool (zero file locks on Windows, O(1) metadata &amp; <see cref="StyleSheetCache"/> reuse),
+/// discovers <see cref="WowPreviewAttribute"/> scenarios, and performs smart design-time DI and data hydration.
 /// </summary>
 internal sealed partial class PreviewAssemblyLoader
 {
+    private const int MaxCachedBundles = 16;
+
     private static readonly HashSet<string> SharedFrameworkAssemblies = new(StringComparer.OrdinalIgnoreCase)
     {
         "WowUI.Core",
@@ -48,6 +56,47 @@ internal sealed partial class PreviewAssemblyLoader
         "Sdcb.SimdCodecs.Qoi"
     };
 
+    private static readonly HashSet<string> SeedableCollectionPropertyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Options",
+        "Items",
+        "Tabs",
+        "TabItems",
+        "Columns",
+        "DataSource",
+        "Rows",
+        "Data",
+        "Points",
+        "Values",
+        "Series",
+        "Nodes",
+        "TreeData",
+        "Steps",
+        "Links",
+        "Prompts",
+        "Conversations",
+        "Messages",
+        "Thoughts",
+        "Tags",
+        "Actions",
+        "Menus",
+        "MenuItems",
+        "Segments",
+        "Panes",
+        "Cards",
+        "Entries",
+        "Records",
+        "Events",
+        "Activities",
+        "Metrics",
+        "Breadcrumbs",
+        "Chapters",
+        "Groups"
+    };
+
+    private static readonly object BundleCacheGate = new();
+    private static readonly List<CachedBundleSlot> BundleCache = new(MaxCachedBundles);
+
     [GeneratedRegex(@"^(?<file>.+?)\((?<line>\d+),(?<col>\d+)\):\s*(?<sev>error|warning)\s+(?<code>[A-Za-z]+\d+):\s*(?<msg>.+?)(?:\s+\[[^\]]+\])?$", RegexOptions.CultureInvariant)]
     private static partial Regex MsBuildDiagRegex();
 
@@ -56,7 +105,8 @@ internal sealed partial class PreviewAssemblyLoader
         string ProjectDirectory,
         string AssemblyName,
         string TargetFramework,
-        string OutputAssemblyPath);
+        string OutputAssemblyPath,
+        bool IsMultiTargeted = false);
 
     public sealed record BuildResult(
         bool Succeeded,
@@ -72,95 +122,193 @@ internal sealed partial class PreviewAssemblyLoader
         IReadOnlyDictionary<string, object?>? PropertyOverrides = null,
         bool ApplyDesignTimeSampleContent = false);
 
-    public sealed class LoadedPreviewBundle : IDisposable
-    {
-        private CollectibleShadowLoadContext? _alc;
-        private bool _siblingAssembliesPreloaded;
+    public sealed record DesignTimeAmbientServices(
+        PortalOverlayManager? Overlays = null,
+        FocusManager? Focus = null,
+        RenderFramePipeline? Pipeline = null,
+        LoadedPreviewBundle? Bundle = null,
+        bool IsTopLevelTarget = false);
 
-        public LoadedPreviewBundle(
+    private sealed class CachedBundleSlot
+    {
+        public required string NormalizedPath { get; init; }
+        public required long DirectoryFingerprint { get; init; }
+        public required SharedBundleCore Core { get; init; }
+        public long LastAccessTick;
+    }
+
+    internal readonly record struct CachedPreviewFactory(
+        Type HostType,
+        MethodInfo Method,
+        WowPreviewAttribute[] Attributes);
+
+    internal readonly record struct CachedScopeStyleGenerator(
+        Type TokenType,
+        MethodInfo GenerateStylesMethod);
+
+    internal readonly record struct CachedThemeRegistryEntry(
+        MethodInfo Method,
+        bool IsRegisterSheetsOnly,
+        bool IsAdmSignature);
+
+    internal sealed class BundleMetadataIndex
+    {
+        public Dictionary<string, Type> PrimaryComponentsByFullName { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Type> PrimaryComponentsBySimpleName { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Type> AllTypesByFullName { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Type> AllTypesByStrippedFullName { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Type> AllTypesBySimpleName { get; } = new(StringComparer.Ordinal);
+        public List<CachedPreviewFactory> PreviewFactories { get; } = new();
+        public Dictionary<ushort, CachedScopeStyleGenerator> ScopeStyleGenerators { get; } = new();
+        public Dictionary<Type, Type> ConcreteServiceImplementations { get; } = new();
+        public List<CachedThemeRegistryEntry> ThemeRegistries { get; } = new(5);
+    }
+
+    internal sealed class SharedBundleCore
+    {
+        private readonly object _indexGate = new();
+        private CollectibleShadowLoadContext? _alc;
+        private BundleMetadataIndex? _metadataIndex;
+        private bool _siblingAssembliesPreloaded;
+        private int _leaseCount;
+        private bool _evicted;
+
+        public SharedBundleCore(
             CollectibleShadowLoadContext alc,
             Assembly primaryAssembly,
             string assemblyPath,
-            DateTime assemblyWriteUtc)
+            DateTime assemblyWriteUtc,
+            StyleSheetCache? inheritedStyleCache = null)
         {
             _alc = alc;
             PrimaryAssembly = primaryAssembly;
             AssemblyPath = assemblyPath;
             AssemblyWriteUtc = assemblyWriteUtc;
+            StyleCache = inheritedStyleCache ?? new StyleSheetCache();
         }
 
         public Assembly PrimaryAssembly { get; }
         public string AssemblyPath { get; }
         public DateTime AssemblyWriteUtc { get; }
 
+        /// <summary>
+        /// Bundle-scoped stylesheet cache shared across all sessions and keystrokes until the assembly is rebuilt.
+        /// Eliminates redundant regeneration of 100+ AntDesign / 276+ ArcDesign stylesheets on tab switches and edits.
+        /// </summary>
+        public StyleSheetCache StyleCache { get; }
+
         public IEnumerable<Assembly> LoadedAssemblies => _alc?.Assemblies ?? [PrimaryAssembly];
 
-        /// <summary>
-        /// Ensures referenced assemblies and sibling WowUI library DLLs in the output directory are shadow-loaded
-        /// into this collectible ALC so custom tokens and hybrid child components can be resolved on demand.
-        /// </summary>
+        public LoadedPreviewBundle AcquireLease()
+        {
+            Interlocked.Increment(ref _leaseCount);
+            return new LoadedPreviewBundle(this);
+        }
+
+        public void ReleaseLease()
+        {
+            if (Interlocked.Decrement(ref _leaseCount) <= 0 && _evicted)
+            {
+                UnloadCore();
+            }
+        }
+
+        public void MarkEvicted()
+        {
+            _evicted = true;
+            if (Volatile.Read(ref _leaseCount) <= 0)
+            {
+                UnloadCore();
+            }
+        }
+
         public void EnsureReferencedAssembliesLoaded()
         {
             if (_siblingAssembliesPreloaded || _alc is null) return;
-            _siblingAssembliesPreloaded = true;
-
-            try
+            lock (_indexGate)
             {
-                var refs = PrimaryAssembly.GetReferencedAssemblies();
-                for (var i = 0; i < refs.Length; i++)
-                {
-                    var name = refs[i].Name;
-                    if (string.IsNullOrEmpty(name) || SharedFrameworkAssemblies.Contains(name))
-                    {
-                        continue;
-                    }
-                    if (name.StartsWith("System.", StringComparison.Ordinal) ||
-                        string.Equals(name, "System", StringComparison.Ordinal) ||
-                        string.Equals(name, "netstandard", StringComparison.Ordinal) ||
-                        string.Equals(name, "mscorlib", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-                    try
-                    {
-                        _alc.LoadFromAssemblyName(refs[i]);
-                    }
-                    catch
-                    {
-                        // Ignore optional or runtime-only references.
-                    }
-                }
+                if (_siblingAssembliesPreloaded || _alc is null) return;
+                _siblingAssembliesPreloaded = true;
 
-                var dir = Path.GetDirectoryName(AssemblyPath);
-                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                try
                 {
-                    foreach (var dll in Directory.GetFiles(dir, "WowUI.*.dll", SearchOption.TopDirectoryOnly))
+                    var refs = PrimaryAssembly.GetReferencedAssemblies();
+                    for (var i = 0; i < refs.Length; i++)
                     {
-                        var simple = Path.GetFileNameWithoutExtension(dll);
-                        if (string.IsNullOrEmpty(simple) || SharedFrameworkAssemblies.Contains(simple))
+                        var name = refs[i].Name;
+                        if (string.IsNullOrEmpty(name) || SharedFrameworkAssemblies.Contains(name))
+                        {
+                            continue;
+                        }
+                        if (name.StartsWith("System.", StringComparison.Ordinal) ||
+                            string.Equals(name, "System", StringComparison.Ordinal) ||
+                            string.Equals(name, "netstandard", StringComparison.Ordinal) ||
+                            string.Equals(name, "mscorlib", StringComparison.Ordinal))
                         {
                             continue;
                         }
                         try
                         {
-                            _alc.LoadFromAssemblyName(new AssemblyName(simple));
+                            _alc.LoadFromAssemblyName(refs[i]);
                         }
                         catch
                         {
-                            // Ignore native/unmanaged or incompatible DLLs.
+                            // Ignore optional or runtime-only references.
+                        }
+                    }
+
+                    var dir = Path.GetDirectoryName(AssemblyPath);
+                    if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                    {
+                        foreach (var dll in Directory.GetFiles(dir, "WowUI.*.dll", SearchOption.TopDirectoryOnly))
+                        {
+                            var simple = Path.GetFileNameWithoutExtension(dll);
+                            if (string.IsNullOrEmpty(simple) || SharedFrameworkAssemblies.Contains(simple))
+                            {
+                                continue;
+                            }
+                            try
+                            {
+                                _alc.LoadFromAssemblyName(new AssemblyName(simple));
+                            }
+                            catch
+                            {
+                                // Ignore native/unmanaged or incompatible DLLs.
+                            }
                         }
                     }
                 }
-            }
-            catch
-            {
-                // Best-effort preload.
+                catch
+                {
+                    // Best-effort preload.
+                }
             }
         }
 
-        public void Dispose()
+        public BundleMetadataIndex GetMetadataIndex()
+        {
+            if (_metadataIndex is not null)
+            {
+                return _metadataIndex;
+            }
+
+            EnsureReferencedAssembliesLoaded();
+            lock (_indexGate)
+            {
+                if (_metadataIndex is not null)
+                {
+                    return _metadataIndex;
+                }
+
+                _metadataIndex = BuildMetadataIndex(this);
+                return _metadataIndex;
+            }
+        }
+
+        private void UnloadCore()
         {
             var alc = Interlocked.Exchange(ref _alc, null);
+            _metadataIndex = null;
             if (alc is not null)
             {
                 try
@@ -174,6 +322,40 @@ internal sealed partial class PreviewAssemblyLoader
             }
         }
     }
+
+    public sealed class LoadedPreviewBundle : IDisposable
+    {
+        private SharedBundleCore? _core;
+
+        internal LoadedPreviewBundle(SharedBundleCore core)
+        {
+            _core = core;
+        }
+
+        public Assembly PrimaryAssembly => (_core ?? throw new ObjectDisposedException(nameof(LoadedPreviewBundle))).PrimaryAssembly;
+        public string AssemblyPath => (_core ?? throw new ObjectDisposedException(nameof(LoadedPreviewBundle))).AssemblyPath;
+        public DateTime AssemblyWriteUtc => (_core ?? throw new ObjectDisposedException(nameof(LoadedPreviewBundle))).AssemblyWriteUtc;
+        public StyleSheetCache StyleCache => (_core ?? throw new ObjectDisposedException(nameof(LoadedPreviewBundle))).StyleCache;
+        public IEnumerable<Assembly> LoadedAssemblies => _core?.LoadedAssemblies ?? Array.Empty<Assembly>();
+
+        internal BundleMetadataIndex GetMetadataIndex()
+            => (_core ?? throw new ObjectDisposedException(nameof(LoadedPreviewBundle))).GetMetadataIndex();
+
+        public void EnsureReferencedAssembliesLoaded()
+            => _core?.EnsureReferencedAssembliesLoaded();
+
+        public bool SharesCoreWith(LoadedPreviewBundle? other)
+            => _core is not null && other?._core is not null && ReferenceEquals(_core, other._core);
+
+        public void Dispose()
+        {
+            var core = Interlocked.Exchange(ref _core, null);
+            core?.ReleaseLease();
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long WriteTicks, byte[] PeBytes)> ShadowPeBytesCache =
+        new(StringComparer.OrdinalIgnoreCase);
 
     internal sealed class CollectibleShadowLoadContext : AssemblyLoadContext
     {
@@ -200,28 +382,35 @@ internal sealed partial class PreviewAssemblyLoader
 
         public Assembly LoadFromShadowBytes(string dllPath)
         {
-            var bytes = File.ReadAllBytes(dllPath);
-            using var peStream = new MemoryStream(bytes, writable: false);
-            var pdbPath = Path.ChangeExtension(dllPath, ".pdb");
-            if (File.Exists(pdbPath))
+            var fullPath = Path.GetFullPath(dllPath);
+            var ticks = File.GetLastWriteTimeUtc(fullPath).Ticks;
+            byte[] bytes;
+            if (ShadowPeBytesCache.TryGetValue(fullPath, out var cached) && cached.WriteTicks == ticks)
             {
-                try
+                bytes = cached.PeBytes;
+            }
+            else
+            {
+                bytes = File.ReadAllBytes(fullPath);
+                if (ShadowPeBytesCache.Count > 64)
                 {
-                    var pdbBytes = File.ReadAllBytes(pdbPath);
-                    using var pdbStream = new MemoryStream(pdbBytes, writable: false);
-                    var asmWithSymbols = LoadFromStream(peStream, pdbStream);
-                    if (asmWithSymbols.GetName().Name is { } n1)
-                    {
-                        _loadedByName[n1] = asmWithSymbols;
-                    }
-                    return asmWithSymbols;
+                    ShadowPeBytesCache.Clear();
                 }
-                catch
-                {
-                    peStream.Position = 0;
-                }
+                ShadowPeBytesCache[fullPath] = (ticks, bytes);
             }
 
+            using var peStream = new MemoryStream(bytes, writable: false);
+            var asm = LoadFromStream(peStream);
+            if (asm.GetName().Name is { } name)
+            {
+                _loadedByName[name] = asm;
+            }
+            return asm;
+        }
+
+        public Assembly LoadFromInMemoryPeBytes(byte[] peBytes)
+        {
+            using var peStream = new MemoryStream(peBytes, writable: false);
             var asm = LoadFromStream(peStream);
             if (asm.GetName().Name is { } name)
             {
@@ -275,6 +464,282 @@ internal sealed partial class PreviewAssemblyLoader
         }
     }
 
+    private static BundleMetadataIndex BuildMetadataIndex(SharedBundleCore core)
+    {
+        var idx = new BundleMetadataIndex();
+
+        // Index primary assembly components and [WowPreview] static factories once
+        var primaryTypes = GetLoadableTypes(core.PrimaryAssembly);
+        for (var i = 0; i < primaryTypes.Count; i++)
+        {
+            var t = primaryTypes[i];
+            if (!t.IsAbstract && typeof(WowComponent).IsAssignableFrom(t))
+            {
+                if (!string.IsNullOrEmpty(t.FullName))
+                {
+                    idx.PrimaryComponentsByFullName.TryAdd(t.FullName, t);
+                    idx.PrimaryComponentsByFullName.TryAdd(StripGenericArity(t.FullName), t);
+                }
+                idx.PrimaryComponentsBySimpleName.TryAdd(t.Name, t);
+                idx.PrimaryComponentsBySimpleName.TryAdd(StripGenericArity(t.Name), t);
+            }
+
+            if (!t.ContainsGenericParameters)
+            {
+                try
+                {
+                    var methods = t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+                    for (var mIdx = 0; mIdx < methods.Length; mIdx++)
+                    {
+                        var method = methods[mIdx];
+                        if (method.ContainsGenericParameters || !typeof(WowComponent).IsAssignableFrom(method.ReturnType))
+                        {
+                            continue;
+                        }
+
+                        var attrs = method.GetCustomAttributes<WowPreviewAttribute>(inherit: false).ToArray();
+                        if (attrs.Length == 0) continue;
+                        if (!AllParametersOptionalOrEmpty(method.GetParameters())) continue;
+
+                        idx.PreviewFactories.Add(new CachedPreviewFactory(t, method, attrs));
+                    }
+                }
+                catch
+                {
+                    // Ignore non-reflectable types.
+                }
+            }
+        }
+
+        // Gather all loaded bundle assemblies + shared WowUI.* default-ALC assemblies once
+        var allAssemblies = new List<Assembly>(16);
+        var seenAsm = new HashSet<Assembly>(ReferenceEqualityComparer.Instance);
+        foreach (var asm in core.LoadedAssemblies)
+        {
+            if (seenAsm.Add(asm)) allAssemblies.Add(asm);
+        }
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            var n = asm.GetName().Name;
+            if (n is not null && n.StartsWith("WowUI.", StringComparison.OrdinalIgnoreCase) && seenAsm.Add(asm))
+            {
+                allAssemblies.Add(asm);
+            }
+        }
+
+        for (var a = 0; a < allAssemblies.Count; a++)
+        {
+            var asm = allAssemblies[a];
+            var types = GetLoadableTypes(asm);
+            for (var i = 0; i < types.Count; i++)
+            {
+                var t = types[i];
+                if (!string.IsNullOrEmpty(t.FullName))
+                {
+                    idx.AllTypesByFullName.TryAdd(t.FullName, t);
+                    idx.AllTypesByStrippedFullName.TryAdd(StripGenericArity(t.FullName), t);
+                }
+                idx.AllTypesBySimpleName.TryAdd(StripGenericArity(t.Name), t);
+
+                // Index component scoped stylesheet generators by ScopeId
+                if (!t.IsAbstract && !t.ContainsGenericParameters && typeof(WowComponent).IsAssignableFrom(t))
+                {
+                    TryIndexComponentScopeGenerator(idx, t);
+                }
+
+                // Index concrete service implementations for design-time DI synthesis
+                if (t.IsClass && !t.IsAbstract && !t.ContainsGenericParameters && !typeof(WowComponent).IsAssignableFrom(t) && !typeof(Exception).IsAssignableFrom(t))
+                {
+                    IndexConcreteServiceImplementations(idx, t);
+                }
+            }
+
+            // Index library theme registries once per bundle (prefer RegisterAllSheets to avoid redundant ResolveTree passes)
+            TryIndexLibraryThemeRegistry(idx, asm, "WowUI.AntDesign.AntdFullThemeRegistry", "RegisterAllSheets", "ApplyFullTheme");
+            TryIndexLibraryThemeRegistry(idx, asm, "WowUI.ArcDesign.ArcFullThemeRegistry", "RegisterAllSheets", "ApplyFullTheme");
+            TryIndexLibraryThemeRegistry(idx, asm, "WowUI.AntDesign.X.XThemeRegistry", null, "ApplyTheme");
+            TryIndexLibraryThemeRegistry(idx, asm, "WowUI.AntDesign.Web3.Web3ThemeRegistry", null, "ApplyWeb3Theme");
+            TryIndexAdmThemeRegistry(idx, asm);
+        }
+
+        return idx;
+    }
+
+    private static void TryIndexComponentScopeGenerator(BundleMetadataIndex idx, Type componentType)
+    {
+        try
+        {
+            var styleKeyField = componentType.GetField("StyleKey", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            if (styleKeyField is null || styleKeyField.FieldType != typeof(ComponentStyleKey))
+            {
+                return;
+            }
+
+            var styleKey = (ComponentStyleKey)styleKeyField.GetValue(null)!;
+            if (styleKey.ScopeId == 0 || idx.ScopeStyleGenerators.ContainsKey(styleKey.ScopeId))
+            {
+                return;
+            }
+
+            var methods = componentType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            for (var m = 0; m < methods.Length; m++)
+            {
+                var method = methods[m];
+                if (string.Equals(method.Name, "GenerateStyles", StringComparison.Ordinal) &&
+                    method.GetParameters().Length == 1 &&
+                    method.ReturnType == typeof(ResolvedStyleSheet))
+                {
+                    var tokenType = UnwrapByRef(method.GetParameters()[0].ParameterType);
+                    idx.ScopeStyleGenerators[styleKey.ScopeId] = new CachedScopeStyleGenerator(tokenType, method);
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore static initializer failures on unrelated types.
+        }
+    }
+
+    private static void IndexConcreteServiceImplementations(BundleMetadataIndex idx, Type concreteType)
+    {
+        try
+        {
+            if (concreteType.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).Length == 0)
+            {
+                return;
+            }
+
+            var interfaces = concreteType.GetInterfaces();
+            for (var i = 0; i < interfaces.Length; i++)
+            {
+                var iface = interfaces[i];
+                if (iface == typeof(IDisposable) || iface == typeof(IAsyncDisposable) ||
+                    (iface.Namespace is not null && iface.Namespace.StartsWith("System", StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                if (!idx.ConcreteServiceImplementations.TryGetValue(iface, out var existing) ||
+                    ScoreServiceImplementation(concreteType) > ScoreServiceImplementation(existing))
+                {
+                    idx.ConcreteServiceImplementations[iface] = concreteType;
+                }
+            }
+
+            var baseType = concreteType.BaseType;
+            while (baseType is not null && baseType != typeof(object))
+            {
+                if (baseType.IsAbstract)
+                {
+                    if (!idx.ConcreteServiceImplementations.TryGetValue(baseType, out var existing) ||
+                        ScoreServiceImplementation(concreteType) > ScoreServiceImplementation(existing))
+                    {
+                        idx.ConcreteServiceImplementations[baseType] = concreteType;
+                    }
+                }
+                baseType = baseType.BaseType;
+            }
+        }
+        catch
+        {
+            // Ignore non-inspectable types.
+        }
+    }
+
+    private static int ScoreServiceImplementation(Type candidate)
+    {
+        var score = 0;
+        var name = candidate.Name;
+        if (name.Contains("Headless", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("InMemory", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Mock", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Preview", StringComparison.OrdinalIgnoreCase))
+        {
+            score += 50;
+        }
+        else if (name.Contains("Default", StringComparison.OrdinalIgnoreCase) ||
+                 name.Contains("Null", StringComparison.OrdinalIgnoreCase))
+        {
+            score += 30;
+        }
+
+        if (FindBestDefaultConstructor(candidate) is not null)
+        {
+            score += 20;
+        }
+
+        return score;
+    }
+
+    private static void TryIndexLibraryThemeRegistry(
+        BundleMetadataIndex idx,
+        Assembly asm,
+        string registryFullName,
+        string? registerSheetsMethodName,
+        string applyThemeMethodName)
+    {
+        var regType = asm.GetType(registryFullName, throwOnError: false);
+        if (regType is null) return;
+
+        var methods = regType.GetMethods(BindingFlags.Public | BindingFlags.Static);
+        if (!string.IsNullOrEmpty(registerSheetsMethodName))
+        {
+            for (var i = 0; i < methods.Length; i++)
+            {
+                var m = methods[i];
+                if (!string.Equals(m.Name, registerSheetsMethodName, StringComparison.Ordinal)) continue;
+                var ps = m.GetParameters();
+                if (ps.Length >= 3 &&
+                    ps[0].ParameterType == typeof(NodeArena) &&
+                    UnwrapByRef(ps[1].ParameterType) == typeof(ResolvedTheme) &&
+                    ps[2].ParameterType == typeof(StyleSheetCache))
+                {
+                    idx.ThemeRegistries.Add(new CachedThemeRegistryEntry(m, IsRegisterSheetsOnly: true, IsAdmSignature: false));
+                    return;
+                }
+            }
+        }
+
+        for (var i = 0; i < methods.Length; i++)
+        {
+            var m = methods[i];
+            if (!string.Equals(m.Name, applyThemeMethodName, StringComparison.Ordinal)) continue;
+            var ps = m.GetParameters();
+            if (ps.Length >= 4 &&
+                ps[0].ParameterType == typeof(NodeArena) &&
+                ps[1].ParameterType == typeof(NodeId) &&
+                UnwrapByRef(ps[2].ParameterType) == typeof(ResolvedTheme) &&
+                ps[3].ParameterType == typeof(StyleSheetCache))
+            {
+                idx.ThemeRegistries.Add(new CachedThemeRegistryEntry(m, IsRegisterSheetsOnly: false, IsAdmSignature: false));
+                return;
+            }
+        }
+    }
+
+    private static void TryIndexAdmThemeRegistry(BundleMetadataIndex idx, Assembly asm)
+    {
+        var regType = asm.GetType("WowUI.AntDesign.Mobile.AdmThemeRegistry", throwOnError: false);
+        if (regType is null) return;
+
+        var methods = regType.GetMethods(BindingFlags.Public | BindingFlags.Static);
+        for (var i = 0; i < methods.Length; i++)
+        {
+            var m = methods[i];
+            if (!string.Equals(m.Name, "RegisterAllWowUiSheets", StringComparison.Ordinal)) continue;
+            var ps = m.GetParameters();
+            if (ps.Length >= 3 &&
+                ps[0].ParameterType == typeof(NodeArena) &&
+                UnwrapByRef(ps[1].ParameterType) == typeof(ResolvedTheme) &&
+                ps[2].ParameterType == typeof(StyleSheetCache))
+            {
+                idx.ThemeRegistries.Add(new CachedThemeRegistryEntry(m, IsRegisterSheetsOnly: true, IsAdmSignature: true));
+                return;
+            }
+        }
+    }
+
     public static ProjectInfo? TryFindOwningProject(string wowuiFilePath)
     {
         if (string.IsNullOrWhiteSpace(wowuiFilePath)) return null;
@@ -316,6 +781,7 @@ internal sealed partial class PreviewAssemblyLoader
         var projectDir = Path.GetDirectoryName(csprojPath) ?? ".";
         var assemblyName = Path.GetFileNameWithoutExtension(csprojPath);
         var tfm = "net11.0";
+        var isMultiTargeted = false;
 
         try
         {
@@ -336,12 +802,19 @@ internal sealed partial class PreviewAssemblyLoader
                 var tfmsEl = doc.Descendants().FirstOrDefault(static e => e.Name.LocalName == "TargetFrameworks" && !string.IsNullOrWhiteSpace(e.Value));
                 if (tfmsEl is not null)
                 {
-                    var parts = tfmsEl.Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                    var net = parts.FirstOrDefault(static p => p.StartsWith("net", StringComparison.OrdinalIgnoreCase) && !p.Contains('-', StringComparison.Ordinal));
-                    if (!string.IsNullOrEmpty(net))
-                    {
-                        tfm = net;
-                    }
+                    var rawVal = tfmsEl.Value;
+                    var parts = rawVal.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Where(static p => !p.Contains('$', StringComparison.Ordinal))
+                        .ToArray();
+                    isMultiTargeted = parts.Length > 1 || rawVal.Contains(';', StringComparison.Ordinal);
+
+                    // Prefer plain cross-platform net* TFM first, then net*-windows* on Windows, then any net* TFM
+                    var plainNet = parts.FirstOrDefault(static p => p.StartsWith("net", StringComparison.OrdinalIgnoreCase) && !p.Contains('-', StringComparison.Ordinal));
+                    var winNet = OperatingSystem.IsWindows()
+                        ? parts.FirstOrDefault(static p => p.StartsWith("net", StringComparison.OrdinalIgnoreCase) && p.Contains("-windows", StringComparison.OrdinalIgnoreCase))
+                        : null;
+                    var anyNet = parts.FirstOrDefault(static p => p.StartsWith("net", StringComparison.OrdinalIgnoreCase));
+                    tfm = plainNet ?? winNet ?? anyNet ?? tfm;
                 }
             }
         }
@@ -351,7 +824,7 @@ internal sealed partial class PreviewAssemblyLoader
         }
 
         var outputDll = ResolveExistingOrDefaultOutputDll(projectDir, assemblyName, tfm);
-        return new ProjectInfo(csprojPath, projectDir, assemblyName, tfm, outputDll);
+        return new ProjectInfo(csprojPath, projectDir, assemblyName, tfm, outputDll, isMultiTargeted);
     }
 
     public static string ResolveExistingOrDefaultOutputDll(string projectDir, string assemblyName, string tfm)
@@ -390,6 +863,15 @@ internal sealed partial class PreviewAssemblyLoader
             {
                 foreach (var file in Directory.GetFiles(cfgBin, assemblyName + ".dll", SearchOption.AllDirectories))
                 {
+                    // Skip incompatible Android/iOS/browser-wasm TFM outputs so desktop PreviewHost never loads Mono.Android/Xamarin.iOS assemblies
+                    if (file.Contains("-android", StringComparison.OrdinalIgnoreCase) ||
+                        file.Contains("-ios", StringComparison.OrdinalIgnoreCase) ||
+                        file.Contains("-maccatalyst", StringComparison.OrdinalIgnoreCase) ||
+                        file.Contains("browser-wasm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     var writeUtc = File.GetLastWriteTimeUtc(file);
                     if (newestCandidate is null || writeUtc > newestWriteUtc)
                     {
@@ -410,10 +892,38 @@ internal sealed partial class PreviewAssemblyLoader
     public static async Task<BuildResult> BuildProjectAsync(ProjectInfo project, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
-        var (exitCode, output) = await RunDotnetBuildAsync(project.ProjectPath, noRestore: true, ct).ConfigureAwait(false);
+        var existingDll = ResolveExistingOrDefaultOutputDll(project.ProjectDirectory, project.AssemblyName, project.TargetFramework);
+        var canTryFastNoDeps = File.Exists(existingDll);
+
+        int exitCode;
+        string output;
+
+        if (canTryFastNoDeps)
+        {
+            // Fast path: reuse warm MSBuild/VBCSCompiler server nodes, skip upstream project graph evaluation, and skip lint analyzers
+            (exitCode, output) = await RunDotnetBuildAsync(project, noRestore: true, noDependencies: true, ct).ConfigureAwait(false);
+            if (exitCode != 0 && !ct.IsCancellationRequested)
+            {
+                // Retry with project dependencies if a sibling referenced project changed or was missing
+                var hasPureSyntaxOrTypeErrorInCurrentProject = ParseMsBuildDiagnostics(output)
+                    .Any(d => string.Equals(d.Severity, "error", StringComparison.OrdinalIgnoreCase) &&
+                              !string.IsNullOrEmpty(d.FilePath) &&
+                              d.FilePath.StartsWith(project.ProjectDirectory, StringComparison.OrdinalIgnoreCase) &&
+                              !string.Equals(d.Code, "CS0006", StringComparison.OrdinalIgnoreCase));
+                if (!hasPureSyntaxOrTypeErrorInCurrentProject)
+                {
+                    (exitCode, output) = await RunDotnetBuildAsync(project, noRestore: true, noDependencies: false, ct).ConfigureAwait(false);
+                }
+            }
+        }
+        else
+        {
+            (exitCode, output) = await RunDotnetBuildAsync(project, noRestore: true, noDependencies: false, ct).ConfigureAwait(false);
+        }
+
         if (exitCode != 0 && output.Contains("NETSDK1004", StringComparison.OrdinalIgnoreCase))
         {
-            (exitCode, output) = await RunDotnetBuildAsync(project.ProjectPath, noRestore: false, ct).ConfigureAwait(false);
+            (exitCode, output) = await RunDotnetBuildAsync(project, noRestore: false, noDependencies: false, ct).ConfigureAwait(false);
         }
 
         sw.Stop();
@@ -440,23 +950,51 @@ internal sealed partial class PreviewAssemblyLoader
     }
 
     private static async Task<(int ExitCode, string Output)> RunDotnetBuildAsync(
-        string projectPath,
+        ProjectInfo project,
         bool noRestore,
+        bool noDependencies,
         CancellationToken ct)
     {
-        var args = noRestore
-            ? $"build \"{projectPath}\" -c Debug --no-restore -p:WowUICompilationMode=Jit -nologo -v:minimal"
-            : $"build \"{projectPath}\" -c Debug -p:WowUICompilationMode=Jit -nologo -v:minimal";
+        var flags = new List<string>(12)
+        {
+            "build",
+            $"\"{project.ProjectPath}\"",
+            "-c",
+            "Debug",
+            "-nologo",
+            "-v:minimal",
+            "-p:RunAnalyzers=false",
+            "-p:RunAnalyzersDuringBuild=false"
+        };
 
-        var psi = new ProcessStartInfo("dotnet", args)
+        if (noRestore) flags.Add("--no-restore");
+        if (noDependencies) flags.Add("--no-dependencies");
+
+        if (!string.IsNullOrWhiteSpace(project.TargetFramework))
+        {
+            if (project.IsMultiTargeted)
+            {
+                flags.Add("-f");
+                flags.Add(project.TargetFramework);
+            }
+
+            if (!project.TargetFramework.Contains('-', StringComparison.Ordinal))
+            {
+                flags.Add("-p:EnableAndroidTarget=false");
+                flags.Add("-p:EnableIosTarget=false");
+                flags.Add("-p:EnableMobileTargets=false");
+                flags.Add("-p:EnableWasmTarget=false");
+            }
+        }
+
+        var psi = new ProcessStartInfo("dotnet", string.Join(' ', flags))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
-            WorkingDirectory = Path.GetDirectoryName(projectPath) ?? Environment.CurrentDirectory
+            WorkingDirectory = project.ProjectDirectory
         };
-        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
 
         using var proc = Process.Start(psi);
         if (proc is null)
@@ -504,13 +1042,132 @@ internal sealed partial class PreviewAssemblyLoader
         return list;
     }
 
+    /// <summary>
+    /// Wraps an in-memory Roslyn hot-compiled PE image inside a collectible shadow <see cref="AssemblyLoadContext"/>
+    /// resolving dependencies against <paramref name="baseDirectory"/> and <paramref name="referenceAssemblyPath"/>,
+    /// while carrying forward <paramref name="inheritedStyleCache"/> so library stylesheets stay 100% warm.
+    /// </summary>
+    public static LoadedPreviewBundle LoadInMemoryBundle(
+        byte[] peBytes,
+        string baseDirectory,
+        string? referenceAssemblyPath = null,
+        StyleSheetCache? inheritedStyleCache = null)
+    {
+        var effectiveDir = Directory.Exists(baseDirectory) ? baseDirectory : AppContext.BaseDirectory;
+        var alc = new CollectibleShadowLoadContext(effectiveDir, referenceAssemblyPath);
+        var primary = alc.LoadFromInMemoryPeBytes(peBytes);
+        var core = new SharedBundleCore(
+            alc,
+            primary,
+            referenceAssemblyPath ?? Path.Combine(effectiveDir, (primary.GetName().Name ?? "InMemoryPreview") + ".dll"),
+            DateTime.UtcNow,
+            inheritedStyleCache);
+        var lease = core.AcquireLease();
+        // Mark transient so releasing the last session lease unloads the hot-compiled collectible ALC immediately.
+        core.MarkEvicted();
+        return lease;
+    }
+
     public static LoadedPreviewBundle LoadBundle(string assemblyPath)
     {
-        var baseDir = Path.GetDirectoryName(assemblyPath) ?? ".";
-        var alc = new CollectibleShadowLoadContext(baseDir, assemblyPath);
-        var writeUtc = File.GetLastWriteTimeUtc(assemblyPath);
-        var primary = alc.LoadFromShadowBytes(assemblyPath);
-        return new LoadedPreviewBundle(alc, primary, assemblyPath, writeUtc);
+        var normalizedPath = Path.GetFullPath(assemblyPath);
+        var baseDir = Path.GetDirectoryName(normalizedPath) ?? ".";
+        var fingerprint = ComputeDirectoryDllFingerprint(normalizedPath, baseDir);
+
+        lock (BundleCacheGate)
+        {
+            for (var i = 0; i < BundleCache.Count; i++)
+            {
+                var slot = BundleCache[i];
+                if (string.Equals(slot.NormalizedPath, normalizedPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (slot.DirectoryFingerprint == fingerprint)
+                    {
+                        slot.LastAccessTick = Stopwatch.GetTimestamp();
+                        return slot.Core.AcquireLease();
+                    }
+
+                    // Assembly or sibling dependency changed on disk: evict stale bundle
+                    BundleCache.RemoveAt(i);
+                    slot.Core.MarkEvicted();
+                    break;
+                }
+            }
+        }
+
+        var alc = new CollectibleShadowLoadContext(baseDir, normalizedPath);
+        var writeUtc = File.GetLastWriteTimeUtc(normalizedPath);
+        var primary = alc.LoadFromShadowBytes(normalizedPath);
+        var newCore = new SharedBundleCore(alc, primary, normalizedPath, writeUtc);
+
+        lock (BundleCacheGate)
+        {
+            // Double-check if another thread inserted the exact same fingerprint concurrently
+            for (var i = 0; i < BundleCache.Count; i++)
+            {
+                var slot = BundleCache[i];
+                if (string.Equals(slot.NormalizedPath, normalizedPath, StringComparison.OrdinalIgnoreCase) &&
+                    slot.DirectoryFingerprint == fingerprint)
+                {
+                    newCore.MarkEvicted();
+                    slot.LastAccessTick = Stopwatch.GetTimestamp();
+                    return slot.Core.AcquireLease();
+                }
+            }
+
+            while (BundleCache.Count >= MaxCachedBundles)
+            {
+                var oldestIdx = 0;
+                for (var i = 1; i < BundleCache.Count; i++)
+                {
+                    if (BundleCache[i].LastAccessTick < BundleCache[oldestIdx].LastAccessTick)
+                    {
+                        oldestIdx = i;
+                    }
+                }
+                var evicted = BundleCache[oldestIdx];
+                BundleCache.RemoveAt(oldestIdx);
+                evicted.Core.MarkEvicted();
+            }
+
+            var lease = newCore.AcquireLease();
+            BundleCache.Add(new CachedBundleSlot
+            {
+                NormalizedPath = normalizedPath,
+                DirectoryFingerprint = fingerprint,
+                Core = newCore,
+                LastAccessTick = Stopwatch.GetTimestamp()
+            });
+            return lease;
+        }
+    }
+
+    private static long ComputeDirectoryDllFingerprint(string primaryDllPath, string baseDir)
+    {
+        var hc = new HashCode();
+        try
+        {
+            var primaryInfo = new FileInfo(primaryDllPath);
+            hc.Add(primaryInfo.LastWriteTimeUtc.Ticks);
+            hc.Add(primaryInfo.Length);
+
+            var dirInfo = new DirectoryInfo(baseDir);
+            if (dirInfo.Exists)
+            {
+                foreach (var fi in dirInfo.EnumerateFiles("*.dll", SearchOption.TopDirectoryOnly))
+                {
+                    hc.Add(fi.Name, StringComparer.OrdinalIgnoreCase);
+                    hc.Add(fi.LastWriteTimeUtc.Ticks);
+                    hc.Add(fi.Length);
+                }
+            }
+        }
+        catch
+        {
+            hc.Add(File.GetLastWriteTimeUtc(primaryDllPath).Ticks);
+        }
+
+        return ((long)hc.ToHashCode() << 32) | (uint)File.GetLastWriteTimeUtc(primaryDllPath).GetHashCode();
     }
 
     public static Type? ResolveTypeByName(
@@ -520,128 +1177,89 @@ internal sealed partial class PreviewAssemblyLoader
         IReadOnlyList<string>? usings)
     {
         if (string.IsNullOrWhiteSpace(typeName)) return null;
-        bundle.EnsureReferencedAssembliesLoaded();
+        var index = bundle.GetMetadataIndex();
 
         var trimmed = typeName.Trim();
-        var candidates = new List<string>(8) { trimmed };
-        if (!trimmed.Contains('.'))
+        if (index.AllTypesByFullName.TryGetValue(trimmed, out var directExact))
+        {
+            return directExact;
+        }
+
+        if (!trimmed.Contains('.', StringComparison.Ordinal))
         {
             if (!string.IsNullOrWhiteSpace(currentNamespace))
             {
-                candidates.Add($"{currentNamespace}.{trimmed}");
+                var nsCandidate = $"{currentNamespace}.{trimmed}";
+                if (index.AllTypesByFullName.TryGetValue(nsCandidate, out var nsExact) ||
+                    index.AllTypesByStrippedFullName.TryGetValue(nsCandidate, out nsExact))
+                {
+                    return nsExact;
+                }
             }
+
             if (usings is not null)
             {
                 for (var i = 0; i < usings.Count; i++)
                 {
                     var u = usings[i].Trim();
-                    if (!string.IsNullOrEmpty(u) && !u.Contains('='))
+                    if (string.IsNullOrEmpty(u) || u.Contains('=', StringComparison.Ordinal)) continue;
+                    var uCandidate = $"{u}.{trimmed}";
+                    if (index.AllTypesByFullName.TryGetValue(uCandidate, out var uExact) ||
+                        index.AllTypesByStrippedFullName.TryGetValue(uCandidate, out uExact))
                     {
-                        candidates.Add($"{u}.{trimmed}");
+                        return uExact;
                     }
                 }
             }
-        }
 
-        // Also search default-ALC shared WowUI assemblies (e.g. WowUI.Controls, WowUI.Style)
-        var assemblies = new List<Assembly>();
-        var seenAsm = new HashSet<Assembly>(ReferenceEqualityComparer.Instance);
-        foreach (var asm in bundle.LoadedAssemblies)
-        {
-            if (seenAsm.Add(asm)) assemblies.Add(asm);
-        }
-        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            var n = asm.GetName().Name;
-            if (n is not null && n.StartsWith("WowUI.", StringComparison.OrdinalIgnoreCase) && seenAsm.Add(asm))
+            if (index.AllTypesBySimpleName.TryGetValue(trimmed, out var bySimple))
             {
-                assemblies.Add(asm);
+                return bySimple;
+            }
+        }
+        else
+        {
+            if (index.AllTypesByStrippedFullName.TryGetValue(trimmed, out var strippedExact))
+            {
+                return strippedExact;
+            }
+
+            var simpleTarget = trimmed[(trimmed.LastIndexOf('.') + 1)..];
+            if (index.AllTypesBySimpleName.TryGetValue(simpleTarget, out var bySimple))
+            {
+                return bySimple;
             }
         }
 
-        // Pass 1: exact FullName match (including generic backtick arity)
-        for (var a = 0; a < assemblies.Count; a++)
-        {
-            var asm = assemblies[a];
-            for (var c = 0; c < candidates.Count; c++)
-            {
-                var exact = asm.GetType(candidates[c], throwOnError: false);
-                if (exact is not null) return exact;
-            }
-        }
-
-        // Pass 2: match simple name or generic-stripped name
-        var simpleTarget = trimmed.Contains('.') ? trimmed[(trimmed.LastIndexOf('.') + 1)..] : trimmed;
-        Type? simpleMatch = null;
-        for (var a = 0; a < assemblies.Count; a++)
-        {
-            var types = GetLoadableTypes(assemblies[a]);
-            for (var i = 0; i < types.Count; i++)
-            {
-                var t = types[i];
-                var strippedFull = StripGenericArity(t.FullName);
-                for (var c = 0; c < candidates.Count; c++)
-                {
-                    if (string.Equals(strippedFull, candidates[c], StringComparison.Ordinal))
-                    {
-                        return t;
-                    }
-                }
-
-                if (simpleMatch is null && string.Equals(StripGenericArity(t.Name), simpleTarget, StringComparison.Ordinal))
-                {
-                    simpleMatch = t;
-                }
-            }
-        }
-
-        return simpleMatch;
+        return null;
     }
 
     public static Type? ResolveComponentType(LoadedPreviewBundle bundle, WowUiDocument doc, string filePath)
     {
+        var index = bundle.GetMetadataIndex();
         var fullName = string.IsNullOrWhiteSpace(doc.Namespace)
             ? doc.ComponentName
             : $"{doc.Namespace}.{doc.ComponentName}";
-        var fileStem = Path.GetFileNameWithoutExtension(filePath);
 
-        var types = GetLoadableTypes(bundle.PrimaryAssembly);
-        Type? bySimpleName = null;
-        Type? byFileStem = null;
-
-        for (var i = 0; i < types.Count; i++)
+        if (index.PrimaryComponentsByFullName.TryGetValue(fullName, out var exact))
         {
-            var t = types[i];
-            if (t.IsAbstract || !typeof(WowComponent).IsAssignableFrom(t))
-            {
-                continue;
-            }
-
-            var strippedFull = StripGenericArity(t.FullName);
-            var strippedName = StripGenericArity(t.Name);
-
-            if (string.Equals(t.FullName, fullName, StringComparison.Ordinal) ||
-                string.Equals(strippedFull, fullName, StringComparison.Ordinal))
-            {
-                return t;
-            }
-
-            if (bySimpleName is null &&
-                (string.Equals(t.Name, doc.ComponentName, StringComparison.Ordinal) ||
-                 string.Equals(strippedName, doc.ComponentName, StringComparison.Ordinal)))
-            {
-                bySimpleName = t;
-            }
-
-            if (byFileStem is null &&
-                (string.Equals(t.Name, fileStem, StringComparison.Ordinal) ||
-                 string.Equals(strippedName, fileStem, StringComparison.Ordinal)))
-            {
-                byFileStem = t;
-            }
+            return exact;
         }
 
-        return bySimpleName ?? byFileStem;
+        if (!string.IsNullOrEmpty(doc.ComponentName) &&
+            index.PrimaryComponentsBySimpleName.TryGetValue(doc.ComponentName, out var bySimple))
+        {
+            return bySimple;
+        }
+
+        var fileStem = Path.GetFileNameWithoutExtension(filePath);
+        if (!string.IsNullOrEmpty(fileStem) &&
+            index.PrimaryComponentsBySimpleName.TryGetValue(fileStem, out var byStem))
+        {
+            return byStem;
+        }
+
+        return null;
     }
 
     private static string StripGenericArity(string? name)
@@ -681,59 +1299,32 @@ internal sealed partial class PreviewAssemblyLoader
                 FactoryMethod: null));
         }
 
-        // 2. Static [WowPreview] factory methods on the component class or companion classes in the assembly
-        var allTypes = GetLoadableTypes(bundle.PrimaryAssembly);
-        for (var tIdx = 0; tIdx < allTypes.Count; tIdx++)
+        // 2. Pre-indexed static [WowPreview] factory methods across the primary assembly (O(factories) instead of O(all types * methods))
+        var factories = bundle.GetMetadataIndex().PreviewFactories;
+        for (var fIdx = 0; fIdx < factories.Count; fIdx++)
         {
-            var hostType = allTypes[tIdx];
-            if (hostType.ContainsGenericParameters) continue;
-
-            MethodInfo[] methods;
-            try
+            var entry = factories[fIdx];
+            for (var aIdx = 0; aIdx < entry.Attributes.Length; aIdx++)
             {
-                methods = hostType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-            }
-            catch
-            {
-                continue;
-            }
+                var a = entry.Attributes[aIdx];
+                var matchesTarget =
+                    entry.HostType == targetComponentType
+                    || a.TargetComponent == targetComponentType
+                    || (a.TargetComponent is null && entry.Method.ReturnType == targetComponentType);
+                if (!matchesTarget) continue;
 
-            for (var mIdx = 0; mIdx < methods.Length; mIdx++)
-            {
-                var method = methods[mIdx];
-                if (method.ContainsGenericParameters || !typeof(WowComponent).IsAssignableFrom(method.ReturnType))
-                {
-                    continue;
-                }
-
-                var attrs = method.GetCustomAttributes<WowPreviewAttribute>(inherit: false).ToArray();
-                if (attrs.Length == 0) continue;
-
-                var pars = method.GetParameters();
-                if (!AllParametersOptionalOrEmpty(pars)) continue;
-
-                for (var aIdx = 0; aIdx < attrs.Length; aIdx++)
-                {
-                    var a = attrs[aIdx];
-                    var matchesTarget =
-                        hostType == targetComponentType
-                        || a.TargetComponent == targetComponentType
-                        || (a.TargetComponent is null && method.ReturnType == targetComponentType);
-                    if (!matchesTarget) continue;
-
-                    var name = !string.IsNullOrWhiteSpace(a.Name) ? a.Name! : method.Name;
-                    scenarios.Add(new DiscoveredScenario(
-                        new PreviewScenarioInfo(
-                            Id: $"factory:{hostType.FullName}.{method.Name}:{aIdx}",
-                            Name: name,
-                            Kind: "factoryMethod",
-                            Width: a.Width,
-                            Height: a.Height,
-                            Theme: a.Theme,
-                            PrimaryColor: a.PrimaryColor),
-                        concreteType ?? targetComponentType,
-                        method));
-                }
+                var name = !string.IsNullOrWhiteSpace(a.Name) ? a.Name! : entry.Method.Name;
+                scenarios.Add(new DiscoveredScenario(
+                    new PreviewScenarioInfo(
+                        Id: $"factory:{entry.HostType.FullName}.{entry.Method.Name}:{aIdx}",
+                        Name: name,
+                        Kind: "factoryMethod",
+                        Width: a.Width,
+                        Height: a.Height,
+                        Theme: a.Theme,
+                        PrimaryColor: a.PrimaryColor),
+                    concreteType ?? targetComponentType,
+                    entry.Method));
             }
         }
 
@@ -753,7 +1344,6 @@ internal sealed partial class PreviewAssemblyLoader
                 ApplyDesignTimeSampleContent: !hasExplicitPreviewAttrs));
 
             // 4. Auto-discover interactive component variant scenarios (e.g., Primary / Danger / Disabled / Loading)
-            //    for reusable UI components that do not declare explicit [WowPreview] presets.
             if (!hasExplicitPreviewAttrs)
             {
                 AppendAutoVariantScenarios(scenarios, concreteType);
@@ -827,7 +1417,6 @@ internal sealed partial class PreviewAssemblyLoader
             {
                 [stateProp.Name] = true
             };
-            // Pair Danger with Primary when available so the red visual intent is unmistakable
             if (string.Equals(stateProp.Name, "Danger", StringComparison.Ordinal) && primaryEnumProp is not null)
             {
                 try
@@ -854,7 +1443,10 @@ internal sealed partial class PreviewAssemblyLoader
         }
     }
 
-    public static WowComponent? InstantiateScenario(DiscoveredScenario scenario, out string? error)
+    public static WowComponent? InstantiateScenario(
+        DiscoveredScenario scenario,
+        out string? error,
+        DesignTimeAmbientServices? ambient = null)
     {
         error = null;
         try
@@ -862,7 +1454,12 @@ internal sealed partial class PreviewAssemblyLoader
             if (scenario.FactoryMethod is not null)
             {
                 var args = BuildDefaultArguments(scenario.FactoryMethod.GetParameters());
-                return scenario.FactoryMethod.Invoke(null, args) as WowComponent;
+                var created = scenario.FactoryMethod.Invoke(null, args) as WowComponent;
+                if (created is not null && ambient is not null)
+                {
+                    InjectRuntimeAmbientProperties(created, ambient);
+                }
+                return created;
             }
 
             if (scenario.ComponentType is null)
@@ -878,13 +1475,13 @@ internal sealed partial class PreviewAssemblyLoader
                 return null;
             }
 
-            var instance = TryConstructDesignTimeComponent(targetType, out error);
+            var instance = TryConstructDesignTimeComponent(targetType, out error, ambient?.Bundle);
             if (instance is null)
             {
                 return null;
             }
 
-            HydrateDesignTimeProperties(instance, scenario.ApplyDesignTimeSampleContent, scenario.PropertyOverrides);
+            HydrateDesignTimeProperties(instance, scenario.ApplyDesignTimeSampleContent, scenario.PropertyOverrides, ambient);
             return instance;
         }
         catch (TargetInvocationException tie) when (tie.InnerException is not null)
@@ -899,7 +1496,10 @@ internal sealed partial class PreviewAssemblyLoader
         }
     }
 
-    public static WowComponent? TryConstructDesignTimeComponent(Type rawType, out string? error)
+    public static WowComponent? TryConstructDesignTimeComponent(
+        Type rawType,
+        out string? error,
+        LoadedPreviewBundle? bundle = null)
     {
         error = null;
         var targetType = CloseGenericComponentType(rawType);
@@ -913,8 +1513,18 @@ internal sealed partial class PreviewAssemblyLoader
         var defaultCtor = FindBestDefaultConstructor(targetType);
         if (defaultCtor is not null)
         {
-            var ctorArgs = BuildDefaultArguments(defaultCtor.GetParameters());
-            return defaultCtor.Invoke(ctorArgs) as WowComponent;
+            try
+            {
+                var ctorArgs = BuildDefaultArguments(defaultCtor.GetParameters());
+                if (defaultCtor.Invoke(ctorArgs) is WowComponent directCreated)
+                {
+                    return directCreated;
+                }
+            }
+            catch
+            {
+                // Fall through to parameterized synthesis if optional-null default constructor threw.
+            }
         }
 
         // 2. Fallback: design-time DI / parameterized constructor synthesis
@@ -931,11 +1541,11 @@ internal sealed partial class PreviewAssemblyLoader
             for (var p = 0; p < ps.Length; p++)
             {
                 var param = ps[p];
-                if (param.HasDefaultValue)
+                if (param.HasDefaultValue && (param.DefaultValue is not null || !ShouldSynthesizeNonNullForOptionalParameter(param)))
                 {
                     args[p] = param.DefaultValue;
                 }
-                else if (TrySynthesizeValue(param.ParameterType, param.Name, depth: 0, new HashSet<Type>(), out var val))
+                else if (TrySynthesizeValue(param.ParameterType, param.Name, depth: 0, new HashSet<Type>(), bundle, out var val))
                 {
                     args[p] = val;
                 }
@@ -971,16 +1581,60 @@ internal sealed partial class PreviewAssemblyLoader
         return null;
     }
 
+    private static bool ShouldSynthesizeNonNullForOptionalParameter(ParameterInfo param)
+    {
+        return param.ParameterType == typeof(TimeProvider)
+            || param.ParameterType == typeof(IServiceProvider);
+    }
+
+    private static void InjectRuntimeAmbientProperties(WowComponent instance, DesignTimeAmbientServices ambient)
+    {
+        var props = instance.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
+        for (var i = 0; i < props.Length; i++)
+        {
+            var p = props[i];
+            if (!p.CanWrite || p.GetIndexParameters().Length != 0) continue;
+
+            try
+            {
+                if (p.PropertyType == typeof(PortalOverlayManager) && ambient.Overlays is not null && p.GetValue(instance) is null)
+                {
+                    p.SetValue(instance, ambient.Overlays);
+                }
+                else if (p.PropertyType == typeof(FocusManager) && ambient.Focus is not null && p.GetValue(instance) is null)
+                {
+                    p.SetValue(instance, ambient.Focus);
+                }
+                else if (p.PropertyType == typeof(RenderFramePipeline) && ambient.Pipeline is not null && p.GetValue(instance) is null)
+                {
+                    p.SetValue(instance, ambient.Pipeline);
+                }
+            }
+            catch
+            {
+                // Ignore read-guard exceptions on specialized properties.
+            }
+        }
+    }
+
     public static void HydrateDesignTimeProperties(
         WowComponent instance,
         bool applySampleContent,
-        IReadOnlyDictionary<string, object?>? propertyOverrides = null)
+        IReadOnlyDictionary<string, object?>? propertyOverrides = null,
+        DesignTimeAmbientServices? ambient = null)
     {
         var type = instance.GetType();
         var props = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
         var simpleName = StripGenericArity(type.Name);
+        var bundle = ambient?.Bundle;
+        var isTopLevel = ambient?.IsTopLevelTarget ?? false;
 
-        // 1. Hydrate null reactive signals / Task delegates so templates evaluating `.Value` never throw NullReferenceException
+        if (ambient is not null)
+        {
+            InjectRuntimeAmbientProperties(instance, ambient);
+        }
+
+        // 1. Hydrate null reactive signals, required delegates (e.g. KeySelector), and required / parent host objects
         for (var i = 0; i < props.Length; i++)
         {
             var p = props[i];
@@ -991,7 +1645,9 @@ internal sealed partial class PreviewAssemblyLoader
             if (current is not null) continue;
 
             var pt = p.PropertyType;
-            if (TryCreateDefaultSignal(pt, out var sig))
+            var isRequiredMember = p.IsDefined(typeof(RequiredMemberAttribute), inherit: true);
+
+            if (TryCreateDefaultSignal(pt, bundle, out var sig))
             {
                 try { p.SetValue(instance, sig); } catch { }
             }
@@ -999,64 +1655,62 @@ internal sealed partial class PreviewAssemblyLoader
             {
                 try { p.SetValue(instance, (Func<Task>)(static () => Task.CompletedTask)); } catch { }
             }
-        }
-
-        // 2. Seed readable design-time sample text for standalone controls whose default text is blank (e.g., AntButton, ArcButton, AdmButton)
-        if (applySampleContent && instance.DefaultSlot is null)
-        {
-            var isButtonLike = simpleName.Contains("Button", StringComparison.OrdinalIgnoreCase);
-            var isTagLike = simpleName.Contains("Tag", StringComparison.OrdinalIgnoreCase) ||
-                            simpleName.Contains("Badge", StringComparison.OrdinalIgnoreCase);
-            var isInputLike = simpleName.Contains("Input", StringComparison.OrdinalIgnoreCase);
-            var isCardLike = simpleName.Contains("Card", StringComparison.OrdinalIgnoreCase);
-            var isAlertLike = simpleName.Contains("Alert", StringComparison.OrdinalIgnoreCase);
-            var isStandaloneControl = isButtonLike || isTagLike || isInputLike || isCardLike || isAlertLike ||
-                                      simpleName.Contains("Link", StringComparison.OrdinalIgnoreCase) ||
-                                      simpleName.Contains("Title", StringComparison.OrdinalIgnoreCase) ||
-                                      simpleName.Contains("Text", StringComparison.OrdinalIgnoreCase);
-
-            if (isStandaloneControl)
+            else if (typeof(Delegate).IsAssignableFrom(pt) &&
+                     (isRequiredMember ||
+                      string.Equals(p.Name, "KeySelector", StringComparison.Ordinal) ||
+                      string.Equals(p.Name, "TextSelector", StringComparison.Ordinal)))
             {
-                var sampleText = isButtonLike ? "Button"
-                    : isTagLike ? "Tag"
-                    : isAlertLike ? "Informational Alert"
-                    : isCardLike ? simpleName
-                    : simpleName;
-
-                string[] textProps = isInputLike
-                    ? ["Placeholder", "Text"]
-                    : isCardLike
-                        ? ["Title", "Header", "Text"]
-                        : isAlertLike
-                            ? ["Message", "Title", "Text"]
-                            : ["Text", "Label", "Title", "Content"];
-
-                for (var k = 0; k < textProps.Length; k++)
+                if (PreviewDelegateFactory.TryCreate(
+                        pt,
+                        p.Name,
+                        t => TrySynthesizeValue(t, p.Name, 1, new HashSet<Type>(), bundle, out var v) ? v : null,
+                        out var del) &&
+                    del is not null)
                 {
-                    var prop = props.FirstOrDefault(p =>
-                        p.CanWrite && p.CanRead &&
-                        p.PropertyType == typeof(string) &&
-                        string.Equals(p.Name, textProps[k], StringComparison.Ordinal));
-                    if (prop is null) continue;
-
-                    try
-                    {
-                        var existing = prop.GetValue(instance) as string;
-                        if (string.IsNullOrWhiteSpace(existing))
-                        {
-                            prop.SetValue(instance, isInputLike ? "Enter text..." : sampleText);
-                        }
-                        break;
-                    }
-                    catch
-                    {
-                        // Ignore setter failures.
-                    }
+                    try { p.SetValue(instance, del); } catch { }
+                }
+            }
+            else if (isTopLevel &&
+                     !pt.IsValueType &&
+                     pt != typeof(string) &&
+                     pt != type &&
+                     !typeof(Delegate).IsAssignableFrom(pt) &&
+                     !typeof(IEnumerable).IsAssignableFrom(pt) &&
+                     (isRequiredMember || IsLikelyParentHostOrViewModelProperty(p)))
+            {
+                var visiting = new HashSet<Type> { type };
+                if (TrySynthesizeValue(pt, p.Name, depth: 0, visiting, bundle, out var hostObj) && hostObj is not null)
+                {
+                    try { p.SetValue(instance, hostObj); } catch { }
                 }
             }
         }
 
-        // 3. Apply explicit scenario / attribute property overrides last
+        if (applySampleContent)
+        {
+            // 2. Top-level icon enum hydration (e.g. AntIcon / ArcIcon where default(Enum) == 0 == None)
+            if (simpleName.Contains("Icon", StringComparison.OrdinalIgnoreCase))
+            {
+                HydrateDefaultIconEnum(instance, props);
+            }
+
+            // 3. Top-level Overlay / Modal / Dialog / Drawer / Sheet / Popover / Tooltip / Popconfirm / Tour / Toast auto-open
+            if (isTopLevel && IsOverlayComponent(simpleName, props))
+            {
+                HydrateTopLevelOverlay(instance, simpleName, props);
+            }
+
+            // 4. Smart data-driven collection hydration (Options, Items, Tabs, Columns, DataSource, Points, TreeData, etc.)
+            HydrateEmptyCollectionProperties(instance, simpleName, props, propertyOverrides, bundle);
+
+            // 5. Readable sample text/markdown/code for standalone controls whose default text is blank
+            if (instance.DefaultSlot is null)
+            {
+                HydrateStandaloneTextProperties(instance, simpleName, props, isTopLevel);
+            }
+        }
+
+        // 6. Apply explicit scenario / attribute property overrides last (always wins over sample defaults)
         if (propertyOverrides is not null)
         {
             foreach (var kv in propertyOverrides)
@@ -1080,6 +1734,742 @@ internal sealed partial class PreviewAssemblyLoader
                 }
             }
         }
+    }
+
+    private static bool IsLikelyParentHostOrViewModelProperty(PropertyInfo prop)
+    {
+        var name = prop.Name;
+        if (string.Equals(name, "App", StringComparison.Ordinal) ||
+            string.Equals(name, "Host", StringComparison.Ordinal) ||
+            string.Equals(name, "ViewModel", StringComparison.Ordinal) ||
+            string.Equals(name, "Controller", StringComparison.Ordinal) ||
+            string.Equals(name, "Workbench", StringComparison.Ordinal))
+        {
+            return prop.PropertyType.IsClass && !prop.PropertyType.IsAbstract;
+        }
+        return false;
+    }
+
+    private static void HydrateDefaultIconEnum(WowComponent instance, PropertyInfo[] props)
+    {
+        string[] iconPropNames = ["Name", "Icon", "Kind", "Glyph"];
+        for (var k = 0; k < iconPropNames.Length; k++)
+        {
+            var p = props.FirstOrDefault(pr =>
+                pr.CanWrite && pr.CanRead &&
+                pr.PropertyType.IsEnum &&
+                string.Equals(pr.Name, iconPropNames[k], StringComparison.Ordinal));
+            if (p is null) continue;
+
+            try
+            {
+                var cur = p.GetValue(instance);
+                if (cur is not null && Convert.ToInt64(cur, CultureInfo.InvariantCulture) == 0L)
+                {
+                    var vals = Enum.GetValues(p.PropertyType);
+                    for (var v = 0; v < vals.Length; v++)
+                    {
+                        var candidate = vals.GetValue(v);
+                        if (candidate is not null && Convert.ToInt64(candidate, CultureInfo.InvariantCulture) != 0L)
+                        {
+                            p.SetValue(instance, candidate);
+                            return;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore enum conversion issues.
+            }
+        }
+    }
+
+    private static bool IsOverlayComponent(string simpleName, PropertyInfo[] props)
+    {
+        var hasOpenFlag = props.Any(static p =>
+            p.CanWrite &&
+            p.PropertyType == typeof(bool) &&
+            (string.Equals(p.Name, "Open", StringComparison.Ordinal) ||
+             string.Equals(p.Name, "IsOpen", StringComparison.Ordinal) ||
+             string.Equals(p.Name, "Visible", StringComparison.Ordinal)));
+        if (!hasOpenFlag)
+        {
+            return false;
+        }
+
+        if (props.Any(static p => p.PropertyType == typeof(PortalOverlayManager)))
+        {
+            return true;
+        }
+
+        string[] overlayKeywords =
+        [
+            "Modal", "Dialog", "Drawer", "Sheet", "Popover", "Popconfirm",
+            "Tooltip", "HoverCard", "Tour", "Toast", "Popup", "Dropdown", "CommandPalette"
+        ];
+        for (var i = 0; i < overlayKeywords.Length; i++)
+        {
+            if (simpleName.Contains(overlayKeywords[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void HydrateTopLevelOverlay(WowComponent instance, string simpleName, PropertyInfo[] props)
+    {
+        string[] openNames = ["Open", "IsOpen", "Visible"];
+        for (var i = 0; i < openNames.Length; i++)
+        {
+            var openProp = props.FirstOrDefault(p =>
+                p.CanWrite && p.PropertyType == typeof(bool) &&
+                string.Equals(p.Name, openNames[i], StringComparison.Ordinal));
+            if (openProp is not null)
+            {
+                try { openProp.SetValue(instance, true); } catch { }
+                break;
+            }
+        }
+
+        TrySetStringIfBlank(instance, props, ["Title", "Header"], $"{simpleName} Preview");
+        TrySetStringIfBlank(
+            instance,
+            props,
+            ["Description", "BodyText", "Content", "Message", "SubTitle", "Subtitle", "Text"],
+            "Interactive design-time preview content.");
+
+        var isAnchoredTriggerOverlay =
+            simpleName.Contains("Tooltip", StringComparison.OrdinalIgnoreCase) ||
+            simpleName.Contains("Popover", StringComparison.OrdinalIgnoreCase) ||
+            simpleName.Contains("Popconfirm", StringComparison.OrdinalIgnoreCase) ||
+            simpleName.Contains("HoverCard", StringComparison.OrdinalIgnoreCase) ||
+            simpleName.Contains("Dropdown", StringComparison.OrdinalIgnoreCase);
+
+        if (instance.DefaultSlot is null)
+        {
+            if (isAnchoredTriggerOverlay)
+            {
+                instance.DefaultSlot = CreateDesignTimeTriggerPillSlot($"{simpleName} Trigger");
+            }
+            else
+            {
+                instance.DefaultSlot = CreateDesignTimeBodyTextSlot("Design-time portal body content.");
+            }
+        }
+    }
+
+    public static WowSlot CreateDesignTimeTriggerPillSlot(string label)
+    {
+        return (ref ComponentMountContext ctx, NodeId parent, NodeId _, ref DisposableBag _) =>
+        {
+            var pill = ctx.Arena.CreateNode(ElementTag.Button, "<design-time-trigger>");
+            ctx.Arena.AppendChild(parent, pill);
+            StyleResolver.SetInlineStyle(ctx.Arena, pill, new StyleDeclaration
+            {
+                IsFlexRow = true,
+                AlignItems = 2,
+                JustifyContent = 1,
+                Height = 32f,
+                Padding = EdgeInsets.Symmetric(0f, 14f),
+                Background = new ColorRgba(22, 119, 255, 24),
+                Border = EdgeInsets.All(1f),
+                BorderColor = new ColorRgba(22, 119, 255, 140),
+                BorderRadius = 6f,
+                Color = new ColorRgba(22, 119, 255, 255),
+                FontSize = 13f
+            });
+            var txt = ctx.Arena.CreateNode(ElementTag.Text, "<design-time-trigger-text>");
+            ctx.Arena.AppendChild(pill, txt);
+            ctx.Arena.SetText(txt, label);
+        };
+    }
+
+    public static WowSlot CreateDesignTimeBodyTextSlot(string text)
+    {
+        return (ref ComponentMountContext ctx, NodeId parent, NodeId _, ref DisposableBag _) =>
+        {
+            var box = ctx.Arena.CreateNode(ElementTag.Div, "<design-time-slot>");
+            ctx.Arena.AppendChild(parent, box);
+            StyleResolver.SetInlineStyle(ctx.Arena, box, new StyleDeclaration
+            {
+                IsFlexRow = true,
+                AlignItems = 2,
+                Gap = 8f,
+                Padding = EdgeInsets.Symmetric(8f, 12f),
+                Border = EdgeInsets.All(1f),
+                BorderColor = new ColorRgba(128, 128, 128, 72),
+                BorderRadius = 6f,
+                Background = new ColorRgba(22, 119, 255, 16)
+            });
+            var lbl = ctx.Arena.CreateNode(ElementTag.Text, "<design-time-slot-text>");
+            ctx.Arena.AppendChild(box, lbl);
+            ctx.Arena.SetText(lbl, text);
+            StyleResolver.SetInlineStyle(ctx.Arena, lbl, new StyleDeclaration
+            {
+                FontSize = 13f,
+                Color = new ColorRgba(100, 116, 139, 245)
+            });
+        };
+    }
+
+    private static void HydrateEmptyCollectionProperties(
+        WowComponent instance,
+        string componentSimpleName,
+        PropertyInfo[] props,
+        IReadOnlyDictionary<string, object?>? explicitOverrides,
+        LoadedPreviewBundle? bundle)
+    {
+        string? firstSeededKey = null;
+        for (var i = 0; i < props.Length; i++)
+        {
+            var p = props[i];
+            if (!p.CanWrite || !p.CanRead || p.GetIndexParameters().Length != 0) continue;
+            if (!SeedableCollectionPropertyNames.Contains(p.Name)) continue;
+            if (explicitOverrides is not null && explicitOverrides.Keys.Any(k => string.Equals(k, p.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            if (!TryGetCollectionElementType(p.PropertyType, out var elemType) || elemType is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                var current = p.GetValue(instance);
+                if (IsNonEmptyEnumerable(current))
+                {
+                    continue;
+                }
+
+                if (TryBuildSampleCollection(p.PropertyType, elemType, p.Name, componentSimpleName, bundle, out var collection, out var sampleFirstKey) &&
+                    collection is not null)
+                {
+                    p.SetValue(instance, collection);
+                    firstSeededKey ??= sampleFirstKey;
+                }
+            }
+            catch
+            {
+                // Ignore setter validation failures on specialized collection properties.
+            }
+        }
+
+        if (!string.IsNullOrEmpty(firstSeededKey))
+        {
+            TrySetStringIfBlank(instance, props, ["ActiveKey", "SelectedKey", "SelectedValue", "DefaultActiveKey", "DefaultValue"], firstSeededKey!);
+        }
+    }
+
+    private static bool IsNonEmptyEnumerable(object? current)
+    {
+        if (current is null) return false;
+        if (current is ICollection col) return col.Count > 0;
+        if (current is IEnumerable enumerable)
+        {
+            var enumerator = enumerable.GetEnumerator();
+            try
+            {
+                return enumerator.MoveNext();
+            }
+            finally
+            {
+                (enumerator as IDisposable)?.Dispose();
+            }
+        }
+        return false;
+    }
+
+    private static bool TryGetCollectionElementType(Type propType, out Type? elementType)
+    {
+        elementType = null;
+        if (propType == typeof(string)) return false;
+
+        if (propType.IsArray)
+        {
+            elementType = propType.GetElementType();
+            return elementType is not null;
+        }
+
+        if (propType.IsGenericType)
+        {
+            var def = propType.GetGenericTypeDefinition();
+            if (def == typeof(IReadOnlyList<>) ||
+                def == typeof(IList<>) ||
+                def == typeof(List<>) ||
+                def == typeof(IEnumerable<>) ||
+                def == typeof(ICollection<>) ||
+                def == typeof(IReadOnlyCollection<>))
+            {
+                elementType = propType.GetGenericArguments()[0];
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryBuildSampleCollection(
+        Type targetCollectionType,
+        Type elemType,
+        string propName,
+        string componentName,
+        LoadedPreviewBundle? bundle,
+        out object? collection,
+        out string? firstKey)
+    {
+        collection = null;
+        firstKey = null;
+
+        var count = (elemType == typeof(double) || elemType == typeof(float) || elemType == typeof(int)) ? 5 : 3;
+        var listType = typeof(List<>).MakeGenericType(elemType);
+        var list = (IList)Activator.CreateInstance(listType)!;
+
+        for (var idx = 1; idx <= count; idx++)
+        {
+            if (!TrySynthesizeSampleItem(elemType, idx, propName, componentName, bundle, out var item, out var itemKey) || item is null)
+            {
+                break;
+            }
+            list.Add(item);
+            if (idx == 1)
+            {
+                firstKey = itemKey;
+            }
+        }
+
+        if (list.Count == 0)
+        {
+            return false;
+        }
+
+        if (targetCollectionType.IsArray)
+        {
+            var arr = Array.CreateInstance(elemType, list.Count);
+            list.CopyTo(arr, 0);
+            collection = arr;
+            return true;
+        }
+
+        if (targetCollectionType.IsAssignableFrom(listType))
+        {
+            collection = list;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TrySynthesizeSampleItem(
+        Type elemType,
+        int index,
+        string collectionPropName,
+        string componentName,
+        LoadedPreviewBundle? bundle,
+        out object? item,
+        out string? extractedKey)
+    {
+        item = null;
+        extractedKey = null;
+
+        string[] sampleLabels = ["Overview", "Analytics", "Settings", "Activity", "Reports"];
+        double[] sampleNumbers = [38.0, 74.0, 56.0, 88.0, 62.0];
+        var label = sampleLabels[(index - 1) % sampleLabels.Length];
+        var num = sampleNumbers[(index - 1) % sampleNumbers.Length];
+        var key = $"item-{index}";
+
+        if (elemType == typeof(string))
+        {
+            item = label;
+            extractedKey = label;
+            return true;
+        }
+        if (elemType == typeof(double))
+        {
+            item = num;
+            return true;
+        }
+        if (elemType == typeof(float))
+        {
+            item = (float)num;
+            return true;
+        }
+        if (elemType == typeof(int))
+        {
+            item = (int)num;
+            return true;
+        }
+        if (elemType.IsEnum)
+        {
+            var vals = Enum.GetValues(elemType);
+            if (vals.Length == 0) return false;
+            item = vals.GetValue((index - 1) % vals.Length);
+            extractedKey = item?.ToString();
+            return item is not null;
+        }
+
+        if (elemType.IsInterface || elemType.IsAbstract || elemType.ContainsGenericParameters)
+        {
+            return false;
+        }
+
+        var elemName = StripGenericArity(elemType.Name);
+        var nounPrefix = elemName.Contains("Column", StringComparison.OrdinalIgnoreCase) ? "Column"
+            : elemName.Contains("Tab", StringComparison.OrdinalIgnoreCase) ? "Tab"
+            : elemName.Contains("Step", StringComparison.OrdinalIgnoreCase) ? "Step"
+            : elemName.Contains("Node", StringComparison.OrdinalIgnoreCase) || elemName.Contains("Tree", StringComparison.OrdinalIgnoreCase) ? "Node"
+            : elemName.Contains("Point", StringComparison.OrdinalIgnoreCase) || componentName.Contains("Chart", StringComparison.OrdinalIgnoreCase) ? "Q"
+            : "Option";
+
+        var displayLabel = nounPrefix == "Q" ? $"Q{index}" : $"{nounPrefix} {index} ({label})";
+        if (elemName.Contains("Column", StringComparison.OrdinalIgnoreCase) ||
+            elemName.Contains("Tab", StringComparison.OrdinalIgnoreCase) ||
+            elemName.Contains("Option", StringComparison.OrdinalIgnoreCase) ||
+            elemName.Contains("Breadcrumb", StringComparison.OrdinalIgnoreCase))
+        {
+            displayLabel = nounPrefix == "Option" ? label : $"{nounPrefix} {index}";
+        }
+
+        // Prefer parameterized record/data constructor when available, else default constructor + property hydration
+        var ctors = elemType.GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+            .OrderByDescending(static c => c.GetParameters().Length)
+            .ToArray();
+
+        object? created = null;
+        if (ctors.Length == 0 && elemType.IsValueType)
+        {
+            created = Activator.CreateInstance(elemType);
+        }
+        else
+        {
+            for (var c = 0; c < ctors.Length && created is null; c++)
+            {
+                var ps = ctors[c].GetParameters();
+                var args = new object?[ps.Length];
+                var ok = true;
+                for (var p = 0; p < ps.Length; p++)
+                {
+                    if (!TryResolveSampleMemberValue(ps[p].ParameterType, ps[p].Name ?? string.Empty, ps[p].HasDefaultValue, ps[p].DefaultValue, index, key, displayLabel, num, elemName, bundle, out args[p]))
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (!ok) continue;
+                try
+                {
+                    created = ctors[c].Invoke(args);
+                }
+                catch
+                {
+                    // Try simpler constructor.
+                }
+            }
+        }
+
+        if (created is null)
+        {
+            return false;
+        }
+
+        // Populate writable/init properties on records/POCOs (e.g. AntTableColumn<TRow> { Key, Title, TextSelector })
+        var props = elemType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+        for (var i = 0; i < props.Length; i++)
+        {
+            var pr = props[i];
+            if (!pr.CanWrite || pr.GetIndexParameters().Length != 0) continue;
+
+            var isRequired = pr.IsDefined(typeof(RequiredMemberAttribute), inherit: true);
+            object? curVal = null;
+            if (pr.CanRead)
+            {
+                try { curVal = pr.GetValue(created); } catch { }
+            }
+
+            var needsSeed = isRequired
+                || (pr.PropertyType == typeof(string) && string.IsNullOrEmpty(curVal as string) && IsPrimaryItemStringMember(pr.Name))
+                || (IsNumericType(pr.PropertyType) && IsPrimaryItemMetricMember(pr.Name, elemName) && Convert.ToDouble(curVal ?? 0, CultureInfo.InvariantCulture) == 0.0)
+                || (typeof(Delegate).IsAssignableFrom(pr.PropertyType) && curVal is null && pr.Name.Contains("Selector", StringComparison.OrdinalIgnoreCase));
+
+            if (!needsSeed) continue;
+
+            if (TryResolveSampleMemberValue(pr.PropertyType, pr.Name, hasDefault: false, defaultValue: null, index, key, displayLabel, num, elemName, bundle, out var propVal))
+            {
+                try { pr.SetValue(created, propVal); } catch { }
+            }
+        }
+
+        // Read back the actual key/value assigned so ActiveKey/SelectedValue matches
+        var keyProp = props.FirstOrDefault(static p =>
+            p.CanRead && p.PropertyType == typeof(string) &&
+            (string.Equals(p.Name, "Key", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(p.Name, "Value", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(p.Name, "Id", StringComparison.OrdinalIgnoreCase)));
+        if (keyProp is not null)
+        {
+            try { extractedKey = keyProp.GetValue(created) as string; } catch { }
+        }
+        extractedKey ??= key;
+        item = created;
+        return true;
+    }
+
+    private static bool IsPrimaryItemStringMember(string name)
+        => string.Equals(name, "Key", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, "Id", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, "Value", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, "Label", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, "Title", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, "Text", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, "Header", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, "Name", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, "Content", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(name, "Description", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPrimaryItemMetricMember(string name, string elemTypeName)
+    {
+        if (elemTypeName.Contains("Column", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(name, "Width", StringComparison.OrdinalIgnoreCase))
+        {
+            return false; // Leave 0f so table columns flex-grow evenly
+        }
+
+        return string.Equals(name, "Value", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Y", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Amount", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Count", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Percent", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsNumericType(Type t)
+        => t == typeof(double) || t == typeof(float) || t == typeof(int) || t == typeof(long) || t == typeof(decimal);
+
+    private static bool TryResolveSampleMemberValue(
+        Type memberType,
+        string memberName,
+        bool hasDefault,
+        object? defaultValue,
+        int index,
+        string key,
+        string displayLabel,
+        double numericMetric,
+        string elemTypeName,
+        LoadedPreviewBundle? bundle,
+        out object? value)
+    {
+        if (memberType == typeof(string))
+        {
+            if (string.Equals(memberName, "Key", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "Id", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "Value", StringComparison.OrdinalIgnoreCase))
+            {
+                value = key;
+                return true;
+            }
+            if (string.Equals(memberName, "Label", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "Title", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "Header", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "Text", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "Name", StringComparison.OrdinalIgnoreCase))
+            {
+                value = displayLabel;
+                return true;
+            }
+            if (string.Equals(memberName, "Description", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "Subtitle", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "SubTitle", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "Summary", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(memberName, "Content", StringComparison.OrdinalIgnoreCase))
+            {
+                value = $"Sample item #{index}";
+                return true;
+            }
+            if (hasDefault)
+            {
+                value = defaultValue;
+                return true;
+            }
+            value = displayLabel;
+            return true;
+        }
+
+        if (memberType == typeof(bool))
+        {
+            if (memberName.Contains("Disable", StringComparison.OrdinalIgnoreCase) ||
+                memberName.Contains("Load", StringComparison.OrdinalIgnoreCase) ||
+                memberName.Contains("Danger", StringComparison.OrdinalIgnoreCase))
+            {
+                value = false;
+                return true;
+            }
+            if (memberName.Contains("Select", StringComparison.OrdinalIgnoreCase) ||
+                memberName.Contains("Active", StringComparison.OrdinalIgnoreCase) ||
+                memberName.Contains("Expand", StringComparison.OrdinalIgnoreCase))
+            {
+                value = index == 1;
+                return true;
+            }
+            value = hasDefault && defaultValue is bool db && db;
+            return true;
+        }
+
+        if (IsNumericType(memberType))
+        {
+            var rawNum = IsPrimaryItemMetricMember(memberName, elemTypeName)
+                ? numericMetric
+                : (string.Equals(memberName, "Index", StringComparison.OrdinalIgnoreCase) ? index - 1 : 0.0);
+            if (hasDefault && defaultValue is not null && !IsPrimaryItemMetricMember(memberName, elemTypeName))
+            {
+                value = defaultValue;
+                return true;
+            }
+            value = Convert.ChangeType(rawNum, memberType, CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        if (typeof(Delegate).IsAssignableFrom(memberType))
+        {
+            if (memberName.Contains("Filter", StringComparison.OrdinalIgnoreCase) && Nullable.GetUnderlyingType(memberType) is null && hasDefault)
+            {
+                value = defaultValue;
+                return true;
+            }
+            if (PreviewDelegateFactory.TryCreate(
+                    memberType,
+                    memberName,
+                    t => TrySynthesizeValue(t, memberName, 1, new HashSet<Type>(), bundle, out var v) ? v : null,
+                    out var del))
+            {
+                value = del;
+                return true;
+            }
+        }
+
+        if (hasDefault)
+        {
+            value = defaultValue;
+            return true;
+        }
+
+        return TrySynthesizeValue(memberType, memberName, depth: 1, new HashSet<Type>(), bundle, out value);
+    }
+
+    private static void HydrateStandaloneTextProperties(
+        WowComponent instance,
+        string simpleName,
+        PropertyInfo[] props,
+        bool isTopLevel)
+    {
+        // Markdown & Code viewer components
+        if (TrySetStringIfBlank(
+                instance,
+                props,
+                ["Markdown"],
+                "### Live Markdown Preview\n- **Zero-reflection** incremental AST\n- Inline `code` and GFM support"))
+        {
+            return;
+        }
+
+        if (TrySetStringIfBlank(
+                instance,
+                props,
+                ["Code"],
+                "var count = new Signal<int>(42);\nConsole.WriteLine(count.Value);"))
+        {
+            return;
+        }
+
+        if (simpleName.Contains("Address", StringComparison.OrdinalIgnoreCase) &&
+            TrySetStringIfBlank(instance, props, ["Address", "Value"], "0x71C7656EC7ab88b098defB751B7401B5f6d8976F"))
+        {
+            return;
+        }
+
+        var isButtonLike = simpleName.Contains("Button", StringComparison.OrdinalIgnoreCase);
+        var isTagLike = simpleName.Contains("Tag", StringComparison.OrdinalIgnoreCase) ||
+                        simpleName.Contains("Badge", StringComparison.OrdinalIgnoreCase);
+        var isInputLike = simpleName.Contains("Input", StringComparison.OrdinalIgnoreCase) ||
+                          simpleName.Contains("Field", StringComparison.OrdinalIgnoreCase) ||
+                          simpleName.Contains("Textarea", StringComparison.OrdinalIgnoreCase) ||
+                          simpleName.Contains("Search", StringComparison.OrdinalIgnoreCase) ||
+                          simpleName.Contains("Select", StringComparison.OrdinalIgnoreCase) ||
+                          simpleName.Contains("Picker", StringComparison.OrdinalIgnoreCase) ||
+                          simpleName.Contains("Mentions", StringComparison.OrdinalIgnoreCase) ||
+                          simpleName.Contains("AutoComplete", StringComparison.OrdinalIgnoreCase);
+        var isCardLike = simpleName.Contains("Card", StringComparison.OrdinalIgnoreCase);
+        var isAlertLike = simpleName.Contains("Alert", StringComparison.OrdinalIgnoreCase) ||
+                          simpleName.Contains("Result", StringComparison.OrdinalIgnoreCase) ||
+                          simpleName.Contains("Banner", StringComparison.OrdinalIgnoreCase);
+
+        if (isInputLike)
+        {
+            TrySetStringIfBlank(instance, props, ["Placeholder", "Label", "Text"], "Enter text...");
+            return;
+        }
+
+        var isKnownTextControl = isButtonLike || isTagLike || isCardLike || isAlertLike ||
+                                 simpleName.Contains("Link", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Title", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Text", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Paragraph", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Divider", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Checkbox", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Radio", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Switch", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("FormItem", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Avatar", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Empty", StringComparison.OrdinalIgnoreCase) ||
+                                 simpleName.Contains("Bubble", StringComparison.OrdinalIgnoreCase);
+
+        if (!isKnownTextControl && !isTopLevel)
+        {
+            return;
+        }
+
+        var sampleText = isButtonLike ? "Button"
+            : isTagLike ? "Tag"
+            : isAlertLike ? "Informational Alert"
+            : simpleName.Contains("Paragraph", StringComparison.OrdinalIgnoreCase) ? "Sample paragraph typography rendered in WowUI Live Preview."
+            : simpleName.Contains("Avatar", StringComparison.OrdinalIgnoreCase) ? "WU"
+            : simpleName;
+
+        string[] textProps = isCardLike
+            ? ["Title", "Header", "Text", "Description"]
+            : isAlertLike
+                ? ["Message", "Title", "SubTitle", "Description", "Text"]
+                : ["Text", "Label", "Title", "Content", "Description", "Header"];
+
+        TrySetStringIfBlank(instance, props, textProps, sampleText);
+    }
+
+    private static bool TrySetStringIfBlank(WowComponent instance, PropertyInfo[] props, string[] candidateNames, string fallbackText)
+    {
+        for (var k = 0; k < candidateNames.Length; k++)
+        {
+            var prop = props.FirstOrDefault(p =>
+                p.CanWrite && p.CanRead &&
+                p.PropertyType == typeof(string) &&
+                string.Equals(p.Name, candidateNames[k], StringComparison.Ordinal));
+            if (prop is null) continue;
+
+            try
+            {
+                var existing = prop.GetValue(instance) as string;
+                if (string.IsNullOrWhiteSpace(existing))
+                {
+                    prop.SetValue(instance, fallbackText);
+                }
+                return true;
+            }
+            catch
+            {
+                // Ignore setter failures.
+            }
+        }
+        return false;
     }
 
     public static bool TryConvertPropertyValue(object? rawValue, Type targetType, out object? converted)
@@ -1140,7 +2530,7 @@ internal sealed partial class PreviewAssemblyLoader
 
         if (underlying.IsEnum)
         {
-            var member = str.Contains('.') ? str[(str.LastIndexOf('.') + 1)..] : str;
+            var member = str.Contains('.', StringComparison.Ordinal) ? str[(str.LastIndexOf('.') + 1)..] : str;
             try
             {
                 converted = Enum.Parse(underlying, member, ignoreCase: true);
@@ -1153,17 +2543,17 @@ internal sealed partial class PreviewAssemblyLoader
             }
         }
 
-        if (underlying == typeof(int) && double.TryParse(str, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var di))
+        if (underlying == typeof(int) && double.TryParse(str, NumberStyles.Float, CultureInfo.InvariantCulture, out var di))
         {
             converted = (int)Math.Round(di);
             return true;
         }
-        if (underlying == typeof(float) && float.TryParse(str.TrimEnd('p', 'x', 'f', 'F'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f))
+        if (underlying == typeof(float) && float.TryParse(str.TrimEnd('p', 'x', 'f', 'F'), NumberStyles.Float, CultureInfo.InvariantCulture, out var f))
         {
             converted = f;
             return true;
         }
-        if (underlying == typeof(double) && double.TryParse(str.TrimEnd('p', 'x', 'd', 'D'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d))
+        if (underlying == typeof(double) && double.TryParse(str.TrimEnd('p', 'x', 'd', 'D'), NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
         {
             converted = d;
             return true;
@@ -1201,31 +2591,56 @@ internal sealed partial class PreviewAssemblyLoader
 
     private static Type SelectGenericTypeArgument(Type genericParam)
     {
+        var constraints = genericParam.GetGenericParameterConstraints();
+
+        // 1. Check `where TEnum : struct, Enum` BEFORE `NotNullableValueTypeConstraint`!
+        for (var i = 0; i < constraints.Length; i++)
+        {
+            if (constraints[i] == typeof(Enum))
+            {
+                return typeof(PreviewSampleOption);
+            }
+        }
+
+        // 2. Concrete base class constraint
+        for (var i = 0; i < constraints.Length; i++)
+        {
+            var c = constraints[i];
+            if (!c.IsInterface && !c.IsAbstract && c != typeof(ValueType) && c != typeof(object) && c != typeof(Enum))
+            {
+                return c;
+            }
+        }
+
         var attrs = genericParam.GenericParameterAttributes;
         if ((attrs & GenericParameterAttributes.NotNullableValueTypeConstraint) != 0)
         {
             return typeof(int);
         }
 
-        var constraints = genericParam.GetGenericParameterConstraints();
-        for (var i = 0; i < constraints.Length; i++)
-        {
-            var c = constraints[i];
-            if (!c.IsInterface && !c.IsAbstract && c != typeof(ValueType) && c != typeof(object))
-            {
-                return c;
-            }
-        }
-
         if ((attrs & GenericParameterAttributes.DefaultConstructorConstraint) != 0)
         {
-            return typeof(object);
+            return ConstraintsSatisfiedBy(constraints, typeof(PreviewSampleRecord))
+                ? typeof(PreviewSampleRecord)
+                : typeof(object);
         }
 
         return typeof(string);
     }
 
-    private static bool TryCreateDefaultSignal(Type signalType, out object? instance)
+    private static bool ConstraintsSatisfiedBy(Type[] constraints, Type candidate)
+    {
+        for (var i = 0; i < constraints.Length; i++)
+        {
+            if (!constraints[i].IsAssignableFrom(candidate))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool TryCreateDefaultSignal(Type signalType, LoadedPreviewBundle? bundle, out object? instance)
     {
         instance = null;
         if (!signalType.IsGenericType) return false;
@@ -1233,7 +2648,7 @@ internal sealed partial class PreviewAssemblyLoader
         if (def != typeof(Signal<>) && def != typeof(IReadOnlySignal<>)) return false;
 
         var elemType = signalType.GetGenericArguments()[0];
-        TrySynthesizeValue(elemType, null, depth: 0, new HashSet<Type>(), out var innerVal);
+        TrySynthesizeValue(elemType, null, depth: 0, new HashSet<Type>(), bundle, out var innerVal);
         try
         {
             var concrete = typeof(Signal<>).MakeGenericType(elemType);
@@ -1261,11 +2676,127 @@ internal sealed partial class PreviewAssemblyLoader
         }
     }
 
+    private static bool TryCreateDefaultR3ReactiveValue(Type targetType, LoadedPreviewBundle? bundle, out object? instance)
+    {
+        instance = null;
+        if (!targetType.IsGenericType) return false;
+        var def = targetType.GetGenericTypeDefinition();
+        var elemType = targetType.GetGenericArguments()[0];
+
+        if (def == typeof(R3.ReactiveProperty<>) || def == typeof(R3.ReadOnlyReactiveProperty<>))
+        {
+            TrySynthesizeValue(elemType, null, depth: 1, new HashSet<Type>(), bundle, out var innerVal);
+            try
+            {
+                var concrete = typeof(R3.ReactiveProperty<>).MakeGenericType(elemType);
+                instance = Activator.CreateInstance(concrete, innerVal);
+                return instance is not null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        if (def == typeof(R3.BindableReactiveProperty<>))
+        {
+            TrySynthesizeValue(elemType, null, depth: 1, new HashSet<Type>(), bundle, out var innerVal);
+            try
+            {
+                instance = Activator.CreateInstance(targetType, innerVal);
+                return instance is not null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        if (def == typeof(R3.Observable<>))
+        {
+            try
+            {
+                var emptyMethod = typeof(R3.Observable)
+                    .GetMethods(BindingFlags.Public | BindingFlags.Static)
+                    .FirstOrDefault(static m => m.Name == "Empty" && m.IsGenericMethodDefinition && m.GetParameters().Length == 0);
+                instance = emptyMethod?.MakeGenericMethod(elemType).Invoke(null, null);
+                return instance is not null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryResolveStaticSingleton(Type type, out object? value)
+    {
+        value = null;
+        if (type == typeof(TimeProvider))
+        {
+            value = TimeProvider.System;
+            return true;
+        }
+        if (type == typeof(IClipboard))
+        {
+            value = new InMemoryClipboard();
+            return true;
+        }
+        if (type == typeof(IFileDialogService))
+        {
+            value = new InMemoryFileDialogService();
+            return true;
+        }
+        if (type == typeof(CultureInfo))
+        {
+            value = CultureInfo.InvariantCulture;
+            return true;
+        }
+
+        string[] singletonMemberNames = ["System", "Default", "Instance", "Shared", "Empty", "Null", "InvariantCulture"];
+        for (var i = 0; i < singletonMemberNames.Length; i++)
+        {
+            try
+            {
+                var prop = type.GetProperty(singletonMemberNames[i], BindingFlags.Public | BindingFlags.Static);
+                if (prop is not null && prop.CanRead && prop.GetIndexParameters().Length == 0 && type.IsAssignableFrom(prop.PropertyType))
+                {
+                    var v = prop.GetValue(null);
+                    if (v is not null)
+                    {
+                        value = v;
+                        return true;
+                    }
+                }
+
+                var field = type.GetField(singletonMemberNames[i], BindingFlags.Public | BindingFlags.Static);
+                if (field is not null && type.IsAssignableFrom(field.FieldType))
+                {
+                    var v = field.GetValue(null);
+                    if (v is not null)
+                    {
+                        value = v;
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore static property evaluation errors.
+            }
+        }
+
+        return false;
+    }
+
     private static bool TrySynthesizeValue(
         Type type,
         string? paramName,
         int depth,
         HashSet<Type> visiting,
+        LoadedPreviewBundle? bundle,
         out object? value)
     {
         value = null;
@@ -1284,27 +2815,49 @@ internal sealed partial class PreviewAssemblyLoader
             return true;
         }
 
+        if (type == typeof(CancellationToken))
+        {
+            value = CancellationToken.None;
+            return true;
+        }
+
         if (type == typeof(IServiceProvider))
         {
-            value = new DesignTimeServiceProvider();
+            value = new DesignTimeServiceProvider(bundle);
             return true;
         }
 
-        if (type == typeof(Action))
+        if (TryResolveStaticSingleton(type, out var singleton))
         {
-            value = (Action)(static () => { });
+            value = singleton;
             return true;
         }
 
-        if (type == typeof(Func<Task>))
-        {
-            value = (Func<Task>)(static () => Task.CompletedTask);
-            return true;
-        }
-
-        if (TryCreateDefaultSignal(type, out var sig))
+        if (TryCreateDefaultSignal(type, bundle, out var sig))
         {
             value = sig;
+            return true;
+        }
+
+        if (TryCreateDefaultR3ReactiveValue(type, bundle, out var r3Val))
+        {
+            value = r3Val;
+            return true;
+        }
+
+        if (typeof(Delegate).IsAssignableFrom(type))
+        {
+            if (PreviewDelegateFactory.TryCreate(
+                    type,
+                    paramName,
+                    t => TrySynthesizeValue(t, paramName, depth + 1, new HashSet<Type>(visiting), bundle, out var v) ? v : null,
+                    out var del) &&
+                del is not null)
+            {
+                value = del;
+                return true;
+            }
+            value = null;
             return true;
         }
 
@@ -1331,8 +2884,63 @@ internal sealed partial class PreviewAssemblyLoader
             }
         }
 
-        if (type.IsInterface || type.IsAbstract || typeof(Delegate).IsAssignableFrom(type))
+        // Empty generic collection interfaces (IReadOnlyList<T>, IEnumerable<T>, IList<T>, IDictionary<K,V>)
+        if (type.IsGenericType && (type.IsInterface || type.IsAbstract))
         {
+            var def = type.GetGenericTypeDefinition();
+            var gArgs = type.GetGenericArguments();
+            if (gArgs.Length == 1 &&
+                (def == typeof(IEnumerable<>) ||
+                 def == typeof(IReadOnlyList<>) ||
+                 def == typeof(IReadOnlyCollection<>) ||
+                 def == typeof(IList<>) ||
+                 def == typeof(ICollection<>)))
+            {
+                value = Activator.CreateInstance(typeof(List<>).MakeGenericType(gArgs[0]));
+                return true;
+            }
+            if (gArgs.Length == 2 &&
+                (def == typeof(IReadOnlyDictionary<,>) || def == typeof(IDictionary<,>)))
+            {
+                value = Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(gArgs[0], gArgs[1]));
+                return true;
+            }
+        }
+
+        if (type.IsInterface || type.IsAbstract)
+        {
+            // 1. Check indexed concrete implementations across loaded & shared assemblies
+            if (bundle is not null &&
+                bundle.GetMetadataIndex().ConcreteServiceImplementations.TryGetValue(type, out var concreteImpl) &&
+                visiting.Add(type))
+            {
+                try
+                {
+                    if (TrySynthesizeValue(concreteImpl, paramName, depth + 1, visiting, bundle, out var implInstance) &&
+                        implInstance is not null)
+                    {
+                        value = implInstance;
+                        return true;
+                    }
+                }
+                finally
+                {
+                    visiting.Remove(type);
+                }
+            }
+
+            // 2. Fallback to safe DispatchProxy for non-collectible public interfaces so calls never NullReferenceException
+            if (type.IsInterface &&
+                PreviewInterfaceDispatchProxy.TryCreate(
+                    type,
+                    t => TrySynthesizeValue(t, null, depth + 1, new HashSet<Type>(), bundle, out var v) ? v : null,
+                    out var proxy) &&
+                proxy is not null)
+            {
+                value = proxy;
+                return true;
+            }
+
             value = null;
             return true;
         }
@@ -1348,8 +2956,15 @@ internal sealed partial class PreviewAssemblyLoader
             var defaultCtor = FindBestDefaultConstructor(type);
             if (defaultCtor is not null)
             {
-                value = defaultCtor.Invoke(BuildDefaultArguments(defaultCtor.GetParameters()));
-                return true;
+                try
+                {
+                    value = defaultCtor.Invoke(BuildDefaultArguments(defaultCtor.GetParameters()));
+                    return true;
+                }
+                catch
+                {
+                    // Fall through to full synthesis.
+                }
             }
 
             var ctors = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
@@ -1362,11 +2977,11 @@ internal sealed partial class PreviewAssemblyLoader
                 var ok = true;
                 for (var p = 0; p < ps.Length; p++)
                 {
-                    if (ps[p].HasDefaultValue)
+                    if (ps[p].HasDefaultValue && (ps[p].DefaultValue is not null || !ShouldSynthesizeNonNullForOptionalParameter(ps[p])))
                     {
                         args[p] = ps[p].DefaultValue;
                     }
-                    else if (TrySynthesizeValue(ps[p].ParameterType, ps[p].Name, depth + 1, visiting, out var argVal))
+                    else if (TrySynthesizeValue(ps[p].ParameterType, ps[p].Name, depth + 1, visiting, bundle, out var argVal))
                     {
                         args[p] = argVal;
                     }
@@ -1398,10 +3013,10 @@ internal sealed partial class PreviewAssemblyLoader
         }
     }
 
-    private sealed class DesignTimeServiceProvider : IServiceProvider
+    private sealed class DesignTimeServiceProvider(LoadedPreviewBundle? bundle) : IServiceProvider
     {
         public object? GetService(Type serviceType)
-            => TrySynthesizeValue(serviceType, null, depth: 0, new HashSet<Type>(), out var val) ? val : null;
+            => TrySynthesizeValue(serviceType, null, depth: 0, new HashSet<Type>(), bundle, out var val) ? val : null;
     }
 
     public static void ApplyThemesToMountedTree(
@@ -1425,7 +3040,10 @@ internal sealed partial class PreviewAssemblyLoader
     {
         if (components.Count == 0) return;
 
-        // 1. Register full AntDesign / ArcDesign / AntDesign.Mobile / Web3 / X registries if loaded
+        // Publish ambient theme on the arena so dynamically mounted (@if/@for/slot/tab-switch) IThemeableComponent children style automatically
+        ThemeAmbient.Publish(arena, in theme, styleCache);
+
+        // 1. Register full AntDesign / ArcDesign / AntDesign.Mobile / Web3 / X cached stylesheets without redundant ResolveTree passes
         ApplyAllKnownLibraryThemes(bundle, arena, hostRoot, in theme, styleCache);
 
         // 2. Recursively invoke ApplyTheme on every mounted component and its child components
@@ -1435,11 +3053,10 @@ internal sealed partial class PreviewAssemblyLoader
             InvokeComponentApplyThemeRecursive(components[i], arena, in theme, styleCache, visited);
         }
 
-        // 3. Also register scoped stylesheets for any active ScopeId in the arena (covers slot/@for/@if child components
-        //    mounted via MountScopedChild that are not listed in MountedChildren).
+        // 3. O(activeScopes) lookup for any active ScopeId in the arena not yet registered
         RegisterActiveScopeStyleSheets(bundle, arena, hostRoot, in theme);
 
-        // 4. Final single pass to ensure computed styles settle cleanly
+        // 4. Single final pass to settle computed styles across hostRoot (including any PortalOverlayManager layer!)
         StyleResolver.ResolveTree(arena, hostRoot);
     }
 
@@ -1450,47 +3067,44 @@ internal sealed partial class PreviewAssemblyLoader
         in ResolvedTheme theme,
         StyleSheetCache styleCache)
     {
-        TryInvokeFullThemeRegistry(bundle, "WowUI.AntDesign.AntdFullThemeRegistry", "ApplyFullTheme", arena, hostRoot, in theme, styleCache);
-        TryInvokeFullThemeRegistry(bundle, "WowUI.ArcDesign.ArcFullThemeRegistry", "ApplyFullTheme", arena, hostRoot, in theme, styleCache);
-        TryInvokeFullThemeRegistry(bundle, "WowUI.AntDesign.X.XThemeRegistry", "ApplyTheme", arena, hostRoot, in theme, styleCache);
-        TryInvokeFullThemeRegistry(bundle, "WowUI.AntDesign.Web3.Web3ThemeRegistry", "ApplyWeb3Theme", arena, hostRoot, in theme, styleCache);
-        TryInvokeAdmThemeRegistry(bundle, arena, in theme, styleCache);
-    }
-
-    private static void TryInvokeAdmThemeRegistry(
-        LoadedPreviewBundle bundle,
-        NodeArena arena,
-        in ResolvedTheme theme,
-        StyleSheetCache styleCache)
-    {
-        foreach (var asm in bundle.LoadedAssemblies)
+        var registries = bundle.GetMetadataIndex().ThemeRegistries;
+        for (var i = 0; i < registries.Count; i++)
         {
-            var regType = asm.GetType("WowUI.AntDesign.Mobile.AdmThemeRegistry", throwOnError: false);
-            if (regType is null) continue;
+            var entry = registries[i];
+            var ps = entry.Method.GetParameters();
+            var args = new object?[ps.Length];
 
-            var methods = regType.GetMethods(BindingFlags.Public | BindingFlags.Static);
-            for (var i = 0; i < methods.Length; i++)
+            if (entry.IsRegisterSheetsOnly || entry.IsAdmSignature)
             {
-                var m = methods[i];
-                if (!string.Equals(m.Name, "RegisterAllWowUiSheets", StringComparison.Ordinal)) continue;
-                var ps = m.GetParameters();
-                if (ps.Length >= 3 &&
-                    ps[0].ParameterType == typeof(NodeArena) &&
-                    UnwrapByRef(ps[1].ParameterType) == typeof(ResolvedTheme) &&
-                    ps[2].ParameterType == typeof(StyleSheetCache))
+                args[0] = arena;
+                args[1] = theme;
+                args[2] = styleCache;
+                for (var k = 3; k < ps.Length; k++)
                 {
-                    var args = new object?[ps.Length];
-                    args[0] = arena;
-                    args[1] = theme;
-                    args[2] = styleCache;
-                    for (var k = 3; k < ps.Length; k++)
-                    {
-                        var pt = UnwrapByRef(ps[k].ParameterType);
-                        args[k] = ps[k].HasDefaultValue ? ps[k].DefaultValue : (pt.IsValueType ? Activator.CreateInstance(pt) : null);
-                    }
-                    try { m.Invoke(null, args); } catch { }
-                    return;
+                    var pt = UnwrapByRef(ps[k].ParameterType);
+                    args[k] = ps[k].HasDefaultValue ? ps[k].DefaultValue : (pt.IsValueType ? Activator.CreateInstance(pt) : null);
                 }
+            }
+            else
+            {
+                args[0] = arena;
+                args[1] = hostRoot;
+                args[2] = theme;
+                args[3] = styleCache;
+                for (var k = 4; k < ps.Length; k++)
+                {
+                    var pt = UnwrapByRef(ps[k].ParameterType);
+                    args[k] = ps[k].HasDefaultValue ? ps[k].DefaultValue : (pt.IsValueType ? Activator.CreateInstance(pt) : null);
+                }
+            }
+
+            try
+            {
+                entry.Method.Invoke(null, args);
+            }
+            catch
+            {
+                // Ignore optional theme registry mismatches.
             }
         }
     }
@@ -1501,7 +3115,9 @@ internal sealed partial class PreviewAssemblyLoader
         NodeId hostRoot,
         in ResolvedTheme theme)
     {
-        var activeScopes = new HashSet<ushort>();
+        var scopeGenerators = bundle.GetMetadataIndex().ScopeStyleGenerators;
+        if (scopeGenerators.Count == 0) return;
+
         var stack = new Stack<NodeId>(32);
         stack.Push(hostRoot);
         while (stack.Count > 0)
@@ -1509,75 +3125,23 @@ internal sealed partial class PreviewAssemblyLoader
             var cur = stack.Pop();
             if (!arena.IsAlive(cur)) continue;
             var scopeId = StyleResolver.GetNodeScope(arena, cur);
-            if (scopeId != 0)
+            if (scopeId != 0 &&
+                !StyleResolver.HasScopedStyleSheet(arena, scopeId) &&
+                scopeGenerators.TryGetValue(scopeId, out var gen))
             {
-                activeScopes.Add(scopeId);
-            }
-            var child = arena.GetTopology(cur).FirstChild;
-            while (!child.IsNone)
-            {
-                stack.Push(child);
-                child = arena.GetTopology(child).NextSibling;
-            }
-        }
-
-        if (activeScopes.Count == 0) return;
-
-        foreach (var asm in bundle.LoadedAssemblies)
-        {
-            var types = GetLoadableTypes(asm);
-            for (var i = 0; i < types.Count; i++)
-            {
-                var t = types[i];
-                if (t.IsAbstract || t.ContainsGenericParameters || !typeof(WowComponent).IsAssignableFrom(t))
-                {
-                    continue;
-                }
-
-                var styleKeyField = t.GetField("StyleKey", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-                if (styleKeyField is null || styleKeyField.FieldType != typeof(ComponentStyleKey))
-                {
-                    continue;
-                }
-
-                ComponentStyleKey styleKey;
                 try
                 {
-                    styleKey = (ComponentStyleKey)styleKeyField.GetValue(null)!;
-                }
-                catch
-                {
-                    continue;
-                }
-
-                if (!activeScopes.Contains(styleKey.ScopeId) || StyleResolver.HasScopedStyleSheet(arena, styleKey.ScopeId))
-                {
-                    continue;
-                }
-
-                var genMethod = t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-                    .FirstOrDefault(static m =>
-                        string.Equals(m.Name, "GenerateStyles", StringComparison.Ordinal) &&
-                        m.GetParameters().Length == 1 &&
-                        m.ReturnType == typeof(ResolvedStyleSheet));
-                if (genMethod is null) continue;
-
-                try
-                {
-                    var tokenType = UnwrapByRef(genMethod.GetParameters()[0].ParameterType);
-                    var tokenVal = TryConstructComponentToken(tokenType, in theme);
-                    if (tokenVal is null) continue;
-
-                    var resolved = genMethod.Invoke(null, [tokenVal]) as ResolvedStyleSheet;
-                    if (resolved is null) continue;
-
-                    if (resolved.IsScoped)
+                    var tokenVal = TryConstructComponentToken(gen.TokenType, in theme);
+                    if (tokenVal is not null && gen.GenerateStylesMethod.Invoke(null, [tokenVal]) is ResolvedStyleSheet resolved)
                     {
-                        StyleResolver.RegisterScopedStyleSheet(arena, resolved);
-                    }
-                    else
-                    {
-                        StyleResolver.AddGlobalStyleSheet(arena, resolved);
+                        if (resolved.IsScoped)
+                        {
+                            StyleResolver.RegisterScopedStyleSheet(arena, resolved);
+                        }
+                        else
+                        {
+                            StyleResolver.AddGlobalStyleSheet(arena, resolved);
+                        }
                     }
                 }
                 catch
@@ -1585,56 +3149,12 @@ internal sealed partial class PreviewAssemblyLoader
                     // Ignore optional stylesheet generation errors for custom token types.
                 }
             }
-        }
-    }
 
-    private static void TryInvokeFullThemeRegistry(
-        LoadedPreviewBundle bundle,
-        string registryFullName,
-        string methodName,
-        NodeArena arena,
-        NodeId hostRoot,
-        in ResolvedTheme theme,
-        StyleSheetCache styleCache)
-    {
-        foreach (var asm in bundle.LoadedAssemblies)
-        {
-            var regType = asm.GetType(registryFullName, throwOnError: false);
-            if (regType is null) continue;
-
-            var methods = regType.GetMethods(BindingFlags.Public | BindingFlags.Static);
-            for (var i = 0; i < methods.Length; i++)
+            var child = arena.GetTopology(cur).FirstChild;
+            while (!child.IsNone)
             {
-                var m = methods[i];
-                if (!string.Equals(m.Name, methodName, StringComparison.Ordinal)) continue;
-                var ps = m.GetParameters();
-                if (ps.Length >= 4 &&
-                    ps[0].ParameterType == typeof(NodeArena) &&
-                    ps[1].ParameterType == typeof(NodeId) &&
-                    UnwrapByRef(ps[2].ParameterType) == typeof(ResolvedTheme) &&
-                    ps[3].ParameterType == typeof(StyleSheetCache))
-                {
-                    var args = new object?[ps.Length];
-                    args[0] = arena;
-                    args[1] = hostRoot;
-                    args[2] = theme;
-                    args[3] = styleCache;
-                    for (var k = 4; k < ps.Length; k++)
-                    {
-                        var pt = UnwrapByRef(ps[k].ParameterType);
-                        args[k] = ps[k].HasDefaultValue ? ps[k].DefaultValue : (pt.IsValueType ? Activator.CreateInstance(pt) : null);
-                    }
-
-                    try
-                    {
-                        m.Invoke(null, args);
-                    }
-                    catch
-                    {
-                        // Ignore optional theme registry mismatches.
-                    }
-                    return;
-                }
+                stack.Push(child);
+                child = arena.GetTopology(child).NextSibling;
             }
         }
     }
@@ -1648,68 +3168,82 @@ internal sealed partial class PreviewAssemblyLoader
     {
         if (!visited.Add(component)) return;
 
-        var type = component.GetType();
-        var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance);
-        MethodInfo? standardOverload = null;
-        MethodInfo? customTokenOverload = null;
-
-        for (var i = 0; i < methods.Length; i++)
-        {
-            var m = methods[i];
-            if (!string.Equals(m.Name, "ApplyTheme", StringComparison.Ordinal)) continue;
-            var ps = m.GetParameters();
-            if (ps.Length == 3 &&
-                ps[0].ParameterType == typeof(NodeArena) &&
-                UnwrapByRef(ps[1].ParameterType) == typeof(ResolvedTheme) &&
-                ps[2].ParameterType == typeof(StyleSheetCache))
-            {
-                standardOverload = m;
-                break;
-            }
-            if (ps.Length >= 4 &&
-                ps[0].ParameterType == typeof(NodeArena) &&
-                UnwrapByRef(ps[1].ParameterType) == typeof(ResolvedTheme) &&
-                ps[3].ParameterType == typeof(StyleSheetCache))
-            {
-                customTokenOverload = m;
-            }
-        }
-
-        if (standardOverload is not null)
+        if (component is IThemeableComponent themeable)
         {
             try
             {
-                standardOverload.Invoke(component, [arena, theme, cache]);
+                themeable.ApplyTheme(arena, in theme, cache);
             }
             catch
             {
                 // Ignore custom component theme exceptions during preview.
             }
         }
-        else if (customTokenOverload is not null)
+        else
         {
-            try
+            var type = component.GetType();
+            var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Instance);
+            MethodInfo? standardOverload = null;
+            MethodInfo? customTokenOverload = null;
+
+            for (var i = 0; i < methods.Length; i++)
             {
-                var ps = customTokenOverload.GetParameters();
-                var tokenType = UnwrapByRef(ps[2].ParameterType);
-                var tokenVal = TryConstructComponentToken(tokenType, in theme);
-                if (tokenVal is not null)
+                var m = methods[i];
+                if (!string.Equals(m.Name, "ApplyTheme", StringComparison.Ordinal)) continue;
+                var ps = m.GetParameters();
+                if (ps.Length == 3 &&
+                    ps[0].ParameterType == typeof(NodeArena) &&
+                    UnwrapByRef(ps[1].ParameterType) == typeof(ResolvedTheme) &&
+                    ps[2].ParameterType == typeof(StyleSheetCache))
                 {
-                    var args = new object?[ps.Length];
-                    args[0] = arena;
-                    args[1] = theme;
-                    args[2] = tokenVal;
-                    args[3] = cache;
-                    for (var k = 4; k < ps.Length; k++)
-                    {
-                        args[k] = ps[k].HasDefaultValue ? ps[k].DefaultValue : 0u;
-                    }
-                    customTokenOverload.Invoke(component, args);
+                    standardOverload = m;
+                    break;
+                }
+                if (ps.Length >= 4 &&
+                    ps[0].ParameterType == typeof(NodeArena) &&
+                    UnwrapByRef(ps[1].ParameterType) == typeof(ResolvedTheme) &&
+                    ps[3].ParameterType == typeof(StyleSheetCache))
+                {
+                    customTokenOverload = m;
                 }
             }
-            catch
+
+            if (standardOverload is not null)
             {
-                // Ignore custom token construction mismatches.
+                try
+                {
+                    standardOverload.Invoke(component, [arena, theme, cache]);
+                }
+                catch
+                {
+                    // Ignore custom component theme exceptions during preview.
+                }
+            }
+            else if (customTokenOverload is not null)
+            {
+                try
+                {
+                    var ps = customTokenOverload.GetParameters();
+                    var tokenType = UnwrapByRef(ps[2].ParameterType);
+                    var tokenVal = TryConstructComponentToken(tokenType, in theme);
+                    if (tokenVal is not null)
+                    {
+                        var args = new object?[ps.Length];
+                        args[0] = arena;
+                        args[1] = theme;
+                        args[2] = tokenVal;
+                        args[3] = cache;
+                        for (var k = 4; k < ps.Length; k++)
+                        {
+                            args[k] = ps[k].HasDefaultValue ? ps[k].DefaultValue : 0u;
+                        }
+                        customTokenOverload.Invoke(component, args);
+                    }
+                }
+                catch
+                {
+                    // Ignore custom token construction mismatches.
+                }
             }
         }
 
@@ -1791,9 +3325,17 @@ internal sealed partial class PreviewAssemblyLoader
         var args = new object?[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
         {
-            args[i] = parameters[i].HasDefaultValue
-                ? parameters[i].DefaultValue
-                : (parameters[i].ParameterType.IsValueType ? Activator.CreateInstance(parameters[i].ParameterType) : null);
+            var p = parameters[i];
+            if (p.ParameterType == typeof(TimeProvider))
+            {
+                args[i] = TimeProvider.System;
+            }
+            else
+            {
+                args[i] = p.HasDefaultValue
+                    ? p.DefaultValue
+                    : (p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null);
+            }
         }
         return args;
     }

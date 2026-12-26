@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -21,6 +23,7 @@ namespace WowUI.VisualStudio
         public string PrimarySelection { get; set; } = "Default (#1677FF)";
         public string ViewportSelection { get; set; } = "Auto Fit";
         public bool InspectEnabled { get; set; }
+        public bool PropsExpanded { get; set; }
         public bool StaticOnly { get; set; }
     }
 
@@ -43,6 +46,14 @@ namespace WowUI.VisualStudio
         private static readonly SolidColorBrush BuildBgBrush = CreateFrozenBrush(Color.FromArgb(48, 22, 119, 255));
         private static readonly SolidColorBrush BuildBorderBrush = CreateFrozenBrush(Color.FromArgb(128, 22, 119, 255));
         private static readonly SolidColorBrush BuildFgBrush = CreateFrozenBrush(Color.FromRgb(105, 177, 255));
+        private static readonly SolidColorBrush BoxBorderFillBrush = CreateFrozenBrush(Color.FromArgb(38, 250, 173, 20));
+        private static readonly SolidColorBrush BoxBorderStrokeBrush = CreateFrozenBrush(Color.FromArgb(225, 22, 119, 255));
+        private static readonly SolidColorBrush BoxPaddingFillBrush = CreateFrozenBrush(Color.FromArgb(44, 82, 196, 26));
+        private static readonly SolidColorBrush BoxContentFillBrush = CreateFrozenBrush(Color.FromArgb(52, 22, 119, 255));
+        private static readonly SolidColorBrush BoxContentStrokeBrush = CreateFrozenBrush(Color.FromArgb(190, 22, 119, 255));
+        private static readonly SolidColorBrush PropModifiedBarBrush = CreateFrozenBrush(Color.FromRgb(22, 119, 255));
+        private static readonly SolidColorBrush PropModifiedBgBrush = CreateFrozenBrush(Color.FromArgb(18, 22, 119, 255));
+        private static readonly SolidColorBrush PropTransparentBrush = CreateFrozenBrush(Colors.Transparent);
 
         private static SolidColorBrush CreateFrozenBrush(Color c)
         {
@@ -63,6 +74,7 @@ namespace WowUI.VisualStudio
         private readonly ComboBox _viewportCombo;
         private readonly ComboBox _scenarioCombo;
         private readonly ToggleButton _inspectToggle;
+        private readonly ToggleButton _propsToggle;
         private readonly ToggleButton _modeToggle;
         private readonly Button _rebuildButton;
         private readonly TextBlock _metricsText;
@@ -71,7 +83,15 @@ namespace WowUI.VisualStudio
         private readonly Button _swapPanesButton;
         private readonly Button _closeButton;
         private readonly ScrollViewer _scroller;
+        private readonly Border _propsDrawer;
+        private readonly TextBox _propsFilterBox;
+        private readonly StackPanel _propsItemsPanel;
+        private readonly System.Windows.Threading.DispatcherTimer _propDebounceTimer;
+        private readonly Dictionary<string, PropRowHandles> _propRowsByName = new Dictionary<string, PropRowHandles>(StringComparer.Ordinal);
         private readonly Image _frameImage;
+        private readonly Border _inspectBorderBox;
+        private readonly Border _inspectPaddingBox;
+        private readonly Border _inspectContentBox;
         private readonly Border _inspectHud;
         private readonly TextBlock _inspectHudText;
         private readonly ListBox _diagnosticsList;
@@ -94,6 +114,11 @@ namespace WowUI.VisualStudio
         private long _lastAppliedFrameSequence;
         private string _lastScenarioKey = string.Empty;
         private string _lastDiagnosticsKey = string.Empty;
+        private string _lastPropsSchemaKey = string.Empty;
+        private WowUiPreviewProp[] _latestProps = Array.Empty<WowUiPreviewProp>();
+        private string? _pendingDebouncedPropName;
+        private string _pendingDebouncedPropValue = string.Empty;
+        private bool _updatingPropEditors;
 
         // Latest-wins in-flight coalescing so rapid typing, resizing, or mouse moves never back up PreviewHost
         private bool _updateInFlight;
@@ -118,6 +143,7 @@ namespace WowUI.VisualStudio
         {
             _ideIsDark = initialIdeIsDark;
             _options.Theme = initialIdeIsDark ? "dark" : "light";
+            _options.VectorInspectOverlay = true;
             _themeResources = WowUiVsTheme.CreateResourceDictionary(initialIdeIsDark, editorBackground);
             Resources.MergedDictionaries.Add(_themeResources);
 
@@ -302,6 +328,19 @@ namespace WowUI.VisualStudio
             _inspectToggle.Unchecked += (_, _) => OnToolbarOptionsChanged();
             toolbar.Children.Add(_inspectToggle);
 
+            _propsToggle = new ToggleButton
+            {
+                Content = "Props",
+                ToolTip = "Interactive @param & Signal<T> Controls Panel",
+                Margin = new Thickness(0, 2, 4, 2),
+                Height = 24
+            };
+            AutomationProperties.SetAutomationId(_propsToggle, "WowUiPropsToggleButton");
+            AutomationProperties.SetName(_propsToggle, "Toggle Component Props Panel");
+            _propsToggle.Checked += (_, _) => TogglePropsDrawer(true);
+            _propsToggle.Unchecked += (_, _) => TogglePropsDrawer(false);
+            toolbar.Children.Add(_propsToggle);
+
             _modeToggle = new ToggleButton
             {
                 Content = "Static Only",
@@ -350,6 +389,30 @@ namespace WowUI.VisualStudio
             _frameImage.KeyDown += OnImageKeyDown;
             _frameImage.TextInput += OnImageTextInput;
 
+            _inspectBorderBox = new Border
+            {
+                Background = BoxBorderFillBrush,
+                BorderBrush = BoxBorderStrokeBrush,
+                BorderThickness = new Thickness(1.5),
+                CornerRadius = new CornerRadius(2),
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+            _inspectPaddingBox = new Border
+            {
+                Background = BoxPaddingFillBrush,
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+            _inspectContentBox = new Border
+            {
+                Background = BoxContentFillBrush,
+                BorderBrush = BoxContentStrokeBrush,
+                BorderThickness = new Thickness(1),
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+
             _inspectHudText = new TextBlock
             {
                 Foreground = Brushes.White,
@@ -382,6 +445,9 @@ namespace WowUI.VisualStudio
             };
             frameBorder.SetResourceReference(Border.BorderBrushProperty, "WowBorder");
             surfaceHost.Children.Add(frameBorder);
+            canvasOverlay.Children.Add(_inspectBorderBox);
+            canvasOverlay.Children.Add(_inspectPaddingBox);
+            canvasOverlay.Children.Add(_inspectContentBox);
             canvasOverlay.Children.Add(_inspectHud);
             surfaceHost.Children.Add(canvasOverlay);
 
@@ -409,8 +475,97 @@ namespace WowUI.VisualStudio
                     _resizeDebounce.Start();
                 }
             };
-            Grid.SetRow(_scroller, 1);
-            root.Children.Add(_scroller);
+
+            _propDebounceTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            _propDebounceTimer.Tick += (_, _) =>
+            {
+                _propDebounceTimer.Stop();
+                var propName = _pendingDebouncedPropName;
+                if (!string.IsNullOrEmpty(propName) && _started && !_disposed)
+                {
+                    _pendingDebouncedPropName = null;
+                    _ = SendSetPropAsync(propName!, _pendingDebouncedPropValue);
+                }
+            };
+
+            // Interactive Props & Signals side drawer (collapsible right pane inside Row 1)
+            var propsHeaderGrid = new Grid { Margin = new Thickness(6, 6, 6, 6) };
+            propsHeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            propsHeaderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            _propsFilterBox = new TextBox
+            {
+                Height = 22,
+                FontSize = 11,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(4, 0, 4, 0),
+                Margin = new Thickness(0, 0, 4, 0),
+                ToolTip = "Filter @param or Signal<T> by name..."
+            };
+            _propsFilterBox.TextChanged += (_, _) =>
+            {
+                if (_disposed) return;
+                _lastPropsSchemaKey = string.Empty;
+                RenderPropsPanel(_latestProps);
+            };
+            Grid.SetColumn(_propsFilterBox, 0);
+            propsHeaderGrid.Children.Add(_propsFilterBox);
+
+            var resetAllBtn = new Button
+            {
+                Content = "↺ Reset",
+                Height = 22,
+                FontSize = 11,
+                Padding = new Thickness(6, 0, 6, 0),
+                ToolTip = "Reset all modified props and signals to defaults"
+            };
+            resetAllBtn.Click += (_, _) => _ = SendResetPropsAsync(null);
+            Grid.SetColumn(resetAllBtn, 1);
+            propsHeaderGrid.Children.Add(resetAllBtn);
+
+            var propsHeaderBorder = new Border
+            {
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Child = propsHeaderGrid
+            };
+            propsHeaderBorder.SetResourceReference(Border.BorderBrushProperty, "WowBorder");
+
+            _propsItemsPanel = new StackPanel { Orientation = Orientation.Vertical };
+            var propsScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = _propsItemsPanel
+            };
+
+            var propsGrid = new Grid();
+            propsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            propsGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            Grid.SetRow(propsHeaderBorder, 0);
+            propsGrid.Children.Add(propsHeaderBorder);
+            Grid.SetRow(propsScroll, 1);
+            propsGrid.Children.Add(propsScroll);
+
+            _propsDrawer = new Border
+            {
+                Width = 264,
+                Visibility = Visibility.Collapsed,
+                BorderThickness = new Thickness(1, 0, 0, 0),
+                Child = propsGrid
+            };
+            _propsDrawer.SetResourceReference(Border.BackgroundProperty, "WowBgToolbar");
+            _propsDrawer.SetResourceReference(Border.BorderBrushProperty, "WowBorder");
+
+            var workspaceGrid = new Grid();
+            workspaceGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            workspaceGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(_scroller, 0);
+            workspaceGrid.Children.Add(_scroller);
+            Grid.SetColumn(_propsDrawer, 1);
+            workspaceGrid.Children.Add(_propsDrawer);
+
+            Grid.SetRow(workspaceGrid, 1);
+            root.Children.Add(workspaceGrid);
 
             // Diagnostics list
             _diagnosticsList = new ListBox
@@ -463,6 +618,7 @@ namespace WowUI.VisualStudio
             Content = root;
 
             _client.FrameReceived += OnClientFrameReceived;
+            _client.InspectHighlightReceived += OnClientInspectHighlightReceived;
             _client.StatusChanged += OnClientStatusChanged;
             _client.SourceRevealed += OnClientSourceRevealed;
         }
@@ -471,6 +627,12 @@ namespace WowUI.VisualStudio
         {
             if (_disposed) return;
             _ = Dispatcher.BeginInvoke(new Action(() => ApplyFrame(frame)));
+        }
+
+        private void OnClientInspectHighlightReceived(object? sender, WowUiPreviewInspectHighlight highlight)
+        {
+            if (_disposed) return;
+            _ = Dispatcher.BeginInvoke(new Action(() => ApplyInspectHighlight(highlight.InspectHighlight, highlight.Cursor)));
         }
 
         private void OnClientStatusChanged(object? sender, WowUiPreviewStatus status)
@@ -553,6 +715,7 @@ namespace WowUI.VisualStudio
                 PrimarySelection = (_primaryCombo.SelectedItem as string) ?? "Default (#1677FF)",
                 ViewportSelection = (_viewportCombo.SelectedItem as string) ?? "Auto Fit",
                 InspectEnabled = _inspectToggle.IsChecked == true,
+                PropsExpanded = _propsToggle.IsChecked == true,
                 StaticOnly = _modeToggle.IsChecked == true
             };
         }
@@ -568,6 +731,8 @@ namespace WowUI.VisualStudio
                 SelectComboString(_primaryCombo, snapshot.PrimarySelection);
                 SelectComboString(_viewportCombo, snapshot.ViewportSelection);
                 _inspectToggle.IsChecked = snapshot.InspectEnabled;
+                _propsToggle.IsChecked = snapshot.PropsExpanded;
+                _propsDrawer.Visibility = snapshot.PropsExpanded ? Visibility.Visible : Visibility.Collapsed;
                 _modeToggle.IsChecked = snapshot.StaticOnly;
 
                 var themeSel = (_themeCombo.SelectedItem as string) ?? "auto (VS)";
@@ -830,7 +995,7 @@ namespace WowUI.VisualStudio
             _options.Scale = ResolveDpiScale();
             if (!_options.InspectEnabled)
             {
-                _inspectHud.Visibility = Visibility.Collapsed;
+                HideInspectOverlay();
             }
 
             _ = ApplyOptionsAsync();
@@ -908,7 +1073,10 @@ namespace WowUI.VisualStudio
 
             if (frame.DecodedBitmap != null)
             {
-                _frameImage.Source = frame.DecodedBitmap;
+                if (!ReferenceEquals(_frameImage.Source, frame.DecodedBitmap))
+                {
+                    _frameImage.Source = frame.DecodedBitmap;
+                }
             }
             else if (!string.IsNullOrEmpty(frame.PngBase64))
             {
@@ -967,13 +1135,7 @@ namespace WowUI.VisualStudio
             _metricsText.Text = $"{frame.RenderMs:0.0} ms · {frame.NodeCount} nodes";
             _statusText.Text = string.IsNullOrEmpty(frame.StatusMessage) ? frame.ComponentName : frame.StatusMessage;
 
-            _frameImage.Cursor = frame.Cursor switch
-            {
-                "pointer" => Cursors.Hand,
-                "text" => Cursors.IBeam,
-                "crosshair" => Cursors.Cross,
-                _ => Cursors.Arrow
-            };
+            ApplyInspectHighlight(frame.InspectHighlight, frame.Cursor);
 
             if (frame.Scenarios != null)
             {
@@ -1013,19 +1175,8 @@ namespace WowUI.VisualStudio
                 }
             }
 
-            if (frame.InspectHighlight?.Box != null)
-            {
-                var b = frame.InspectHighlight.Box;
-                var shortFile = Path.GetFileName(frame.InspectHighlight.FilePath ?? string.Empty);
-                _inspectHudText.Text = $"{frame.InspectHighlight.ElementSummary}  {b.Width:0}x{b.Height:0}  {shortFile}:{frame.InspectHighlight.Line}";
-                Canvas.SetLeft(_inspectHud, Math.Max(4, Math.Min(_logicalWidth - 200, b.X)));
-                Canvas.SetTop(_inspectHud, b.Y > 28 ? b.Y - 26 : b.Y + b.Height + 6);
-                _inspectHud.Visibility = Visibility.Visible;
-            }
-            else if (_inspectHud.Visibility != Visibility.Collapsed)
-            {
-                _inspectHud.Visibility = Visibility.Collapsed;
-            }
+            ApplyInspectOverlayBoxes(frame.InspectHighlight);
+            RenderPropsPanel(frame.Props);
 
             if (frame.Diagnostics != null && frame.Diagnostics.Length > 0)
             {
@@ -1058,6 +1209,498 @@ namespace WowUI.VisualStudio
             }
         }
 
+        private void ApplyInspectHighlight(WowUiPreviewSourceLocation? highlight, string? cursor)
+        {
+            _frameImage.Cursor = (cursor ?? "default") switch
+            {
+                "pointer" => Cursors.Hand,
+                "text" => Cursors.IBeam,
+                "crosshair" => Cursors.Cross,
+                _ => Cursors.Arrow
+            };
+            ApplyInspectOverlayBoxes(highlight);
+        }
+
+        private void ApplyInspectOverlayBoxes(WowUiPreviewSourceLocation? highlight)
+        {
+            if (highlight?.Box == null)
+            {
+                HideInspectOverlay();
+                return;
+            }
+
+            var b = highlight.Box;
+            var bw = Math.Max(1.0, b.Width);
+            var bh = Math.Max(1.0, b.Height);
+
+            _inspectBorderBox.Width = bw;
+            _inspectBorderBox.Height = bh;
+            Canvas.SetLeft(_inspectBorderBox, b.X);
+            Canvas.SetTop(_inspectBorderBox, b.Y);
+            _inspectBorderBox.Visibility = Visibility.Visible;
+
+            var padX = b.X + Math.Max(0f, b.BorderLeft);
+            var padY = b.Y + Math.Max(0f, b.BorderTop);
+            var padW = Math.Max(0.0, bw - Math.Max(0f, b.BorderLeft) - Math.Max(0f, b.BorderRight));
+            var padH = Math.Max(0.0, bh - Math.Max(0f, b.BorderTop) - Math.Max(0f, b.BorderBottom));
+            var hasPadding = (b.PaddingTop + b.PaddingRight + b.PaddingBottom + b.PaddingLeft) > 0.5f;
+            if (hasPadding && padW > 1.0 && padH > 1.0)
+            {
+                _inspectPaddingBox.Width = padW;
+                _inspectPaddingBox.Height = padH;
+                Canvas.SetLeft(_inspectPaddingBox, padX);
+                Canvas.SetTop(_inspectPaddingBox, padY);
+                _inspectPaddingBox.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _inspectPaddingBox.Visibility = Visibility.Collapsed;
+            }
+
+            var cw = b.ContentWidth > 0f ? b.ContentWidth : (float)padW;
+            var ch = b.ContentHeight > 0f ? b.ContentHeight : (float)padH;
+            var cx = b.ContentWidth > 0f ? b.ContentX : (float)padX;
+            var cy = b.ContentHeight > 0f ? b.ContentY : (float)padY;
+            if (cw > 1f && ch > 1f)
+            {
+                _inspectContentBox.Width = cw;
+                _inspectContentBox.Height = ch;
+                Canvas.SetLeft(_inspectContentBox, cx);
+                Canvas.SetTop(_inspectContentBox, cy);
+                _inspectContentBox.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _inspectContentBox.Visibility = Visibility.Collapsed;
+            }
+
+            var shortFile = Path.GetFileName(highlight.FilePath ?? string.Empty);
+            var padNote = hasPadding
+                ? $"  pad {b.PaddingTop:0}/{b.PaddingRight:0}/{b.PaddingBottom:0}/{b.PaddingLeft:0}"
+                : string.Empty;
+            _inspectHudText.Text = $"{highlight.ElementSummary}  {b.Width:0}×{b.Height:0}{padNote}  {shortFile}:{highlight.Line}";
+            Canvas.SetLeft(_inspectHud, Math.Max(4, Math.Min(_logicalWidth - 220, b.X)));
+            Canvas.SetTop(_inspectHud, b.Y > 28 ? b.Y - 26 : b.Y + b.Height + 6);
+            _inspectHud.Visibility = Visibility.Visible;
+        }
+
+        private void HideInspectOverlay()
+        {
+            if (_inspectBorderBox.Visibility != Visibility.Collapsed) _inspectBorderBox.Visibility = Visibility.Collapsed;
+            if (_inspectPaddingBox.Visibility != Visibility.Collapsed) _inspectPaddingBox.Visibility = Visibility.Collapsed;
+            if (_inspectContentBox.Visibility != Visibility.Collapsed) _inspectContentBox.Visibility = Visibility.Collapsed;
+            if (_inspectHud.Visibility != Visibility.Collapsed) _inspectHud.Visibility = Visibility.Collapsed;
+        }
+
+        private void TogglePropsDrawer(bool open)
+        {
+            if (_disposed) return;
+            _propsDrawer.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            NotifyHostResized();
+        }
+
+        private void SchedulePropUpdate(string name, string value, bool immediate)
+        {
+            if (_updatingPropEditors || !_started || _disposed) return;
+            if (immediate)
+            {
+                if (string.Equals(_pendingDebouncedPropName, name, StringComparison.Ordinal))
+                {
+                    _propDebounceTimer.Stop();
+                    _pendingDebouncedPropName = null;
+                }
+                _ = SendSetPropAsync(name, value);
+                return;
+            }
+
+            _pendingDebouncedPropName = name;
+            _pendingDebouncedPropValue = value;
+            _propDebounceTimer.Stop();
+            _propDebounceTimer.Start();
+        }
+
+        private async Task SendSetPropAsync(string name, string value)
+        {
+            if (_disposed || !_started) return;
+            var frame = await _client.SetPropAsync(_sessionId, name, value).ConfigureAwait(true);
+            if (!_disposed && frame != null)
+            {
+                ApplyFrame(frame);
+            }
+        }
+
+        private async Task SendResetPropsAsync(string? name)
+        {
+            if (_disposed || !_started) return;
+            var frame = await _client.ResetPropsAsync(_sessionId, name).ConfigureAwait(true);
+            if (!_disposed && frame != null)
+            {
+                ApplyFrame(frame);
+            }
+        }
+
+        private void RenderPropsPanel(WowUiPreviewProp[]? incomingProps)
+        {
+            var props = incomingProps ?? Array.Empty<WowUiPreviewProp>();
+            _latestProps = props;
+
+            var modCount = 0;
+            for (var i = 0; i < props.Length; i++)
+            {
+                if (props[i].IsModified) modCount++;
+            }
+
+            _propsToggle.Content = props.Length == 0
+                ? "Props"
+                : (modCount > 0 ? $"Props ({props.Length} · {modCount}*)" : $"Props ({props.Length})");
+
+            var filter = (_propsFilterBox.Text ?? string.Empty).Trim();
+            var filtered = new List<WowUiPreviewProp>(props.Length);
+            for (var i = 0; i < props.Length; i++)
+            {
+                var p = props[i];
+                if (filter.Length == 0 ||
+                    p.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    p.Category.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    p.TypeName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    filtered.Add(p);
+                }
+            }
+
+            var sb = new System.Text.StringBuilder(filtered.Count * 28);
+            for (var i = 0; i < filtered.Count; i++)
+            {
+                var p = filtered[i];
+                sb.Append(p.Name).Append(':').Append(p.Category).Append(':').Append(p.EditorKind).Append(':');
+                if (p.EnumOptions != null)
+                {
+                    for (var e = 0; e < p.EnumOptions.Length; e++)
+                    {
+                        if (e > 0) sb.Append(',');
+                        sb.Append(p.EnumOptions[e]);
+                    }
+                }
+                sb.Append('|');
+            }
+
+            var schemaKey = sb.ToString();
+            _updatingPropEditors = true;
+            try
+            {
+                if (!string.Equals(schemaKey, _lastPropsSchemaKey, StringComparison.Ordinal))
+                {
+                    _lastPropsSchemaKey = schemaKey;
+                    _propRowsByName.Clear();
+                    _propsItemsPanel.Children.Clear();
+
+                    if (filtered.Count == 0)
+                    {
+                        var emptyText = new TextBlock
+                        {
+                            Text = props.Length == 0
+                                ? "No editable @param or Signal<T> properties on this component."
+                                : "No matching properties.",
+                            FontSize = 11,
+                            Margin = new Thickness(10, 14, 10, 14),
+                            TextWrapping = TextWrapping.Wrap,
+                            Opacity = 0.7
+                        };
+                        emptyText.SetResourceReference(TextBlock.ForegroundProperty, "WowFgSecondary");
+                        _propsItemsPanel.Children.Add(emptyText);
+                        return;
+                    }
+
+                    for (var i = 0; i < filtered.Count; i++)
+                    {
+                        var rowHandles = BuildPropRow(filtered[i]);
+                        _propRowsByName[filtered[i].Name] = rowHandles;
+                        _propsItemsPanel.Children.Add(rowHandles.Container);
+                    }
+                    return;
+                }
+
+                // Update existing controls in-place without stealing focus or caret position!
+                for (var i = 0; i < filtered.Count; i++)
+                {
+                    var p = filtered[i];
+                    if (!_propRowsByName.TryGetValue(p.Name, out var h)) continue;
+
+                    h.Container.BorderBrush = p.IsModified ? PropModifiedBarBrush : PropTransparentBrush;
+                    h.Container.Background = p.IsModified ? PropModifiedBgBrush : PropTransparentBrush;
+                    h.ResetButton.Visibility = p.IsModified ? Visibility.Visible : Visibility.Collapsed;
+
+                    if (h.CheckBox != null)
+                    {
+                        var isTrue = string.Equals(p.Value, "true", StringComparison.OrdinalIgnoreCase);
+                        h.CheckBox.IsChecked = isTrue;
+                        h.CheckBox.Content = isTrue ? "true" : "false";
+                    }
+                    else if (h.Combo != null && !h.Combo.IsKeyboardFocusWithin)
+                    {
+                        SelectComboString(h.Combo, p.Value);
+                    }
+                    else if (h.TextBox != null && !h.TextBox.IsKeyboardFocusWithin)
+                    {
+                        h.TextBox.Text = p.Value ?? string.Empty;
+                    }
+
+                    if (h.ColorSwatch != null && TryParseWpfHexColor(p.Value, out var parsedColor))
+                    {
+                        h.ColorSwatch.Background = new SolidColorBrush(parsedColor);
+                    }
+                }
+            }
+            finally
+            {
+                _updatingPropEditors = false;
+            }
+        }
+
+        private PropRowHandles BuildPropRow(WowUiPreviewProp prop)
+        {
+            var propName = prop.Name;
+            var sourceLine = prop.SourceLine;
+
+            var rowStack = new StackPanel { Orientation = Orientation.Vertical };
+            var headerDock = new DockPanel { Margin = new Thickness(0, 0, 0, 3) };
+
+            var resetBtn = new Button
+            {
+                Content = "↺",
+                FontSize = 10,
+                Height = 18,
+                Padding = new Thickness(4, 0, 4, 0),
+                Visibility = prop.IsModified ? Visibility.Visible : Visibility.Collapsed,
+                ToolTip = $"Reset {propName}"
+            };
+            resetBtn.Click += (_, _) => _ = SendResetPropsAsync(propName);
+            DockPanel.SetDock(resetBtn, Dock.Right);
+            headerDock.Children.Add(resetBtn);
+
+            var catText = new TextBlock
+            {
+                Text = prop.Category,
+                FontSize = 9.5,
+                Margin = new Thickness(5, 1, 4, 0),
+                Opacity = 0.75,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            catText.SetResourceReference(TextBlock.ForegroundProperty, "WowFgSecondary");
+            DockPanel.SetDock(catText, Dock.Right);
+            headerDock.Children.Add(catText);
+
+            var nameText = new TextBlock
+            {
+                Text = propName,
+                FontSize = 11,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Cursor = sourceLine > 0 ? Cursors.Hand : Cursors.Arrow,
+                ToolTip = $"{propName} : {prop.TypeName}" + (sourceLine > 0 ? $" (click to jump to line {sourceLine})" : string.Empty)
+            };
+            nameText.SetResourceReference(TextBlock.ForegroundProperty, "WowFgPrimary");
+            if (sourceLine > 0)
+            {
+                nameText.MouseLeftButtonDown += (_, _) =>
+                {
+                    if (!string.IsNullOrEmpty(_filePath))
+                    {
+                        RevealSourceRequested?.Invoke(this, new WowUiPreviewSourceLocation
+                        {
+                            FilePath = _filePath,
+                            Line = sourceLine,
+                            Column = 1,
+                            EndLine = sourceLine,
+                            EndColumn = 1,
+                            ElementSummary = propName
+                        });
+                    }
+                };
+            }
+            headerDock.Children.Add(nameText);
+            rowStack.Children.Add(headerDock);
+
+            CheckBox? checkBox = null;
+            ComboBox? comboBox = null;
+            TextBox? textBox = null;
+            Border? colorSwatch = null;
+
+            if (string.Equals(prop.EditorKind, "bool", StringComparison.OrdinalIgnoreCase))
+            {
+                var isTrue = string.Equals(prop.Value, "true", StringComparison.OrdinalIgnoreCase);
+                checkBox = new CheckBox
+                {
+                    IsChecked = isTrue,
+                    Content = isTrue ? "true" : "false",
+                    FontSize = 11,
+                    IsEnabled = !prop.IsReadOnly
+                };
+                checkBox.SetResourceReference(Control.ForegroundProperty, "WowFgPrimary");
+                checkBox.Checked += (_, _) =>
+                {
+                    checkBox.Content = "true";
+                    SchedulePropUpdate(propName, "true", immediate: true);
+                };
+                checkBox.Unchecked += (_, _) =>
+                {
+                    checkBox.Content = "false";
+                    SchedulePropUpdate(propName, "false", immediate: true);
+                };
+                rowStack.Children.Add(checkBox);
+            }
+            else if (string.Equals(prop.EditorKind, "enum", StringComparison.OrdinalIgnoreCase) &&
+                     prop.EnumOptions != null && prop.EnumOptions.Length > 0)
+            {
+                comboBox = new ComboBox
+                {
+                    Height = 22,
+                    FontSize = 11,
+                    IsEnabled = !prop.IsReadOnly
+                };
+                for (var i = 0; i < prop.EnumOptions.Length; i++)
+                {
+                    comboBox.Items.Add(prop.EnumOptions[i]);
+                }
+                SelectComboString(comboBox, prop.Value);
+                if (comboBox.SelectedIndex < 0) comboBox.SelectedIndex = 0;
+                comboBox.SelectionChanged += (_, _) =>
+                {
+                    if (comboBox.SelectedItem is string chosen)
+                    {
+                        SchedulePropUpdate(propName, chosen, immediate: true);
+                    }
+                };
+                rowStack.Children.Add(comboBox);
+            }
+            else if (string.Equals(prop.EditorKind, "color", StringComparison.OrdinalIgnoreCase))
+            {
+                var colorGrid = new Grid();
+                colorGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                colorGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                var initCol = TryParseWpfHexColor(prop.Value, out var pc) ? pc : Color.FromRgb(22, 119, 255);
+                colorSwatch = new Border
+                {
+                    Width = 22,
+                    Height = 22,
+                    CornerRadius = new CornerRadius(3),
+                    BorderThickness = new Thickness(1),
+                    Margin = new Thickness(0, 0, 5, 0),
+                    Background = new SolidColorBrush(initCol)
+                };
+                colorSwatch.SetResourceReference(Border.BorderBrushProperty, "WowBorder");
+                Grid.SetColumn(colorSwatch, 0);
+                colorGrid.Children.Add(colorSwatch);
+
+                textBox = CreatePropTextBox(propName, prop.Value, prop.EditorKind, prop.IsReadOnly, colorSwatch);
+                Grid.SetColumn(textBox, 1);
+                colorGrid.Children.Add(textBox);
+                rowStack.Children.Add(colorGrid);
+            }
+            else
+            {
+                textBox = CreatePropTextBox(propName, prop.Value, prop.EditorKind, prop.IsReadOnly, null);
+                rowStack.Children.Add(textBox);
+            }
+
+            var container = new Border
+            {
+                BorderThickness = new Thickness(2, 0, 0, 1),
+                BorderBrush = prop.IsModified ? PropModifiedBarBrush : PropTransparentBrush,
+                Background = prop.IsModified ? PropModifiedBgBrush : PropTransparentBrush,
+                Padding = new Thickness(8, 5, 8, 6),
+                Child = rowStack
+            };
+
+            return new PropRowHandles
+            {
+                Container = container,
+                ResetButton = resetBtn,
+                CheckBox = checkBox,
+                Combo = comboBox,
+                TextBox = textBox,
+                ColorSwatch = colorSwatch
+            };
+        }
+
+        private TextBox CreatePropTextBox(string propName, string initialValue, string editorKind, bool isReadOnly, Border? swatch)
+        {
+            var isInt = string.Equals(editorKind, "int", StringComparison.OrdinalIgnoreCase);
+            var isFloat = string.Equals(editorKind, "float", StringComparison.OrdinalIgnoreCase);
+            var tb = new TextBox
+            {
+                Text = initialValue ?? string.Empty,
+                Height = 22,
+                FontSize = 11,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(4, 0, 4, 0),
+                IsReadOnly = isReadOnly
+            };
+            tb.TextChanged += (_, _) =>
+            {
+                if (_updatingPropEditors) return;
+                if (swatch != null && TryParseWpfHexColor(tb.Text, out var c))
+                {
+                    swatch.Background = new SolidColorBrush(c);
+                }
+                SchedulePropUpdate(propName, tb.Text, immediate: false);
+            };
+            tb.LostFocus += (_, _) =>
+            {
+                if (_updatingPropEditors) return;
+                SchedulePropUpdate(propName, tb.Text, immediate: true);
+            };
+            tb.PreviewKeyDown += (_, ke) =>
+            {
+                if (ke.Key == Key.Enter)
+                {
+                    SchedulePropUpdate(propName, tb.Text, immediate: true);
+                    ke.Handled = true;
+                }
+                else if ((isInt || isFloat) && (ke.Key == Key.Up || ke.Key == Key.Down))
+                {
+                    var dir = ke.Key == Key.Up ? 1.0 : -1.0;
+                    var mult = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 10.0 : 1.0;
+                    if (isInt && int.TryParse(tb.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var iv))
+                    {
+                        var next = iv + (int)(dir * mult);
+                        tb.Text = next.ToString(CultureInfo.InvariantCulture);
+                        SchedulePropUpdate(propName, tb.Text, immediate: true);
+                        ke.Handled = true;
+                    }
+                    else if (double.TryParse(tb.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var dv))
+                    {
+                        var next = dv + dir * (0.5 * mult);
+                        tb.Text = next.ToString("0.##", CultureInfo.InvariantCulture);
+                        SchedulePropUpdate(propName, tb.Text, immediate: true);
+                        ke.Handled = true;
+                    }
+                }
+            };
+            return tb;
+        }
+
+        private static bool TryParseWpfHexColor(string? text, out Color color)
+        {
+            color = default;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            var s = text!.Trim();
+            if (!s.StartsWith("#", StringComparison.Ordinal)) return false;
+            var hex = s.Substring(1);
+            if (hex.Length == 6 && uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb))
+            {
+                color = Color.FromRgb((byte)((rgb >> 16) & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)(rgb & 0xFF));
+                return true;
+            }
+            if (hex.Length == 8 && uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgba))
+            {
+                color = Color.FromArgb((byte)(rgba & 0xFF), (byte)((rgba >> 24) & 0xFF), (byte)((rgba >> 16) & 0xFF), (byte)((rgba >> 8) & 0xFF));
+                return true;
+            }
+            return false;
+        }
+
         private void OnImageMouseMove(object sender, MouseEventArgs e)
         {
             if (!_started || _disposed) return;
@@ -1078,7 +1721,8 @@ namespace WowUI.VisualStudio
             }
 
             var now = DateTime.UtcNow;
-            if ((now - _lastMoveSentUtc).TotalMilliseconds < 33)
+            var throttleMs = _options.InspectEnabled ? 12 : 33;
+            if ((now - _lastMoveSentUtc).TotalMilliseconds < throttleMs)
             {
                 _hasPendingMove = true;
                 _pendingMoveX = fx;
@@ -1171,7 +1815,9 @@ namespace WowUI.VisualStudio
             if (_disposed) return;
             _disposed = true;
             _resizeDebounce.Stop();
+            _propDebounceTimer.Stop();
             _client.FrameReceived -= OnClientFrameReceived;
+            _client.InspectHighlightReceived -= OnClientInspectHighlightReceived;
             _client.StatusChanged -= OnClientStatusChanged;
             _client.SourceRevealed -= OnClientSourceRevealed;
 
@@ -1213,6 +1859,16 @@ namespace WowUI.VisualStudio
             public string Id { get; }
             public string Name { get; }
             public override string ToString() => Name;
+        }
+
+        private sealed class PropRowHandles
+        {
+            public Border Container { get; set; } = null!;
+            public Button ResetButton { get; set; } = null!;
+            public CheckBox? CheckBox { get; set; }
+            public ComboBox? Combo { get; set; }
+            public TextBox? TextBox { get; set; }
+            public Border? ColorSwatch { get; set; }
         }
     }
 }

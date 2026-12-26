@@ -11,7 +11,8 @@ public sealed record PreviewOptions(
     float Scale = 1f,
     string? ScenarioId = null,
     bool InspectEnabled = false,
-    string Mode = "auto");
+    string Mode = "auto",
+    bool VectorInspectOverlay = false);
 
 /// <summary>Describes a discoverable preview scenario (default constructor, class <c>[WowPreview]</c>, or static factory).</summary>
 public sealed record PreviewScenarioInfo(
@@ -31,6 +32,19 @@ public sealed record PreviewDiagnostic(
     string? FilePath = null,
     int Line = 1,
     int Column = 1);
+
+/// <summary>Interactive component <c>@param</c> or reactive <c>Signal&lt;T&gt;</c> descriptor surfaced in the IDE Props panel.</summary>
+public sealed record PreviewPropDescriptor(
+    string Name,
+    string TypeName,
+    string Category,
+    string EditorKind,
+    string Value,
+    string? DefaultValue = null,
+    bool IsReadOnly = false,
+    bool IsModified = false,
+    IReadOnlyList<string>? EnumOptions = null,
+    int SourceLine = 0);
 
 /// <summary>Computed layout box model for an inspected or highlighted node (logical DIPs).</summary>
 public sealed record PreviewBoxModel(
@@ -134,6 +148,17 @@ public sealed record PreviewRebuildParams(
     string SessionId,
     bool ForceRebuild = true);
 
+/// <summary>Request parameters for <c>preview/setProp</c> (live interactive <c>@param</c> / <c>Signal</c> editing).</summary>
+public sealed record PreviewSetPropParams(
+    string SessionId,
+    string Name,
+    string Value);
+
+/// <summary>Request parameters for <c>preview/resetProps</c> (reset one or all overridden props).</summary>
+public sealed record PreviewResetPropsParams(
+    string SessionId,
+    string? Name = null);
+
 /// <summary>Request parameters for <c>preview/close</c>.</summary>
 public sealed record PreviewCloseParams(string SessionId);
 
@@ -165,6 +190,17 @@ public sealed record PreviewFrameNotification(
     IReadOnlyList<PreviewScenarioInfo> Scenarios,
     string ActiveScenarioId,
     IReadOnlyList<PreviewDiagnostic> Diagnostics,
+    PreviewSourceLocation? InspectHighlight = null,
+    IReadOnlyList<PreviewPropDescriptor>? Props = null);
+
+/// <summary>
+/// Lightweight vector-overlay notification (<c>preview/inspectHighlight</c>) pushed at 60-120 FPS during
+/// Inspect hover without rasterizing Skia or encoding Base64 PNG frames.
+/// </summary>
+public sealed record PreviewInspectHighlightNotification(
+    string SessionId,
+    string FilePath,
+    string Cursor,
     PreviewSourceLocation? InspectHighlight = null);
 
 /// <summary>Transient status notification (<c>preview/status</c>) pushed during background builds or mode changes.</summary>
@@ -191,6 +227,7 @@ public sealed record PreviewAckResult(bool Ok, string? Message = null);
 [JsonSerializable(typeof(PreviewOptions))]
 [JsonSerializable(typeof(PreviewScenarioInfo))]
 [JsonSerializable(typeof(PreviewDiagnostic))]
+[JsonSerializable(typeof(PreviewPropDescriptor))]
 [JsonSerializable(typeof(PreviewBoxModel))]
 [JsonSerializable(typeof(PreviewSourceLocation))]
 [JsonSerializable(typeof(PreviewInitializeResult))]
@@ -202,9 +239,12 @@ public sealed record PreviewAckResult(bool Ok, string? Message = null);
 [JsonSerializable(typeof(PreviewInspectAtParams))]
 [JsonSerializable(typeof(PreviewHighlightSourceParams))]
 [JsonSerializable(typeof(PreviewRebuildParams))]
+[JsonSerializable(typeof(PreviewSetPropParams))]
+[JsonSerializable(typeof(PreviewResetPropsParams))]
 [JsonSerializable(typeof(PreviewCloseParams))]
 [JsonSerializable(typeof(PreviewInspectResult))]
 [JsonSerializable(typeof(PreviewFrameNotification))]
+[JsonSerializable(typeof(PreviewInspectHighlightNotification))]
 [JsonSerializable(typeof(PreviewStatusNotification))]
 [JsonSerializable(typeof(PreviewRevealSourceNotification))]
 [JsonSerializable(typeof(PreviewAckResult))]

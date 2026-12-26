@@ -5,13 +5,17 @@
     <RootNamespace>WowUI.PreviewHost</RootNamespace>
     <AssemblyName>wowui-preview-host</AssemblyName>
     <IsPackable>false</IsPackable>
-    <!-- Out-of-process dev-time JIT preview host loading user assemblies into a collectible AssemblyLoadContext. -->
+    <!-- Out-of-process dev-time JIT preview host loading user assemblies into a collectible AssemblyLoadContext
+         and performing sub-100ms in-process Roslyn incremental hot compilation. -->
     <IsAotCompatible>false</IsAotCompatible>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
     <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
     <WowUICompilationMode>Jit</WowUICompilationMode>
+    <!-- Keep VSIX staging compact by omitting 13 localized Roslyn satellite resource folders. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
   </ItemGroup>
   <ItemGroup>
@@ -28,6 +32,9 @@
     <ProjectReference Include="..\..\src\WowUI.Rendering.Web\WowUI.Rendering.Web.csproj" />
     <ProjectReference Include="..\..\src\WowUI.HotReload\WowUI.HotReload.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Compiler.Core\WowUI.Compiler.Core.csproj" />
+    <ProjectReference Include="..\..\src\WowUI.Compiler\WowUI.Compiler.csproj">
+      <Aliases>WowUiCompiler</Aliases>
+    </ProjectReference>
     <ProjectReference Include="..\..\src\WowUI.DevTools.Protocol\WowUI.DevTools.Protocol.csproj" />
     <ProjectReference Include="..\..\src\WowUI.DevTools\WowUI.DevTools.csproj" />
   </ItemGroup>

@@ -483,7 +483,7 @@ internal sealed class PreviewSourceMapper
         }
     }
 
-    private static NodeId FindLiveNodeForAstElement(NodeArena arena, NodeId subtreeRoot, WowTemplateElement targetAst)
+    internal static NodeId FindLiveNodeForAstElement(NodeArena arena, NodeId subtreeRoot, WowTemplateElement targetAst)
     {
         if (subtreeRoot.IsNone || !arena.IsAlive(subtreeRoot)) return NodeId.None;
 

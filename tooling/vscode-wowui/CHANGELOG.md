@@ -2,6 +2,18 @@
 
 All notable changes to the **WowUI VS Code Extension (`wowui-vscode`)** are documented in this file.
 
+## [0.4.0] - 2026-12-27
+
+Aligned with the **WowUI `0.1.19`** release.
+
+### Added
+- **In-Process Stateful Roslyn Incremental Hot Compilation (`PRV-03`)**: unsaved edits to `<template>`, `<script>`, `@param`, `.wowui.cs`, `.css`/`.less`/`.svg`, and standalone zero-`.csproj` `.wowui` files compile directly in memory into interactive `LIVE` components without disk saves or `dotnet build`, preserving runtime-modified `Signal<T>` and Props state across recompiles.
+- **Interactive Props & Signals Control Panel (`PRV-03`)**: collapsible side drawer (`Props (N · M*)`) supporting live `@param` & `Signal<T>` editing (boolean checkboxes, enum dropdowns, numeric inputs, color pickers, text inputs), filter search, per-property & full `↺ Reset`, focus-preserving incremental DOM updates, and click-to-reveal `.wowui` declaration lines across both `LIVE` and `STATIC AST` modes.
+- **Intelligent Design-Time Hydration & Zero-PNG Vector Inspect Overlay (`PRV-02`)**: automatic ambient/DI synthesis, sample collection & overlay (`Modal`/`Drawer`/`Popover`/`Tooltip`) hydration across all 8 UI libraries, and instant DOM vector 4-layer box-model overlays (`preview/inspectHighlight`).
+
+### Improved
+- `PreviewAssemblyLoader` 16-slot LRU assembly & stylesheet cache pool, persistent `SkiaWasmRenderBackend` with 64-bit pixel hash deduplication, and `mtime`-aware `.exe`/`.dll` binary selection.
+
 ## [0.3.2] - 2026-12-19
 
 Aligned with the **WowUI `0.2.0-beta.1`** ecosystem release.

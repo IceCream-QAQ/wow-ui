@@ -563,4 +563,345 @@ public sealed class PreviewHostTests
         Assert.Equal("live", selectLive.Mode);
         Assert.Empty(selectLive.Diagnostics);
     }
+
+    private static int CountDistinctSampledColors(string base64Png)
+    {
+        var bytes = Convert.FromBase64String(base64Png);
+        using var bitmap = SKBitmap.Decode(bytes);
+        Assert.NotNull(bitmap);
+        var colors = new HashSet<uint>();
+        for (var y = 0; y < bitmap!.Height; y += 2)
+        {
+            for (var x = 0; x < bitmap.Width; x += 2)
+            {
+                var c = bitmap.GetPixel(x, y);
+                colors.Add(((uint)c.Alpha << 24) | ((uint)c.Red << 16) | ((uint)c.Green << 8) | c.Blue);
+            }
+        }
+        return colors.Count;
+    }
+
+    [Fact]
+    public async Task SmartHydration_RendersModalsEnumSelectorsTablesR3MobilePagesAndEmptySlotContainers()
+    {
+        var root = FindRepoRoot();
+        using var manager = new PreviewSessionManager();
+
+        // 1. Sequential tab switch on the SAME session from MainView (0 open overlays) -> AntModal -> ArcDialog
+        //    verifies both auto-opened PortalOverlayManager modals AND RepaintBoundary layer cache invalidation across arenas.
+        var mainViewPath = Path.Combine(root, "samples", "WowUI.Demo.QuickStart", "MainView.wowui");
+        var mainViewSrc = await File.ReadAllTextAsync(mainViewPath, TestContext.Current.CancellationToken);
+        var fMain = await manager.OpenAsync(
+            new PreviewOpenParams("tab-switch", mainViewPath, mainViewSrc, root, new PreviewOptions(Width: 640, Height: 420, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", fMain.Mode);
+
+        // Template edit on MainView (which contains <AntButton /> children) hot-patches in place without dropping out of live state!
+        var patchedMainSrc = mainViewSrc.Replace("Hello, WowUI.Desktop", "Hello, Hot-Patched Designer", StringComparison.Ordinal);
+        var fPatchedMain = await manager.UpdateDocumentAsync(
+            new PreviewUpdateDocumentParams("tab-switch", mainViewPath, patchedMainSrc, TriggerRebuild: false));
+        Assert.NotNull(fPatchedMain);
+        Assert.Equal("hot-patched", fPatchedMain!.Mode);
+        Assert.NotEqual(fMain.PngBase64, fPatchedMain.PngBase64);
+
+        var antModalPath = Path.Combine(root, "src", "WowUI.AntDesign", "Components", "Feedback", "AntModal.wowui");
+        var antModalSrc = await File.ReadAllTextAsync(antModalPath, TestContext.Current.CancellationToken);
+        var fModal = await manager.OpenAsync(
+            new PreviewOpenParams("tab-switch", antModalPath, antModalSrc, root, new PreviewOptions(Width: 640, Height: 420, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", fModal.Mode);
+        Assert.True(CountDistinctSampledColors(fModal.PngBase64) > 8, "Expected AntModal portal dialog to render visibly on stage.");
+
+        // Code-behind empty shell promotion in Static mode also renders AntModal visibly
+        var fModalStatic = await manager.OpenAsync(
+            new PreviewOpenParams("tab-switch-static", antModalPath, antModalSrc, root, new PreviewOptions(Width: 640, Height: 420, Mode: "static")),
+            allowBackgroundBuild: false);
+        Assert.Equal("static-ast", fModalStatic.Mode);
+        Assert.True(CountDistinctSampledColors(fModalStatic.PngBase64) > 8, "Expected AntModal in static mode to hybrid-promote and render visibly.");
+
+        var arcDialogPath = Path.Combine(root, "src", "WowUI.ArcDesign", "Components", "Overlays", "ArcDialog.wowui");
+        var arcDialogSrc = await File.ReadAllTextAsync(arcDialogPath, TestContext.Current.CancellationToken);
+        var fDialog = await manager.OpenAsync(
+            new PreviewOpenParams("tab-switch", arcDialogPath, arcDialogSrc, root, new PreviewOptions(Width: 640, Height: 420, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", fDialog.Mode);
+        Assert.True(CountDistinctSampledColors(fDialog.PngBase64) > 8, "Expected ArcDialog portal dialog to render visibly after tab switch.");
+
+        // 2. Generic `where TEnum : struct, Enum` constraint closes with PreviewSampleOption
+        var enumSelPath = Path.Combine(root, "src", "WowUI.ArcDesign", "Components", "Toggles", "ArcEnumSelector.wowui");
+        var enumSelSrc = await File.ReadAllTextAsync(enumSelPath, TestContext.Current.CancellationToken);
+        var fEnumSel = await manager.OpenAsync(
+            new PreviewOpenParams("t-enumsel", enumSelPath, enumSelSrc, root, new PreviewOptions(Width: 640, Height: 360, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", fEnumSel.Mode);
+        Assert.True(CountDistinctSampledColors(fEnumSel.PngBase64) > 4);
+
+        // 3. Required delegate synthesis (`KeySelector`) + collection seeding (`Columns`, `DataSource`) on AntTable
+        var tablePath = Path.Combine(root, "src", "WowUI.AntDesign", "Components", "DataDisplay", "AntTable.wowui");
+        var tableSrc = await File.ReadAllTextAsync(tablePath, TestContext.Current.CancellationToken);
+        var fTable = await manager.OpenAsync(
+            new PreviewOpenParams("t-table", tablePath, tableSrc, root, new PreviewOptions(Width: 640, Height: 360, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", fTable.Mode);
+        Assert.True(CountDistinctSampledColors(fTable.PngBase64) > 4);
+
+        // 4. Abstract singleton synthesis (`TimeProvider.System`) on R3ArcWorkbench + shared scheduler on MobileControlsPage
+        var r3Path = Path.Combine(root, "samples", "WowUI.Demo.R3Arc", "R3ArcWorkbench.wowui");
+        var r3Src = await File.ReadAllTextAsync(r3Path, TestContext.Current.CancellationToken);
+        var fR3 = await manager.OpenAsync(
+            new PreviewOpenParams("t-r3", r3Path, r3Src, root, new PreviewOptions(Width: 960, Height: 640, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", fR3.Mode);
+        Assert.True(CountDistinctSampledColors(fR3.PngBase64) > 10);
+
+        var mobHomePath = Path.Combine(root, "samples", "WowUI.Demo.Mobile", "Pages", "MobileHomePage.wowui");
+        var mobCtrlPath = Path.Combine(root, "samples", "WowUI.Demo.Mobile", "Pages", "MobileControlsPage.wowui");
+        var fMob1 = await manager.OpenAsync(
+            new PreviewOpenParams("t-mob-1", mobHomePath, await File.ReadAllTextAsync(mobHomePath, TestContext.Current.CancellationToken), root, new PreviewOptions(Width: 420, Height: 760, Mode: "auto")),
+            allowBackgroundBuild: false);
+        var fMob2 = await manager.OpenAsync(
+            new PreviewOpenParams("t-mob-2", mobCtrlPath, await File.ReadAllTextAsync(mobCtrlPath, TestContext.Current.CancellationToken), root, new PreviewOptions(Width: 420, Height: 760, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", fMob1.Mode);
+        Assert.Equal("live", fMob2.Mode);
+
+        // 5. 0px-collapsed slot container rescue (AntWatermark & PageShell)
+        var watermarkPath = Path.Combine(root, "src", "WowUI.AntDesign", "Components", "Feedback", "AntWatermark.wowui");
+        var fWatermark = await manager.OpenAsync(
+            new PreviewOpenParams("t-wm", watermarkPath, await File.ReadAllTextAsync(watermarkPath, TestContext.Current.CancellationToken), root, new PreviewOptions(Width: 640, Height: 360, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", fWatermark.Mode);
+        Assert.True(CountDistinctSampledColors(fWatermark.PngBase64) > 4);
+    }
+
+    [Fact]
+    public async Task VectorInspectOverlay_EmitsZeroPngFramesOnHoverAndToggle_WithFullFourLayerBoxModel()
+    {
+        var root = FindRepoRoot();
+        var showcasePath = Path.Combine(root, "samples", "WowUI.Demo.Shared", "ShowcaseApp.wowui");
+        var source = await File.ReadAllTextAsync(showcasePath, TestContext.Current.CancellationToken);
+
+        using var manager = new PreviewSessionManager();
+        var pngFramesEmitted = 0;
+        PreviewInspectHighlightNotification? lastHighlight = null;
+        manager.FrameProduced += _ => Interlocked.Increment(ref pngFramesEmitted);
+        manager.InspectHighlightChanged += h => lastHighlight = h;
+
+        var initial = await manager.OpenAsync(
+            new PreviewOpenParams(
+                "t-vec-inspect",
+                showcasePath,
+                source,
+                root,
+                new PreviewOptions(Width: 900, Height: 560, Mode: "auto", InspectEnabled: false, VectorInspectOverlay: true)),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", initial.Mode);
+        Assert.Equal(0, pngFramesEmitted);
+
+        // Enabling Inspect mode with VectorInspectOverlay=true skips PNG re-render
+        var toggledOn = await manager.SetOptionsAsync(new PreviewSetOptionsParams(
+            "t-vec-inspect",
+            new PreviewOptions(Width: 900, Height: 560, Mode: "auto", InspectEnabled: true, VectorInspectOverlay: true)));
+        Assert.NotNull(toggledOn);
+        Assert.Equal("crosshair", toggledOn!.Cursor);
+        Assert.Equal(0, pngFramesEmitted);
+
+        // Hovering across interactive elements emits lightweight vector highlight notifications with 0 PNG frames!
+        var moveResult = await manager.PointerEventAsync(new PreviewPointerEventParams("t-vec-inspect", "move", 80f, 140f));
+        Assert.Null(moveResult);
+        Assert.Equal(0, pngFramesEmitted);
+        Assert.NotNull(lastHighlight?.InspectHighlight?.Box);
+        Assert.True(lastHighlight!.InspectHighlight!.Box!.Width > 50f);
+        Assert.True(lastHighlight.InspectHighlight.Box.ContentWidth > 0f);
+    }
+
+    [Fact]
+    public async Task InProcessRoslynHotCompiler_CompilesUnsavedScriptAndTemplateEdits_PreservesLiveState_AndSupportsZeroCsprojLive()
+    {
+        var root = FindRepoRoot();
+        var mainViewPath = Path.Combine(root, "samples", "WowUI.Demo.QuickStart", "MainView.wowui");
+        var mainViewSrc = await File.ReadAllTextAsync(mainViewPath, TestContext.Current.CancellationToken);
+
+        using var manager = new PreviewSessionManager();
+
+        // 1. Open MainView in LIVE mode and mutate ClickCount Signal to 7
+        var initial = await manager.OpenAsync(
+            new PreviewOpenParams("t-roslyn", mainViewPath, mainViewSrc, root, new PreviewOptions(Width: 640, Height: 420, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", initial.Mode);
+        Assert.NotNull(initial.Props);
+
+        var afterSetCount = await manager.SetPropAsync(new PreviewSetPropParams("t-roslyn", "ClickCount", "7"));
+        Assert.NotNull(afterSetCount);
+        Assert.Contains(afterSetCount!.Props!, static p => p.Name == "ClickCount" && p.Value == "7" && p.IsModified);
+
+        // 2. Unsaved structural + C# <script> edit (adds a new Signal<string> & C# method & new button WITHOUT disk save!)
+        var v2Source = mainViewSrc
+            .Replace(
+                "public Signal<int> ClickCount { get; } = new(0);",
+                "public Signal<int> ClickCount { get; } = new(0);\npublic Signal<string> HotTag { get; } = new(\"ROSLYN-V2\");\npublic void BoostByTen() { ClickCount.Value += 10; }",
+                StringComparison.Ordinal)
+            .Replace(
+                "<text class=\"title\">Hello, WowUI.Desktop</text>",
+                "<text class=\"title\">Hello, Roslyn Hot Compile</text>\n      <button class=\"boost-btn\" onClick={BoostByTen}>{HotTag.Value}</button>",
+                StringComparison.Ordinal);
+
+        var hotCompiledV2 = await manager.UpdateDocumentAsync(
+            new PreviewUpdateDocumentParams("t-roslyn", mainViewPath, v2Source, TriggerRebuild: false));
+        Assert.NotNull(hotCompiledV2);
+        Assert.True(
+            hotCompiledV2!.Mode == "live",
+            $"Expected live mode, got '{hotCompiledV2.Mode}' ({hotCompiledV2.StatusMessage}): " +
+            string.Join(" | ", hotCompiledV2.Diagnostics.Select(static d => $"[{d.Code}] {d.Message} ({d.FilePath}:{d.Line})")));
+        Assert.Contains("Roslyn", hotCompiledV2.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        // Live ClickCount == 7 state survived the C# recompile, AND the newly declared HotTag Signal is live in Props!
+        Assert.Contains(hotCompiledV2.Props!, static p => p.Name == "ClickCount" && p.Value == "7");
+        Assert.Contains(hotCompiledV2.Props!, static p => p.Name == "HotTag" && p.Value == "ROSLYN-V2");
+
+        // 3. Second consecutive unsaved edit hits the stateful incremental Roslyn cache!
+        var v3Source = v2Source.Replace("ROSLYN-V2", "ROSLYN-INCREMENTAL-V3", StringComparison.Ordinal);
+        var hotCompiledV3 = await manager.UpdateDocumentAsync(
+            new PreviewUpdateDocumentParams("t-roslyn", mainViewPath, v3Source, TriggerRebuild: false));
+        Assert.NotNull(hotCompiledV3);
+        Assert.Equal("live", hotCompiledV3!.Mode);
+        Assert.Contains("Roslyn incremental", hotCompiledV3.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(hotCompiledV3.Props!, static p => p.Name == "HotTag" && p.Value == "ROSLYN-INCREMENTAL-V3");
+
+        // 4. Click the newly hot-compiled <button class="boost-btn" onClick={BoostByTen}> and verify BoostByTen() runs (+10 -> 17)!
+        var boostHighlight = await manager.HighlightSourceAsync(new PreviewHighlightSourceParams("t-roslyn", mainViewPath, 40));
+        Assert.NotNull(boostHighlight?.InspectHighlight?.Box);
+        var bx = boostHighlight!.InspectHighlight!.Box!.X + boostHighlight.InspectHighlight.Box.Width / 2f;
+        var by = boostHighlight.InspectHighlight.Box.Y + boostHighlight.InspectHighlight.Box.Height / 2f;
+        await manager.PointerEventAsync(new PreviewPointerEventParams("t-roslyn", "down", bx, by, Button: 0));
+        var afterBoostClick = await manager.PointerEventAsync(new PreviewPointerEventParams("t-roslyn", "up", bx, by, Button: 0));
+        Assert.NotNull(afterBoostClick);
+        Assert.Contains(afterBoostClick!.Props!, static p => p.Name == "ClickCount" && p.Value == "17");
+
+        // 5. Standalone zero-.csproj .wowui file in temp folder compiles to LIVE interactive mode when Mode="live"!
+        var tmpDir = Path.Combine(Path.GetTempPath(), "wowui-roslyn-standalone-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            var standalonePath = Path.Combine(tmpDir, "LiveScratchCounter.wowui");
+            var standaloneSource = """
+@using WowUI.Reactive;
+
+@component LiveScratchCounter(string Label = "Standalone Live") {
+  public Signal<int> Taps { get; } = new(0);
+  private void Tap() => Taps.Value++;
+
+  return (
+    <button class="tap-btn" onClick={Tap}>
+      <text>{Label}: {Taps.Value}</text>
+    </button>
+  );
+}
+
+<style scoped token="AliasToken">
+.tap-btn {
+  padding: 12px 20px;
+  background: {token.ColorPrimary};
+  color: #FFFFFF;
+  border-radius: 8px;
+}
+</style>
+""";
+            await File.WriteAllTextAsync(standalonePath, standaloneSource, TestContext.Current.CancellationToken);
+
+            var liveStandalone = await manager.OpenAsync(
+                new PreviewOpenParams("t-standalone-live", standalonePath, standaloneSource, tmpDir, new PreviewOptions(Width: 480, Height: 260, Mode: "live")),
+                allowBackgroundBuild: false);
+            Assert.Equal("live", liveStandalone.Mode);
+            Assert.Contains(liveStandalone.Props!, static p => p.Name == "Label" && p.Value == "Standalone Live");
+            Assert.Contains(liveStandalone.Props!, static p => p.Name == "Taps" && p.Value == "0");
+
+            // Click centered standalone button (240, 130) -> Taps increments 0 -> 1 in pure in-memory compiled component!
+            await manager.PointerEventAsync(new PreviewPointerEventParams("t-standalone-live", "down", 240f, 130f, Button: 0));
+            var tappedFrame = await manager.PointerEventAsync(new PreviewPointerEventParams("t-standalone-live", "up", 240f, 130f, Button: 0));
+            Assert.NotNull(tappedFrame);
+            Assert.Contains(tappedFrame!.Props!, static p => p.Name == "Taps" && p.Value == "1");
+        }
+        finally
+        {
+            try { Directory.Delete(tmpDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task InteractivePropsPanel_MutatesAndResetsEnumBoolStringSignalAndStaticAstProps()
+    {
+        var root = FindRepoRoot();
+        var antBtnPath = Path.Combine(root, "src", "WowUI.AntDesign", "Components", "Basic", "AntButton.wowui");
+        var antBtnSrc = await File.ReadAllTextAsync(antBtnPath, TestContext.Current.CancellationToken);
+
+        using var manager = new PreviewSessionManager();
+        var initial = await manager.OpenAsync(
+            new PreviewOpenParams("t-props", antBtnPath, antBtnSrc, root, new PreviewOptions(Width: 640, Height: 360, Mode: "auto")),
+            allowBackgroundBuild: false);
+        Assert.Equal("live", initial.Mode);
+        Assert.NotNull(initial.Props);
+
+        var typeProp = Assert.Single(initial.Props!, static p => p.Name == "Type");
+        Assert.Equal("enum", typeProp.EditorKind);
+        Assert.NotNull(typeProp.EnumOptions);
+        Assert.Contains("Primary", typeProp.EnumOptions!);
+        Assert.Contains(initial.Props!, static p => p.Name == "Danger" && p.EditorKind == "bool");
+
+        // 1. Set Type = Primary via Props RPC -> renders Ant Design Primary Blue (#1677FF)
+        var primaryFrame = await manager.SetPropAsync(new PreviewSetPropParams("t-props", "Type", "Primary"));
+        Assert.NotNull(primaryFrame);
+        Assert.Contains(primaryFrame!.Props!, static p => p.Name == "Type" && p.Value == "Primary" && p.IsModified);
+        Assert.True(ContainsPixelMatching(primaryFrame.PngBase64, static (r, g, b) => b > 200 && g > 90 && r < 60));
+
+        // 2. Combine Danger = true on top of Type = Primary -> renders Ant Design Danger Red (#FF4D4F)
+        var dangerFrame = await manager.SetPropAsync(new PreviewSetPropParams("t-props", "Danger", "true"));
+        Assert.NotNull(dangerFrame);
+        Assert.Contains(dangerFrame!.Props!, static p => p.Name == "Danger" && p.Value == "true" && p.IsModified);
+        Assert.True(ContainsPixelMatching(dangerFrame.PngBase64, static (r, g, b) => r > 210 && g < 110 && b < 110));
+
+        // 3. Single-prop reset (`Danger` only) keeps `Type = Primary` blue!
+        var resetDangerOnly = await manager.ResetPropsAsync(new PreviewResetPropsParams("t-props", Name: "Danger"));
+        Assert.NotNull(resetDangerOnly);
+        Assert.Contains(resetDangerOnly!.Props!, static p => p.Name == "Danger" && !p.IsModified);
+        Assert.Contains(resetDangerOnly.Props!, static p => p.Name == "Type" && p.Value == "Primary" && p.IsModified);
+        Assert.True(ContainsPixelMatching(resetDangerOnly.PngBase64, static (r, g, b) => b > 200 && g > 90 && r < 60));
+
+        // 4. Reset all (`Name: null`) clears all overrides
+        var resetAll = await manager.ResetPropsAsync(new PreviewResetPropsParams("t-props", Name: null));
+        Assert.NotNull(resetAll);
+        Assert.DoesNotContain(resetAll!.Props!, static p => p.IsModified);
+
+        // 5. Static AST mode Props mutation works without any compiled assembly
+        var staticSrc = """
+@component StaticPropChip(string Variant = "default", string Label = "Hello") {
+  return (
+    <button class="chip" data-variant={Variant}>
+      <text>{Label}</text>
+    </button>
+  );
+}
+<style scoped token="AliasToken">
+.chip { padding: 8px 16px; background: #E5E7EB; border-radius: 6px; }
+.chip[data-variant="danger"] { background: #FF4D4F; color: #FFFFFF; }
+</style>
+""";
+        var tmpFile = Path.Combine(Path.GetTempPath(), "StaticPropChip-" + Guid.NewGuid().ToString("N") + ".wowui");
+        try
+        {
+            var staticOpen = await manager.OpenAsync(
+                new PreviewOpenParams("t-static-props", tmpFile, staticSrc, null, new PreviewOptions(Width: 400, Height: 220, Mode: "static")),
+                allowBackgroundBuild: false);
+            Assert.Equal("static-ast", staticOpen.Mode);
+            Assert.Contains(staticOpen.Props!, static p => p.Name == "Variant" && p.Value == "default");
+
+            var staticDanger = await manager.SetPropAsync(new PreviewSetPropParams("t-static-props", "Variant", "danger"));
+            Assert.NotNull(staticDanger);
+            Assert.Contains(staticDanger!.Props!, static p => p.Name == "Variant" && p.Value == "danger" && p.IsModified);
+            Assert.True(ContainsPixelMatching(staticDanger.PngBase64, static (r, g, b) => r > 210 && g < 110 && b < 110));
+        }
+        finally
+        {
+            try { if (File.Exists(tmpFile)) File.Delete(tmpFile); } catch { }
+        }
+    }
 }

@@ -463,6 +463,104 @@ namespace WowUI.VisualStudio
       </Setter.Value>
     </Setter>
   </Style>
+
+  <Style TargetType=""TextBox"">
+    <Setter Property=""Background"" Value=""{DynamicResource WowBgControl}"" />
+    <Setter Property=""Foreground"" Value=""{DynamicResource WowFgPrimary}"" />
+    <Setter Property=""CaretBrush"" Value=""{DynamicResource WowFgPrimary}"" />
+    <Setter Property=""SelectionBrush"" Value=""{DynamicResource WowAccent}"" />
+    <Setter Property=""BorderBrush"" Value=""{DynamicResource WowBorder}"" />
+    <Setter Property=""BorderThickness"" Value=""1"" />
+    <Setter Property=""Padding"" Value=""5,1,5,1"" />
+    <Setter Property=""FontSize"" Value=""11"" />
+    <Setter Property=""SnapsToDevicePixels"" Value=""True"" />
+    <Setter Property=""Template"">
+      <Setter.Value>
+        <ControlTemplate TargetType=""TextBox"">
+          <Border x:Name=""bd""
+                  Background=""{TemplateBinding Background}""
+                  BorderBrush=""{TemplateBinding BorderBrush}""
+                  BorderThickness=""{TemplateBinding BorderThickness}""
+                  CornerRadius=""4"">
+            <ScrollViewer x:Name=""PART_ContentHost""
+                          Focusable=""False""
+                          HorizontalScrollBarVisibility=""Hidden""
+                          VerticalScrollBarVisibility=""Hidden""
+                          VerticalAlignment=""Center"" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property=""IsMouseOver"" Value=""True"">
+              <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""{DynamicResource WowBorderHover}"" />
+            </Trigger>
+            <Trigger Property=""IsKeyboardFocusWithin"" Value=""True"">
+              <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""{DynamicResource WowAccent}"" />
+            </Trigger>
+            <Trigger Property=""IsEnabled"" Value=""False"">
+              <Setter Property=""Opacity"" Value=""0.55"" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType=""CheckBox"">
+    <Setter Property=""Background"" Value=""{DynamicResource WowBgControl}"" />
+    <Setter Property=""Foreground"" Value=""{DynamicResource WowFgPrimary}"" />
+    <Setter Property=""BorderBrush"" Value=""{DynamicResource WowBorder}"" />
+    <Setter Property=""BorderThickness"" Value=""1"" />
+    <Setter Property=""FontSize"" Value=""11"" />
+    <Setter Property=""Cursor"" Value=""Hand"" />
+    <Setter Property=""SnapsToDevicePixels"" Value=""True"" />
+    <Setter Property=""Template"">
+      <Setter.Value>
+        <ControlTemplate TargetType=""CheckBox"">
+          <StackPanel Orientation=""Horizontal"" Background=""Transparent"">
+            <Border x:Name=""box""
+                    Width=""15""
+                    Height=""15""
+                    CornerRadius=""3""
+                    Background=""{TemplateBinding Background}""
+                    BorderBrush=""{TemplateBinding BorderBrush}""
+                    BorderThickness=""{TemplateBinding BorderThickness}""
+                    VerticalAlignment=""Center"">
+              <Path x:Name=""mark""
+                    Data=""M 2.5 7.5 L 5.8 10.8 L 12.2 3.8""
+                    Stroke=""#FFFFFF""
+                    StrokeThickness=""1.7""
+                    StrokeStartLineCap=""Round""
+                    StrokeEndLineCap=""Round""
+                    StrokeLineJoin=""Round""
+                    Visibility=""Collapsed"" />
+            </Border>
+            <ContentPresenter Margin=""6,0,0,0"" VerticalAlignment=""Center"" RecognizesAccessKey=""True"" />
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property=""IsMouseOver"" Value=""True"">
+              <Setter TargetName=""box"" Property=""BorderBrush"" Value=""{DynamicResource WowBorderHover}"" />
+              <Setter TargetName=""box"" Property=""Background"" Value=""{DynamicResource WowBgControlHover}"" />
+            </Trigger>
+            <Trigger Property=""IsChecked"" Value=""True"">
+              <Setter TargetName=""box"" Property=""Background"" Value=""{DynamicResource WowAccent}"" />
+              <Setter TargetName=""box"" Property=""BorderBrush"" Value=""{DynamicResource WowAccent}"" />
+              <Setter TargetName=""mark"" Property=""Visibility"" Value=""Visible"" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property=""IsChecked"" Value=""True"" />
+                <Condition Property=""IsMouseOver"" Value=""True"" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName=""box"" Property=""Background"" Value=""{DynamicResource WowAccentHover}"" />
+              <Setter TargetName=""box"" Property=""BorderBrush"" Value=""{DynamicResource WowAccentHover}"" />
+            </MultiTrigger>
+            <Trigger Property=""IsEnabled"" Value=""False"">
+              <Setter Property=""Opacity"" Value=""0.5"" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>";
 
         public static bool IsDarkBrush(Brush? brush, out Color backgroundColor)

@@ -58,17 +58,29 @@ internal sealed class PreviewInputRouter
         }
         else if (!hit.IsNone && _arena.IsAlive(hit))
         {
+            var dirtyBeforeMove = (_arena.GetDirty(_root) & (DirtyFlags.SubtreeDirty | DirtyFlags.Paint | DirtyFlags.Layout)) != 0;
             _arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, hit) { PointerX = x, PointerY = y });
+            if (!dirtyBeforeMove && (_arena.GetDirty(_root) & (DirtyFlags.SubtreeDirty | DirtyFlags.Paint | DirtyFlags.Layout)) != 0)
+            {
+                StyleResolver.ResolveDirtyTree(_arena, _root);
+                _pipeline.RequestFrame();
+                dirty = true;
+            }
         }
 
         if (hit != _hoveredNode)
         {
             _arena.UpdatePointerHover(hit, x, y);
             _hoveredNode = hit;
-            StyleResolver.ResolveDirtyTree(_arena, _root);
-            _cursor = !hit.IsNone && _arena.IsAlive(hit) ? ResolveCursor(_arena, hit) : "default";
-            _pipeline.RequestFrame();
-            dirty = true;
+            var stats = StyleResolver.ResolveDirtyTree(_arena, _root);
+            var nextCursor = !hit.IsNone && _arena.IsAlive(hit) ? ResolveCursor(_arena, hit) : "default";
+            var cursorChanged = !string.Equals(nextCursor, _cursor, StringComparison.Ordinal);
+            _cursor = nextCursor;
+            if (stats.Impact != StyleChangeImpact.None || cursorChanged)
+            {
+                _pipeline.RequestFrame();
+                dirty = true;
+            }
         }
 
         return dirty;

@@ -500,6 +500,20 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         _textMetricsCache.Clear();
     }
 
+    /// <summary>
+    /// Disposes and clears cached <see cref="SKPicture"/> repaint-boundary layers while keeping the active
+    /// <see cref="SKSurface"/>, shaped paragraph cache, text metrics cache, and decoded textures warm.
+    /// </summary>
+    public void InvalidateLayerCache()
+    {
+        if (_disposed || _pictureLayerCache.Count == 0) return;
+        foreach (var layer in _pictureLayerCache.Values)
+        {
+            layer.Picture.Dispose();
+        }
+        _pictureLayerCache.Clear();
+    }
+
     /// <inheritdoc />
     public bool RegisterFontBytes(
         string familyAlias,

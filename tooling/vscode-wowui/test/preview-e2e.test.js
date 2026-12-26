@@ -129,7 +129,7 @@ function createMockVscode(options = {}) {
 describe('WowUI VS Code Live Preview (M19-03)', () => {
   test('package.json contributes preview commands, split/close actions, editor title icons, and configuration', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(EXT_DIR, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('0.3.2');
+    expect(pkg.version).toBe('0.4.0');
     const cmdIds = pkg.contributes.commands.map((c) => c.command);
     expect(cmdIds).toContain('wowui.openPreviewToSide');
     expect(cmdIds).toContain('wowui.openPreviewBelow');
@@ -161,11 +161,19 @@ describe('WowUI VS Code Live Preview (M19-03)', () => {
     expect(html).toContain('value="auto">Auto Fit');
     expect(html).toContain('id="scenario-select"');
     expect(html).toContain('id="inspect-btn"');
+    expect(html).toContain('id="props-btn"');
+    expect(html).toContain('id="props-drawer"');
+    expect(html).toContain('id="props-filter"');
+    expect(html).toContain('id="props-reset-all-btn"');
+    expect(html).toContain('id="props-list"');
     expect(html).toContain('id="rebuild-btn"');
     expect(html).toContain('id="split-layout-btn"');
     expect(html).toContain('id="close-preview-btn"');
     expect(html).toContain('ResizeObserver');
     expect(html).toContain('id="preview-img"');
+    expect(html).toContain('id="inspect-border-box"');
+    expect(html).toContain('id="inspect-padding-box"');
+    expect(html).toContain('id="inspect-content-box"');
     expect(html).toContain('id="inspect-hud"');
     expect(html).toContain('id="diag-drawer"');
   });
@@ -307,6 +315,22 @@ describe('WowUI VS Code Live Preview (M19-03)', () => {
       expect(mock.revealed.length).toBeGreaterThan(0);
       expect(mock.revealed[0].filePath.toLowerCase()).toBe(SHOWCASE_FILE.toLowerCase());
       expect(mock.revealed[0].selection.start.line).toBeGreaterThan(20);
+
+      // Interactive Props panel: mutate Signal<int> ClickCount via setProp message and verify live update & resetProps
+      expect(Array.isArray(frame.props)).toBe(true);
+      expect(frame.props.some((p) => p.name === 'ClickCount')).toBe(true);
+
+      await mock.sendFromWebview({ type: 'setProp', name: 'ClickCount', value: '88' });
+      const propUpdatedMsg = mock.postedMessages[mock.postedMessages.length - 1];
+      expect(propUpdatedMsg?.type).toBe('frame');
+      const updatedClickProp = propUpdatedMsg.frame.props.find((p) => p.name === 'ClickCount');
+      expect(updatedClickProp?.value).toBe('88');
+      expect(updatedClickProp?.isModified).toBe(true);
+
+      await mock.sendFromWebview({ type: 'resetProps', name: null });
+      const propResetMsg = mock.postedMessages[mock.postedMessages.length - 1];
+      expect(propResetMsg?.type).toBe('frame');
+      expect(propResetMsg.frame.props.some((p) => p.isModified)).toBe(false);
     } finally {
       await controller.dispose();
     }

@@ -308,19 +308,7 @@ internal sealed partial class PreviewTokenResolver : IHotReloadTokenResolver
 
         try
         {
-            var candidates = new List<string>(4);
-            var exactFiles = Directory.GetFiles(searchRoot, simpleName + ".cs", SearchOption.AllDirectories);
-            candidates.AddRange(exactFiles);
-            if (candidates.Count == 0)
-            {
-                foreach (var f in Directory.GetFiles(searchRoot, "*Token*.cs", SearchOption.AllDirectories))
-                {
-                    if (f.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase) || f.Contains("\\bin\\", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    candidates.Add(f);
-                    if (candidates.Count >= 16) break;
-                }
-            }
+            var candidates = resolver.FindCandidateTokenSourceFiles(simpleName, Path.GetDirectoryName(docFilePath));
 
             foreach (var file in candidates)
             {

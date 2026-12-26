@@ -331,6 +331,12 @@ internal static partial class PreviewExpressionEvaluator
             return EvalResult.Known(eqOp == "==" ? equal : !equal);
         }
 
+        // 5b. C# Pattern Matching: `x is not null`, `x is null`, `x is Enum.Val`, `x is { Length: > 0 }`
+        if (TryEvaluateIsPattern(expr, scope, out var isPatternResult))
+        {
+            return isPatternResult;
+        }
+
         // 6. Relational: <=, >=, <, >
         if (TrySplitBinaryLeftToRight(expr, ["<=", ">=", "<", ">"], out var relLeft, out var relRight, out var relOp))
         {
@@ -447,7 +453,13 @@ internal static partial class PreviewExpressionEvaluator
             return v.IsKnown ? EvalResult.Known(string.IsNullOrWhiteSpace(v.Value as string ?? FormatValue(v.Value))) : EvalResult.Unknown;
         }
 
-        // 14. Postfix .ToString(), .Length, .Count, .Value
+        // 13b. Common Math / MathF calls: Math.Max(a, b), Math.Min(a, b), Math.Clamp(v, min, max), Math.Abs(x), Math.Round(x)
+        if (TryEvaluateMathCall(expr, scope, out var mathRes))
+        {
+            return mathRes;
+        }
+
+        // 14. Postfix .ToString(), .Length, .Count, .Value, .CurrentValue, and null-conditional `?.`
         if (expr.EndsWith(".Value", StringComparison.Ordinal))
         {
             var baseExpr = expr[..^6].Trim();
@@ -456,12 +468,35 @@ internal static partial class PreviewExpressionEvaluator
                 return EvalResult.Known(sigVal);
             }
         }
-        if (expr.EndsWith(".Length", StringComparison.Ordinal))
+        if (expr.EndsWith(".CurrentValue", StringComparison.Ordinal))
         {
-            var baseEval = Evaluate(expr[..^7], scope);
+            var baseExpr = expr[..^13].Trim();
+            if (scope.TryGet(baseExpr, out var r3Val))
+            {
+                return EvalResult.Known(r3Val);
+            }
+        }
+        if (expr.EndsWith(".Length", StringComparison.Ordinal) || expr.EndsWith(".Count", StringComparison.Ordinal))
+        {
+            var suffixLen = expr.EndsWith(".Length", StringComparison.Ordinal) ? 7 : 6;
+            var basePart = expr[..^suffixLen].TrimEnd('?');
+            var baseEval = Evaluate(basePart, scope);
             if (baseEval.IsKnown)
             {
-                return EvalResult.Known(baseEval.Value is string s ? s.Length : 0);
+                if (baseEval.Value is null) return EvalResult.Known(expr[..^suffixLen].EndsWith('?') ? null : 0);
+                if (baseEval.Value is string s) return EvalResult.Known(s.Length);
+                if (baseEval.Value is System.Collections.ICollection col) return EvalResult.Known(col.Count);
+                return EvalResult.Known(0);
+            }
+        }
+        if (expr.Contains("?.", StringComparison.Ordinal))
+        {
+            var qDot = expr.IndexOf("?.", StringComparison.Ordinal);
+            var head = expr[..qDot].Trim();
+            var headEval = Evaluate(head, scope);
+            if (headEval.IsKnown && headEval.Value is null)
+            {
+                return EvalResult.Known(null);
             }
         }
         if (expr.EndsWith(".ToString()", StringComparison.Ordinal))
@@ -492,6 +527,202 @@ internal static partial class PreviewExpressionEvaluator
         }
 
         return EvalResult.Unknown;
+    }
+
+    private static bool TryEvaluateIsPattern(string expr, EvalScope scope, out EvalResult result)
+    {
+        result = EvalResult.Unknown;
+        var paren = 0;
+        var bracket = 0;
+        var brace = 0;
+        var quote = '\0';
+        var isPos = -1;
+
+        for (var i = 0; i + 4 <= expr.Length; i++)
+        {
+            var ch = expr[i];
+            if (quote != '\0')
+            {
+                if (ch == '\\' && i + 1 < expr.Length) { i++; continue; }
+                if (ch == quote) quote = '\0';
+                continue;
+            }
+            if (ch is '"' or '\'') { quote = ch; continue; }
+            if (ch == '(') { paren++; continue; }
+            if (ch == ')' && paren > 0) { paren--; continue; }
+            if (ch == '[') { bracket++; continue; }
+            if (ch == ']' && bracket > 0) { bracket--; continue; }
+            if (ch == '{') { brace++; continue; }
+            if (ch == '}' && brace > 0) { brace--; continue; }
+            if (paren != 0 || bracket != 0 || brace != 0) continue;
+
+            if (char.IsWhiteSpace(ch) &&
+                expr.AsSpan(i + 1).StartsWith("is ".AsSpan(), StringComparison.Ordinal))
+            {
+                isPos = i;
+                break;
+            }
+        }
+
+        if (isPos <= 0) return false;
+
+        var leftExpr = expr[..isPos].Trim();
+        var pattern = expr[(isPos + 4)..].Trim();
+        if (leftExpr.Length == 0 || pattern.Length == 0) return false;
+
+        var negated = false;
+        if (pattern.StartsWith("not ", StringComparison.Ordinal))
+        {
+            negated = true;
+            pattern = pattern[4..].Trim();
+        }
+
+        var leftEval = Evaluate(leftExpr, scope);
+        if (!leftEval.IsKnown) return true; // Recognized `is` expression; value unknown at design time
+
+        bool matched;
+        if (string.Equals(pattern, "null", StringComparison.Ordinal))
+        {
+            matched = leftEval.Value is null;
+        }
+        else if (string.Equals(pattern, "true", StringComparison.Ordinal))
+        {
+            matched = leftEval.Value is bool b && b;
+        }
+        else if (string.Equals(pattern, "false", StringComparison.Ordinal))
+        {
+            matched = leftEval.Value is bool b && !b;
+        }
+        else if (pattern.StartsWith('{') && pattern.EndsWith('}'))
+        {
+            // Property pattern, e.g. `is { Length: > 0 }` or `is { Count: > 0 }` or `is { }` (non-null)
+            if (leftEval.Value is null)
+            {
+                matched = false;
+            }
+            else
+            {
+                var inner = pattern[1..^1].Trim();
+                if (inner.Length == 0)
+                {
+                    matched = true;
+                }
+                else if (inner.Contains("Length", StringComparison.Ordinal) || inner.Contains("Count", StringComparison.Ordinal))
+                {
+                    var len = leftEval.Value is string s ? s.Length
+                        : leftEval.Value is System.Collections.ICollection c ? c.Count
+                        : 1;
+                    matched = inner.Contains("> 0", StringComparison.Ordinal) || inner.Contains(">0", StringComparison.Ordinal)
+                        ? len > 0
+                        : len >= 0;
+                }
+                else
+                {
+                    matched = true;
+                }
+            }
+        }
+        else
+        {
+            var patEval = Evaluate(pattern, scope);
+            if (patEval.IsKnown)
+            {
+                matched = AreEqual(leftEval.Value, patEval.Value);
+            }
+            else
+            {
+                matched = leftEval.Value is not null;
+            }
+        }
+
+        result = EvalResult.Known(negated ? !matched : matched);
+        return true;
+    }
+
+    private static bool TryEvaluateMathCall(string expr, EvalScope scope, out EvalResult result)
+    {
+        result = EvalResult.Unknown;
+        string? prefix = expr.StartsWith("Math.", StringComparison.Ordinal) ? "Math."
+            : expr.StartsWith("MathF.", StringComparison.Ordinal) ? "MathF."
+            : null;
+        if (prefix is null || !expr.EndsWith(')')) return false;
+
+        var openParen = expr.IndexOf('(', prefix.Length);
+        if (openParen <= prefix.Length) return false;
+
+        var fn = expr[prefix.Length..openParen].Trim();
+        var argsRaw = SplitTopLevelArgs(expr[(openParen + 1)..^1]);
+        if (argsRaw.Count == 1 && TryEvalDoubleArg(argsRaw[0], scope, out var a0))
+        {
+            return fn switch
+            {
+                "Abs" => SetKnown(Math.Abs(a0), out result),
+                "Round" => SetKnown(Math.Round(a0), out result),
+                "Floor" => SetKnown(Math.Floor(a0), out result),
+                "Ceiling" => SetKnown(Math.Ceiling(a0), out result),
+                _ => false
+            };
+        }
+
+        if (argsRaw.Count == 2 &&
+            TryEvalDoubleArg(argsRaw[0], scope, out var b0) &&
+            TryEvalDoubleArg(argsRaw[1], scope, out var b1))
+        {
+            return fn switch
+            {
+                "Max" => SetKnown(Math.Max(b0, b1), out result),
+                "Min" => SetKnown(Math.Min(b0, b1), out result),
+                _ => false
+            };
+        }
+
+        if (argsRaw.Count == 3 &&
+            string.Equals(fn, "Clamp", StringComparison.Ordinal) &&
+            TryEvalDoubleArg(argsRaw[0], scope, out var c0) &&
+            TryEvalDoubleArg(argsRaw[1], scope, out var c1) &&
+            TryEvalDoubleArg(argsRaw[2], scope, out var c2))
+        {
+            return SetKnown(Math.Clamp(c0, c1, c2), out result);
+        }
+
+        return false;
+
+        static bool TryEvalDoubleArg(string raw, EvalScope sc, out double val)
+        {
+            val = 0;
+            var ev = Evaluate(raw, sc);
+            return ev.IsKnown && TryToDouble(ev.Value, out val);
+        }
+
+        static bool SetKnown(double v, out EvalResult res)
+        {
+            res = EvalResult.Known(v);
+            return true;
+        }
+    }
+
+    private static List<string> SplitTopLevelArgs(string raw)
+    {
+        var list = new List<string>(3);
+        var paren = 0;
+        var bracket = 0;
+        var quote = '\0';
+        var start = 0;
+        for (var i = 0; i < raw.Length; i++)
+        {
+            if (AdvanceStringOrGroup(raw, ref i, ref paren, ref bracket, ref quote)) continue;
+            if (paren == 0 && bracket == 0 && raw[i] == ',')
+            {
+                list.Add(raw[start..i].Trim());
+                start = i + 1;
+            }
+        }
+        if (start <= raw.Length)
+        {
+            var tail = raw[start..].Trim();
+            if (tail.Length > 0) list.Add(tail);
+        }
+        return list;
     }
 
     private static string EvaluateInterpolatedString(string body, EvalScope scope)
