@@ -156,11 +156,12 @@ public sealed class WowUIDesktopInputRouter
             Arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, hit) { PointerX = x, PointerY = y, Modifiers = modifiers });
         }
 
-        if (hit != _hoveredNode)
+        var effectiveHover = IsAlive(hit) ? hit : NodeId.None;
+        if (effectiveHover != _hoveredNode)
         {
-            Arena.UpdatePointerHover(hit, x, y);
-            _hoveredNode = hit;
-            _window.SetCursor(IsAlive(hit) ? ResolveCursor(hit) : CursorKind.Default);
+            Arena.UpdatePointerHover(effectiveHover, x, y);
+            _hoveredNode = effectiveHover;
+            _window.SetCursor(!effectiveHover.IsNone ? ResolveCursor(effectiveHover) : CursorKind.Default);
             var stats = StyleResolver.ResolveDirtyTree(Arena, Root);
             if (stats.Impact != StyleChangeImpact.None)
             {
@@ -221,14 +222,37 @@ public sealed class WowUIDesktopInputRouter
         _window.CapturePointer();
         var focusTarget = FindNearestFocusable(hit);
         if (focusTarget.IsNone) focusTarget = FindContainedFocusableInput(hit);
-        _activeStateNode = focusTarget.IsNone ? hit : focusTarget;
-        Arena.SetStateFlag(_activeStateNode, ElementStateFlags.Active, true);
+
         if (focusTarget.IsNone) _context.Focus.ClearFocus();
-        else _context.Focus.Focus(focusTarget, FocusOrigin.PointerInput);
+        else if (IsAlive(focusTarget)) _context.Focus.Focus(focusTarget, FocusOrigin.PointerInput);
+
+        // Blur/Focus handlers (such as Commit-on-Blur or form validation) may synchronously re-render or destroy `hit`.
+        if (!IsAlive(hit))
+        {
+            hit = _context.Layout.HitTest(Arena, Root, x, y);
+            _pressedNode = hit;
+            if (!IsAlive(hit))
+            {
+                _pressedNode = NodeId.None;
+                _activeStateNode = NodeId.None;
+                _window.ReleasePointer();
+                Invalidate();
+                return;
+            }
+        }
+
+        _activeStateNode = IsAlive(focusTarget) ? focusTarget : hit;
+        if (IsAlive(_activeStateNode))
+        {
+            Arena.SetStateFlag(_activeStateNode, ElementStateFlags.Active, true);
+        }
 
         var modifiers = _window.CurrentModifiers;
         Arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, hit) { PointerX = x, PointerY = y, PointerButton = 0, Modifiers = modifiers });
-        _dragDrop.OnPointerDown(hit, x, y);
+        if (IsAlive(hit))
+        {
+            _dragDrop.OnPointerDown(hit, x, y);
+        }
         Invalidate();
     }
 
@@ -341,10 +365,13 @@ public sealed class WowUIDesktopInputRouter
 
         var modifiers = _window.CurrentModifiers;
         Arena.DispatchEvent(new RoutedEvent(EventKind.PointerUp, released) { PointerX = x, PointerY = y, PointerButton = 0, Modifiers = modifiers });
-        var clickTarget = FindCommonAncestor(released, hit);
-        if (clickTarget != Root && IsAlive(clickTarget))
+        if (IsAlive(released) && IsAlive(hit))
         {
-            Arena.DispatchEvent(new RoutedEvent(EventKind.Click, clickTarget) { PointerX = x, PointerY = y, PointerButton = 0, Modifiers = modifiers });
+            var clickTarget = FindCommonAncestor(released, hit);
+            if (clickTarget != Root && IsAlive(clickTarget))
+            {
+                Arena.DispatchEvent(new RoutedEvent(EventKind.Click, clickTarget) { PointerX = x, PointerY = y, PointerButton = 0, Modifiers = modifiers });
+            }
         }
         Invalidate();
     }

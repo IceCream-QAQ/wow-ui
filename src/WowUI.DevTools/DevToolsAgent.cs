@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using WowUI.Controls;
 using WowUI.Core;
 using WowUI.DevTools.Protocol;
 using WowUI.Layout;
@@ -30,6 +31,36 @@ public sealed class DevToolsOverlayRenderer
     private bool _showLayoutBounds;
     private bool _showRepaintBoundaries;
     private bool _isPickerActive;
+    private int _hitLayerIndex;
+    private int _hitLayerCount;
+
+    /// <summary>Zero-based depth index inside the active overlapping hit stack during Pick Mode.</summary>
+    public int HitLayerIndex
+    {
+        get => _hitLayerIndex;
+        set
+        {
+            if (_hitLayerIndex != value)
+            {
+                _hitLayerIndex = value;
+                Changed?.Invoke();
+            }
+        }
+    }
+
+    /// <summary>Total overlapping layers under the pointer during Pick Mode.</summary>
+    public int HitLayerCount
+    {
+        get => _hitLayerCount;
+        set
+        {
+            if (_hitLayerCount != value)
+            {
+                _hitLayerCount = value;
+                Changed?.Invoke();
+            }
+        }
+    }
 
     /// <summary>Raised whenever any overlay inspection option or target node changes.</summary>
     public event Action? Changed;
@@ -171,7 +202,7 @@ public sealed class DevToolsOverlayRenderer
             if (hasInspect)
             {
                 var viewportRect = arena.IsAlive(root) ? arena.GetBoxModel(root).BorderBox : new LayoutRect(0f, 0f, 960f, 540f);
-                PaintBoxModelHighlight(arena, inspectNode, viewportRect, displayList, IsPickerActive);
+                PaintBoxModelHighlight(arena, inspectNode, viewportRect, displayList, IsPickerActive, _hitLayerIndex, _hitLayerCount);
             }
         }
         finally
@@ -188,7 +219,9 @@ public sealed class DevToolsOverlayRenderer
         NodeId node,
         LayoutRect viewport,
         DisplayList displayList,
-        bool isPickerActive)
+        bool isPickerActive,
+        int hitLayerIndex = 0,
+        int hitLayerCount = 0)
     {
         ref var box = ref arena.GetBoxModel(node);
         var b = box.BorderBox;
@@ -247,11 +280,14 @@ public sealed class DevToolsOverlayRenderer
                 break;
             }
         }
-        var prefix = isPickerActive ? "PICK " : string.Empty;
+        var layerTag = isPickerActive && hitLayerCount > 1
+            ? FormattableString.Invariant($"[{hitLayerIndex + 1}/{hitLayerCount}] ")
+            : string.Empty;
+        var prefix = isPickerActive ? "PICK " + layerTag : string.Empty;
         var visual = arena.GetVisualStyle(node);
         var bgHex = FormatRgba(visual.BackgroundRgba);
         var tip = FormattableString.Invariant($"{prefix}{tag}{clsSuffix}  {b.Width:F0}x{b.Height:F0}  {bgHex}");
-        var tipW = Math.Clamp(tip.Length * 6.8f + 16f, 110f, 320f);
+        var tipW = Math.Clamp(tip.Length * 6.8f + 16f, 110f, 360f);
         const float tipH = 22f;
         var tipX = Math.Clamp(b.X, 4f, MathF.Max(4f, viewport.Width - tipW - 4f));
         var tipY = b.Y >= tipH + 6f ? b.Y - tipH - 4f : MathF.Min(viewport.Height - tipH - 4f, b.Bottom + 4f);
@@ -351,11 +387,46 @@ public sealed partial class DevToolsAgent
     private readonly StyleSheetCache _styleCache;
     private readonly Func<ResolvedTheme> _themeAccessor;
     private readonly TimeProvider _clock;
+    private readonly DevToolsChangeLedger _changeLedger = new();
+    private readonly List<NodeId> _pickerHitStack = new(16);
+    private NodeId _pickerTopAnchor = NodeId.None;
+    private int _pickerHitDepthIndex;
+    private PortalOverlayManager? _overlayManager;
+    private AnimationController? _animationClock;
     private bool _overlayChangedHooked;
     private NodeId _excludedSubtreeRoot = NodeId.None;
 
     /// <summary>Live overlay renderer drawing selected/hovered box models and layout/repaint boundaries.</summary>
     public DevToolsOverlayRenderer Overlay { get; } = new();
+
+    /// <summary>Optional explicit <see cref="PortalOverlayManager"/> controlled by Popup Freeze (falls back to <see cref="PortalOverlayManager.TryGetForArena"/>).</summary>
+    public PortalOverlayManager? OverlayManager
+    {
+        get => _overlayManager ?? PortalOverlayManager.TryGetForArena(_arena);
+        set => _overlayManager = value;
+    }
+
+    /// <summary>Optional explicit <see cref="AnimationController"/> controlled by Animation Clock speed/freeze (falls back to <see cref="AnimationController.TryGetForArena"/>).</summary>
+    public AnimationController? AnimationClock
+    {
+        get => _animationClock ?? AnimationController.TryGetForArena(_arena);
+        set => _animationClock = value;
+    }
+
+    /// <summary>True when host popups are currently frozen against light-dismissal and Escape.</summary>
+    public bool IsPopupFreezeEnabled => OverlayManager?.IsPopupFreezeEnabled ?? false;
+
+    /// <summary>True when the host animation &amp; transition clock is frozen.</summary>
+    public bool IsClockFrozen => AnimationClock?.IsClockFrozen ?? false;
+
+    /// <summary>Current host animation &amp; transition clock speed multiplier (default <c>1.0</c>).</summary>
+    public double ClockTimeScale => AnimationClock?.TimeScale ?? 1.0;
+
+    /// <summary>Number of active reversible session edits tracked in the Change Ledger.</summary>
+    public int ChangeCount => _changeLedger.Count;
+
+    /// <summary>Exports all active session edits as an AI-ready Markdown summary.</summary>
+    public string ExportChangesMarkdown() => _changeLedger.ExportAiMarkdown();
 
     /// <summary>Fixed-size zero-allocation ring buffer of recent memory, GC, arena, and GPU texture samples.</summary>
     public MemoryTrendRingBuffer MemoryTrend { get; }
@@ -491,6 +562,59 @@ public sealed partial class DevToolsAgent
     }
 
     /// <summary>
+    /// Updates the Pick Mode overlapping hit stack at (<paramref name="x"/>, <paramref name="y"/>) using
+    /// <see cref="LayoutStacking.HitTestStack"/> and highlights the current depth layer.
+    /// </summary>
+    public NodeId UpdatePickerHoverAt(NodeId root, float x, float y, bool includeHitTestInvisible = false)
+    {
+        LayoutStacking.HitTestStack(_arena, root, x, y, _pickerHitStack, includeHitTestInvisible, _excludedSubtreeRoot);
+        if (_pickerHitStack.Count == 0)
+        {
+            _pickerTopAnchor = NodeId.None;
+            _pickerHitDepthIndex = 0;
+            Overlay.HitLayerIndex = 0;
+            Overlay.HitLayerCount = 0;
+            Overlay.HoveredNode = NodeId.None;
+            return NodeId.None;
+        }
+
+        if (_pickerHitStack[0] != _pickerTopAnchor)
+        {
+            _pickerTopAnchor = _pickerHitStack[0];
+            _pickerHitDepthIndex = 0;
+        }
+        else
+        {
+            _pickerHitDepthIndex = Math.Clamp(_pickerHitDepthIndex, 0, _pickerHitStack.Count - 1);
+        }
+
+        var chosen = _pickerHitStack[_pickerHitDepthIndex];
+        Overlay.HitLayerCount = _pickerHitStack.Count;
+        Overlay.HitLayerIndex = _pickerHitDepthIndex;
+        Overlay.HoveredNode = chosen;
+        return chosen;
+    }
+
+    /// <summary>
+    /// Cycles through overlapping elements in the active Pick Mode hit stack (<paramref name="direction"/> &gt; 0 moves deeper, &lt; 0 moves toward front).
+    /// </summary>
+    public NodeId CyclePickerHitLayer(int direction)
+    {
+        if (_pickerHitStack.Count <= 1)
+        {
+            return Overlay.HoveredNode;
+        }
+
+        _pickerHitDepthIndex = Math.Clamp(_pickerHitDepthIndex + (direction >= 0 ? 1 : -1), 0, _pickerHitStack.Count - 1);
+        var chosen = _pickerHitStack[_pickerHitDepthIndex];
+        Overlay.HitLayerCount = _pickerHitStack.Count;
+        Overlay.HitLayerIndex = _pickerHitDepthIndex;
+        Overlay.HoveredNode = chosen;
+        _pipeline.RequestFrame();
+        return chosen;
+    }
+
+    /// <summary>
     /// Captures a single memory/GC/arena/GPU sample and pushes it into <see cref="MemoryTrend"/> with zero heap allocation.
     /// </summary>
     public MemorySample RecordMemorySample()
@@ -513,7 +637,8 @@ public sealed partial class DevToolsAgent
     public DevToolsFullSnapshotDto CaptureFullSnapshot(NodeId root)
     {
         var nowUtc = _clock.GetUtcNow();
-        var rootDto = _arena.IsAlive(root) && !IsNodeExcluded(root) ? SnapshotNode(root) : null;
+        var compMap = BuildMountedComponentIndex();
+        var rootDto = _arena.IsAlive(root) && !IsNodeExcluded(root) ? SnapshotNode(root, compMap) : null;
         var theme = _themeAccessor();
         var themeDto = new ThemeTokenSnapshotDto(
             ThemeHash: theme.ThemeHash,
@@ -615,7 +740,13 @@ public sealed partial class DevToolsAgent
             CanUndo: CanUndo,
             CanRedo: CanRedo,
             LastUndoLabel: LastUndoLabel,
-            LastRedoLabel: LastRedoLabel);
+            LastRedoLabel: LastRedoLabel,
+            Changes: _changeLedger.SnapshotDtos(),
+            HitLayerIndex: Overlay.HitLayerIndex,
+            HitLayerCount: Overlay.HitLayerCount,
+            IsPopupFrozen: IsPopupFreezeEnabled,
+            IsClockFrozen: IsClockFrozen,
+            ClockTimeScale: ClockTimeScale);
     }
 
     /// <summary>Captures a full snapshot serialized through the zero-reflection source-generated JSON context.</summary>
@@ -711,6 +842,12 @@ public sealed partial class DevToolsAgent
     private DevToolsCommandResultDto ExecuteCommandOnUiThread(DevToolsCommandDto command, NodeId root)
     {
         var rawCmd = (command.Command ?? string.Empty).Trim();
+        if (!rawCmd.Equals("getSnapshot", StringComparison.OrdinalIgnoreCase)
+            && !rawCmd.Equals("hoverNode", StringComparison.OrdinalIgnoreCase)
+            && !rawCmd.Equals("hoverAt", StringComparison.OrdinalIgnoreCase))
+        {
+            CancelActivePreview();
+        }
         DevToolsCommandResultDto result;
 
         if (rawCmd.Equals("selectNode", StringComparison.OrdinalIgnoreCase))
@@ -934,13 +1071,18 @@ public sealed partial class DevToolsAgent
         Overlay.IsPickerActive = command.PickerMode ?? !Overlay.IsPickerActive;
         if (!Overlay.IsPickerActive)
         {
+            _pickerHitStack.Clear();
+            _pickerTopAnchor = NodeId.None;
+            _pickerHitDepthIndex = 0;
+            Overlay.HitLayerIndex = 0;
+            Overlay.HitLayerCount = 0;
             Overlay.HoveredNode = NodeId.None;
         }
         _pipeline.RequestFrame();
         return new DevToolsCommandResultDto(
             true,
             "setPickerMode",
-            Overlay.IsPickerActive ? "Element Picker active — click any element to inspect." : "Element Picker off.",
+            Overlay.IsPickerActive ? "Element Picker active — click element (wheel cycles layers, Alt includes hit-test-off)." : "Element Picker off.",
             command.RequestId,
             Overlay.SelectedNode.RawValue);
     }
@@ -1011,6 +1153,24 @@ public sealed partial class DevToolsAgent
             RecordUndo($"{(next ? "+" : "-")}.{clsName}",
                 () => { if (_arena.IsAlive(target)) { _arena.ToggleClass(target, atom, hasClass); StyleResolver.ResolveNode(_arena, target); _arena.MarkDirty(target, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint); _pipeline.RequestFrame(); } },
                 () => { if (_arena.IsAlive(target)) { _arena.ToggleClass(target, atom, next); StyleResolver.ResolveNode(_arena, target); _arena.MarkDirty(target, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint); _pipeline.RequestFrame(); } });
+            _changeLedger.RecordOrUpdate(
+                $"class:{target.RawValue}:{clsName}",
+                "Class",
+                target.RawValue,
+                FormatNodeTargetLabel(target),
+                $".{clsName}",
+                hasClass ? "present" : "absent",
+                next ? "present" : "absent",
+                () =>
+                {
+                    if (_arena.IsAlive(target))
+                    {
+                        _arena.ToggleClass(target, atom, hasClass);
+                        StyleResolver.ResolveNode(_arena, target);
+                        _arena.MarkDirty(target, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
+                        _pipeline.RequestFrame();
+                    }
+                });
         }
         return new DevToolsCommandResultDto(true, "toggleClass", $"Class '.{clsName}' {(next ? "added" : "removed")} on {target}.", command.RequestId, Overlay.SelectedNode.RawValue);
     }
@@ -1028,6 +1188,23 @@ public sealed partial class DevToolsAgent
             RecordUndo("edit text",
                 () => { if (_arena.IsAlive(target)) { _arena.SetText(target, prevText); _arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint); _pipeline.RequestFrame(); } },
                 () => { if (_arena.IsAlive(target)) { _arena.SetText(target, nextText); _arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint); _pipeline.RequestFrame(); } });
+            _changeLedger.RecordOrUpdate(
+                $"text:{target.RawValue}",
+                "Text",
+                target.RawValue,
+                FormatNodeTargetLabel(target),
+                "Text",
+                prevText ?? string.Empty,
+                nextText,
+                () =>
+                {
+                    if (_arena.IsAlive(target))
+                    {
+                        _arena.SetText(target, prevText);
+                        _arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint);
+                        _pipeline.RequestFrame();
+                    }
+                });
         }
         return new DevToolsCommandResultDto(true, "setText", $"Updated text on {target}.", command.RequestId, Overlay.SelectedNode.RawValue);
     }
@@ -1137,6 +1314,7 @@ public sealed partial class DevToolsAgent
 
         RecordNodeStyleUndo("clear inline style", target, beforeDecl, beforeVisual, beforeExt,
             null, _arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(_arena, target));
+        _changeLedger.RemoveAllForNode(target.RawValue, "InlineStyle");
 
         return new DevToolsCommandResultDto(
             Success: true,
@@ -1255,7 +1433,22 @@ public sealed partial class DevToolsAgent
             RequestId: command.RequestId,
             SelectedNodeId: Overlay.SelectedNode.RawValue);
 
-    private ElementNodeDto SnapshotNode(NodeId node)
+    private Dictionary<uint, WowComponent>? BuildMountedComponentIndex()
+    {
+        var mounted = _arena.MountedComponents;
+        if (mounted.Count == 0) return null;
+        var map = new Dictionary<uint, WowComponent>(mounted.Count);
+        for (var i = 0; i < mounted.Count; i++)
+        {
+            var comp = mounted[i];
+            var rn = comp.RootNode;
+            if (rn.IsNone || !_arena.IsAlive(rn) || IsNodeExcluded(rn)) continue;
+            map[rn.RawValue] = comp;
+        }
+        return map.Count > 0 ? map : null;
+    }
+
+    private ElementNodeDto SnapshotNode(NodeId node, Dictionary<uint, WowComponent>? compMap = null)
     {
         var box = _arena.GetBoxModel(node);
         var visual = _arena.GetVisualStyle(node);
@@ -1273,7 +1466,7 @@ public sealed partial class DevToolsAgent
         {
             if (!IsNodeExcluded(child))
             {
-                children.Add(SnapshotNode(child));
+                children.Add(SnapshotNode(child, compMap));
             }
             child = _arena.GetTopology(child).NextSibling;
         }
@@ -1289,6 +1482,8 @@ public sealed partial class DevToolsAgent
         var effAlign = ext.HasAlignItems ? (byte)ext.AlignItems : spec.AlignItems;
         var effFlexShrink = ext.HasFlexShrink ? ext.FlexShrink : spec.FlexShrink;
         var boxShadowCss = computed.BoxShadow.LayerCount > 0 ? computed.BoxShadow.ToCss() : null;
+
+        ResolveComponentMetadata(node, compMap, out var compName, out var compSrcFile, out var compSrcLine, out var compProps, out var isCompRoot);
 
         return new ElementNodeDto(
             NodeId: node.RawValue,
@@ -1338,7 +1533,12 @@ public sealed partial class DevToolsAgent
             InlineOverrides: inlineOverrides,
             MatchedRules: matchedRules,
             Attributes: attributes,
-            IsHidden: ext.Display == LayoutDisplayMode.None);
+            IsHidden: ext.Display == LayoutDisplayMode.None,
+            ComponentName: compName,
+            ComponentSourceFile: compSrcFile,
+            ComponentSourceLine: compSrcLine,
+            ComponentProperties: compProps,
+            IsComponentRoot: isCompRoot);
     }
 
     private const uint PropFlexDirection = 1u << 0;

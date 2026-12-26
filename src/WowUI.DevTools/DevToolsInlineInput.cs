@@ -9,8 +9,9 @@ namespace WowUI.DevTools;
 /// <summary>
 /// Lightweight, AOT-lean editable <see cref="ElementTag.Input"/> controller for <see cref="InAppDevToolsPanel"/>.
 /// Supports surrogate-pair-safe caret/selection navigation via <see cref="TextInputStateTable"/>, Undo/Redo,
-/// clipboard shortcuts, Enter-to-commit, Escape-to-cancel, and Chrome-F12-style Up/Down arrow numeric nudging
-/// without pulling heavy text-layout/Unicode-grapheme tables into Native AOT binaries.
+/// clipboard shortcuts, browser-style live temporary preview as you type (<c>onLivePreview</c>), Escape-to-revert,
+/// Commit-on-Blur, Enter-to-commit, <c>Tab</c>/<c>Shift+Tab</c> row cycling, cursor-aware multi-number <c>Up</c>/<c>Down</c>
+/// nudging (<c>Shift</c> 10x, <c>Alt</c> 0.1x), and mouse drag scrubbing.
 /// </summary>
 internal sealed class DevToolsInlineInput
 {
@@ -18,13 +19,19 @@ internal sealed class DevToolsInlineInput
     private readonly List<string> _redo = new(8);
     private readonly string _placeholder;
     private readonly bool _enableNumericNudge;
+    private readonly bool _commitOnBlur;
     private readonly ushort _placeholderClassAtom;
     private readonly ushort _focusedClassAtom;
+    private readonly ushort _invalidClassAtom;
     private readonly IClipboard _clipboard;
     private readonly Action<string>? _onTextChanged;
     private readonly Action<string>? _onCommit;
     private readonly Action<string>? _onNudge;
     private readonly Action? _onCancel;
+    private readonly Action<bool>? _onTabNavigate;
+    private readonly Func<VirtualKey, KeyModifiers, bool>? _onInterceptKeyDown;
+    private readonly Func<string, bool>? _onLivePreview;
+    private readonly Func<string, bool>? _onTryCommit;
     private readonly RenderFramePipeline _pipeline;
 
     private NodeArena? _arena;
@@ -34,6 +41,11 @@ internal sealed class DevToolsInlineInput
     private int _caret;
     private int _anchor;
     private bool _focused;
+    private bool _isPreviewInvalid;
+    private bool _isScrubbing;
+    private float _scrubStartX;
+    private string _scrubStartText = string.Empty;
+    private int _scrubAppliedSteps;
 
     public DevToolsInlineInput(
         RenderFramePipeline pipeline,
@@ -46,7 +58,13 @@ internal sealed class DevToolsInlineInput
         Action<string>? onTextChanged = null,
         Action<string>? onCommit = null,
         Action<string>? onNudge = null,
-        Action? onCancel = null)
+        Action? onCancel = null,
+        bool commitOnBlur = true,
+        Action<bool>? onTabNavigate = null,
+        Func<VirtualKey, KeyModifiers, bool>? onInterceptKeyDown = null,
+        Func<string, bool>? onLivePreview = null,
+        Func<string, bool>? onTryCommit = null,
+        ushort invalidClassAtom = 0)
     {
         _pipeline = pipeline;
         _text = StripLineBreaks(initialValue ?? string.Empty);
@@ -56,17 +74,24 @@ internal sealed class DevToolsInlineInput
         _placeholder = placeholder;
         _placeholderClassAtom = placeholderClassAtom;
         _focusedClassAtom = focusedClassAtom;
+        _invalidClassAtom = invalidClassAtom;
         _clipboard = clipboard;
         _enableNumericNudge = enableNumericNudge;
+        _commitOnBlur = commitOnBlur;
         _onTextChanged = onTextChanged;
         _onCommit = onCommit;
         _onNudge = onNudge;
         _onCancel = onCancel;
+        _onTabNavigate = onTabNavigate;
+        _onInterceptKeyDown = onInterceptKeyDown;
+        _onLivePreview = onLivePreview;
+        _onTryCommit = onTryCommit;
     }
 
     public NodeId Node => _node;
     public string Text => _text;
     public bool IsFocused => _focused;
+    public bool IsActivelyEditing => _focused || _isScrubbing;
 
     private int SelectionStart => Math.Min(_anchor, _caret);
     private int SelectionEnd => Math.Max(_anchor, _caret);
@@ -82,6 +107,7 @@ internal sealed class DevToolsInlineInput
         {
             _focused = true;
             _initialValue = _text;
+            SetInvalidState(false);
             if (_arena is not null && _arena.IsAlive(inputNode))
             {
                 _arena.ToggleClass(inputNode, _focusedClassAtom, true);
@@ -93,7 +119,9 @@ internal sealed class DevToolsInlineInput
 
         arena.AddEventListener(inputNode, EventKind.Blur, _ =>
         {
+            var wasFocused = _focused;
             _focused = false;
+            SetInvalidState(false);
             if (_arena is not null && _arena.IsAlive(inputNode))
             {
                 _arena.ToggleClass(inputNode, _focusedClassAtom, false);
@@ -101,16 +129,48 @@ internal sealed class DevToolsInlineInput
                 SyncVisual(forceActivityBump: false);
                 _pipeline.RequestFrame();
             }
+
+            if (wasFocused && !string.Equals(_text, _initialValue, StringComparison.Ordinal))
+            {
+                if (_commitOnBlur)
+                {
+                    CommitOrRevertOnBlur();
+                }
+                else
+                {
+                    _onCancel?.Invoke();
+                }
+            }
         });
 
         arena.AddEventListener(inputNode, EventKind.PointerDown, evt =>
         {
             if (_arena is null || !_arena.IsAlive(inputNode)) return;
+            if (_enableNumericNudge && (evt.Modifiers & KeyModifiers.Alt) != 0)
+            {
+                BeginScrub(evt.PointerX);
+                evt.StopPropagation();
+                return;
+            }
             var hitIdx = _text.Length == 0 ? 0 : _pipeline.HitTestTextCaret(inputNode, evt.PointerX, evt.PointerY);
             _caret = SnapBoundary(_text, hitIdx);
             _anchor = _caret;
             SyncVisual(forceActivityBump: true);
             _pipeline.RequestFrame();
+        });
+
+        arena.AddEventListener(inputNode, EventKind.PointerMove, evt =>
+        {
+            if (!_isScrubbing) return;
+            UpdateScrub(evt.PointerX, evt.Modifiers);
+            evt.StopPropagation();
+        });
+
+        arena.AddEventListener(inputNode, EventKind.PointerUp, evt =>
+        {
+            if (!_isScrubbing) return;
+            EndScrub();
+            evt.StopPropagation();
         });
 
         arena.AddEventListener(inputNode, EventKind.DoubleClick, _ =>
@@ -128,7 +188,7 @@ internal sealed class DevToolsInlineInput
             if (InsertText(evt.Text))
             {
                 SyncVisual(forceActivityBump: true);
-                _onTextChanged?.Invoke(_text);
+                NotifyLiveEditChanged();
                 _pipeline.RequestFrame();
             }
             evt.StopPropagation();
@@ -140,17 +200,54 @@ internal sealed class DevToolsInlineInput
             var mods = evt.Modifiers;
             var ctrl = (mods & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
             var shift = (mods & KeyModifiers.Shift) != 0;
+            var alt = (mods & KeyModifiers.Alt) != 0;
+
+            if (_onInterceptKeyDown is not null && _onInterceptKeyDown(vk, mods))
+            {
+                evt.StopPropagation();
+                return;
+            }
+
+            if (vk == VirtualKey.Tab && !ctrl && !alt)
+            {
+                if (!string.Equals(_text, _initialValue, StringComparison.Ordinal))
+                {
+                    CommitOrRevertOnBlur();
+                }
+                if (_onTabNavigate is not null)
+                {
+                    _onTabNavigate(shift);
+                    evt.StopPropagation();
+                    return;
+                }
+            }
 
             if (vk == VirtualKey.Enter)
             {
-                _initialValue = _text;
-                _onCommit?.Invoke(_text);
+                SetInvalidState(false);
+                if (_onTryCommit is not null)
+                {
+                    if (_onTryCommit(_text))
+                    {
+                        _initialValue = _text;
+                    }
+                    else
+                    {
+                        SetInvalidState(true);
+                    }
+                }
+                else
+                {
+                    _initialValue = _text;
+                    _onCommit?.Invoke(_text);
+                }
                 evt.StopPropagation();
                 return;
             }
 
             if (vk == VirtualKey.Escape)
             {
+                SetInvalidState(false);
                 SetTextInternal(_initialValue, pushUndo: false);
                 SyncVisual(forceActivityBump: true);
                 _onCancel?.Invoke();
@@ -162,12 +259,20 @@ internal sealed class DevToolsInlineInput
             if (_enableNumericNudge && !ctrl && (vk == VirtualKey.Up || vk == VirtualKey.Down))
             {
                 var deltaDir = vk == VirtualKey.Up ? 1 : -1;
-                if (TryNudgeNumericToken(_text, deltaDir, shift, out var nudged))
+                var mult = shift ? 10.0 : (alt ? 0.1 : 1.0);
+                if (TryNudgeNumericTokenAt(_text, _caret, deltaDir, mult, out var nudged, out var tokStart, out var tokEnd))
                 {
-                    SetTextInternal(nudged, pushUndo: true);
+                    PushUndo();
+                    _text = nudged;
+                    _anchor = tokStart;
+                    _caret = tokEnd;
+                    _initialValue = _text;
+                    SetInvalidState(false);
                     SyncVisual(forceActivityBump: true);
                     _onTextChanged?.Invoke(_text);
-                    _onNudge?.Invoke(_text);
+                    if (_onNudge is not null) _onNudge(_text);
+                    else if (_onTryCommit is not null) _ = _onTryCommit(_text);
+                    else _onCommit?.Invoke(_text);
                     _pipeline.RequestFrame();
                     evt.StopPropagation();
                     return;
@@ -250,13 +355,178 @@ internal sealed class DevToolsInlineInput
             if (handled)
             {
                 SyncVisual(forceActivityBump: true);
-                if (textModified) _onTextChanged?.Invoke(_text);
+                if (textModified) NotifyLiveEditChanged();
                 _pipeline.RequestFrame();
                 evt.StopPropagation();
             }
         });
 
         SyncVisual(forceActivityBump: false);
+    }
+
+    private void NotifyLiveEditChanged()
+    {
+        _onTextChanged?.Invoke(_text);
+        if (_onLivePreview is not null)
+        {
+            var ok = _onLivePreview(_text);
+            SetInvalidState(!ok && _text.Trim().Length > 0);
+        }
+    }
+
+    private void CommitOrRevertOnBlur()
+    {
+        if (_onTryCommit is not null)
+        {
+            if (_onTryCommit(_text))
+            {
+                _initialValue = _text;
+            }
+            else
+            {
+                // Revert invalid mid-typed value back to pre-focus value cleanly (browser F12 behavior)
+                _onCancel?.Invoke();
+                SetTextInternal(_initialValue, pushUndo: false);
+                SyncVisual(forceActivityBump: false);
+            }
+            return;
+        }
+
+        _initialValue = _text;
+        _onCommit?.Invoke(_text);
+    }
+
+    private void SetInvalidState(bool invalid)
+    {
+        if (_isPreviewInvalid == invalid) return;
+        _isPreviewInvalid = invalid;
+        if (_invalidClassAtom != 0 && _arena is not null && !_node.IsNone && _arena.IsAlive(_node))
+        {
+            _arena.ToggleClass(_node, _invalidClassAtom, invalid);
+            StyleResolver.ResolveNode(_arena, _node);
+        }
+    }
+
+    /// <summary>
+    /// Attaches horizontal pointer-drag scrubbing to an external label node (e.g. a numeric property name)
+    /// so dragging left/right smoothly previews the numeric token live and commits a single Undo step on release.
+    /// </summary>
+    public void AttachScrubHandle(NodeArena arena, NodeId labelNode)
+    {
+        if (!_enableNumericNudge || labelNode.IsNone || !arena.IsAlive(labelNode)) return;
+
+        arena.AddEventListener(labelNode, EventKind.PointerDown, evt =>
+        {
+            BeginScrub(evt.PointerX);
+            evt.StopPropagation();
+        });
+        arena.AddEventListener(labelNode, EventKind.PointerMove, evt =>
+        {
+            if (!_isScrubbing) return;
+            UpdateScrub(evt.PointerX, evt.Modifiers);
+            evt.StopPropagation();
+        });
+        arena.AddEventListener(labelNode, EventKind.PointerUp, evt =>
+        {
+            if (!_isScrubbing) return;
+            EndScrub();
+            evt.StopPropagation();
+        });
+    }
+
+    private void BeginScrub(float pointerX)
+    {
+        _isScrubbing = true;
+        _scrubStartX = pointerX;
+        _scrubStartText = string.IsNullOrWhiteSpace(_text) ? "0px" : _text;
+        _initialValue = _scrubStartText;
+        _scrubAppliedSteps = 0;
+    }
+
+    private void UpdateScrub(float pointerX, KeyModifiers mods)
+    {
+        var steps = (int)MathF.Round((pointerX - _scrubStartX) / 5f);
+        if (steps == _scrubAppliedSteps) return;
+        _scrubAppliedSteps = steps;
+
+        var mult = (mods & KeyModifiers.Shift) != 0 ? 10.0 : ((mods & KeyModifiers.Alt) != 0 ? 0.1 : 1.0);
+        var dir = steps >= 0 ? 1 : -1;
+        var absSteps = Math.Abs(steps);
+        if (absSteps == 0)
+        {
+            SetTextInternal(_scrubStartText, pushUndo: false);
+        }
+        else if (TryNudgeNumericTokenAt(_scrubStartText, 0, dir, mult * absSteps, out var nudged, out _, out _))
+        {
+            SetTextInternal(nudged, pushUndo: false);
+        }
+        else
+        {
+            return;
+        }
+
+        SyncVisual(forceActivityBump: false);
+        _onTextChanged?.Invoke(_text);
+        if (_onLivePreview is not null)
+        {
+            _ = _onLivePreview(_text);
+        }
+        else if (_onNudge is not null)
+        {
+            _onNudge(_text);
+        }
+        _pipeline.RequestFrame();
+    }
+
+    private void EndScrub()
+    {
+        _isScrubbing = false;
+        if (!string.Equals(_text, _scrubStartText, StringComparison.Ordinal))
+        {
+            _initialValue = _text;
+            if (_onTryCommit is not null) _ = _onTryCommit(_text);
+            else _onCommit?.Invoke(_text);
+        }
+        else
+        {
+            _onCancel?.Invoke();
+        }
+    }
+
+    /// <summary>Updates text from external snapshots only when this input is NOT currently focused or being scrubbed.</summary>
+    public void SyncExternalText(string? value)
+    {
+        if (IsActivelyEditing) return;
+        var next = StripLineBreaks(value ?? string.Empty);
+        if (string.Equals(_text, next, StringComparison.Ordinal) && string.Equals(_initialValue, next, StringComparison.Ordinal))
+        {
+            return;
+        }
+        SetTextSilently(next);
+    }
+
+    public void FocusProgrammatically(bool selectAll = true)
+    {
+        if (_arena is null || _node.IsNone || !_arena.IsAlive(_node)) return;
+        if (selectAll)
+        {
+            _anchor = 0;
+            _caret = _text.Length;
+        }
+        _arena.DispatchEvent(new RoutedEvent(EventKind.Focus, _node));
+    }
+
+    public void BlurProgrammatically()
+    {
+        if (!_focused) return;
+        if (_arena is not null && !_node.IsNone && _arena.IsAlive(_node))
+        {
+            _arena.DispatchEvent(new RoutedEvent(EventKind.Blur, _node));
+        }
+        else
+        {
+            _focused = false;
+        }
     }
 
     public void SetTextSilently(string? value)
@@ -268,6 +538,7 @@ internal sealed class DevToolsInlineInput
         _text = next;
         _caret = _text.Length;
         _anchor = _caret;
+        SetInvalidState(false);
         SyncVisual(forceActivityBump: false);
     }
 
@@ -405,52 +676,100 @@ internal sealed class DevToolsInlineInput
     }
 
     /// <summary>
-    /// Increments or decrements the first numeric token inside a CSS value string (e.g. <c>"16px"</c> -> <c>"17px"</c>,
-    /// <c>"0.85"</c> -> <c>"0.90"</c>, <c>"12px 24px"</c> -> <c>"13px 24px"</c>).
+    /// Increments or decrements the first numeric token inside a CSS value string (backward-compatible helper).
     /// </summary>
     public static bool TryNudgeNumericToken(string raw, int direction, bool largeStep, out string result)
+        => TryNudgeNumericTokenAt(raw, 0, direction, largeStep ? 10.0 : 1.0, out result, out _, out _);
+
+    /// <summary>
+    /// Increments or decrements the numeric token containing (or closest to) <paramref name="caretIndex"/> inside a CSS
+    /// value string (e.g. nudging <c>24px</c> in <c>"12px 24px"</c> when the caret rests on the second number).
+    /// </summary>
+    public static bool TryNudgeNumericTokenAt(
+        string raw,
+        int caretIndex,
+        int direction,
+        double stepMultiplier,
+        out string result,
+        out int newTokenStart,
+        out int newTokenEnd)
     {
         result = raw;
+        newTokenStart = 0;
+        newTokenEnd = 0;
         if (string.IsNullOrWhiteSpace(raw)) return false;
 
-        var start = -1;
-        var end = -1;
-        for (var i = 0; i < raw.Length; i++)
+        var clampedCaret = Math.Clamp(caretIndex, 0, raw.Length);
+        var chosenStart = -1;
+        var chosenEnd = -1;
+
+        var i = 0;
+        while (i < raw.Length)
         {
             var c = raw[i];
             var isSign = (c == '-' || c == '+') && i + 1 < raw.Length && (char.IsDigit(raw[i + 1]) || raw[i + 1] == '.');
             if (char.IsDigit(c) || isSign)
             {
-                if (i > 0 && raw[i - 1] == '#') return false;
-                start = i;
-                end = i + 1;
-                var seenDot = false;
-                while (end < raw.Length)
+                if (i > 0 && raw[i - 1] == '#')
                 {
-                    var nc = raw[end];
-                    if (char.IsDigit(nc)) { end++; }
-                    else if (nc == '.' && !seenDot) { seenDot = true; end++; }
+                    i++;
+                    while (i < raw.Length && Uri.IsHexDigit(raw[i])) i++;
+                    continue;
+                }
+
+                var tStart = i;
+                var tEnd = i + 1;
+                var seenDot = c == '.';
+                while (tEnd < raw.Length)
+                {
+                    var nc = raw[tEnd];
+                    if (char.IsDigit(nc)) { tEnd++; }
+                    else if (nc == '.' && !seenDot) { seenDot = true; tEnd++; }
                     else break;
                 }
-                break;
+
+                var unitEnd = tEnd;
+                while (unitEnd < raw.Length && (char.IsLetter(raw[unitEnd]) || raw[unitEnd] == '%'))
+                {
+                    unitEnd++;
+                }
+
+                if (chosenStart < 0)
+                {
+                    chosenStart = tStart;
+                    chosenEnd = tEnd;
+                }
+                if (clampedCaret >= tStart && clampedCaret <= unitEnd)
+                {
+                    chosenStart = tStart;
+                    chosenEnd = tEnd;
+                    break;
+                }
+
+                i = unitEnd;
+                continue;
             }
+            i++;
         }
 
-        if (start < 0 || end <= start) return false;
-        var numSlice = raw.AsSpan(start, end - start);
+        if (chosenStart < 0 || chosenEnd <= chosenStart) return false;
+        var numSlice = raw.AsSpan(chosenStart, chosenEnd - chosenStart);
         if (!double.TryParse(numSlice, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) || !double.IsFinite(parsed))
         {
             return false;
         }
 
-        var hasDecimal = numSlice.Contains('.');
-        var step = hasDecimal ? (largeStep ? 0.5 : 0.05) : (largeStep ? 10.0 : 1.0);
+        var hasDecimal = numSlice.Contains('.') || stepMultiplier < 1.0;
+        var baseStep = numSlice.Contains('.') ? 0.05 : 1.0;
+        var step = baseStep * stepMultiplier;
         var next = parsed + direction * step;
         var formatted = hasDecimal
             ? Math.Round(next, 2).ToString("0.##", CultureInfo.InvariantCulture)
             : Math.Round(next).ToString("0", CultureInfo.InvariantCulture);
 
-        result = string.Concat(raw.AsSpan(0, start), formatted.AsSpan(), raw.AsSpan(end));
+        result = string.Concat(raw.AsSpan(0, chosenStart), formatted.AsSpan(), raw.AsSpan(chosenEnd));
+        newTokenStart = chosenStart;
+        newTokenEnd = chosenStart + formatted.Length;
         return true;
     }
 }

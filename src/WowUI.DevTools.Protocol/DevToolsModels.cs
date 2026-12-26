@@ -22,6 +22,32 @@ public sealed record StyleOverrideDto(string Property, string Value, bool Enable
 /// <summary>Single <c>data-*</c> HTML-like attribute stored on an inspected element node.</summary>
 public sealed record AttributeDto(string Name, string Value);
 
+/// <summary>Zero-reflection inspected <c>@param</c> or <c>Signal&lt;T&gt;</c> property on a mounted <c>.wowui</c> component.</summary>
+public sealed record ComponentPropertyDto(
+    string Name,
+    string TypeName,
+    string Category,
+    string EditorKind,
+    string Value,
+    string? DefaultValue = null,
+    bool IsReadOnly = false,
+    bool IsModified = false,
+    string[]? EnumOptions = null,
+    string? SourceFile = null,
+    int SourceLine = 0);
+
+/// <summary>Single reversible runtime edit recorded in the DevTools Live Change Ledger.</summary>
+public sealed record DevToolsChangeEntryDto(
+    int ChangeId,
+    string Kind,
+    uint NodeId,
+    string TargetLabel,
+    string PropertyName,
+    string OldValue,
+    string NewValue,
+    string? SourceFile = null,
+    int SourceLine = 0);
+
 /// <summary>Single matched stylesheet rule with source origin, live-edit addressing, and cascade override diagnostics.</summary>
 public sealed record StyleRuleMatchDto(
     string Selector,
@@ -84,7 +110,12 @@ public sealed record ElementNodeDto(
     StyleOverrideDto[]? InlineOverrides = null,
     StyleRuleMatchDto[]? MatchedRules = null,
     AttributeDto[]? Attributes = null,
-    bool IsHidden = false);
+    bool IsHidden = false,
+    string? ComponentName = null,
+    string? ComponentSourceFile = null,
+    int ComponentSourceLine = 0,
+    ComponentPropertyDto[]? ComponentProperties = null,
+    bool IsComponentRoot = false);
 
 /// <summary>Active resolved Design Token theme snapshot.</summary>
 public sealed record ThemeTokenSnapshotDto(
@@ -119,8 +150,6 @@ public sealed record FrameTelemetryDto(
 
 /// <summary>
 /// Runtime memory, GC, NodeArena, style cache, and GPU cache telemetry snapshot.
-/// <paramref name="GpuTextureMemoryBytes"/> tracks exact RGBA8888 bytes of LRU-cached GPU textures
-/// (excluding uncached transient oversized uploads or retired handles still retained by an in-flight display list).
 /// </summary>
 public sealed record MemoryTelemetryDto(
     long ManagedHeapBytes,
@@ -185,16 +214,17 @@ public sealed record DevToolsFullSnapshotDto(
     bool CanUndo = false,
     bool CanRedo = false,
     string? LastUndoLabel = null,
-    string? LastRedoLabel = null);
+    string? LastRedoLabel = null,
+    DevToolsChangeEntryDto[]? Changes = null,
+    int HitLayerIndex = 0,
+    int HitLayerCount = 0,
+    bool IsPopupFrozen = false,
+    bool IsClockFrozen = false,
+    double ClockTimeScale = 1.0);
 
 /// <summary>
-/// Interactive DevTools command sent from a remote client over WebSocket (<c>/ws</c>) or HTTP (<c>POST /api/command</c>).
-/// Supported commands: <c>selectNode</c>, <c>hoverNode</c>, <c>hoverAt</c>, <c>pickAt</c>, <c>setPickerMode</c>,
-/// <c>setInlineStyle</c>, <c>applyCssText</c>, <c>toggleInlineProperty</c>, <c>removeInlineProperty</c>, <c>clearInlineStyle</c>,
-/// <c>setRuleStyle</c>, <c>toggleRuleProperty</c>, <c>removeRuleProperty</c>, <c>resetRuleStyle</c>,
-/// <c>toggleState</c>, <c>toggleClass</c>, <c>setText</c>, <c>setName</c>, <c>setAttribute</c>, <c>removeAttribute</c>,
-/// <c>toggleHidden</c>, <c>insertElement</c>, <c>duplicateNode</c>, <c>deleteNode</c>, <c>moveNode</c>,
-/// <c>exportCss</c>, <c>undo</c>, <c>redo</c>, <c>updateTheme</c>, <c>setOverlayFlags</c>, <c>forceGc</c>, and <c>getSnapshot</c>.
+/// Interactive DevTools command sent from a remote client over WebSocket (<c>/ws</c>) or HTTP (<c>POST /api/command</c>)
+/// or executed directly by <c>InAppDevToolsPanel</c>.
 /// </summary>
 public sealed record DevToolsCommandDto(
     string Command,
@@ -223,7 +253,10 @@ public sealed record DevToolsCommandDto(
     ushort? ScopeId = null,
     int? SheetIndex = null,
     int? RuleIndex = null,
-    string? CssText = null);
+    string? CssText = null,
+    int? ChangeId = null,
+    double? TimeScale = null,
+    double? StepMs = null);
 
 /// <summary>Execution result returned for a <see cref="DevToolsCommandDto"/>.</summary>
 public sealed record DevToolsCommandResultDto(
@@ -254,6 +287,10 @@ public sealed record DevToolsWsMessageDto(
 [JsonSerializable(typeof(StyleOverrideDto[]))]
 [JsonSerializable(typeof(AttributeDto))]
 [JsonSerializable(typeof(AttributeDto[]))]
+[JsonSerializable(typeof(ComponentPropertyDto))]
+[JsonSerializable(typeof(ComponentPropertyDto[]))]
+[JsonSerializable(typeof(DevToolsChangeEntryDto))]
+[JsonSerializable(typeof(DevToolsChangeEntryDto[]))]
 [JsonSerializable(typeof(StyleRuleMatchDto))]
 [JsonSerializable(typeof(StyleRuleMatchDto[]))]
 [JsonSerializable(typeof(ThemeTokenSnapshotDto))]

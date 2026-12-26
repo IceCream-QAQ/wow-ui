@@ -189,6 +189,55 @@ public static class LayoutStacking
     }
 
     /// <summary>
+    /// Collects all hit nodes at logical viewport coordinates (<paramref name="x"/>, <paramref name="y"/>) ordered from
+    /// topmost (index 0, front-most painted hit) to bottommost (deepest ancestor/background container).
+    /// Clears <paramref name="results"/> before populating.
+    /// </summary>
+    public static void HitTestStack(
+        NodeArena arena,
+        NodeId root,
+        float x,
+        float y,
+        List<NodeId> results,
+        bool includeHitTestInvisible = false,
+        NodeId excludedSubtreeRoot = default)
+    {
+        ArgumentNullException.ThrowIfNull(arena);
+        ArgumentNullException.ThrowIfNull(results);
+        results.Clear();
+
+        if (!arena.IsAlive(root) || (!excludedSubtreeRoot.IsNone && root == excludedSubtreeRoot))
+        {
+            return;
+        }
+
+        var hasExtTable = LayoutStyleTable.TryGetTable(arena, out var extTable) && extTable is not null;
+        var hasCompositorTransforms = StyleResolver.HasAnyCompositorTransforms(arena);
+        var hasVisibilityHidden = StyleResolver.HasAnyVisibilityHidden(arena);
+        if (!hasExtTable && !hasCompositorTransforms && !hasVisibilityHidden)
+        {
+            HitTestStackSimple(arena, root, x, y, results, includeHitTestInvisible, excludedSubtreeRoot);
+            return;
+        }
+
+        CollectHitTestStackingContext(
+            arena,
+            extTable,
+            root,
+            contextRoot: root,
+            viewportX: x,
+            viewportY: y,
+            inX: x,
+            inY: y,
+            clippedOut: false,
+            hasCompositorTransforms,
+            hasVisibilityHidden,
+            includeHitTestInvisible,
+            excludedSubtreeRoot,
+            results);
+    }
+
+    /// <summary>
     /// Collects every alive node under <paramref name="root"/> hit at logical coordinates (<paramref name="x"/>, <paramref name="y"/>),
     /// respecting ancestor overflow clip rects, scroll offsets, and <c>position: fixed</c> scroll escape,
     /// ordered from topmost to bottommost (reverse CSS paint order).
@@ -1052,6 +1101,398 @@ public static class LayoutStacking
             arena, extTable, root, child, nextPositionedLayer,
             viewportX, viewportY, childInX, childInY, childClippedOut,
             hasCompositorTransforms, hasVisibilityHidden,
+            ref seq, ref negativeContexts, ref normalFlowHits, ref positionedAndZero, ref positiveContexts);
+    }
+
+    private static void HitTestStackSimple(
+        NodeArena arena,
+        NodeId node,
+        float x,
+        float y,
+        List<NodeId> results,
+        bool includeHitTestInvisible,
+        NodeId excludedSubtreeRoot)
+    {
+        if (!arena.IsAlive(node)) return;
+        if (!excludedSubtreeRoot.IsNone && node == excludedSubtreeRoot) return;
+        if (!includeHitTestInvisible && (arena.GetBoundaries(node) & NodeBoundaryFlags.IgnoreHitTest) != 0) return;
+
+        ref var vis = ref arena.GetVisualStyle(node);
+        var localX = x - vis.TranslateX;
+        var localY = y - vis.TranslateY;
+        if (!arena.GetBoxModel(node).BorderBox.Contains(localX, localY)) return;
+
+        var child = arena.GetTopology(node).LastChild;
+        while (!child.IsNone)
+        {
+            HitTestStackSimple(arena, child, localX, localY, results, includeHitTestInvisible, excludedSubtreeRoot);
+            child = arena.GetTopology(child).PrevSibling;
+        }
+
+        results.Add(node);
+    }
+
+    private static void CollectHitTestStackingContext(
+        NodeArena arena,
+        LayoutStyleTable? extTable,
+        NodeId root,
+        NodeId contextRoot,
+        float viewportX,
+        float viewportY,
+        float inX,
+        float inY,
+        bool clippedOut,
+        bool hasCompositorTransforms,
+        bool hasVisibilityHidden,
+        bool includeHitTestInvisible,
+        NodeId excludedSubtreeRoot,
+        List<NodeId> results)
+    {
+        if (!arena.IsAlive(contextRoot)) return;
+        if (!excludedSubtreeRoot.IsNone && contextRoot == excludedSubtreeRoot) return;
+        if (!includeHitTestInvisible && (arena.GetBoundaries(contextRoot) & NodeBoundaryFlags.IgnoreHitTest) != 0) return;
+
+        var ext = extTable is not null ? extTable.GetUnchecked(contextRoot) : default;
+        if (ext.Display == LayoutDisplayMode.None) return;
+
+        if (contextRoot != root && ext.Position == PositionType.Fixed)
+        {
+            inX = viewportX;
+            inY = viewportY;
+            clippedOut = false;
+        }
+
+        ref var rootVis = ref arena.GetVisualStyle(contextRoot);
+        var selfX = inX - rootVis.TranslateX;
+        var selfY = inY - rootVis.TranslateY;
+
+        var top = arena.GetTopology(contextRoot);
+        if (top.ChildCount > 0)
+        {
+            var childClippedOut = clippedOut;
+            if (!hasCompositorTransforms && !childClippedOut && extTable is not null && ext.ClipsOverflow)
+            {
+                if (extTable.TryGetClipRectUnchecked(arena, contextRoot, out var clipRect, out var innerRadius)
+                    && !ContainsRoundedRect(clipRect, innerRadius, selfX, selfY))
+                {
+                    childClippedOut = true;
+                }
+            }
+
+            var childInX = selfX;
+            var childInY = selfY;
+            if (!hasCompositorTransforms && extTable is not null && ext.IsScrollContainer)
+            {
+                var scroll = extTable.GetEffectiveScrollUnchecked(contextRoot);
+                childInX += scroll.ScrollOffsetX;
+                childInY += scroll.ScrollOffsetY;
+            }
+
+            var negativeContexts = new PooledBuffer<HitZContextEntry>();
+            var normalFlowHits = new PooledBuffer<NodeId>();
+            var positionedAndZero = new PooledBuffer<HitPositionedEntry>();
+            var positiveContexts = new PooledBuffer<HitZContextEntry>();
+
+            try
+            {
+                var seq = 0;
+                WalkHitTestStackDescendants(
+                    arena,
+                    extTable,
+                    root,
+                    contextRoot,
+                    inPositionedLayer: false,
+                    viewportX,
+                    viewportY,
+                    childInX,
+                    childInY,
+                    childClippedOut,
+                    hasCompositorTransforms,
+                    hasVisibilityHidden,
+                    includeHitTestInvisible,
+                    excludedSubtreeRoot,
+                    ref seq,
+                    ref negativeContexts,
+                    ref normalFlowHits,
+                    ref positionedAndZero,
+                    ref positiveContexts);
+
+                // Layer 5 (reverse): positive z-index child stacking contexts, highest z-index / latest tree order first.
+                if (positiveContexts.Count > 1)
+                {
+                    positiveContexts.Span.Sort(default(HitZContextComparer));
+                }
+                for (var i = positiveContexts.Count - 1; i >= 0; i--)
+                {
+                    var entry = positiveContexts[i];
+                    CollectHitTestStackingContext(
+                        arena, extTable, root, entry.Node,
+                        viewportX, viewportY, entry.InX, entry.InY, entry.ClippedOut,
+                        hasCompositorTransforms, hasVisibilityHidden,
+                        includeHitTestInvisible, excludedSubtreeRoot, results);
+                }
+
+                // Layer 4 (reverse): positioned z-index:auto hits and z-index:0 child stacking contexts.
+                for (var i = positionedAndZero.Count - 1; i >= 0; i--)
+                {
+                    var entry = positionedAndZero[i];
+                    if (entry.IsStackingContext)
+                    {
+                        CollectHitTestStackingContext(
+                            arena, extTable, root, entry.Node,
+                            viewportX, viewportY, entry.InX, entry.InY, entry.ClippedOut,
+                            hasCompositorTransforms, hasVisibilityHidden,
+                            includeHitTestInvisible, excludedSubtreeRoot, results);
+                    }
+                    else
+                    {
+                        results.Add(entry.Node);
+                    }
+                }
+
+                // Layer 3 (reverse): normal-flow descendants that matched the hit point.
+                for (var i = normalFlowHits.Count - 1; i >= 0; i--)
+                {
+                    results.Add(normalFlowHits[i]);
+                }
+
+                // Layer 2 (reverse): negative z-index child stacking contexts.
+                if (negativeContexts.Count > 1)
+                {
+                    negativeContexts.Span.Sort(default(HitZContextComparer));
+                }
+                for (var i = negativeContexts.Count - 1; i >= 0; i--)
+                {
+                    var entry = negativeContexts[i];
+                    CollectHitTestStackingContext(
+                        arena, extTable, root, entry.Node,
+                        viewportX, viewportY, entry.InX, entry.InY, entry.ClippedOut,
+                        hasCompositorTransforms, hasVisibilityHidden,
+                        includeHitTestInvisible, excludedSubtreeRoot, results);
+                }
+            }
+            finally
+            {
+                negativeContexts.Dispose();
+                normalFlowHits.Dispose();
+                positionedAndZero.Dispose();
+                positiveContexts.Dispose();
+            }
+        }
+
+        // Layer 1: background & borders of the stacking context root itself.
+        if (hasVisibilityHidden && StyleResolver.IsVisibilityHidden(arena, contextRoot))
+        {
+            return;
+        }
+        var rootHit = !hasCompositorTransforms
+            ? (!clippedOut && arena.GetBoxModel(contextRoot).BorderBox.Contains(selfX, selfY))
+            : TestPointHitsNode(arena, extTable, root, contextRoot, viewportX, viewportY);
+        if (rootHit)
+        {
+            results.Add(contextRoot);
+        }
+    }
+
+    private static void WalkHitTestStackDescendants(
+        NodeArena arena,
+        LayoutStyleTable? extTable,
+        NodeId root,
+        NodeId parent,
+        bool inPositionedLayer,
+        float viewportX,
+        float viewportY,
+        float inX,
+        float inY,
+        bool clippedOut,
+        bool hasCompositorTransforms,
+        bool hasVisibilityHidden,
+        bool includeHitTestInvisible,
+        NodeId excludedSubtreeRoot,
+        ref int seq,
+        ref PooledBuffer<HitZContextEntry> negativeContexts,
+        ref PooledBuffer<NodeId> normalFlowHits,
+        ref PooledBuffer<HitPositionedEntry> positionedAndZero,
+        ref PooledBuffer<HitZContextEntry> positiveContexts)
+    {
+        var top = arena.GetTopology(parent);
+        if (top.ChildCount == 0)
+        {
+            return;
+        }
+
+        var needsOrderSort = false;
+        if (extTable is not null && top.ChildCount > 1)
+        {
+            var prevOrder = int.MinValue;
+            var scan = top.FirstChild;
+            var index = 0;
+            while (!scan.IsNone)
+            {
+                var order = extTable.GetUnchecked(scan).Order;
+                if (index > 0 && order < prevOrder)
+                {
+                    needsOrderSort = true;
+                    break;
+                }
+                prevOrder = order;
+                index++;
+                scan = arena.GetTopology(scan).NextSibling;
+            }
+        }
+
+        if (!needsOrderSort)
+        {
+            var child = top.FirstChild;
+            while (!child.IsNone)
+            {
+                VisitHitTestStackChild(
+                    arena, extTable, root, child, inPositionedLayer,
+                    viewportX, viewportY, inX, inY, clippedOut,
+                    hasCompositorTransforms, hasVisibilityHidden,
+                    includeHitTestInvisible, excludedSubtreeRoot,
+                    ref seq, ref negativeContexts, ref normalFlowHits, ref positionedAndZero, ref positiveContexts);
+                child = arena.GetTopology(child).NextSibling;
+            }
+            return;
+        }
+
+        var ordered = ArrayPool<OrderedChild>.Shared.Rent(top.ChildCount);
+        try
+        {
+            var count = 0;
+            var child = top.FirstChild;
+            while (!child.IsNone && count < top.ChildCount)
+            {
+                var order = extTable!.GetUnchecked(child).Order;
+                ordered[count] = new OrderedChild(child, order, count);
+                count++;
+                child = arena.GetTopology(child).NextSibling;
+            }
+
+            ordered.AsSpan(0, count).Sort(default(OrderedChildComparer));
+
+            for (var i = 0; i < count; i++)
+            {
+                VisitHitTestStackChild(
+                    arena, extTable, root, ordered[i].Node, inPositionedLayer,
+                    viewportX, viewportY, inX, inY, clippedOut,
+                    hasCompositorTransforms, hasVisibilityHidden,
+                    includeHitTestInvisible, excludedSubtreeRoot,
+                    ref seq, ref negativeContexts, ref normalFlowHits, ref positionedAndZero, ref positiveContexts);
+            }
+        }
+        finally
+        {
+            ArrayPool<OrderedChild>.Shared.Return(ordered, clearArray: false);
+        }
+    }
+
+    private static void VisitHitTestStackChild(
+        NodeArena arena,
+        LayoutStyleTable? extTable,
+        NodeId root,
+        NodeId child,
+        bool inPositionedLayer,
+        float viewportX,
+        float viewportY,
+        float inX,
+        float inY,
+        bool clippedOut,
+        bool hasCompositorTransforms,
+        bool hasVisibilityHidden,
+        bool includeHitTestInvisible,
+        NodeId excludedSubtreeRoot,
+        ref int seq,
+        ref PooledBuffer<HitZContextEntry> negativeContexts,
+        ref PooledBuffer<NodeId> normalFlowHits,
+        ref PooledBuffer<HitPositionedEntry> positionedAndZero,
+        ref PooledBuffer<HitZContextEntry> positiveContexts)
+    {
+        if (!arena.IsAlive(child)) return;
+        if (!excludedSubtreeRoot.IsNone && child == excludedSubtreeRoot) return;
+        if (!includeHitTestInvisible && (arena.GetBoundaries(child) & NodeBoundaryFlags.IgnoreHitTest) != 0) return;
+
+        var ext = extTable is not null ? extTable.GetUnchecked(child) : default;
+        if (ext.Display == LayoutDisplayMode.None) return;
+
+        if (ext.HasZIndex)
+        {
+            if (ext.ZIndex < 0)
+            {
+                negativeContexts.Add(new HitZContextEntry(child, ext.ZIndex, seq++, inX, inY, clippedOut));
+            }
+            else if (ext.ZIndex == 0)
+            {
+                positionedAndZero.Add(new HitPositionedEntry(child, IsStackingContext: true, inX, inY, clippedOut));
+                seq++;
+            }
+            else
+            {
+                positiveContexts.Add(new HitZContextEntry(child, ext.ZIndex, seq++, inX, inY, clippedOut));
+            }
+            return;
+        }
+
+        if (ext.Position == PositionType.Fixed)
+        {
+            inX = viewportX;
+            inY = viewportY;
+            clippedOut = false;
+        }
+
+        ref var childVis = ref arena.GetVisualStyle(child);
+        var selfX = inX - childVis.TranslateX;
+        var selfY = inY - childVis.TranslateY;
+
+        var selfHit = !(hasVisibilityHidden && StyleResolver.IsVisibilityHidden(arena, child))
+            && (!hasCompositorTransforms
+                ? (!clippedOut && arena.GetBoxModel(child).BorderBox.Contains(selfX, selfY))
+                : TestPointHitsNode(arena, extTable, root, child, viewportX, viewportY));
+
+        var nextPositionedLayer = inPositionedLayer || ext.Position != PositionType.Static;
+        if (selfHit)
+        {
+            if (nextPositionedLayer)
+            {
+                positionedAndZero.Add(new HitPositionedEntry(child, IsStackingContext: false, 0f, 0f, false));
+            }
+            else
+            {
+                normalFlowHits.Add(child);
+            }
+        }
+        seq++;
+
+        if (arena.GetTopology(child).ChildCount == 0)
+        {
+            return;
+        }
+
+        var childClippedOut = clippedOut;
+        if (!hasCompositorTransforms && !childClippedOut && extTable is not null && ext.ClipsOverflow)
+        {
+            if (extTable.TryGetClipRectUnchecked(arena, child, out var clipRect, out var innerRadius)
+                && !ContainsRoundedRect(clipRect, innerRadius, selfX, selfY))
+            {
+                childClippedOut = true;
+            }
+        }
+
+        var childInX = selfX;
+        var childInY = selfY;
+        if (!hasCompositorTransforms && extTable is not null && ext.IsScrollContainer)
+        {
+            var scroll = extTable.GetEffectiveScrollUnchecked(child);
+            childInX += scroll.ScrollOffsetX;
+            childInY += scroll.ScrollOffsetY;
+        }
+
+        WalkHitTestStackDescendants(
+            arena, extTable, root, child, nextPositionedLayer,
+            viewportX, viewportY, childInX, childInY, childClippedOut,
+            hasCompositorTransforms, hasVisibilityHidden,
+            includeHitTestInvisible, excludedSubtreeRoot,
             ref seq, ref negativeContexts, ref normalFlowHits, ref positionedAndZero, ref positiveContexts);
     }
 }

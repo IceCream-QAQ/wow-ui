@@ -51,8 +51,67 @@ public sealed class WowUiEmitOptions
         set => _emitDeclarationLineDirectives = value;
     }
 
+    /// <summary>
+    /// When <see langword="true"/>, implements <c>WowUI.Core.IDevToolsInspectableComponent</c> on the generated component
+    /// partial class for zero-reflection F12 DevTools property inspection and live editing. Defaults to <see langword="false"/>.
+    /// </summary>
+    public bool EmitDevToolsMetadata { get; set; }
+
+    /// <summary>
+    /// Optional lookup mapping simple enum names (e.g. <c>"AntButtonType"</c>) and namespace-qualified enum names
+    /// (e.g. <c>"WowUI.AntDesign.AntButtonType"</c>) to their ordered enum member names.
+    /// </summary>
+    public IReadOnlyDictionary<string, string[]>? KnownEnumTypes { get; set; }
+
+    /// <summary>
+    /// Optional lookup mapping enum keys in <see cref="KnownEnumTypes"/> to a <c>global::</c>-qualified C# enum type expression.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? KnownEnumQualifiedNames { get; set; }
+
+    /// <summary>
+    /// Optional public properties and <c>Signal&lt;T&gt;</c> members extracted from partial C# code-behind files (<c>.wowui.cs</c>)
+    /// to expose when <see cref="EmitDevToolsMetadata"/> is <see langword="true"/>.
+    /// </summary>
+    public IReadOnlyList<WowUiExternalInspectableMember>? ExternalInspectableMembers { get; set; }
+
     internal bool ShouldEmitDeclarationLineDirectives(WowUiDocument doc)
         => _emitDeclarationLineDirectives ?? (doc.SyntaxKind == WowComponentSyntaxKind.ComponentDeclaration);
+}
+
+/// <summary>
+/// Describes an inspectable public property or <c>Signal&lt;T&gt;</c> member declared in a partial C# code-behind file (<c>.wowui.cs</c>).
+/// </summary>
+public sealed class WowUiExternalInspectableMember
+{
+    /// <summary>Member identifier name.</summary>
+    public string Name { get; }
+
+    /// <summary>Declared C# type syntax text.</summary>
+    public string TypeName { get; }
+
+    /// <summary>True when the member is a <c>Signal&lt;T&gt;</c> field or property rather than a direct value property.</summary>
+    public bool IsSignal { get; }
+
+    /// <summary>Optional originating C# file path.</summary>
+    public string? SourceFile { get; }
+
+    /// <summary>1-based line number in <see cref="SourceFile"/>, or <c>0</c> when unknown.</summary>
+    public int SourceLine { get; }
+
+    /// <summary>Initializes a new <see cref="WowUiExternalInspectableMember"/> descriptor.</summary>
+    public WowUiExternalInspectableMember(
+        string name,
+        string typeName,
+        bool isSignal = false,
+        string? sourceFile = null,
+        int sourceLine = 0)
+    {
+        Name = name ?? string.Empty;
+        TypeName = typeName ?? string.Empty;
+        IsSignal = isSignal;
+        SourceFile = sourceFile;
+        SourceLine = sourceLine;
+    }
 }
 
 /// <summary>
@@ -142,6 +201,10 @@ public static class WowUiCodeEmitter
         var baseListName = !hasBaseType && GetBuiltInThemeTokenExpr(tokenType) != null
             ? baseTypeName + ", global::WowUI.Style.IThemeableComponent"
             : baseTypeName;
+        if (options?.EmitDevToolsMetadata == true)
+        {
+            baseListName += ", global::WowUI.Core.IDevToolsInspectableComponent";
+        }
         EmitClassDeclarationHeader(sb, doc, baseListName, hasTypeParams, emitDeclLines, emitSlotMetadata: true);
         sb.Append("{\n");
         if (!hasTypeParams)
@@ -346,6 +409,11 @@ public static class WowUiCodeEmitter
 
         EmitRuntimeHelpers(sb, emitCtx);
 
+        if (options?.EmitDevToolsMetadata == true)
+        {
+            EmitDevToolsInspectionMembers(sb, doc, options);
+        }
+
         AppendLf(sb, "}");
 
         return sb.ToString();
@@ -394,7 +462,10 @@ public static class WowUiCodeEmitter
             sb.Append('\n');
         }
 
-        EmitClassDeclarationHeader(sb, doc, baseTypeName, hasTypeParams, emitDeclLines, emitSlotMetadata: false);
+        var fallbackBaseListName = options?.EmitDevToolsMetadata == true
+            ? baseTypeName + ", global::WowUI.Core.IDevToolsInspectableComponent"
+            : baseTypeName;
+        EmitClassDeclarationHeader(sb, doc, fallbackBaseListName, hasTypeParams, emitDeclLines, emitSlotMetadata: false);
         sb.Append("{\n");
         if (!hasTypeParams)
         {
@@ -421,6 +492,10 @@ public static class WowUiCodeEmitter
         }
 
         AppendLf(sb, "    protected override NodeId Build(ref ComponentMountContext ctx, ref global::WowUI.Core.DisposableBag disposables) => NodeId.None;");
+        if (options?.EmitDevToolsMetadata == true)
+        {
+            EmitDevToolsInspectionMembers(sb, doc, options);
+        }
         AppendLf(sb, "}");
 
         return sb.ToString();
@@ -7100,4 +7175,1302 @@ public static class WowUiCodeEmitter
     private static string NormalizeLf(string text) => text.Replace("\r\n", "\n").Replace("\r", "\n");
 
     private static void AppendLf(StringBuilder sb, string line) => sb.Append(line).Append('\n');
+
+    // =========================================================================
+    // Zero-Reflection DevTools Component Inspection Emission
+    // =========================================================================
+
+    private enum EmittedDevToolsEditorKind : byte
+    {
+        ReadOnly = 0,
+        String = 1,
+        Bool = 2,
+        Integer = 3,
+        Float = 4,
+        Color = 5,
+        Enum = 6
+    }
+
+    private sealed class DevToolsEnumHelperSpec
+    {
+        public int Index { get; }
+        public string EnumTypeExpr { get; }
+        public string[] Members { get; }
+
+        public DevToolsEnumHelperSpec(int index, string enumTypeExpr, string[] members)
+        {
+            Index = index;
+            EnumTypeExpr = enumTypeExpr;
+            Members = members;
+        }
+    }
+
+    private sealed class DevToolsInspectablePropSpec
+    {
+        public string DisplayName { get; }
+        public string CSharpMemberName { get; }
+        public string DisplayTypeName { get; }
+        public string Category { get; }
+        public bool IsSignal { get; }
+        public EmittedDevToolsEditorKind EditorKind { get; }
+        public bool IsNullable { get; }
+        public string CanonicalScalarType { get; }
+        public DevToolsEnumHelperSpec? EnumHelper { get; }
+        public string? DefaultValue { get; }
+        public string? SourceFile { get; }
+        public int SourceLine { get; }
+
+        public bool IsReadOnly => EditorKind == EmittedDevToolsEditorKind.ReadOnly;
+
+        public DevToolsInspectablePropSpec(
+            string displayName,
+            string csharpMemberName,
+            string displayTypeName,
+            string category,
+            bool isSignal,
+            EmittedDevToolsEditorKind editorKind,
+            bool isNullable,
+            string canonicalScalarType,
+            DevToolsEnumHelperSpec? enumHelper,
+            string? defaultValue,
+            string? sourceFile,
+            int sourceLine)
+        {
+            DisplayName = displayName;
+            CSharpMemberName = csharpMemberName;
+            DisplayTypeName = displayTypeName;
+            Category = category;
+            IsSignal = isSignal;
+            EditorKind = editorKind;
+            IsNullable = isNullable;
+            CanonicalScalarType = canonicalScalarType;
+            EnumHelper = enumHelper;
+            DefaultValue = defaultValue;
+            SourceFile = sourceFile;
+            SourceLine = sourceLine;
+        }
+    }
+
+    private static void EmitDevToolsInspectionMembers(StringBuilder sb, WowUiDocument doc, WowUiEmitOptions options)
+    {
+        var typeParamNames = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < doc.TypeParams.Count; i++)
+        {
+            var tp = doc.TypeParams[i].Name;
+            if (!string.IsNullOrWhiteSpace(tp))
+            {
+                typeParamNames.Add(tp.Trim());
+            }
+        }
+
+        var enumHelpersByTypeExpr = new Dictionary<string, DevToolsEnumHelperSpec>(StringComparer.Ordinal);
+        var enumHelpers = new List<DevToolsEnumHelperSpec>();
+        var props = CollectDevToolsInspectableProperties(doc, options, typeParamNames, enumHelpersByTypeExpr, enumHelpers);
+
+        var hasWritable = false;
+        var needsBadLabel = false;
+        for (var i = 0; i < props.Count; i++)
+        {
+            if (!props[i].IsReadOnly)
+            {
+                hasWritable = true;
+                if (props[i].EditorKind != EmittedDevToolsEditorKind.String)
+                {
+                    needsBadLabel = true;
+                }
+            }
+        }
+
+        sb.Append('\n');
+
+        for (var i = 0; i < enumHelpers.Count; i++)
+        {
+            var eh = enumHelpers[i];
+            sb.Append("    private static readonly string[] __dt_enum_").Append(eh.Index).Append(" = new string[] { ");
+            for (var m = 0; m < eh.Members.Length; m++)
+            {
+                if (m > 0) sb.Append(", ");
+                sb.Append('"').Append(EscapeString(eh.Members[m])).Append('"');
+            }
+            sb.Append(" };\n");
+
+            sb.Append("    private static string __dt_fmt_enum_").Append(eh.Index).Append('(').Append(eh.EnumTypeExpr).Append(" __v)\n");
+            AppendLf(sb, "    {");
+            for (var m = 0; m < eh.Members.Length; m++)
+            {
+                var memberName = eh.Members[m];
+                var csIdent = FormatDevToolsCSharpIdent(memberName);
+                sb.Append("        if (__v == ").Append(eh.EnumTypeExpr).Append('.').Append(csIdent)
+                  .Append(") return \"").Append(EscapeString(memberName)).Append("\";\n");
+            }
+            AppendLf(sb, "        return unchecked((long)__v).ToString(global::System.Globalization.CultureInfo.InvariantCulture);");
+            AppendLf(sb, "    }");
+
+            sb.Append("    private static bool __dt_parse_enum_").Append(eh.Index).Append("(string __s, out ").Append(eh.EnumTypeExpr).Append(" __result)\n");
+            AppendLf(sb, "    {");
+            for (var m = 0; m < eh.Members.Length; m++)
+            {
+                var memberName = eh.Members[m];
+                var csIdent = FormatDevToolsCSharpIdent(memberName);
+                sb.Append("        if (string.Equals(__s, \"").Append(EscapeString(memberName))
+                  .Append("\", global::System.StringComparison.OrdinalIgnoreCase)) { __result = ")
+                  .Append(eh.EnumTypeExpr).Append('.').Append(csIdent).Append("; return true; }\n");
+            }
+            AppendLf(sb, "        __result = default;");
+            AppendLf(sb, "        return false;");
+            AppendLf(sb, "    }");
+        }
+
+        var componentDisplayName = doc.ComponentName ?? string.Empty;
+        var componentStartLine = !doc.ComponentHeaderSpan.IsEmpty && doc.ComponentHeaderSpan.StartLine > 0
+            ? doc.ComponentHeaderSpan.StartLine
+            : (!doc.ComponentNameSpan.IsEmpty && doc.ComponentNameSpan.StartLine > 0
+                ? doc.ComponentNameSpan.StartLine
+                : 1);
+
+        sb.Append("    string global::WowUI.Core.IDevToolsInspectableComponent.DevToolsComponentName => \"")
+          .Append(EscapeString(componentDisplayName)).Append("\";\n");
+
+        if (string.IsNullOrEmpty(doc.FilePath))
+        {
+            AppendLf(sb, "    string? global::WowUI.Core.IDevToolsInspectableComponent.DevToolsSourceFile => null;");
+        }
+        else
+        {
+            sb.Append("    string? global::WowUI.Core.IDevToolsInspectableComponent.DevToolsSourceFile => global::WowUI.Core.WowDevToolsFeature.IsSupported ? \"")
+              .Append(EscapeString(doc.FilePath)).Append("\" : null;\n");
+        }
+
+        sb.Append("    int global::WowUI.Core.IDevToolsInspectableComponent.DevToolsSourceLine => ")
+          .Append(componentStartLine.ToString(CultureInfo.InvariantCulture)).Append(";\n");
+
+        AppendLf(sb, "    void global::WowUI.Core.IDevToolsInspectableComponent.CollectDevToolsProperties(global::System.Collections.Generic.List<global::WowUI.Core.DevToolsComponentProperty> destination)");
+        AppendLf(sb, "    {");
+        AppendLf(sb, "        if (!global::WowUI.Core.WowDevToolsFeature.IsSupported || destination is null) return;");
+        if (hasWritable)
+        {
+            AppendLf(sb, "        var __dt_m = global::WowUI.Core.DevToolsInspectionHelpers.GetModifiedSet(this);");
+        }
+        for (var i = 0; i < props.Count; i++)
+        {
+            var prop = props[i];
+            var editorEnumExpr = FormatDevToolsEditorKindExpr(prop.EditorKind);
+            var valExpr = BuildDevToolsReadValueExpr(prop, i);
+            var defaultExpr = prop.DefaultValue is null ? "null" : $"\"{EscapeString(prop.DefaultValue)}\"";
+            var isReadOnlyExpr = prop.IsReadOnly ? "true" : "false";
+            var isModifiedExpr = !prop.IsReadOnly && hasWritable
+                ? $"__dt_m is not null && __dt_m.Contains(\"{EscapeString(prop.DisplayName)}\")"
+                : "false";
+            var enumOptionsExpr = prop.EnumHelper is not null ? $"__dt_enum_{prop.EnumHelper.Index}" : "null";
+            var srcFileExpr = string.IsNullOrEmpty(prop.SourceFile) ? "null" : $"\"{EscapeString(prop.SourceFile!)}\"";
+            var srcLineExpr = (prop.SourceLine > 0 ? prop.SourceLine : 0).ToString(CultureInfo.InvariantCulture);
+
+            sb.Append("        destination.Add(new global::WowUI.Core.DevToolsComponentProperty(\"")
+              .Append(EscapeString(prop.DisplayName)).Append("\", \"")
+              .Append(EscapeString(prop.DisplayTypeName)).Append("\", \"")
+              .Append(EscapeString(prop.Category)).Append("\", ")
+              .Append(editorEnumExpr).Append(", ")
+              .Append(valExpr).Append(", ")
+              .Append(defaultExpr).Append(", ")
+              .Append(isReadOnlyExpr).Append(", ")
+              .Append(isModifiedExpr).Append(", ")
+              .Append(enumOptionsExpr).Append(", ")
+              .Append(srcFileExpr).Append(", ")
+              .Append(srcLineExpr).Append("));\n");
+        }
+        AppendLf(sb, "    }");
+
+        AppendLf(sb, "    bool global::WowUI.Core.IDevToolsInspectableComponent.TrySetDevToolsProperty(string name, string rawValue, out string? error)");
+        AppendLf(sb, "    {");
+        AppendLf(sb, "        if (!global::WowUI.Core.WowDevToolsFeature.IsSupported) { error = null; return false; }");
+        AppendLf(sb, "        if (string.IsNullOrEmpty(name)) { error = \"Property name cannot be empty.\"; return false; }");
+        if (hasWritable)
+        {
+            AppendLf(sb, "        var __dt_raw = rawValue ?? string.Empty;");
+            AppendLf(sb, "        var __dt_notifyParam = false;");
+            AppendLf(sb, "        try");
+            AppendLf(sb, "        {");
+        }
+        if (props.Count > 0)
+        {
+            AppendLf(sb, "            switch (name)");
+            AppendLf(sb, "            {");
+            for (var i = 0; i < props.Count; i++)
+            {
+                EmitDevToolsSetterSwitchCase(sb, props[i]);
+            }
+            AppendLf(sb, "            }");
+        }
+        if (hasWritable)
+        {
+            AppendLf(sb, "        }");
+            AppendLf(sb, "        catch (global::System.Exception __dt_ex) when (__dt_ex is global::System.ArgumentException or global::System.InvalidOperationException or global::System.FormatException or global::System.NotSupportedException)");
+            AppendLf(sb, "        {");
+            AppendLf(sb, "            error = __dt_ex.Message;");
+            AppendLf(sb, "            return false;");
+            AppendLf(sb, "        }");
+        }
+        sb.Append("        error = $\"Unknown property '{name}' on component '")
+          .Append(EscapeString(componentDisplayName)).Append("'.\";\n");
+        AppendLf(sb, "        return false;");
+        if (hasWritable)
+        {
+            AppendLf(sb, "    __dt_ok:");
+            AppendLf(sb, "        if (__dt_notifyParam && !this.RootNode.IsNone) this.OnParametersUpdated();");
+            AppendLf(sb, "        global::WowUI.Core.DevToolsInspectionHelpers.MarkModified(this, name);");
+            AppendLf(sb, "        error = null;");
+            AppendLf(sb, "        return true;");
+            if (needsBadLabel)
+            {
+                AppendLf(sb, "    __dt_bad:");
+                AppendLf(sb, "        error = $\"Invalid value for '{name}'.\";");
+                AppendLf(sb, "        return false;");
+            }
+        }
+        AppendLf(sb, "    }");
+    }
+
+    private static string FormatDevToolsEditorKindExpr(EmittedDevToolsEditorKind kind) => kind switch
+    {
+        EmittedDevToolsEditorKind.String => "global::WowUI.Core.DevToolsPropertyEditorKind.String",
+        EmittedDevToolsEditorKind.Bool => "global::WowUI.Core.DevToolsPropertyEditorKind.Bool",
+        EmittedDevToolsEditorKind.Integer => "global::WowUI.Core.DevToolsPropertyEditorKind.Integer",
+        EmittedDevToolsEditorKind.Float => "global::WowUI.Core.DevToolsPropertyEditorKind.Float",
+        EmittedDevToolsEditorKind.Color => "global::WowUI.Core.DevToolsPropertyEditorKind.Color",
+        EmittedDevToolsEditorKind.Enum => "global::WowUI.Core.DevToolsPropertyEditorKind.Enum",
+        _ => "global::WowUI.Core.DevToolsPropertyEditorKind.ReadOnly"
+    };
+
+    private static string BuildDevToolsReadValueExpr(DevToolsInspectablePropSpec prop, int index)
+    {
+        if (prop.EditorKind == EmittedDevToolsEditorKind.ReadOnly)
+        {
+            return $"\"({EscapeString(prop.DisplayTypeName)})\"";
+        }
+
+        if (prop.IsSignal)
+        {
+            var sigVar = $"__dt_s{index}";
+            var innerExpr = BuildDevToolsScalarFormatExpr(prop, $"{sigVar}.Value", index);
+            return $"(this.{prop.CSharpMemberName} is {{ }} {sigVar} ? {innerExpr} : \"(null)\")";
+        }
+
+        return BuildDevToolsScalarFormatExpr(prop, $"this.{prop.CSharpMemberName}", index);
+    }
+
+    private static string BuildDevToolsScalarFormatExpr(DevToolsInspectablePropSpec prop, string accessExpr, int index)
+    {
+        switch (prop.EditorKind)
+        {
+            case EmittedDevToolsEditorKind.String:
+                return $"({accessExpr} ?? string.Empty)";
+
+            case EmittedDevToolsEditorKind.Bool:
+                if (prop.IsNullable)
+                {
+                    var bv = $"__dt_v{index}";
+                    return $"({accessExpr} is bool {bv} ? ({bv} ? \"True\" : \"False\") : \"(null)\")";
+                }
+                return $"({accessExpr} ? \"True\" : \"False\")";
+
+            case EmittedDevToolsEditorKind.Integer:
+            case EmittedDevToolsEditorKind.Float:
+                if (prop.IsNullable)
+                {
+                    var nv = $"__dt_v{index}";
+                    return $"({accessExpr} is {prop.CanonicalScalarType} {nv} ? {nv}.ToString(global::System.Globalization.CultureInfo.InvariantCulture) : \"(null)\")";
+                }
+                return $"{accessExpr}.ToString(global::System.Globalization.CultureInfo.InvariantCulture)";
+
+            case EmittedDevToolsEditorKind.Color:
+                if (prop.IsNullable)
+                {
+                    var cv = $"__dt_v{index}";
+                    return $"({accessExpr} is global::WowUI.Style.ColorRgba {cv} ? {cv}.ToHex() : \"(null)\")";
+                }
+                return $"{accessExpr}.ToHex()";
+
+            case EmittedDevToolsEditorKind.Enum:
+                var helperIdx = prop.EnumHelper!.Index;
+                if (prop.IsNullable)
+                {
+                    var ev = $"__dt_v{index}";
+                    return $"({accessExpr} is {prop.EnumHelper.EnumTypeExpr} {ev} ? __dt_fmt_enum_{helperIdx}({ev}) : \"(null)\")";
+                }
+                return $"__dt_fmt_enum_{helperIdx}({accessExpr})";
+
+            default:
+                return $"\"({EscapeString(prop.DisplayTypeName)})\"";
+        }
+    }
+
+    private static void EmitDevToolsSetterSwitchCase(StringBuilder sb, DevToolsInspectablePropSpec prop)
+    {
+        var escapedName = EscapeString(prop.DisplayName);
+        sb.Append("                case \"").Append(escapedName).Append("\":\n");
+        AppendLf(sb, "                {");
+
+        if (prop.IsReadOnly)
+        {
+            sb.Append("                    error = \"Property '").Append(escapedName)
+              .Append("' (").Append(EscapeString(prop.DisplayTypeName)).Append(") is read-only in DevTools.\";\n");
+            AppendLf(sb, "                    return false;");
+            AppendLf(sb, "                }");
+            return;
+        }
+
+        if (prop.IsSignal)
+        {
+            sb.Append("                    if (this.").Append(prop.CSharpMemberName)
+              .Append(" is not { } __dt_sig) { error = \"Signal '").Append(escapedName)
+              .Append("' is null.\"; return false; }\n");
+        }
+
+        switch (prop.EditorKind)
+        {
+            case EmittedDevToolsEditorKind.String:
+            {
+                var rhs = prop.IsNullable ? "rawValue" : "__dt_raw";
+                EmitDevToolsCompactAssignment(sb, prop, rhs);
+                break;
+            }
+
+            case EmittedDevToolsEditorKind.Bool:
+            {
+                var helper = prop.IsNullable ? "TryParseNullableBool" : "TryParseBool";
+                sb.Append("                    if (!global::WowUI.Core.DevToolsInspectionHelpers.").Append(helper)
+                  .Append("(__dt_raw, out var __dt_parsed)) goto __dt_bad;\n");
+                EmitDevToolsCompactAssignment(sb, prop, "__dt_parsed");
+                break;
+            }
+
+            case EmittedDevToolsEditorKind.Integer:
+            {
+                var cType = prop.CanonicalScalarType;
+                if (cType == "int")
+                {
+                    var helper = prop.IsNullable ? "TryParseNullableInt32" : "TryParseInt32";
+                    sb.Append("                    if (!global::WowUI.Core.DevToolsInspectionHelpers.").Append(helper)
+                      .Append("(__dt_raw, out var __dt_parsed)) goto __dt_bad;\n");
+                }
+                else
+                {
+                    AppendLf(sb, "                    var __dt_t = __dt_raw.Trim();");
+                    if (prop.IsNullable)
+                    {
+                        sb.Append("                    ").Append(cType).Append("? __dt_parsed = null;\n");
+                        sb.Append("                    if (!global::WowUI.Core.DevToolsInspectionHelpers.IsNullToken(__dt_t)) { if (!")
+                          .Append(cType).Append(".TryParse(__dt_t, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var __dt_v)) goto __dt_bad; __dt_parsed = __dt_v; }\n");
+                    }
+                    else
+                    {
+                        sb.Append("                    if (!").Append(cType)
+                          .Append(".TryParse(__dt_t, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var __dt_parsed)) goto __dt_bad;\n");
+                    }
+                }
+                EmitDevToolsCompactAssignment(sb, prop, "__dt_parsed");
+                break;
+            }
+
+            case EmittedDevToolsEditorKind.Float:
+            {
+                var cType = prop.CanonicalScalarType;
+                if (cType == "float")
+                {
+                    var helper = prop.IsNullable ? "TryParseNullableSingle" : "TryParseSingle";
+                    sb.Append("                    if (!global::WowUI.Core.DevToolsInspectionHelpers.").Append(helper)
+                      .Append("(__dt_raw, out var __dt_parsed)) goto __dt_bad;\n");
+                }
+                else if (cType == "double")
+                {
+                    var helper = prop.IsNullable ? "TryParseNullableDouble" : "TryParseDouble";
+                    sb.Append("                    if (!global::WowUI.Core.DevToolsInspectionHelpers.").Append(helper)
+                      .Append("(__dt_raw, out var __dt_parsed)) goto __dt_bad;\n");
+                }
+                else
+                {
+                    AppendLf(sb, "                    var __dt_t = __dt_raw.Trim();");
+                    if (prop.IsNullable)
+                    {
+                        sb.Append("                    ").Append(cType).Append("? __dt_parsed = null;\n");
+                        sb.Append("                    if (!global::WowUI.Core.DevToolsInspectionHelpers.IsNullToken(__dt_t)) { if (!")
+                          .Append(cType).Append(".TryParse(global::WowUI.Core.DevToolsInspectionHelpers.StripPxSuffix(__dt_t), global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var __dt_v)) goto __dt_bad; __dt_parsed = __dt_v; }\n");
+                    }
+                    else
+                    {
+                        sb.Append("                    if (!").Append(cType)
+                          .Append(".TryParse(global::WowUI.Core.DevToolsInspectionHelpers.StripPxSuffix(__dt_t), global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var __dt_parsed)) goto __dt_bad;\n");
+                    }
+                }
+                EmitDevToolsCompactAssignment(sb, prop, "__dt_parsed");
+                break;
+            }
+
+            case EmittedDevToolsEditorKind.Color:
+            {
+                AppendLf(sb, "                    var __dt_t = __dt_raw.Trim();");
+                if (prop.IsNullable)
+                {
+                    AppendLf(sb, "                    global::WowUI.Style.ColorRgba? __dt_parsed = null;");
+                    AppendLf(sb, "                    if (!global::WowUI.Core.DevToolsInspectionHelpers.IsNullToken(__dt_t)) { if (!global::WowUI.Style.ColorRgba.TryParse(__dt_t, out var __dt_c)) goto __dt_bad; __dt_parsed = __dt_c; }");
+                }
+                else
+                {
+                    AppendLf(sb, "                    if (!global::WowUI.Style.ColorRgba.TryParse(__dt_t, out var __dt_parsed)) goto __dt_bad;");
+                }
+                EmitDevToolsCompactAssignment(sb, prop, "__dt_parsed");
+                break;
+            }
+
+            case EmittedDevToolsEditorKind.Enum:
+            {
+                var eh = prop.EnumHelper!;
+                AppendLf(sb, "                    var __dt_t = __dt_raw.Trim();");
+                if (prop.IsNullable)
+                {
+                    sb.Append("                    ").Append(eh.EnumTypeExpr).Append("? __dt_parsed = null;\n");
+                    sb.Append("                    if (!global::WowUI.Core.DevToolsInspectionHelpers.IsNullToken(__dt_t)) { if (!__dt_parse_enum_")
+                      .Append(eh.Index).Append("(__dt_t, out var __dt_e)) goto __dt_bad; __dt_parsed = __dt_e; }\n");
+                }
+                else
+                {
+                    sb.Append("                    if (!__dt_parse_enum_").Append(eh.Index)
+                      .Append("(__dt_t, out var __dt_parsed)) goto __dt_bad;\n");
+                }
+                EmitDevToolsCompactAssignment(sb, prop, "__dt_parsed");
+                break;
+            }
+        }
+
+        AppendLf(sb, "                }");
+    }
+
+    private static void EmitDevToolsCompactAssignment(StringBuilder sb, DevToolsInspectablePropSpec prop, string valueExpr)
+    {
+        if (prop.IsSignal)
+        {
+            sb.Append("                    __dt_sig.Value = ").Append(valueExpr).Append(";\n");
+        }
+        else
+        {
+            sb.Append("                    this.").Append(prop.CSharpMemberName).Append(" = ").Append(valueExpr).Append(";\n");
+            AppendLf(sb, "                    __dt_notifyParam = true;");
+        }
+        AppendLf(sb, "                    goto __dt_ok;");
+    }
+
+    private static List<DevToolsInspectablePropSpec> CollectDevToolsInspectableProperties(
+        WowUiDocument doc,
+        WowUiEmitOptions options,
+        HashSet<string> typeParamNames,
+        Dictionary<string, DevToolsEnumHelperSpec> enumHelpersByTypeExpr,
+        List<DevToolsEnumHelperSpec> enumHelpers)
+    {
+        var list = new List<DevToolsInspectablePropSpec>(doc.Params.Count + 4);
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
+        var docFilePath = string.IsNullOrEmpty(doc.FilePath) ? null : doc.FilePath;
+
+        // 1. @param / @component(...) parameters
+        for (var i = 0; i < doc.Params.Count; i++)
+        {
+            var p = doc.Params[i];
+            if (string.IsNullOrWhiteSpace(p.PropertyName)) continue;
+
+            var rawIdent = p.PropertyName.Trim();
+            var displayName = rawIdent.StartsWith('@') ? rawIdent.Substring(1) : rawIdent;
+            if (displayName.Length == 0 || !seenNames.Add(displayName)) continue;
+
+            var csMemberName = FormatDevToolsCSharpIdent(displayName);
+            var displayType = CollapseNewlines(p.TypeName).Trim();
+            var defaultVal = string.IsNullOrWhiteSpace(p.DefaultExpression)
+                ? null
+                : CollapseNewlines(p.DefaultExpression!).Trim();
+            var sourceLine = !p.Span.IsEmpty && p.Span.StartLine > 0
+                ? p.Span.StartLine
+                : (p.Line > 0 ? p.Line : 0);
+
+            ClassifyDevToolsType(
+                displayType,
+                options,
+                typeParamNames,
+                enumHelpersByTypeExpr,
+                enumHelpers,
+                out var editorKind,
+                out var isNullable,
+                out var canonicalScalarType,
+                out var enumHelper);
+
+            list.Add(new DevToolsInspectablePropSpec(
+                displayName,
+                csMemberName,
+                displayType,
+                "@param",
+                isSignal: false,
+                editorKind,
+                isNullable,
+                canonicalScalarType,
+                enumHelper,
+                defaultVal,
+                docFilePath,
+                sourceLine));
+        }
+
+        // 2. Top-level Signal<T> fields and auto-properties in doc.ScriptCode
+        if (!string.IsNullOrWhiteSpace(doc.ScriptCode))
+        {
+            var scriptSignals = ExtractTopLevelScriptSignals(doc.ScriptCode, Math.Max(1, doc.ScriptStartLine));
+            for (var i = 0; i < scriptSignals.Count; i++)
+            {
+                var sig = scriptSignals[i];
+                var displayName = sig.Ident.StartsWith('@') ? sig.Ident.Substring(1) : sig.Ident;
+                if (displayName.Length == 0 || !seenNames.Add(displayName)) continue;
+
+                var csMemberName = FormatDevToolsCSharpIdent(displayName);
+                ClassifyDevToolsType(
+                    sig.InnerType,
+                    options,
+                    typeParamNames,
+                    enumHelpersByTypeExpr,
+                    enumHelpers,
+                    out var editorKind,
+                    out var isNullable,
+                    out var canonicalScalarType,
+                    out var enumHelper);
+
+                list.Add(new DevToolsInspectablePropSpec(
+                    displayName,
+                    csMemberName,
+                    sig.DeclaredSignalType,
+                    "Signal",
+                    isSignal: true,
+                    editorKind,
+                    isNullable,
+                    canonicalScalarType,
+                    enumHelper,
+                    defaultValue: null,
+                    docFilePath,
+                    sig.SourceLine));
+            }
+        }
+
+        // 3. Optional public properties and Signal<T> members from partial C# code-behind (.wowui.cs)
+        if (options.ExternalInspectableMembers is not null)
+        {
+            for (var i = 0; i < options.ExternalInspectableMembers.Count; i++)
+            {
+                var ext = options.ExternalInspectableMembers[i];
+                if (ext is null || string.IsNullOrWhiteSpace(ext.Name)) continue;
+
+                var rawIdent = ext.Name.Trim();
+                var displayName = rawIdent.StartsWith('@') ? rawIdent.Substring(1) : rawIdent;
+                if (displayName.Length == 0 || !seenNames.Add(displayName)) continue;
+
+                var csMemberName = FormatDevToolsCSharpIdent(displayName);
+                var displayType = CollapseNewlines(ext.TypeName).Trim();
+                var extFile = string.IsNullOrEmpty(ext.SourceFile) ? docFilePath : ext.SourceFile;
+
+                if (ext.IsSignal && TryExtractDevToolsSignalInnerType(displayType, out var innerType))
+                {
+                    ClassifyDevToolsType(
+                        innerType,
+                        options,
+                        typeParamNames,
+                        enumHelpersByTypeExpr,
+                        enumHelpers,
+                        out var sigEditorKind,
+                        out var sigIsNullable,
+                        out var sigScalarType,
+                        out var sigEnumHelper);
+
+                    list.Add(new DevToolsInspectablePropSpec(
+                        displayName,
+                        csMemberName,
+                        displayType,
+                        "Signal",
+                        isSignal: true,
+                        sigEditorKind,
+                        sigIsNullable,
+                        sigScalarType,
+                        sigEnumHelper,
+                        defaultValue: null,
+                        extFile,
+                        ext.SourceLine));
+                }
+                else if (!ext.IsSignal)
+                {
+                    ClassifyDevToolsType(
+                        displayType,
+                        options,
+                        typeParamNames,
+                        enumHelpersByTypeExpr,
+                        enumHelpers,
+                        out var propEditorKind,
+                        out var propIsNullable,
+                        out var propScalarType,
+                        out var propEnumHelper);
+
+                    list.Add(new DevToolsInspectablePropSpec(
+                        displayName,
+                        csMemberName,
+                        displayType,
+                        "@param",
+                        isSignal: false,
+                        propEditorKind,
+                        propIsNullable,
+                        propScalarType,
+                        propEnumHelper,
+                        defaultValue: null,
+                        extFile,
+                        ext.SourceLine));
+                }
+            }
+        }
+
+        return list;
+    }
+
+    private static void ClassifyDevToolsType(
+        string rawTypeName,
+        WowUiEmitOptions options,
+        HashSet<string> typeParamNames,
+        Dictionary<string, DevToolsEnumHelperSpec> enumHelpersByTypeExpr,
+        List<DevToolsEnumHelperSpec> enumHelpers,
+        out EmittedDevToolsEditorKind editorKind,
+        out bool isNullable,
+        out string canonicalScalarType,
+        out DevToolsEnumHelperSpec? enumHelper)
+    {
+        editorKind = EmittedDevToolsEditorKind.ReadOnly;
+        isNullable = false;
+        canonicalScalarType = string.Empty;
+        enumHelper = null;
+
+        var baseType = UnwrapNullableDevToolsType(rawTypeName, out isNullable);
+        if (baseType.Length == 0)
+        {
+            return;
+        }
+
+        var withoutGlobal = baseType.StartsWith("global::", StringComparison.Ordinal)
+            ? baseType.Substring("global::".Length).TrimStart()
+            : baseType;
+
+        if (typeParamNames.Contains(withoutGlobal))
+        {
+            return;
+        }
+
+        var stripped = withoutGlobal;
+        if (stripped.StartsWith("System.", StringComparison.Ordinal))
+        {
+            stripped = stripped.Substring("System.".Length).TrimStart();
+        }
+        else if (stripped.StartsWith("WowUI.Style.", StringComparison.Ordinal))
+        {
+            stripped = stripped.Substring("WowUI.Style.".Length).TrimStart();
+        }
+
+        switch (stripped)
+        {
+            case "bool":
+            case "Boolean":
+                editorKind = EmittedDevToolsEditorKind.Bool;
+                canonicalScalarType = "bool";
+                return;
+
+            case "int":
+            case "Int32":
+                editorKind = EmittedDevToolsEditorKind.Integer;
+                canonicalScalarType = "int";
+                return;
+
+            case "long":
+            case "Int64":
+                editorKind = EmittedDevToolsEditorKind.Integer;
+                canonicalScalarType = "long";
+                return;
+
+            case "short":
+            case "Int16":
+                editorKind = EmittedDevToolsEditorKind.Integer;
+                canonicalScalarType = "short";
+                return;
+
+            case "sbyte":
+            case "SByte":
+                editorKind = EmittedDevToolsEditorKind.Integer;
+                canonicalScalarType = "sbyte";
+                return;
+
+            case "byte":
+            case "Byte":
+                editorKind = EmittedDevToolsEditorKind.Integer;
+                canonicalScalarType = "byte";
+                return;
+
+            case "ushort":
+            case "UInt16":
+                editorKind = EmittedDevToolsEditorKind.Integer;
+                canonicalScalarType = "ushort";
+                return;
+
+            case "uint":
+            case "UInt32":
+                editorKind = EmittedDevToolsEditorKind.Integer;
+                canonicalScalarType = "uint";
+                return;
+
+            case "ulong":
+            case "UInt64":
+                editorKind = EmittedDevToolsEditorKind.Integer;
+                canonicalScalarType = "ulong";
+                return;
+
+            case "float":
+            case "Single":
+                editorKind = EmittedDevToolsEditorKind.Float;
+                canonicalScalarType = "float";
+                return;
+
+            case "double":
+            case "Double":
+                editorKind = EmittedDevToolsEditorKind.Float;
+                canonicalScalarType = "double";
+                return;
+
+            case "decimal":
+            case "Decimal":
+                editorKind = EmittedDevToolsEditorKind.Float;
+                canonicalScalarType = "decimal";
+                return;
+
+            case "string":
+            case "String":
+                editorKind = EmittedDevToolsEditorKind.String;
+                canonicalScalarType = "string";
+                return;
+
+            case "ColorRgba":
+                editorKind = EmittedDevToolsEditorKind.Color;
+                canonicalScalarType = "global::WowUI.Style.ColorRgba";
+                return;
+        }
+
+        if (options.KnownEnumTypes is null || HasGenericArrayOrTupleSyntax(withoutGlobal))
+        {
+            return;
+        }
+
+        var lastDot = withoutGlobal.LastIndexOf('.');
+        var simpleName = lastDot >= 0 ? withoutGlobal.Substring(lastDot + 1).Trim() : withoutGlobal;
+        if (simpleName.Length == 0 || typeParamNames.Contains(simpleName))
+        {
+            return;
+        }
+
+        string? matchedKey = null;
+        string[]? members = null;
+        if (options.KnownEnumTypes.TryGetValue(withoutGlobal, out var fullMembers) && fullMembers is not null && fullMembers.Length > 0)
+        {
+            matchedKey = withoutGlobal;
+            members = fullMembers;
+        }
+        else if (options.KnownEnumTypes.TryGetValue(simpleName, out var simpleMembers) && simpleMembers is not null && simpleMembers.Length > 0)
+        {
+            matchedKey = simpleName;
+            members = simpleMembers;
+        }
+
+        if (members is null || matchedKey is null)
+        {
+            return;
+        }
+
+        var enumTypeExpr = baseType;
+        if (options.KnownEnumQualifiedNames is not null)
+        {
+            if (options.KnownEnumQualifiedNames.TryGetValue(matchedKey, out var fq) && !string.IsNullOrWhiteSpace(fq))
+            {
+                enumTypeExpr = fq.Trim();
+            }
+            else if (options.KnownEnumQualifiedNames.TryGetValue(withoutGlobal, out fq) && !string.IsNullOrWhiteSpace(fq))
+            {
+                enumTypeExpr = fq.Trim();
+            }
+            else if (options.KnownEnumQualifiedNames.TryGetValue(simpleName, out fq) && !string.IsNullOrWhiteSpace(fq))
+            {
+                enumTypeExpr = fq.Trim();
+            }
+        }
+
+        if (!enumHelpersByTypeExpr.TryGetValue(enumTypeExpr, out var helper))
+        {
+            helper = new DevToolsEnumHelperSpec(enumHelpers.Count, enumTypeExpr, members);
+            enumHelpersByTypeExpr[enumTypeExpr] = helper;
+            enumHelpers.Add(helper);
+        }
+
+        editorKind = EmittedDevToolsEditorKind.Enum;
+        enumHelper = helper;
+    }
+
+    internal static string UnwrapNullableDevToolsType(string rawTypeName, out bool isNullable)
+    {
+        isNullable = false;
+        if (string.IsNullOrWhiteSpace(rawTypeName))
+        {
+            return string.Empty;
+        }
+
+        var t = CollapseNewlines(rawTypeName).Trim();
+        while (t.Length > 0 && t[t.Length - 1] == '?')
+        {
+            isNullable = true;
+            t = t.Substring(0, t.Length - 1).TrimEnd();
+        }
+
+        var probe = t;
+        if (probe.StartsWith("global::", StringComparison.Ordinal))
+        {
+            probe = probe.Substring("global::".Length).TrimStart();
+        }
+        if (probe.StartsWith("System.", StringComparison.Ordinal))
+        {
+            probe = probe.Substring("System.".Length).TrimStart();
+        }
+        if (probe.StartsWith("Nullable<", StringComparison.Ordinal) &&
+            probe.EndsWith('>') &&
+            TryExtractSingleGenericArgument(probe, "Nullable<".Length - 1, out var nullableArg))
+        {
+            isNullable = true;
+            t = nullableArg;
+        }
+
+        return t;
+    }
+
+    internal static bool TryExtractDevToolsSignalInnerType(string rawTypeName, out string innerType)
+    {
+        innerType = string.Empty;
+        if (string.IsNullOrWhiteSpace(rawTypeName))
+        {
+            return false;
+        }
+
+        var t = CollapseNewlines(rawTypeName).Trim();
+        while (t.Length > 0 && t[t.Length - 1] == '?')
+        {
+            t = t.Substring(0, t.Length - 1).TrimEnd();
+        }
+
+        if (t.StartsWith("global::", StringComparison.Ordinal))
+        {
+            t = t.Substring("global::".Length).TrimStart();
+        }
+        if (t.StartsWith("WowUI.Reactive.", StringComparison.Ordinal))
+        {
+            t = t.Substring("WowUI.Reactive.".Length).TrimStart();
+        }
+
+        if (!t.StartsWith("Signal<", StringComparison.Ordinal) || !t.EndsWith('>'))
+        {
+            return false;
+        }
+
+        return TryExtractSingleGenericArgument(t, "Signal<".Length - 1, out innerType);
+    }
+
+    private static bool TryExtractSingleGenericArgument(string text, int openAngleIndex, out string argument)
+    {
+        argument = string.Empty;
+        if (openAngleIndex < 0 || openAngleIndex >= text.Length || text[openAngleIndex] != '<')
+        {
+            return false;
+        }
+
+        var depth = 0;
+        var parenDepth = 0;
+        var bracketDepth = 0;
+        for (var i = openAngleIndex; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == '<') depth++;
+            else if (c == '>')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    if (i != text.Length - 1)
+                    {
+                        return false;
+                    }
+                    argument = text.Substring(openAngleIndex + 1, i - openAngleIndex - 1).Trim();
+                    return argument.Length > 0;
+                }
+            }
+            else if (c == '(') parenDepth++;
+            else if (c == ')' && parenDepth > 0) parenDepth--;
+            else if (c == '[') bracketDepth++;
+            else if (c == ']' && bracketDepth > 0) bracketDepth--;
+            else if (c == ',' && depth == 1 && parenDepth == 0 && bracketDepth == 0)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasGenericArrayOrTupleSyntax(string typeName)
+    {
+        for (var i = 0; i < typeName.Length; i++)
+        {
+            var c = typeName[i];
+            if (c == '<' || c == '>' || c == '[' || c == ']' || c == '(' || c == ')' || c == ',' || c == '*')
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static string FormatDevToolsCSharpIdent(string displayName)
+        => IsCSharpKeyword(displayName) ? "@" + displayName : displayName;
+
+    private readonly struct ExtractedScriptSignal
+    {
+        public string Ident { get; }
+        public string DeclaredSignalType { get; }
+        public string InnerType { get; }
+        public int SourceLine { get; }
+
+        public ExtractedScriptSignal(string ident, string declaredSignalType, string innerType, int sourceLine)
+        {
+            Ident = ident;
+            DeclaredSignalType = declaredSignalType;
+            InnerType = innerType;
+            SourceLine = sourceLine;
+        }
+    }
+
+    private static List<ExtractedScriptSignal> ExtractTopLevelScriptSignals(string script, int scriptStartLine)
+    {
+        var results = new List<ExtractedScriptSignal>();
+        var pos = 0;
+        var len = script.Length;
+        var headerTokens = new List<(string Text, int Offset)>(8);
+        var savedFieldTypeTokens = new List<(string Text, int Offset)>(4);
+        var headerHasParen = false;
+        var skippingInitializer = false;
+
+        while (pos < len)
+        {
+            SkipWhitespaceAndComments(script, ref pos);
+            if (pos >= len) break;
+
+            var c = script[pos];
+
+            if (c == '"' || c == '\'' ||
+                (c == '@' && pos + 1 < len && (script[pos + 1] == '"' || script[pos + 1] == '$')) ||
+                (c == '$' && pos + 1 < len && (script[pos + 1] == '"' || script[pos + 1] == '@')))
+            {
+                SkipCSharpStringOrChar(script, ref pos);
+                continue;
+            }
+
+            if (c == '[' && headerTokens.Count == 0 && !skippingInitializer)
+            {
+                SkipBalanced(script, ref pos, '[', ']');
+                continue;
+            }
+
+            if (c == '{')
+            {
+                if (skippingInitializer)
+                {
+                    SkipBalanced(script, ref pos, '{', '}');
+                    continue;
+                }
+
+                var braceStart = pos;
+                SkipBalanced(script, ref pos, '{', '}');
+                var braceEnd = pos;
+
+                if (!headerHasParen && PropertyAccessorBlockContainsGet(script, braceStart, braceEnd))
+                {
+                    TryAddExtractedScriptSignal(headerTokens, script, scriptStartLine, results);
+                }
+
+                headerTokens.Clear();
+                savedFieldTypeTokens.Clear();
+                headerHasParen = false;
+
+                SkipWhitespaceAndComments(script, ref pos);
+                if (pos < len && script[pos] == '=')
+                {
+                    skippingInitializer = true;
+                    pos += (pos + 1 < len && script[pos + 1] == '>') ? 2 : 1;
+                }
+                continue;
+            }
+
+            if (c == ';')
+            {
+                if (!skippingInitializer && !headerHasParen)
+                {
+                    TryAddExtractedScriptSignal(headerTokens, script, scriptStartLine, results);
+                }
+                headerTokens.Clear();
+                savedFieldTypeTokens.Clear();
+                headerHasParen = false;
+                skippingInitializer = false;
+                pos++;
+                continue;
+            }
+
+            if (c == '=' && !skippingInitializer)
+            {
+                var isArrow = pos + 1 < len && script[pos + 1] == '>';
+                savedFieldTypeTokens.Clear();
+                if (!isArrow && !headerHasParen)
+                {
+                    TryAddExtractedScriptSignal(headerTokens, script, scriptStartLine, results);
+                    if (headerTokens.Count >= 2)
+                    {
+                        for (var i = 0; i < headerTokens.Count - 1; i++)
+                        {
+                            savedFieldTypeTokens.Add(headerTokens[i]);
+                        }
+                    }
+                }
+                headerTokens.Clear();
+                headerHasParen = false;
+                skippingInitializer = true;
+                pos += isArrow ? 2 : 1;
+                continue;
+            }
+
+            if (skippingInitializer)
+            {
+                if (c == '(') SkipBalanced(script, ref pos, '(', ')');
+                else if (c == '[') SkipBalanced(script, ref pos, '[', ']');
+                else if (c == ',' && savedFieldTypeTokens.Count > 0)
+                {
+                    headerTokens.Clear();
+                    for (var i = 0; i < savedFieldTypeTokens.Count; i++)
+                    {
+                        headerTokens.Add(savedFieldTypeTokens[i]);
+                    }
+                    skippingInitializer = false;
+                    pos++;
+                }
+                else pos++;
+                continue;
+            }
+
+            if (c == '(')
+            {
+                headerHasParen = true;
+                SkipBalanced(script, ref pos, '(', ')');
+                continue;
+            }
+
+            if (c == '<')
+            {
+                var start = pos;
+                SkipBalanced(script, ref pos, '<', '>');
+                var genericArg = script.Substring(start, pos - start);
+                if (headerTokens.Count > 0)
+                {
+                    var last = headerTokens[headerTokens.Count - 1];
+                    headerTokens[headerTokens.Count - 1] = (last.Text + genericArg, last.Offset);
+                }
+                continue;
+            }
+
+            if (c == '[')
+            {
+                var start = pos;
+                SkipBalanced(script, ref pos, '[', ']');
+                var bracket = script.Substring(start, pos - start);
+                if (headerTokens.Count > 0)
+                {
+                    var last = headerTokens[headerTokens.Count - 1];
+                    headerTokens[headerTokens.Count - 1] = (last.Text + bracket, last.Offset);
+                }
+                continue;
+            }
+
+            if (c == '.' || c == '?' || c == ':')
+            {
+                var tokenStr = (c == ':' && pos + 1 < len && script[pos + 1] == ':') ? "::" : c.ToString();
+                pos += tokenStr.Length;
+                if (headerTokens.Count > 0)
+                {
+                    var last = headerTokens[headerTokens.Count - 1];
+                    headerTokens[headerTokens.Count - 1] = (last.Text + tokenStr, last.Offset);
+                }
+                continue;
+            }
+
+            if (char.IsLetter(c) || c == '_' || (c == '@' && pos + 1 < len && (char.IsLetter(script[pos + 1]) || script[pos + 1] == '_')))
+            {
+                var start = pos;
+                if (script[pos] == '@') pos++;
+                pos++;
+                while (pos < len && (char.IsLetterOrDigit(script[pos]) || script[pos] == '_')) pos++;
+                var ident = script.Substring(start, pos - start);
+                if (headerTokens.Count > 0 &&
+                    (headerTokens[headerTokens.Count - 1].Text.EndsWith('.') ||
+                     headerTokens[headerTokens.Count - 1].Text.EndsWith("::", StringComparison.Ordinal)))
+                {
+                    var last = headerTokens[headerTokens.Count - 1];
+                    headerTokens[headerTokens.Count - 1] = (last.Text + ident, last.Offset);
+                }
+                else
+                {
+                    headerTokens.Add((ident, start));
+                }
+                continue;
+            }
+
+            if (c == ',')
+            {
+                if (!headerHasParen)
+                {
+                    TryAddExtractedScriptSignal(headerTokens, script, scriptStartLine, results);
+                    if (headerTokens.Count >= 2)
+                    {
+                        headerTokens.RemoveAt(headerTokens.Count - 1);
+                    }
+                }
+                pos++;
+                continue;
+            }
+
+            pos++;
+        }
+
+        return results;
+    }
+
+    private static bool PropertyAccessorBlockContainsGet(string script, int braceStart, int braceEnd)
+    {
+        if (braceEnd - braceStart < 5) return false;
+        var pos = braceStart + 1;
+        var limit = braceEnd - 1;
+        while (pos < limit)
+        {
+            SkipWhitespaceAndComments(script, ref pos);
+            if (pos >= limit) break;
+            var c = script[pos];
+            if (c == '[')
+            {
+                SkipBalanced(script, ref pos, '[', ']');
+                continue;
+            }
+            if (c == '{')
+            {
+                SkipBalanced(script, ref pos, '{', '}');
+                continue;
+            }
+            if (c == '"' || c == '\'' || c == '@' || c == '$')
+            {
+                if (c == '"' || c == '\'' ||
+                    (pos + 1 < limit && (script[pos + 1] == '"' || script[pos + 1] == '$' || script[pos + 1] == '@')))
+                {
+                    SkipCSharpStringOrChar(script, ref pos);
+                    continue;
+                }
+            }
+            if (char.IsLetter(c) || c == '_')
+            {
+                var start = pos++;
+                while (pos < limit && (char.IsLetterOrDigit(script[pos]) || script[pos] == '_')) pos++;
+                var word = script.Substring(start, pos - start);
+                if (string.Equals(word, "get", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+                continue;
+            }
+            pos++;
+        }
+        return false;
+    }
+
+    private static void TryAddExtractedScriptSignal(
+        List<(string Text, int Offset)> headerTokens,
+        string script,
+        int scriptStartLine,
+        List<ExtractedScriptSignal> results)
+    {
+        if (headerTokens.Count < 2) return;
+
+        var idx = 0;
+        while (idx < headerTokens.Count && IsMemberModifier(headerTokens[idx].Text))
+        {
+            var mod = headerTokens[idx].Text;
+            if (!IsAllowedInstanceSignalModifier(mod))
+            {
+                return;
+            }
+            idx++;
+        }
+
+        if (headerTokens.Count - idx != 2)
+        {
+            return;
+        }
+
+        var typeToken = headerTokens[idx].Text;
+        var identToken = headerTokens[idx + 1].Text;
+        var identOffset = headerTokens[idx + 1].Offset;
+
+        var plainIdent = identToken.StartsWith('@') ? identToken.Substring(1) : identToken;
+        if (!IsSimpleIdent(plainIdent))
+        {
+            return;
+        }
+        if (!identToken.StartsWith('@') && IsCSharpKeyword(identToken))
+        {
+            return;
+        }
+
+        if (!TryExtractDevToolsSignalInnerType(typeToken, out var innerType))
+        {
+            return;
+        }
+
+        var line = scriptStartLine + CountLineBreaksBefore(script, identOffset);
+        results.Add(new ExtractedScriptSignal(identToken, CollapseNewlines(typeToken).Trim(), innerType, line));
+    }
+
+    private static bool IsAllowedInstanceSignalModifier(string mod) => mod switch
+    {
+        "public" or "private" or "protected" or "internal" or "readonly" or "required" or "new" => true,
+        _ => false
+    };
+
+    private static int CountLineBreaksBefore(string text, int offset)
+    {
+        var end = Math.Min(offset, text.Length);
+        var lines = 0;
+        for (var i = 0; i < end; i++)
+        {
+            if (text[i] == '\r')
+            {
+                lines++;
+                if (i + 1 < end && text[i + 1] == '\n')
+                {
+                    i++;
+                }
+            }
+            else if (text[i] == '\n')
+            {
+                lines++;
+            }
+        }
+        return lines;
+    }
 }

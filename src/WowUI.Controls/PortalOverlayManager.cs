@@ -378,6 +378,14 @@ public sealed class PortalOverlayManager : IDisposable
     /// <summary>Topmost open overlay, or <see langword="null"/> when no overlays are open.</summary>
     public OverlayEntry? Topmost => _stack.Count > 0 ? _stack[^1] : null;
 
+    /// <summary>
+    /// When <see langword="true"/> (for example during DevTools Popup Freeze inspection), suppresses user-triggered
+    /// light-dismissal (outside pointer clicks, backdrop clicks, and <see cref="VirtualKey.Escape"/> dismissal)
+    /// so transient popups, dropdowns, menus, and tooltips remain open while inspected. Explicit programmatic
+    /// <c>Close</c> / <c>CloseAll</c> / <see cref="Dispose"/> calls continue to close overlays normally.
+    /// </summary>
+    public bool IsPopupFreezeEnabled { get; set; }
+
     /// <summary>Raised whenever an overlay finishes opening.</summary>
     public event Action<OverlayEntry>? OverlayOpened;
 
@@ -884,7 +892,7 @@ public sealed class PortalOverlayManager : IDisposable
                 return OverlayPointerOutcome.ContentHit;
             }
 
-            if (entry.DismissOnClickOutside)
+            if (!IsPopupFreezeEnabled && entry.DismissOnClickOutside)
             {
                 affectedEntry = entry;
                 var reason = entry.ShowBackdrop
@@ -925,7 +933,7 @@ public sealed class PortalOverlayManager : IDisposable
     /// <returns><see langword="true"/> if an overlay was dismissed.</returns>
     public bool HandleKeyDown(VirtualKey key, KeyModifiers modifiers = KeyModifiers.None)
     {
-        if (_disposed || _stack.Count == 0 || key != VirtualKey.Escape || modifiers != KeyModifiers.None)
+        if (_disposed || IsPopupFreezeEnabled || _stack.Count == 0 || key != VirtualKey.Escape || modifiers != KeyModifiers.None)
         {
             return false;
         }

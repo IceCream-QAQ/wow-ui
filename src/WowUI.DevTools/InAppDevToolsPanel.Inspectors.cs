@@ -9,217 +9,274 @@ namespace WowUI.DevTools;
 
 public sealed partial class InAppDevToolsPanel
 {
-    private void BuildStylesSubTab(NodeArena arena, NodeId parent, ElementNodeDto? selectedDto)
+    private sealed class PooledInlineDeclRow
     {
-        if (selectedDto is null)
+        public required NodeId RowNode;
+        public required NodeId CheckButton;
+        public required NodeId KeyLabel;
+        public required NodeId ColorDotButton;
+        public required DevToolsInlineInput ValueInput;
+        public required NodeId DisabledTextNode;
+        public required NodeId RemoveButton;
+        public uint TargetNodeId;
+        public string PropertyName = string.Empty;
+        public string CurrentValue = string.Empty;
+        public bool IsEnabled;
+        public bool IsVisible;
+    }
+
+    private sealed class PooledRuleDeclRow
+    {
+        public required NodeId RowNode;
+        public required NodeId CheckButton;
+        public required NodeId KeyLabel;
+        public required NodeId ColorDotButton;
+        public required DevToolsInlineInput ValueInput;
+        public ushort ScopeId;
+        public int SheetIndex;
+        public int RuleIndex;
+        public string Selector = string.Empty;
+        public string PropertyName = string.Empty;
+        public string CurrentValue = string.Empty;
+        public bool IsVisible;
+    }
+
+    private sealed class PooledRuleDisabledRow
+    {
+        public required NodeId RowNode;
+        public required NodeId CheckButton;
+        public required NodeId TextNode;
+        public ushort ScopeId;
+        public int SheetIndex;
+        public int RuleIndex;
+        public string PropertyName = string.Empty;
+    }
+
+    private sealed class PooledRuleBlock
+    {
+        public required NodeId BlockNode;
+        public required NodeId SelectorButton;
+        public required NodeId SourceButton;
+        public required NodeId ResetButton;
+        public required NodeId DeclsHost;
+        public required NodeId DisabledHost;
+        public readonly List<PooledRuleDeclRow> DeclPool = new(8);
+        public readonly List<PooledRuleDisabledRow> DisPool = new(4);
+        public ushort ScopeId;
+        public int SheetIndex;
+        public int RuleIndex;
+        public string Selector = string.Empty;
+        public string? SourceFile;
+        public int SourceLine;
+    }
+
+    private sealed class PooledRemovableChip
+    {
+        public required NodeId ChipButton;
+        public uint TargetNodeId;
+        public string KeyOrClass = string.Empty;
+    }
+
+    private readonly List<DevToolsInlineInput> _inlineRuleInputs = new(32);
+    private readonly List<PooledInlineDeclRow> _inlineDeclPool = new(12);
+    private readonly List<PooledRuleBlock> _matchedRuleBlockPool = new(8);
+    private readonly List<PooledRemovableChip> _classChipPool = new(8);
+    private readonly List<PooledRemovableChip> _attrChipPool = new(8);
+    private readonly (ElementStateFlags Flag, string Name, NodeId Button)[] _pseudoStateButtons = new (ElementStateFlags, string, NodeId)[4];
+
+    // Retained Styles pane handles
+    private NodeId _stylesTargetLabel = NodeId.None;
+    private NodeId _stylesExitRuleEditBtn = NodeId.None;
+    private NodeId _stylesEmptyCard = NodeId.None;
+    private NodeId _stylesInlineCard = NodeId.None;
+    private NodeId _stylesInlineEmptyText = NodeId.None;
+    private NodeId _stylesInlineRowsHost = NodeId.None;
+    private NodeId _stylesMatchedRulesCard = NodeId.None;
+    private NodeId _stylesMatchedRulesTitle = NodeId.None;
+    private NodeId _stylesMatchedRulesEmptyText = NodeId.None;
+    private NodeId _stylesMatchedRulesHost = NodeId.None;
+
+    // Retained Content pane handles
+    private NodeId _contentEmptyCard = NodeId.None;
+    private NodeId _contentWorkspaceCol = NodeId.None;
+    private NodeId _contentHeaderTitle = NodeId.None;
+    private NodeId _contentClassesTitle = NodeId.None;
+    private NodeId _contentClassesWrap = NodeId.None;
+    private NodeId _contentAttrsTitle = NodeId.None;
+    private NodeId _contentAttrsWrap = NodeId.None;
+    private NodeId _contentHideBtn = NodeId.None;
+
+    private void ClearRetainedStylesAndContentHandles()
+    {
+        _inlineRuleInputs.Clear();
+        _inlineDeclPool.Clear();
+        _matchedRuleBlockPool.Clear();
+        _classChipPool.Clear();
+        _attrChipPool.Clear();
+        Array.Clear(_pseudoStateButtons);
+        _stylesTargetLabel = NodeId.None;
+        _stylesExitRuleEditBtn = NodeId.None;
+        _stylesEmptyCard = NodeId.None;
+        _stylesInlineCard = NodeId.None;
+        _stylesInlineEmptyText = NodeId.None;
+        _stylesInlineRowsHost = NodeId.None;
+        _stylesMatchedRulesCard = NodeId.None;
+        _stylesMatchedRulesTitle = NodeId.None;
+        _stylesMatchedRulesEmptyText = NodeId.None;
+        _stylesMatchedRulesHost = NodeId.None;
+
+        _contentEmptyCard = NodeId.None;
+        _contentWorkspaceCol = NodeId.None;
+        _contentHeaderTitle = NodeId.None;
+        _contentClassesTitle = NodeId.None;
+        _contentClassesWrap = NodeId.None;
+        _contentAttrsTitle = NodeId.None;
+        _contentAttrsWrap = NodeId.None;
+        _contentHideBtn = NodeId.None;
+    }
+
+    private bool IsAnyInlineRuleInputFocused()
+    {
+        for (var i = 0; i < _inlineRuleInputs.Count; i++)
         {
-            var emptyCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsNoSel", ClassCard);
-            arena.AppendChild(parent, emptyCard);
-            AddTextLine(arena, emptyCard, ClassCardTitle, "Styles Inspector");
-            AddTextLine(arena, emptyCard, ClassMutedText, "Select an element from the tree or press Pick (Ctrl+Shift+C) to edit styles live.");
-            return;
+            if (_inlineRuleInputs[i].IsActivelyEditing) return true;
         }
+        return false;
+    }
 
-        // 1. Selected Element Banner + :hov Force Pseudo-State + Copy CSS / Reset
-        var headCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsStyleHead", ClassCard);
-        arena.AppendChild(parent, headCard);
+    // ─── Retained Zero-Destroy Styles Sub-Tab (Live Preview + Autocomplete) ─────────────
 
-        var titleRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsStyleTitleRow", ClassRow);
-        arena.AppendChild(headCard, titleRow);
-
-        var selTitle = CreateScopedNode(arena, ElementTag.Text, "DevToolsSelectedHeader", ClassCardTitle);
-        StyleResolver.SetInlineStyle(arena, selTitle, new StyleDeclaration { FlexGrow = 1f });
-        var classSuffix = selectedDto.Classes.Length > 0 ? $" .{string.Join('.', selectedDto.Classes)}" : string.Empty;
-        var nameSuffix = string.IsNullOrEmpty(selectedDto.Name) ? string.Empty : $" #{selectedDto.Name}";
-        arena.SetText(selTitle, Truncate($"<{selectedDto.Tag}>{classSuffix}{nameSuffix}", 40));
-        arena.AppendChild(titleRow, selTitle);
-
-        _copyCssButton = AddMiniActionButton(arena, titleRow, "DevToolsCopyCss", "Copy CSS", () =>
-        {
-            var res = _agent.ExecuteCommand(new DevToolsCommandDto("exportCss", NodeId: selectedDto.NodeId));
-            if (res.Success && !string.IsNullOrWhiteSpace(res.ExportedCss))
-            {
-                _clipboard.SetText(res.ExportedCss);
-                SetStatus("Copied live CSS diff to clipboard!");
-            }
-            else
-            {
-                SetStatus(res.Message ?? "No CSS changes to copy.");
-            }
-            _agent.Pipeline.RequestFrame();
-        });
+    private void BuildRetainedStylesPane(NodeArena arena, NodeId paneHost)
+    {
+        // 1. Force Pseudo-State (:hov) Card
+        var hovCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsStyleHead", ClassCard);
+        arena.AppendChild(paneHost, hovCard);
 
         var hovRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsHovRow", ClassRow);
-        arena.AppendChild(headCard, hovRow);
-        AddPseudoStateButton(arena, hovRow, selectedDto, ":hover", "hover", ElementStateFlags.Hover);
-        AddPseudoStateButton(arena, hovRow, selectedDto, ":active", "active", ElementStateFlags.Active);
-        AddPseudoStateButton(arena, hovRow, selectedDto, ":focus", "focus", ElementStateFlags.Focus);
-        AddPseudoStateButton(arena, hovRow, selectedDto, ":disabled", "disabled", ElementStateFlags.Disabled);
+        arena.AppendChild(hovCard, hovRow);
+        _pseudoStateButtons[0] = CreateRetainedPseudoButton(arena, hovRow, ":hover", "hover", ElementStateFlags.Hover);
+        _pseudoStateButtons[1] = CreateRetainedPseudoButton(arena, hovRow, ":active", "active", ElementStateFlags.Active);
+        _pseudoStateButtons[2] = CreateRetainedPseudoButton(arena, hovRow, ":focus", "focus", ElementStateFlags.Focus);
+        _pseudoStateButtons[3] = CreateRetainedPseudoButton(arena, hovRow, ":disabled", "disabled", ElementStateFlags.Disabled);
 
-        // 2. Live CSS Rule / element.style Freeform Editor Card
+        // 2. Retained Freeform CSS Editor Card (live preview as you type!)
         var editorCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsStyleEditor", ClassCard);
-        arena.AppendChild(parent, editorCard);
+        arena.AppendChild(paneHost, editorCard);
 
         var targetHdr = CreateScopedNode(arena, ElementTag.Div, "DevToolsEditTargetRow", ClassRow);
         arena.AppendChild(editorCard, targetHdr);
 
-        var targetLbl = CreateScopedNode(arena, ElementTag.Text, "DevToolsEditTargetLbl", ClassCardTitle);
-        StyleResolver.SetInlineStyle(arena, targetLbl, new StyleDeclaration { FlexGrow = 1f });
-        arena.SetText(targetLbl, _activeRuleEditTarget is { } rt
-            ? Truncate($"Rule: {rt.Selector} {{ ... }}", 36)
-            : "element.style { ... }");
-        arena.AppendChild(targetHdr, targetLbl);
+        _stylesTargetLabel = CreateScopedNode(arena, ElementTag.Text, "DevToolsEditTargetLbl", ClassCardTitle);
+        StyleResolver.SetInlineStyle(arena, _stylesTargetLabel, new StyleDeclaration { FlexGrow = 1f });
+        arena.SetText(_stylesTargetLabel, "element.style { ... }");
+        arena.AppendChild(targetHdr, _stylesTargetLabel);
 
-        if (_activeRuleEditTarget is not null)
+        _stylesExitRuleEditBtn = AddMiniActionButton(arena, targetHdr, "DevToolsExitRuleEdit", "element.style", () =>
         {
-            AddMiniActionButton(arena, targetHdr, "DevToolsExitRuleEdit", "element.style", () =>
-            {
-                _activeRuleEditTarget = null;
-                Refresh();
-            });
-        }
+            _agent.CancelActivePreview();
+            _activeRuleEditTarget = null;
+            SyncRetainedStylesPane(ResolveCurrentSelectedDto());
+            RequestPanelFrame();
+        });
+        SetDisplayVisible(arena, _stylesExitRuleEditBtn, false);
 
         _resetStyleButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsResetStyle", ClassMiniBtn);
         arena.ToggleClass(_resetStyleButton, ClassActionBtnWarn, true);
-        arena.SetText(_resetStyleButton, _activeRuleEditTarget is not null ? "Reset Rule" : "Reset");
+        arena.SetText(_resetStyleButton, "Reset");
         arena.BindEvent(_resetStyleButton, EventKind.Click, () =>
         {
+            var sel = _agent.Overlay.SelectedNode;
             if (_activeRuleEditTarget is { } rt)
             {
                 ExecuteAndReport(new DevToolsCommandDto("resetRuleStyle", ScopeId: rt.ScopeId, SheetIndex: rt.SheetIndex, RuleIndex: rt.RuleIndex));
             }
-            else
+            else if (!sel.IsNone)
             {
-                ExecuteAndReport(new DevToolsCommandDto("clearInlineStyle", NodeId: selectedDto.NodeId));
+                ExecuteAndReport(new DevToolsCommandDto("clearInlineStyle", NodeId: sel.RawValue));
             }
         });
         arena.AppendChild(targetHdr, _resetStyleButton);
 
-        // Freeform Property : Value native inputs (supports Enter commit, Up/Down numeric nudge, and batch CSS paste!)
         var kvRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsCssInputRow", ClassRow);
         arena.AppendChild(editorCard, kvRow);
-
-        void ApplyDraftCss(bool refreshAfter)
-        {
-            var rawProp = (_cssPropInput?.Text ?? _cssPropDraft).Trim();
-            var rawVal = (_cssValInput?.Text ?? _cssValDraft).Trim();
-            _cssPropDraft = rawProp;
-            _cssValDraft = rawVal;
-
-            // Allow pasting full "padding: 12px; background: #1677ff" straight into the property input
-            if (rawProp.Contains(':', StringComparison.Ordinal) && _activeRuleEditTarget is null)
-            {
-                ExecuteAndReport(new DevToolsCommandDto("applyCssText", NodeId: selectedDto.NodeId, CssText: rawProp), refreshAfter);
-                return;
-            }
-
-            if (rawProp.Length == 0)
-            {
-                SetStatus("[ERR] Enter a CSS property (e.g. background, padding, width, display).");
-                return;
-            }
-
-            if (_activeRuleEditTarget is { } rt)
-            {
-                ExecuteAndReport(new DevToolsCommandDto(
-                    "setRuleStyle",
-                    ScopeId: rt.ScopeId,
-                    SheetIndex: rt.SheetIndex,
-                    RuleIndex: rt.RuleIndex,
-                    Property: rawProp,
-                    Value: rawVal), refreshAfter);
-            }
-            else
-            {
-                ExecuteAndReport(new DevToolsCommandDto(
-                    "setInlineStyle",
-                    NodeId: selectedDto.NodeId,
-                    Property: rawProp,
-                    Value: rawVal), refreshAfter);
-            }
-        }
 
         _cssPropInput = CreateInlineInput(
             arena, kvRow, "DevToolsCssPropInput",
             _cssPropDraft, "property (or paste CSS)",
             flexGrow: 0.9f,
             enableNumericNudge: false,
-            onTextChanged: t => _cssPropDraft = t,
-            onCommit: _ => ApplyDraftCss(refreshAfter: true));
+            commitOnBlur: false,
+            onTextChanged: t =>
+            {
+                _cssPropDraft = t;
+                RefreshCssAutocompleteSuggestions(forPropertyInput: true);
+                if (t.Contains(':', StringComparison.Ordinal) && _activeRuleEditTarget is null)
+                {
+                    var sel = _agent.Overlay.SelectedNode;
+                    if (!sel.IsNone) _ = _agent.PreviewInlineCssBlock(sel, t);
+                }
+            },
+            onCommit: _ => CommitCurrentFreeformCssDraft(),
+            onCancel: () =>
+            {
+                _agent.CancelActivePreview();
+                SetDisplayVisible(arena, _cssAutocompleteBar, false);
+                RequestPanelFrame();
+            },
+            onTabNavigate: rev =>
+            {
+                if (!rev)
+                {
+                    _cssValInput?.FocusProgrammatically(selectAll: true);
+                    RefreshCssAutocompleteSuggestions(forPropertyInput: false);
+                }
+            });
 
         _cssValInput = CreateInlineInput(
             arena, kvRow, "DevToolsCssValInput",
-            _cssValDraft, "value (↑/↓ nudge)",
+            _cssValDraft, "value (live preview, ↑/↓ nudge)",
             flexGrow: 1.1f,
             enableNumericNudge: true,
-            onTextChanged: t => _cssValDraft = t,
-            onCommit: _ => ApplyDraftCss(refreshAfter: true),
-            onNudge: _ => ApplyDraftCss(refreshAfter: false));
+            commitOnBlur: true,
+            onTextChanged: t =>
+            {
+                _cssValDraft = t;
+                RefreshCssAutocompleteSuggestions(forPropertyInput: false);
+            },
+            onLivePreview: PreviewDraftFreeformCssValue,
+            onTryCommit: val =>
+            {
+                _cssValDraft = val;
+                return TryCommitCurrentFreeformCssDraft();
+            },
+            onNudge: val =>
+            {
+                _cssValDraft = val;
+                _ = TryCommitCurrentFreeformCssDraft();
+            },
+            onCancel: () =>
+            {
+                _agent.CancelActivePreview();
+                SetDisplayVisible(arena, _cssAutocompleteBar, false);
+                RequestPanelFrame();
+            },
+            onTabNavigate: rev =>
+            {
+                if (rev)
+                {
+                    _cssPropInput?.FocusProgrammatically(selectAll: true);
+                    RefreshCssAutocompleteSuggestions(forPropertyInput: true);
+                }
+            });
 
-        _cssApplyButton = AddMiniActionButton(arena, kvRow, "DevToolsCssApplyBtn", "Apply", () => ApplyDraftCss(refreshAfter: true));
+        _cssApplyButton = AddMiniActionButton(arena, kvRow, "DevToolsCssApplyBtn", "Apply", CommitCurrentFreeformCssDraft);
         arena.ToggleClass(_cssApplyButton, ClassToolBtnActive, true);
 
-        // Active & Disabled inline declarations list with [✓]/[ ] checkbox toggles & click-to-edit
-        if (selectedDto.InlineOverrides is { Length: > 0 } overrides)
-        {
-            var inlineBlock = CreateScopedNode(arena, ElementTag.Div, "DevToolsInlineDecls", ClassRuleBlock);
-            arena.AppendChild(editorCard, inlineBlock);
+        _cssAutocompleteBar = CreateScopedNode(arena, ElementTag.Div, "DevToolsCssAutocomplete", ClassRow);
+        LayoutStyleTable.Edit(arena, _cssAutocompleteBar).FlexWrap = FlexWrap.Wrap;
+        SetDisplayVisible(arena, _cssAutocompleteBar, false);
+        arena.AppendChild(editorCard, _cssAutocompleteBar);
 
-            for (var i = 0; i < overrides.Length; i++)
-            {
-                var ov = overrides[i];
-                var dRow = CreateScopedNode(arena, ElementTag.Div, $"DevToolsOv_{i}", ClassDeclRow);
-                arena.AppendChild(inlineBlock, dRow);
-
-                var chk = CreateScopedNode(arena, ElementTag.Button, $"DevToolsOvChk_{i}", ClassCheckBtn);
-                if (!ov.Enabled) arena.ToggleClass(chk, ClassCheckBtnOff, true);
-                arena.SetText(chk, ov.Enabled ? "✓" : " ");
-                var propName = ov.Property;
-                var nextEnabled = !ov.Enabled;
-                arena.BindEvent(chk, EventKind.Click, () =>
-                {
-                    ExecuteAndReport(new DevToolsCommandDto("toggleInlineProperty", NodeId: selectedDto.NodeId, Property: propName, Enabled: nextEnabled));
-                });
-                arena.AppendChild(dRow, chk);
-
-                if (ColorRgba.TryParse(ov.Value, out var swatchCol))
-                {
-                    AddTinyColorDot(arena, dRow, swatchCol);
-                }
-
-                var editBtn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsOvEdit_{i}", ClassMiniBtn);
-                StyleResolver.SetInlineStyle(arena, editBtn, new InlineStyleBuilder(new StyleDeclaration())
-                    .FlexGrow(1f)
-                    .Background(new ColorRgba(0, 0, 0, 0))
-                    .Border(0f, new ColorRgba(0, 0, 0, 0))
-                    .Color(ov.Enabled ? TextPrimary : TextDim)
-                    .Declaration);
-                var propVal = ov.Value;
-                arena.SetText(editBtn, Truncate($"{propName}: {propVal};", 38));
-                arena.BindEvent(editBtn, EventKind.Click, () =>
-                {
-                    _activeRuleEditTarget = null;
-                    _cssPropDraft = DevToolsCssEngine.NormalizePropertyName(propName);
-                    _cssValDraft = propVal;
-                    _cssPropInput?.SetTextSilently(_cssPropDraft);
-                    _cssValInput?.SetTextSilently(_cssValDraft);
-                    SetStatus($"Editing element.style -> {_cssPropDraft}: {_cssValDraft}");
-                });
-                arena.AppendChild(dRow, editBtn);
-
-                var rmBtn = AddMiniActionButton(arena, dRow, $"DevToolsOvRm_{i}", "×", () =>
-                {
-                    ExecuteAndReport(new DevToolsCommandDto("removeInlineProperty", NodeId: selectedDto.NodeId, Property: propName));
-                });
-                arena.ToggleClass(rmBtn, ClassActionBtnWarn, true);
-            }
-        }
-        else
-        {
-            AddTextLine(arena, editorCard, ClassMutedText, "/* No inline overrides — type property + value above */");
-        }
-
-        // Quick Visual Steppers (preserves OpacityDownButtonNode / OpacityUpButtonNode contracts!)
         var quickRow1 = CreateScopedNode(arena, ElementTag.Div, "DevToolsStyleRow1", ClassRow);
         arena.AppendChild(editorCard, quickRow1);
 
@@ -238,54 +295,274 @@ public sealed partial class InAppDevToolsPanel
         AddStyleStepButton(arena, quickRow1, "-Pad", () => AdjustSelectedPadding(-4f));
         AddStyleStepButton(arena, quickRow1, "+Pad", () => AdjustSelectedPadding(+4f));
 
-        var quickRow2 = CreateScopedNode(arena, ElementTag.Div, "DevToolsStyleRow2", ClassRow);
-        arena.AppendChild(editorCard, quickRow2);
-
-        AddStyleStepButton(arena, quickRow2, "-Font", () => AdjustSelectedNumericStyle("fontSize", -2f, 8f, 48f, v => v.FontSize));
-        AddStyleStepButton(arena, quickRow2, "+Font", () => AdjustSelectedNumericStyle("fontSize", +2f, 8f, 48f, v => v.FontSize));
-        AddStyleStepButton(arena, quickRow2, "Row/Col", ToggleSelectedFlexDirection);
-        AddStyleStepButton(arena, quickRow2, "Flex/Grid", ToggleSelectedDisplayMode);
-        AddStyleStepButton(arena, quickRow2, "Wrap", ToggleSelectedFlexWrap);
-
-        // Quick Background & Text Color Swatches
         var bgRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsBgPaletteRow", ClassRow);
         arena.AppendChild(editorCard, bgRow);
         AddTextLine(arena, bgRow, ClassMutedText, "Bg:");
         for (var i = 0; i < StyleColorPalette.Length; i++)
         {
             var hex = StyleColorPalette[i];
-            AddColorSwatchButton(arena, bgRow, $"DevToolsBg_{i}", hex, () =>
+            var sw = AddColorSwatchButton(arena, bgRow, $"DevToolsBg_{i}", hex, () =>
             {
-                ExecuteAndReport(new DevToolsCommandDto("setInlineStyle", NodeId: selectedDto.NodeId, Property: "background", Value: hex));
+                var sel = _agent.Overlay.SelectedNode;
+                if (!sel.IsNone)
+                {
+                    ExecuteAndReport(new DevToolsCommandDto("setInlineStyle", NodeId: sel.RawValue, Property: "background", Value: hex));
+                }
+            });
+            arena.AddEventListener(sw, EventKind.PointerEnter, evt =>
+            {
+                _ = evt;
+                PreviewCssPropertyForSelected("background", hex);
+                RequestPanelFrame();
+            });
+            arena.AddEventListener(sw, EventKind.PointerLeave, _ =>
+            {
+                _agent.CancelActivePreview();
+                RequestPanelFrame();
             });
         }
 
-        // 3. Matched Stylesheet Rules Cascade (Chrome F12 highest-specificity first, with checkboxes & live rule editing!)
-        var rulesCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsMatchedRulesCard", ClassCard);
-        arena.AppendChild(parent, rulesCard);
+        // 3. Pooled Inline Declarations & Matched Cascade Rules Containers (ZERO DestroySubtree!)
+        _stylesEmptyCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsStylesNoSel", ClassCard);
+        AddTextLine(arena, _stylesEmptyCard, ClassMutedText, "Select an element from the tree or Pick (Ctrl+Shift+C) to inspect styles.");
+        arena.AppendChild(paneHost, _stylesEmptyCard);
 
-        var rules = selectedDto.MatchedRules;
-        AddTextLine(arena, rulesCard, ClassCardTitle,
-            $"Matched Stylesheet Rules ({rules?.Length ?? 0}) — click rule/decl to edit globally");
+        _stylesInlineCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsInlineDeclsCard", ClassCard);
+        AddTextLine(arena, _stylesInlineCard, ClassCardTitle, "element.style Declarations (live preview in place)");
+        _stylesInlineEmptyText = CreateScopedNode(arena, ElementTag.Text, "DevToolsInlineEmpty", ClassMutedText);
+        arena.SetText(_stylesInlineEmptyText, "/* No inline overrides — edit in Properties tab or add above */");
+        arena.AppendChild(_stylesInlineCard, _stylesInlineEmptyText);
 
-        if (rules is null || rules.Length == 0)
+        _stylesInlineRowsHost = CreateScopedNode(arena, ElementTag.Div, "DevToolsInlineRowsHost");
+        StyleResolver.SetInlineStyle(arena, _stylesInlineRowsHost, new InlineStyleBuilder(new StyleDeclaration())
+            .FlexColumn().Gap(2f).Declaration);
+        arena.AppendChild(_stylesInlineCard, _stylesInlineRowsHost);
+        arena.AppendChild(paneHost, _stylesInlineCard);
+
+        _stylesMatchedRulesCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsMatchedRulesCard", ClassCard);
+        _stylesMatchedRulesTitle = CreateScopedNode(arena, ElementTag.Text, "DevToolsMatchedRulesTitle", ClassCardTitle);
+        arena.SetText(_stylesMatchedRulesTitle, "Matched Stylesheet Rules (0)");
+        arena.AppendChild(_stylesMatchedRulesCard, _stylesMatchedRulesTitle);
+
+        _stylesMatchedRulesEmptyText = CreateScopedNode(arena, ElementTag.Text, "DevToolsMatchedRulesEmpty", ClassMutedText);
+        arena.SetText(_stylesMatchedRulesEmptyText, "(No matched stylesheet rules)");
+        arena.AppendChild(_stylesMatchedRulesCard, _stylesMatchedRulesEmptyText);
+
+        _stylesMatchedRulesHost = CreateScopedNode(arena, ElementTag.Div, "DevToolsMatchedRulesHost");
+        StyleResolver.SetInlineStyle(arena, _stylesMatchedRulesHost, new InlineStyleBuilder(new StyleDeclaration())
+            .FlexColumn().Gap(4f).Declaration);
+        arena.AppendChild(_stylesMatchedRulesCard, _stylesMatchedRulesHost);
+        arena.AppendChild(paneHost, _stylesMatchedRulesCard);
+    }
+
+    private (ElementStateFlags, string, NodeId) CreateRetainedPseudoButton(
+        NodeArena arena,
+        NodeId row,
+        string label,
+        string stateName,
+        ElementStateFlags flag)
+    {
+        var btn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsHov_{stateName}", ClassActionBtn);
+        arena.SetText(btn, label);
+        arena.BindEvent(btn, EventKind.Click, () =>
         {
-            AddTextLine(arena, rulesCard, ClassMutedText, "(No matched stylesheet rules)");
-            return;
+            var sel = _agent.Overlay.SelectedNode;
+            if (!sel.IsNone)
+            {
+                ExecuteAndReport(new DevToolsCommandDto("toggleState", NodeId: sel.RawValue, StateName: stateName));
+            }
+        });
+        arena.AppendChild(row, btn);
+        return (flag, stateName, btn);
+    }
+
+    private bool PreviewDraftFreeformCssValue(string rawVal)
+    {
+        var rawProp = (_cssPropInput?.Text ?? _cssPropDraft).Trim();
+        if (rawProp.Length == 0) return false;
+
+        if (_activeRuleEditTarget is { } rt)
+        {
+            var ok = _agent.PreviewRuleProperty(rt.ScopeId, rt.SheetIndex, rt.RuleIndex, rawProp, rawVal);
+            if (ok) SetStatus($"[Preview] {rt.Selector} -> {rawProp}: {rawVal}  (Esc to revert)");
+            return ok;
         }
 
-        // Chrome DevTools displays highest-specificity rules at the top
-        for (var rIdx = rules.Length - 1; rIdx >= 0; rIdx--)
+        var sel = _agent.Overlay.SelectedNode;
+        if (sel.IsNone || !_agent.Arena.IsAlive(sel)) return false;
+        var inlineOk = _agent.PreviewInlineProperty(sel, rawProp, rawVal);
+        if (inlineOk) SetStatus($"[Preview] {rawProp}: {rawVal}  (Esc to revert)");
+        return inlineOk;
+    }
+
+    private void CommitCurrentFreeformCssDraft() => _ = TryCommitCurrentFreeformCssDraft();
+
+    private bool TryCommitCurrentFreeformCssDraft()
+    {
+        var sel = _agent.Overlay.SelectedNode;
+        var rawProp = (_cssPropInput?.Text ?? _cssPropDraft).Trim();
+        var rawVal = (_cssValInput?.Text ?? _cssValDraft).Trim();
+        _cssPropDraft = rawProp;
+        _cssValDraft = rawVal;
+
+        if (_arena is not null && !_cssAutocompleteBar.IsNone && _arena.IsAlive(_cssAutocompleteBar))
         {
-            var rule = rules[rIdx];
-            var block = CreateScopedNode(arena, ElementTag.Div, $"DevToolsRule_{rIdx}", ClassRuleBlock);
-            arena.AppendChild(rulesCard, block);
+            SetDisplayVisible(_arena, _cssAutocompleteBar, false);
+        }
 
-            var rHead = CreateScopedNode(arena, ElementTag.Div, $"DevToolsRuleHd_{rIdx}", ClassRow);
-            arena.AppendChild(block, rHead);
+        if (rawProp.Contains(':', StringComparison.Ordinal) && _activeRuleEditTarget is null && !sel.IsNone)
+        {
+            return ExecuteAndReport(new DevToolsCommandDto("applyCssText", NodeId: sel.RawValue, CssText: rawProp)).Success;
+        }
 
-            var selBtn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsRuleSel_{rIdx}", ClassMiniBtn);
-            StyleResolver.SetInlineStyle(arena, selBtn, new InlineStyleBuilder(new StyleDeclaration())
+        if (rawProp.Length == 0)
+        {
+            SetStatus("[ERR] Enter a CSS property (e.g. background, padding, width, display).");
+            return false;
+        }
+
+        if (_activeRuleEditTarget is { } rt)
+        {
+            return ExecuteAndReport(new DevToolsCommandDto(
+                "setRuleStyle",
+                ScopeId: rt.ScopeId,
+                SheetIndex: rt.SheetIndex,
+                RuleIndex: rt.RuleIndex,
+                Property: rawProp,
+                Value: rawVal)).Success;
+        }
+
+        if (!sel.IsNone)
+        {
+            return ExecuteAndReport(new DevToolsCommandDto(
+                "setInlineStyle",
+                NodeId: sel.RawValue,
+                Property: rawProp,
+                Value: rawVal)).Success;
+        }
+        return false;
+    }
+
+    private void SyncRetainedStylesPane(ElementNodeDto? selectedDto)
+    {
+        if (_arena is null || _stylesInlineCard.IsNone || !_arena.IsAlive(_stylesInlineCard)) return;
+
+        for (var i = 0; i < _pseudoStateButtons.Length; i++)
+        {
+            var (flag, _, btn) = _pseudoStateButtons[i];
+            if (btn.IsNone || !_arena.IsAlive(btn)) continue;
+            var isOn = selectedDto is not null
+                && _agent.Arena.IsAlive(new NodeId(selectedDto.NodeId))
+                && (_agent.Arena.GetState(new NodeId(selectedDto.NodeId)) & flag) != 0;
+            _arena.ToggleClass(btn, ClassActionBtnActive, isOn);
+        }
+
+        _arena.SetText(_stylesTargetLabel, _activeRuleEditTarget is { } rt
+            ? Truncate($"Rule: {rt.Selector} {{ ... }}", 36)
+            : "element.style { ... }");
+        SetDisplayVisible(_arena, _stylesExitRuleEditBtn, _activeRuleEditTarget is not null);
+        if (!_resetStyleButton.IsNone && _arena.IsAlive(_resetStyleButton))
+        {
+            _arena.SetText(_resetStyleButton, _activeRuleEditTarget is not null ? "Reset Rule" : "Reset");
+        }
+
+        var hasSel = selectedDto is not null;
+        SetDisplayVisible(_arena, _stylesEmptyCard, !hasSel);
+        SetDisplayVisible(_arena, _stylesInlineCard, hasSel);
+        SetDisplayVisible(_arena, _stylesMatchedRulesCard, hasSel);
+        if (selectedDto is null) return;
+
+        // 1. Sync pooled element.style declarations (ZERO DestroySubtree!)
+        var overrides = selectedDto.InlineOverrides;
+        var ovCount = overrides?.Length ?? 0;
+        SetDisplayVisible(_arena, _stylesInlineEmptyText, ovCount == 0);
+
+        while (_inlineDeclPool.Count < ovCount)
+        {
+            _inlineDeclPool.Add(CreatePooledInlineDeclRow(_arena, _stylesInlineRowsHost, _inlineDeclPool.Count));
+        }
+
+        for (var i = 0; i < _inlineDeclPool.Count; i++)
+        {
+            var slot = _inlineDeclPool[i];
+            if (i >= ovCount)
+            {
+                slot.IsVisible = false;
+                SetDisplayVisible(_arena, slot.RowNode, false);
+                continue;
+            }
+
+            var ov = overrides![i];
+            slot.TargetNodeId = selectedDto.NodeId;
+            slot.PropertyName = ov.Property;
+            slot.CurrentValue = ov.Value;
+            slot.IsEnabled = ov.Enabled;
+            slot.IsVisible = true;
+            SetDisplayVisible(_arena, slot.RowNode, true);
+
+            _arena.ToggleClass(slot.CheckButton, ClassCheckBtnOff, !ov.Enabled);
+            _arena.SetText(slot.CheckButton, ov.Enabled ? "✓" : " ");
+
+            var normKey = DevToolsCssEngine.NormalizePropertyName(ov.Property) + ":";
+            _arena.ToggleClass(slot.KeyLabel, ClassPropKey, ov.Enabled);
+            _arena.ToggleClass(slot.KeyLabel, ClassOverriddenText, !ov.Enabled);
+            _arena.SetText(slot.KeyLabel, normKey);
+
+            if (ColorRgba.TryParse(ov.Value, out var swatchCol))
+            {
+                StyleResolver.SetInlineStyle(_arena, slot.ColorDotButton, new InlineStyleBuilder(new StyleDeclaration())
+                    .Width(13f).Height(13f).Background(swatchCol)
+                    .Border(1f, new ColorRgba(255, 255, 255, 110)).BorderRadius(3f).Declaration);
+                SetDisplayVisible(_arena, slot.ColorDotButton, true);
+            }
+            else
+            {
+                SetDisplayVisible(_arena, slot.ColorDotButton, false);
+            }
+
+            SetDisplayVisible(_arena, slot.ValueInput.Node, ov.Enabled);
+            SetDisplayVisible(_arena, slot.DisabledTextNode, !ov.Enabled);
+            if (ov.Enabled)
+            {
+                slot.ValueInput.SyncExternalText(ov.Value);
+            }
+            else
+            {
+                _arena.SetText(slot.DisabledTextNode, $"/* {ov.Value} */");
+            }
+        }
+
+        // 2. Sync pooled Matched Stylesheet Rules (ZERO DestroySubtree!)
+        var rules = selectedDto.MatchedRules;
+        var ruleCount = rules?.Length ?? 0;
+        _arena.SetText(_stylesMatchedRulesTitle, $"Matched Stylesheet Rules ({ruleCount})");
+        SetDisplayVisible(_arena, _stylesMatchedRulesEmptyText, ruleCount == 0);
+
+        while (_matchedRuleBlockPool.Count < ruleCount)
+        {
+            _matchedRuleBlockPool.Add(CreatePooledRuleBlock(_arena, _stylesMatchedRulesHost, _matchedRuleBlockPool.Count));
+        }
+
+        for (var b = 0; b < _matchedRuleBlockPool.Count; b++)
+        {
+            var blockSlot = _matchedRuleBlockPool[b];
+            if (b >= ruleCount)
+            {
+                SetDisplayVisible(_arena, blockSlot.BlockNode, false);
+                continue;
+            }
+
+            // Highest specificity rules displayed first (reverse index)
+            var rule = rules![ruleCount - 1 - b];
+            blockSlot.ScopeId = rule.ScopeId;
+            blockSlot.SheetIndex = rule.SheetIndex;
+            blockSlot.RuleIndex = rule.RuleIndex;
+            blockSlot.Selector = rule.Selector;
+            blockSlot.SourceFile = rule.SourceFile;
+            blockSlot.SourceLine = rule.SourceLine;
+            SetDisplayVisible(_arena, blockSlot.BlockNode, true);
+
+            StyleResolver.SetInlineStyle(_arena, blockSlot.SelectorButton, new InlineStyleBuilder(new StyleDeclaration())
                 .FlexGrow(1f)
                 .Background(new ColorRgba(0, 0, 0, 0))
                 .Border(0f, new ColorRgba(0, 0, 0, 0))
@@ -293,231 +570,393 @@ public sealed partial class InAppDevToolsPanel
                 .Declaration);
             var scopeTag = rule.IsScoped ? " [scoped]" : "";
             var modTag = rule.IsModified ? " *" : "";
-            arena.SetText(selBtn, Truncate($"{rule.Selector}{scopeTag}{modTag}", 34));
-            var capRule = rule;
-            arena.BindEvent(selBtn, EventKind.Click, () =>
-            {
-                _activeRuleEditTarget = new RuleEditTarget(capRule.ScopeId, capRule.SheetIndex, capRule.RuleIndex, capRule.Selector);
-                SetStatus($"Editing matched rule '{capRule.Selector}' (affects all matching nodes).");
-                Refresh();
-            });
-            arena.AppendChild(rHead, selBtn);
+            _arena.SetText(blockSlot.SelectorButton, Truncate($"{rule.Selector}{scopeTag}{modTag}", 34));
 
             if (!string.IsNullOrEmpty(rule.SourceFile))
             {
-                var fileName = Path.GetFileName(rule.SourceFile);
-                var loc = rule.SourceLine > 0 ? $"{fileName}:{rule.SourceLine}" : fileName;
-                AddTextLine(arena, rHead, ClassMutedText, Truncate(loc, 18));
+                var fn = Path.GetFileName(rule.SourceFile);
+                var loc = rule.SourceLine > 0 ? $"{fn}:{rule.SourceLine} ↗" : $"{fn} ↗";
+                _arena.SetText(blockSlot.SourceButton, Truncate(loc, 19));
+                SetDisplayVisible(_arena, blockSlot.SourceButton, true);
+            }
+            else
+            {
+                SetDisplayVisible(_arena, blockSlot.SourceButton, false);
             }
 
-            if (rule.IsModified)
-            {
-                var resetRuleBtn = AddMiniActionButton(arena, rHead, $"DevToolsRuleReset_{rIdx}", "↺", () =>
-                {
-                    ExecuteAndReport(new DevToolsCommandDto("resetRuleStyle", ScopeId: capRule.ScopeId, SheetIndex: capRule.SheetIndex, RuleIndex: capRule.RuleIndex));
-                });
-                arena.ToggleClass(resetRuleBtn, ClassActionBtnWarn, true);
-            }
+            SetDisplayVisible(_arena, blockSlot.ResetButton, rule.IsModified);
 
             var overriddenSet = rule.OverriddenProperties is { Length: > 0 }
                 ? new HashSet<string>(rule.OverriddenProperties, StringComparer.OrdinalIgnoreCase)
                 : null;
 
-            for (var d = 0; d < rule.Declarations.Length; d++)
+            while (blockSlot.DeclPool.Count < rule.Declarations.Length)
             {
+                blockSlot.DeclPool.Add(CreatePooledRuleDeclRow(_arena, blockSlot.DeclsHost, b, blockSlot.DeclPool.Count));
+            }
+
+            for (var d = 0; d < blockSlot.DeclPool.Count; d++)
+            {
+                var declSlot = blockSlot.DeclPool[d];
+                if (d >= rule.Declarations.Length)
+                {
+                    declSlot.IsVisible = false;
+                    SetDisplayVisible(_arena, declSlot.RowNode, false);
+                    continue;
+                }
+
                 var rawDecl = rule.Declarations[d];
                 var colon = rawDecl.IndexOf(':');
                 var dk = colon > 0 ? rawDecl[..colon].Trim() : rawDecl;
                 var dv = colon > 0 ? rawDecl[(colon + 1)..].Trim() : string.Empty;
                 var isOverridden = overriddenSet is not null && overriddenSet.Contains(dk);
 
-                var dRow = CreateScopedNode(arena, ElementTag.Div, $"DevToolsRuleDecl_{rIdx}_{d}", ClassDeclRow);
-                arena.AppendChild(block, dRow);
+                declSlot.ScopeId = rule.ScopeId;
+                declSlot.SheetIndex = rule.SheetIndex;
+                declSlot.RuleIndex = rule.RuleIndex;
+                declSlot.Selector = rule.Selector;
+                declSlot.PropertyName = dk;
+                declSlot.CurrentValue = dv;
+                declSlot.IsVisible = true;
+                SetDisplayVisible(_arena, declSlot.RowNode, true);
 
-                var chk = CreateScopedNode(arena, ElementTag.Button, $"DevToolsRuleChk_{rIdx}_{d}", ClassCheckBtn);
-                arena.SetText(chk, "✓");
-                var capDk = dk;
-                var capDv = dv;
-                arena.BindEvent(chk, EventKind.Click, () =>
-                {
-                    ExecuteAndReport(new DevToolsCommandDto(
-                        "toggleRuleProperty",
-                        ScopeId: capRule.ScopeId,
-                        SheetIndex: capRule.SheetIndex,
-                        RuleIndex: capRule.RuleIndex,
-                        Property: capDk,
-                        Enabled: false));
-                });
-                arena.AppendChild(dRow, chk);
+                _arena.ToggleClass(declSlot.KeyLabel, ClassPropKey, !isOverridden);
+                _arena.ToggleClass(declSlot.KeyLabel, ClassOverriddenText, isOverridden);
+                _arena.SetText(declSlot.KeyLabel, dk + ":");
 
                 if (ColorRgba.TryParse(dv, out var col))
                 {
-                    AddTinyColorDot(arena, dRow, col);
+                    StyleResolver.SetInlineStyle(_arena, declSlot.ColorDotButton, new InlineStyleBuilder(new StyleDeclaration())
+                        .Width(13f).Height(13f).Background(col)
+                        .Border(1f, new ColorRgba(255, 255, 255, 110)).BorderRadius(3f).Declaration);
+                    SetDisplayVisible(_arena, declSlot.ColorDotButton, true);
+                }
+                else
+                {
+                    SetDisplayVisible(_arena, declSlot.ColorDotButton, false);
                 }
 
-                var dBtn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsRuleEdit_{rIdx}_{d}", ClassMiniBtn);
-                StyleResolver.SetInlineStyle(arena, dBtn, new InlineStyleBuilder(new StyleDeclaration())
-                    .FlexGrow(1f)
-                    .Background(new ColorRgba(0, 0, 0, 0))
-                    .Border(0f, new ColorRgba(0, 0, 0, 0))
-                    .Color(isOverridden ? TextDim : TextPrimary)
-                    .Declaration);
-                var suffix = isOverridden ? " (overridden)" : ";";
-                arena.SetText(dBtn, Truncate($"{dk}: {dv}{suffix}", 40));
-                arena.BindEvent(dBtn, EventKind.Click, () =>
-                {
-                    _activeRuleEditTarget = new RuleEditTarget(capRule.ScopeId, capRule.SheetIndex, capRule.RuleIndex, capRule.Selector);
-                    _cssPropDraft = capDk;
-                    _cssValDraft = capDv;
-                    Refresh();
-                });
-                arena.AppendChild(dRow, dBtn);
+                declSlot.ValueInput.SyncExternalText(dv);
             }
 
-            if (rule.DisabledDeclarations is { Length: > 0 } disDecls)
+            var disDecls = rule.DisabledDeclarations;
+            var disCount = disDecls?.Length ?? 0;
+            while (blockSlot.DisPool.Count < disCount)
             {
-                for (var d = 0; d < disDecls.Length; d++)
+                blockSlot.DisPool.Add(CreatePooledRuleDisabledRow(_arena, blockSlot.DisabledHost, b, blockSlot.DisPool.Count));
+            }
+            for (var d = 0; d < blockSlot.DisPool.Count; d++)
+            {
+                var disSlot = blockSlot.DisPool[d];
+                if (d >= disCount)
                 {
-                    var dd = disDecls[d];
-                    var dRow = CreateScopedNode(arena, ElementTag.Div, $"DevToolsRuleDis_{rIdx}_{d}", ClassDeclRow);
-                    arena.AppendChild(block, dRow);
-
-                    var chk = CreateScopedNode(arena, ElementTag.Button, $"DevToolsRuleDisChk_{rIdx}_{d}", ClassCheckBtn);
-                    arena.ToggleClass(chk, ClassCheckBtnOff, true);
-                    arena.SetText(chk, " ");
-                    var capDk = dd.Property;
-                    arena.BindEvent(chk, EventKind.Click, () =>
-                    {
-                        ExecuteAndReport(new DevToolsCommandDto(
-                            "toggleRuleProperty",
-                            ScopeId: capRule.ScopeId,
-                            SheetIndex: capRule.SheetIndex,
-                            RuleIndex: capRule.RuleIndex,
-                            Property: capDk,
-                            Enabled: true));
-                    });
-                    arena.AppendChild(dRow, chk);
-
-                    AddTextLine(arena, dRow, ClassOverriddenText, Truncate($"/* {dd.Property}: {dd.Value}; */", 40));
+                    SetDisplayVisible(_arena, disSlot.RowNode, false);
+                    continue;
                 }
+                var dd = disDecls![d];
+                disSlot.ScopeId = rule.ScopeId;
+                disSlot.SheetIndex = rule.SheetIndex;
+                disSlot.RuleIndex = rule.RuleIndex;
+                disSlot.PropertyName = dd.Property;
+                SetDisplayVisible(_arena, disSlot.RowNode, true);
+                _arena.SetText(disSlot.TextNode, Truncate($"/* {dd.Property}: {dd.Value}; */", 40));
             }
         }
     }
 
-    private void BuildComputedSubTab(NodeArena arena, NodeId parent, ElementNodeDto? selectedDto)
+    private PooledInlineDeclRow CreatePooledInlineDeclRow(NodeArena arena, NodeId host, int index)
     {
-        if (selectedDto is null)
+        var dRow = CreateScopedNode(arena, ElementTag.Div, $"DevToolsPoolOv_{index}", ClassDeclRow);
+        arena.AppendChild(host, dRow);
+
+        var chk = CreateScopedNode(arena, ElementTag.Button, $"DevToolsPoolOvChk_{index}", ClassCheckBtn);
+        arena.AppendChild(dRow, chk);
+
+        var keyLbl = CreateScopedNode(arena, ElementTag.Text, $"DevToolsPoolOvKey_{index}", ClassPropKey);
+        SetNoShrink(arena, keyLbl);
+        arena.AppendChild(dRow, keyLbl);
+
+        var dot = CreateScopedNode(arena, ElementTag.Button, $"DevToolsPoolOvDot_{index}");
+        SetNoShrink(arena, dot);
+        arena.AppendChild(dRow, dot);
+
+        PooledInlineDeclRow? slotRef = null;
+
+        bool PreviewOv(string nextVal)
         {
-            var emptyCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsComputedEmpty", ClassCard);
-            arena.AppendChild(parent, emptyCard);
-            AddTextLine(arena, emptyCard, ClassMutedText, "Select an element to inspect its Box Model and Computed Styles.");
-            return;
+            if (slotRef is null || slotRef.TargetNodeId == 0u) return false;
+            return _agent.PreviewInlineProperty(new NodeId(slotRef.TargetNodeId), slotRef.PropertyName, nextVal);
         }
 
-        var bm = selectedDto.BoxModel;
-        var cs = selectedDto.ComputedStyle;
+        bool CommitOv(string nextVal)
+        {
+            if (slotRef is null || slotRef.TargetNodeId == 0u) return false;
+            return ExecuteAndReport(new DevToolsCommandDto(
+                "setInlineStyle",
+                NodeId: slotRef.TargetNodeId,
+                Property: slotRef.PropertyName,
+                Value: nextVal)).Success;
+        }
 
-        // 1. Nested 4-Layer Interactive Chrome Box Model Diagram
-        var boxCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsBoxCard", ClassCard);
-        arena.AppendChild(parent, boxCard);
-        AddTextLine(arena, boxCard, ClassCardTitle, "Interactive 4-Layer Box Model (click edge to edit)");
-
-        var marginLayer = CreateBoxLayer(arena, boxCard, "BoxMargin", new ColorRgba(246, 178, 107, 36), new ColorRgba(246, 178, 107, 220));
-        AddBoxLayerClickLabel(arena, marginLayer,
-            FormattableString.Invariant($"margin  {bm.Margin.Top:0} {bm.Margin.Right:0} {bm.Margin.Bottom:0} {bm.Margin.Left:0}"),
-            new ColorRgba(246, 178, 107, 255),
-            () => LoadBoxEditor("margin", FormattableString.Invariant($"{bm.Margin.Top:0}px {bm.Margin.Right:0}px {bm.Margin.Bottom:0}px {bm.Margin.Left:0}px")));
-
-        var borderLayer = CreateBoxLayer(arena, marginLayer, "BoxBorder", new ColorRgba(255, 229, 153, 30), new ColorRgba(255, 229, 153, 215));
-        AddBoxLayerClickLabel(arena, borderLayer,
-            FormattableString.Invariant($"border  {bm.Border.Top:0} {bm.Border.Right:0} {bm.Border.Bottom:0} {bm.Border.Left:0}"),
-            new ColorRgba(255, 229, 153, 255),
-            () => LoadBoxEditor("border-width", FormattableString.Invariant($"{bm.Border.Top:0}px")));
-
-        var paddingLayer = CreateBoxLayer(arena, borderLayer, "BoxPadding", new ColorRgba(147, 196, 125, 34), new ColorRgba(147, 196, 125, 220));
-        AddBoxLayerClickLabel(arena, paddingLayer,
-            FormattableString.Invariant($"padding  {bm.Padding.Top:0} {bm.Padding.Right:0} {bm.Padding.Bottom:0} {bm.Padding.Left:0}"),
-            new ColorRgba(147, 196, 125, 255),
-            () => LoadBoxEditor("padding", FormattableString.Invariant($"{bm.Padding.Top:0}px {bm.Padding.Right:0}px {bm.Padding.Bottom:0}px {bm.Padding.Left:0}px")));
-
-        var contentLayer = CreateBoxLayer(arena, paddingLayer, "BoxContent", new ColorRgba(111, 168, 220, 56), AccentBlue);
-        AddBoxLayerClickLabel(arena, contentLayer,
-            FormattableString.Invariant($"{bm.ContentBox.Width:0.#} × {bm.ContentBox.Height:0.#}  @ ({bm.BorderBox.X:0},{bm.BorderBox.Y:0})"),
-            AccentLightBlue,
-            () => LoadBoxEditor("width", FormattableString.Invariant($"{bm.BorderBox.Width:0}px")));
-
-        // Inline Box Model quick-edit input row
-        var boxEditRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsBoxEditRow", ClassRow);
-        arena.AppendChild(boxCard, boxEditRow);
-        AddTextLine(arena, boxEditRow, ClassPropKey, _boxPropDraft + ":");
-
-        _boxValueInput = CreateInlineInput(
-            arena, boxEditRow, "DevToolsBoxValInput",
-            _boxValDraft, "e.g. 12px or 8px 16px",
+        var valIn = CreateInlineInput(
+            arena, dRow, $"DevToolsPoolOvValIn_{index}",
+            string.Empty, "value",
             flexGrow: 1f,
             enableNumericNudge: true,
-            onTextChanged: v => _boxValDraft = v,
-            onCommit: v =>
-            {
-                _boxValDraft = v;
-                ExecuteAndReport(new DevToolsCommandDto("setInlineStyle", NodeId: selectedDto.NodeId, Property: _boxPropDraft, Value: v));
-            },
-            onNudge: v =>
-            {
-                _boxValDraft = v;
-                ExecuteAndReport(new DevToolsCommandDto("setInlineStyle", NodeId: selectedDto.NodeId, Property: _boxPropDraft, Value: v), refreshAfter: false);
-            });
+            commitOnBlur: true,
+            onLivePreview: PreviewOv,
+            onTryCommit: CommitOv,
+            onNudge: v => _ = CommitOv(v),
+            onCancel: () => { _agent.CancelActivePreview(); RequestPanelFrame(); });
+        _inlineRuleInputs.Add(valIn);
 
-        AddMiniActionButton(arena, boxEditRow, "DevToolsBoxApplyBtn", "Set", () =>
+        var disTxt = CreateScopedNode(arena, ElementTag.Text, $"DevToolsPoolOvDis_{index}", ClassOverriddenText);
+        StyleResolver.SetInlineStyle(arena, disTxt, new StyleDeclaration { FlexGrow = 1f });
+        arena.AppendChild(dRow, disTxt);
+
+        var rmBtn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsPoolOvRm_{index}", ClassMiniBtn);
+        arena.ToggleClass(rmBtn, ClassActionBtnWarn, true);
+        arena.SetText(rmBtn, "×");
+        arena.AppendChild(dRow, rmBtn);
+
+        var slot = new PooledInlineDeclRow
         {
-            var v = _boxValueInput?.Text ?? _boxValDraft;
-            _boxValDraft = v;
-            ExecuteAndReport(new DevToolsCommandDto("setInlineStyle", NodeId: selectedDto.NodeId, Property: _boxPropDraft, Value: v));
+            RowNode = dRow,
+            CheckButton = chk,
+            KeyLabel = keyLbl,
+            ColorDotButton = dot,
+            ValueInput = valIn,
+            DisabledTextNode = disTxt,
+            RemoveButton = rmBtn
+        };
+        slotRef = slot;
+
+        arena.BindEvent(chk, EventKind.Click, () =>
+        {
+            if (slot.TargetNodeId != 0u)
+            {
+                ExecuteAndReport(new DevToolsCommandDto("toggleInlineProperty", NodeId: slot.TargetNodeId, Property: slot.PropertyName, Enabled: !slot.IsEnabled));
+            }
+        });
+        arena.BindEvent(dot, EventKind.Click, () =>
+        {
+            if (slot.TargetNodeId == 0u) return;
+            CloseDropdownPopup(cancelPreview: true);
+            _colorPickerPopup?.Open(
+                slot.PropertyName,
+                slot.CurrentValue,
+                LastSnapshot?.Theme,
+                picked => _ = CommitOv(picked),
+                preview => PreviewOv(preview),
+                () => { _agent.CancelActivePreview(); RequestPanelFrame(); });
+        });
+        arena.BindEvent(rmBtn, EventKind.Click, () =>
+        {
+            if (slot.TargetNodeId != 0u)
+            {
+                ExecuteAndReport(new DevToolsCommandDto("removeInlineProperty", NodeId: slot.TargetNodeId, Property: slot.PropertyName));
+            }
         });
 
-        // 2. Full Computed Style Readout Table
-        var compCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsComputedTable", ClassCard);
-        arena.AppendChild(parent, compCard);
-        AddTextLine(arena, compCard, ClassCardTitle, "Computed Styles");
-
-        AddComputedKvRow(arena, compCard, "display / position", $"{cs.Display} / {cs.Position}" + (cs.ZIndex.HasValue ? $" (z:{cs.ZIndex.Value})" : ""));
-        AddComputedKvRow(arena, compCard, "flex-direction / wrap", $"{cs.FlexDirection} / {cs.FlexWrap}");
-        AddComputedKvRow(arena, compCard, "justify / align", $"{cs.JustifyContent} / {cs.AlignItems}");
-        AddComputedKvRow(arena, compCard, "grow / shrink / gap", FormattableString.Invariant($"{cs.FlexGrow:0.##} / {cs.FlexShrink:0.##} / {cs.Gap:0.#}px"));
-        AddComputedKvRow(arena, compCard, "overflow", $"{cs.OverflowX} / {cs.OverflowY}");
-        AddComputedKvRow(arena, compCard, "background", cs.BackgroundHex, isColor: true);
-        AddComputedKvRow(arena, compCard, "color", cs.TextColorHex, isColor: true);
-        AddComputedKvRow(arena, compCard, "border", FormattableString.Invariant($"{cs.BorderWidth:0.#}px {cs.BorderColorHex} (r:{cs.BorderRadius:0.#}px)"));
-        var fontSuffix = string.IsNullOrEmpty(cs.FontFamily) ? string.Empty : $" ({cs.FontFamily})";
-        AddComputedKvRow(arena, compCard, "font", FormattableString.Invariant($"{cs.FontSize:0.#}px / {cs.FontWeight} / lh:{cs.LineHeight:0.##}{fontSuffix}"));
-        AddComputedKvRow(arena, compCard, "opacity / transform", FormattableString.Invariant($"{cs.Opacity:0.##} | t({cs.TranslateX:0},{cs.TranslateY:0}) s({cs.ScaleX:0.##},{cs.ScaleY:0.##}) r({cs.RotationDeg:0}°)"));
-        if (!string.IsNullOrEmpty(cs.BoxShadow))
-        {
-            AddComputedKvRow(arena, compCard, "box-shadow", Truncate(cs.BoxShadow, 32));
-        }
+        return slot;
     }
 
-    private void LoadBoxEditor(string prop, string val)
+    private PooledRuleBlock CreatePooledRuleBlock(NodeArena arena, NodeId host, int blockIndex)
     {
-        _boxPropDraft = prop;
-        _boxValDraft = val;
-        Refresh();
+        var block = CreateScopedNode(arena, ElementTag.Div, $"DevToolsPoolRule_{blockIndex}", ClassRuleBlock);
+        arena.AppendChild(host, block);
+
+        var rHead = CreateScopedNode(arena, ElementTag.Div, $"DevToolsPoolRuleHd_{blockIndex}", ClassRow);
+        arena.AppendChild(block, rHead);
+
+        var selBtn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsPoolRuleSel_{blockIndex}", ClassMiniBtn);
+        arena.AppendChild(rHead, selBtn);
+
+        var srcBtn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsPoolRuleSrc_{blockIndex}", ClassMiniBtn);
+        arena.AppendChild(rHead, srcBtn);
+
+        var resetBtn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsPoolRuleReset_{blockIndex}", ClassMiniBtn);
+        arena.ToggleClass(resetBtn, ClassActionBtnWarn, true);
+        arena.SetText(resetBtn, "↺");
+        arena.AppendChild(rHead, resetBtn);
+
+        var declsHost = CreateScopedNode(arena, ElementTag.Div, $"DevToolsPoolRuleDecls_{blockIndex}");
+        StyleResolver.SetInlineStyle(arena, declsHost, new InlineStyleBuilder(new StyleDeclaration())
+            .FlexColumn().Gap(2f).Declaration);
+        arena.AppendChild(block, declsHost);
+
+        var disHost = CreateScopedNode(arena, ElementTag.Div, $"DevToolsPoolRuleDis_{blockIndex}");
+        StyleResolver.SetInlineStyle(arena, disHost, new InlineStyleBuilder(new StyleDeclaration())
+            .FlexColumn().Gap(2f).Declaration);
+        arena.AppendChild(block, disHost);
+
+        var slot = new PooledRuleBlock
+        {
+            BlockNode = block,
+            SelectorButton = selBtn,
+            SourceButton = srcBtn,
+            ResetButton = resetBtn,
+            DeclsHost = declsHost,
+            DisabledHost = disHost
+        };
+
+        arena.BindEvent(selBtn, EventKind.Click, () =>
+        {
+            _activeRuleEditTarget = new RuleEditTarget(slot.ScopeId, slot.SheetIndex, slot.RuleIndex, slot.Selector);
+            SetStatus($"Target set to rule '{slot.Selector}' (add declarations above).");
+            SyncRetainedStylesPane(ResolveCurrentSelectedDto());
+            RequestPanelFrame();
+        });
+        arena.BindEvent(srcBtn, EventKind.Click, () =>
+        {
+            _ = TryOpenSourceLocation(slot.SourceFile, slot.SourceLine);
+        });
+        arena.BindEvent(resetBtn, EventKind.Click, () =>
+        {
+            ExecuteAndReport(new DevToolsCommandDto("resetRuleStyle", ScopeId: slot.ScopeId, SheetIndex: slot.SheetIndex, RuleIndex: slot.RuleIndex));
+        });
+
+        return slot;
     }
 
-    private void BuildContentSubTab(NodeArena arena, NodeId parent, ElementNodeDto? selectedDto)
+    private PooledRuleDeclRow CreatePooledRuleDeclRow(NodeArena arena, NodeId host, int blockIdx, int declIdx)
     {
-        if (selectedDto is null)
+        var dRow = CreateScopedNode(arena, ElementTag.Div, $"DevToolsPoolRDecl_{blockIdx}_{declIdx}", ClassDeclRow);
+        arena.AppendChild(host, dRow);
+
+        var chk = CreateScopedNode(arena, ElementTag.Button, $"DevToolsPoolRChk_{blockIdx}_{declIdx}", ClassCheckBtn);
+        arena.SetText(chk, "✓");
+        arena.AppendChild(dRow, chk);
+
+        var kNode = CreateScopedNode(arena, ElementTag.Text, $"DevToolsPoolRKey_{blockIdx}_{declIdx}", ClassPropKey);
+        SetNoShrink(arena, kNode);
+        arena.AppendChild(dRow, kNode);
+
+        var dot = CreateScopedNode(arena, ElementTag.Button, $"DevToolsPoolRDot_{blockIdx}_{declIdx}");
+        SetNoShrink(arena, dot);
+        arena.AppendChild(dRow, dot);
+
+        PooledRuleDeclRow? slotRef = null;
+
+        bool PreviewRuleVal(string nextVal)
         {
-            var emptyCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsContentEmpty", ClassCard);
-            arena.AppendChild(parent, emptyCard);
-            AddTextLine(arena, emptyCard, ClassMutedText, "Select an element to edit its text, classes, data-* attributes, or DOM structure.");
-            return;
+            if (slotRef is null || slotRef.RuleIndex < 0) return false;
+            var ok = _agent.PreviewRuleProperty(slotRef.ScopeId, slotRef.SheetIndex, slotRef.RuleIndex, slotRef.PropertyName, nextVal);
+            if (ok) SetStatus($"[Preview] {slotRef.Selector} -> {slotRef.PropertyName}: {nextVal}  (Esc to revert)");
+            return ok;
         }
 
-        // 1. Live Text Content & Element Name Editor
+        bool CommitRuleVal(string nextVal)
+        {
+            if (slotRef is null || slotRef.RuleIndex < 0) return false;
+            return ExecuteAndReport(new DevToolsCommandDto(
+                "setRuleStyle",
+                ScopeId: slotRef.ScopeId,
+                SheetIndex: slotRef.SheetIndex,
+                RuleIndex: slotRef.RuleIndex,
+                Property: slotRef.PropertyName,
+                Value: nextVal)).Success;
+        }
+
+        var valIn = CreateInlineInput(
+            arena, dRow, $"DevToolsPoolRValIn_{blockIdx}_{declIdx}",
+            string.Empty, "value",
+            flexGrow: 1f,
+            enableNumericNudge: true,
+            commitOnBlur: true,
+            onLivePreview: PreviewRuleVal,
+            onTryCommit: CommitRuleVal,
+            onNudge: v => _ = CommitRuleVal(v),
+            onCancel: () => { _agent.CancelActivePreview(); RequestPanelFrame(); });
+        _inlineRuleInputs.Add(valIn);
+
+        var slot = new PooledRuleDeclRow
+        {
+            RowNode = dRow,
+            CheckButton = chk,
+            KeyLabel = kNode,
+            ColorDotButton = dot,
+            ValueInput = valIn
+        };
+        slotRef = slot;
+
+        arena.BindEvent(chk, EventKind.Click, () =>
+        {
+            ExecuteAndReport(new DevToolsCommandDto(
+                "toggleRuleProperty",
+                ScopeId: slot.ScopeId,
+                SheetIndex: slot.SheetIndex,
+                RuleIndex: slot.RuleIndex,
+                Property: slot.PropertyName,
+                Enabled: false));
+        });
+        arena.BindEvent(dot, EventKind.Click, () =>
+        {
+            CloseDropdownPopup(cancelPreview: true);
+            _colorPickerPopup?.Open(
+                $"{slot.Selector} {slot.PropertyName}",
+                slot.CurrentValue,
+                LastSnapshot?.Theme,
+                picked => _ = CommitRuleVal(picked),
+                preview => PreviewRuleVal(preview),
+                () => { _agent.CancelActivePreview(); RequestPanelFrame(); });
+        });
+
+        return slot;
+    }
+
+    private PooledRuleDisabledRow CreatePooledRuleDisabledRow(NodeArena arena, NodeId host, int blockIdx, int disIdx)
+    {
+        var dRow = CreateScopedNode(arena, ElementTag.Div, $"DevToolsPoolRDis_{blockIdx}_{disIdx}", ClassDeclRow);
+        arena.AppendChild(host, dRow);
+
+        var chk = CreateScopedNode(arena, ElementTag.Button, $"DevToolsPoolRDisChk_{blockIdx}_{disIdx}", ClassCheckBtn);
+        arena.ToggleClass(chk, ClassCheckBtnOff, true);
+        arena.SetText(chk, " ");
+        arena.AppendChild(dRow, chk);
+
+        var txt = CreateScopedNode(arena, ElementTag.Text, $"DevToolsPoolRDisTxt_{blockIdx}_{disIdx}", ClassOverriddenText);
+        arena.AppendChild(dRow, txt);
+
+        var slot = new PooledRuleDisabledRow
+        {
+            RowNode = dRow,
+            CheckButton = chk,
+            TextNode = txt
+        };
+
+        arena.BindEvent(chk, EventKind.Click, () =>
+        {
+            ExecuteAndReport(new DevToolsCommandDto(
+                "toggleRuleProperty",
+                ScopeId: slot.ScopeId,
+                SheetIndex: slot.SheetIndex,
+                RuleIndex: slot.RuleIndex,
+                Property: slot.PropertyName,
+                Enabled: true));
+        });
+
+        return slot;
+    }
+
+    // ─── Retained Zero-Destroy Content Sub-Tab ──────────────────────────────────────────
+
+    private void BuildRetainedContentPane(NodeArena arena, NodeId paneHost)
+    {
+        _contentEmptyCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsContentEmpty", ClassCard);
+        arena.AppendChild(paneHost, _contentEmptyCard);
+        AddTextLine(arena, _contentEmptyCard, ClassMutedText, "Select an element to edit its text, classes, data-* attributes, or DOM structure.");
+
+        _contentWorkspaceCol = CreateScopedNode(arena, ElementTag.Div, "DevToolsContentCol");
+        StyleResolver.SetInlineStyle(arena, _contentWorkspaceCol, new InlineStyleBuilder(new StyleDeclaration())
+            .FlexColumn().Gap(5f).Declaration);
+        arena.AppendChild(paneHost, _contentWorkspaceCol);
+
         var textCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsContentTextCard", ClassCard);
-        arena.AppendChild(parent, textCard);
-        AddTextLine(arena, textCard, ClassCardTitle, $"Element Content (<{selectedDto.Tag}> #{selectedDto.NodeId})");
+        arena.AppendChild(_contentWorkspaceCol, textCard);
+        _contentHeaderTitle = CreateScopedNode(arena, ElementTag.Text, "DevToolsContentHdr", ClassCardTitle);
+        arena.SetText(_contentHeaderTitle, "Element Content");
+        arena.AppendChild(textCard, _contentHeaderTitle);
 
         var textRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsTextEditRow", ClassRow);
         arena.AppendChild(textCard, textRow);
@@ -525,16 +964,30 @@ public sealed partial class InAppDevToolsPanel
 
         _textContentInput = CreateInlineInput(
             arena, textRow, "DevToolsTextInput",
-            selectedDto.Text ?? string.Empty,
-            "Type live element text...",
+            string.Empty,
+            "Type live element text (live preview)...",
             flexGrow: 1f,
             enableNumericNudge: false,
-            onCommit: val => ExecuteAndReport(new DevToolsCommandDto("setText", NodeId: selectedDto.NodeId, Text: val)));
+            commitOnBlur: true,
+            onLivePreview: val =>
+            {
+                var sel = _agent.Overlay.SelectedNode;
+                return !sel.IsNone && _agent.PreviewElementText(sel, val);
+            },
+            onTryCommit: val =>
+            {
+                var sel = _agent.Overlay.SelectedNode;
+                return !sel.IsNone && ExecuteAndReport(new DevToolsCommandDto("setText", NodeId: sel.RawValue, Text: val)).Success;
+            },
+            onCancel: () => { _agent.CancelActivePreview(); RequestPanelFrame(); });
 
         _textApplyButton = AddMiniActionButton(arena, textRow, "DevToolsSetTextBtn", "Set", () =>
         {
-            var val = _textContentInput?.Text ?? string.Empty;
-            ExecuteAndReport(new DevToolsCommandDto("setText", NodeId: selectedDto.NodeId, Text: val));
+            var sel = _agent.Overlay.SelectedNode;
+            if (!sel.IsNone)
+            {
+                ExecuteAndReport(new DevToolsCommandDto("setText", NodeId: sel.RawValue, Text: _textContentInput?.Text ?? string.Empty));
+            }
         });
         arena.ToggleClass(_textApplyButton, ClassToolBtnActive, true);
 
@@ -543,82 +996,72 @@ public sealed partial class InAppDevToolsPanel
         AddTextLine(arena, nameRow, ClassMutedText, "Name:");
         _nameInput = CreateInlineInput(
             arena, nameRow, "DevToolsNameInput",
-            selectedDto.Name ?? string.Empty,
+            string.Empty,
             "#debug-name",
             flexGrow: 1f,
             enableNumericNudge: false,
-            onCommit: val => ExecuteAndReport(new DevToolsCommandDto("setName", NodeId: selectedDto.NodeId, Name: val)));
+            commitOnBlur: true,
+            onCommit: val =>
+            {
+                var sel = _agent.Overlay.SelectedNode;
+                if (!sel.IsNone) ExecuteAndReport(new DevToolsCommandDto("setName", NodeId: sel.RawValue, Name: val));
+            });
         AddMiniActionButton(arena, nameRow, "DevToolsSetNameBtn", "Set", () =>
         {
-            ExecuteAndReport(new DevToolsCommandDto("setName", NodeId: selectedDto.NodeId, Name: _nameInput?.Text ?? string.Empty));
+            var sel = _agent.Overlay.SelectedNode;
+            if (!sel.IsNone)
+            {
+                ExecuteAndReport(new DevToolsCommandDto("setName", NodeId: sel.RawValue, Name: _nameInput?.Text ?? string.Empty));
+            }
         });
 
-        // 2. CSS Classes (.cls) Live Editor
         var clsCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsClassesCard", ClassCard);
-        arena.AppendChild(parent, clsCard);
-        AddTextLine(arena, clsCard, ClassCardTitle, $"CSS Classes (.cls) ({selectedDto.Classes.Length}) — click chip to remove");
+        arena.AppendChild(_contentWorkspaceCol, clsCard);
+        _contentClassesTitle = CreateScopedNode(arena, ElementTag.Text, "DevToolsClassesHdr", ClassCardTitle);
+        arena.SetText(_contentClassesTitle, "CSS Classes (.cls)");
+        arena.AppendChild(clsCard, _contentClassesTitle);
 
-        if (selectedDto.Classes.Length > 0)
-        {
-            var chipRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsClassChips", ClassRow);
-            LayoutStyleTable.Edit(arena, chipRow).FlexWrap = FlexWrap.Wrap;
-            arena.AppendChild(clsCard, chipRow);
-
-            for (var i = 0; i < selectedDto.Classes.Length; i++)
-            {
-                var clsName = selectedDto.Classes[i];
-                var chip = CreateScopedNode(arena, ElementTag.Button, $"DevToolsClsChip_{i}", ClassChip);
-                arena.SetText(chip, $".{clsName} ×");
-                arena.BindEvent(chip, EventKind.Click, () =>
-                {
-                    ExecuteAndReport(new DevToolsCommandDto("toggleClass", NodeId: selectedDto.NodeId, ClassName: clsName, Enabled: false));
-                });
-                arena.AppendChild(chipRow, chip);
-            }
-        }
+        _contentClassesWrap = CreateScopedNode(arena, ElementTag.Div, "DevToolsClassChips", ClassRow);
+        LayoutStyleTable.Edit(arena, _contentClassesWrap).FlexWrap = FlexWrap.Wrap;
+        arena.AppendChild(clsCard, _contentClassesWrap);
 
         var addClsRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsAddClassRow", ClassRow);
         arena.AppendChild(clsCard, addClsRow);
         _addClassInput = CreateInlineInput(
             arena, addClsRow, "DevToolsAddClassInput",
-            string.Empty, "Add class name (e.g. primary-btn)",
+            string.Empty, "Add class name (Enter to apply)",
             flexGrow: 1f,
             enableNumericNudge: false,
+            commitOnBlur: false,
             onCommit: cls =>
             {
-                if (!string.IsNullOrWhiteSpace(cls))
-                    ExecuteAndReport(new DevToolsCommandDto("toggleClass", NodeId: selectedDto.NodeId, ClassName: cls, Enabled: true));
+                var sel = _agent.Overlay.SelectedNode;
+                if (!sel.IsNone && !string.IsNullOrWhiteSpace(cls))
+                {
+                    _addClassInput?.SetTextSilently(string.Empty);
+                    ExecuteAndReport(new DevToolsCommandDto("toggleClass", NodeId: sel.RawValue, ClassName: cls, Enabled: true));
+                }
             });
         AddMiniActionButton(arena, addClsRow, "DevToolsAddClassBtn", "+ Class", () =>
         {
+            var sel = _agent.Overlay.SelectedNode;
             var cls = _addClassInput?.Text.Trim() ?? string.Empty;
-            if (cls.Length > 0)
-                ExecuteAndReport(new DevToolsCommandDto("toggleClass", NodeId: selectedDto.NodeId, ClassName: cls, Enabled: true));
+            if (!sel.IsNone && cls.Length > 0)
+            {
+                _addClassInput?.SetTextSilently(string.Empty);
+                ExecuteAndReport(new DevToolsCommandDto("toggleClass", NodeId: sel.RawValue, ClassName: cls, Enabled: true));
+            }
         });
 
-        // 3. data-* Attributes Editor
         var attrCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsAttrCard", ClassCard);
-        arena.AppendChild(parent, attrCard);
-        var attrs = selectedDto.Attributes;
-        AddTextLine(arena, attrCard, ClassCardTitle, $"Attributes [data-*] ({attrs?.Length ?? 0})");
+        arena.AppendChild(_contentWorkspaceCol, attrCard);
+        _contentAttrsTitle = CreateScopedNode(arena, ElementTag.Text, "DevToolsAttrsHdr", ClassCardTitle);
+        arena.SetText(_contentAttrsTitle, "Attributes [data-*]");
+        arena.AppendChild(attrCard, _contentAttrsTitle);
 
-        if (attrs is { Length: > 0 })
-        {
-            var attrChips = CreateScopedNode(arena, ElementTag.Div, "DevToolsAttrChips", ClassRow);
-            LayoutStyleTable.Edit(arena, attrChips).FlexWrap = FlexWrap.Wrap;
-            arena.AppendChild(attrCard, attrChips);
-            for (var i = 0; i < attrs.Length; i++)
-            {
-                var a = attrs[i];
-                var chip = CreateScopedNode(arena, ElementTag.Button, $"DevToolsAttrChip_{i}", ClassChip);
-                arena.SetText(chip, $"[{a.Name}=\"{Truncate(a.Value, 14)}\"] ×");
-                arena.BindEvent(chip, EventKind.Click, () =>
-                {
-                    ExecuteAndReport(new DevToolsCommandDto("removeAttribute", NodeId: selectedDto.NodeId, AttributeName: a.Name));
-                });
-                arena.AppendChild(attrChips, chip);
-            }
-        }
+        _contentAttrsWrap = CreateScopedNode(arena, ElementTag.Div, "DevToolsAttrChips", ClassRow);
+        LayoutStyleTable.Edit(arena, _contentAttrsWrap).FlexWrap = FlexWrap.Wrap;
+        arena.AppendChild(attrCard, _contentAttrsWrap);
 
         var addAttrRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsAddAttrRow", ClassRow);
         arena.AppendChild(attrCard, addAttrRow);
@@ -626,29 +1069,32 @@ public sealed partial class InAppDevToolsPanel
             arena, addAttrRow, "DevToolsAttrNameInput",
             _attrNameDraft, "data-key",
             flexGrow: 0.9f,
+            commitOnBlur: false,
             onTextChanged: v => _attrNameDraft = v);
         _attrValInput = CreateInlineInput(
             arena, addAttrRow, "DevToolsAttrValInput",
             _attrValDraft, "value",
             flexGrow: 1f,
+            commitOnBlur: false,
             onTextChanged: v => _attrValDraft = v,
             onCommit: val =>
             {
+                var sel = _agent.Overlay.SelectedNode;
                 var k = (_attrNameInput?.Text ?? _attrNameDraft).Trim();
-                if (k.Length > 0)
-                    ExecuteAndReport(new DevToolsCommandDto("setAttribute", NodeId: selectedDto.NodeId, AttributeName: k, AttributeValue: val));
+                if (!sel.IsNone && k.Length > 0)
+                    ExecuteAndReport(new DevToolsCommandDto("setAttribute", NodeId: sel.RawValue, AttributeName: k, AttributeValue: val));
             });
         AddMiniActionButton(arena, addAttrRow, "DevToolsAddAttrBtn", "+ Attr", () =>
         {
+            var sel = _agent.Overlay.SelectedNode;
             var k = (_attrNameInput?.Text ?? _attrNameDraft).Trim();
             var v = _attrValInput?.Text ?? _attrValDraft;
-            if (k.Length > 0)
-                ExecuteAndReport(new DevToolsCommandDto("setAttribute", NodeId: selectedDto.NodeId, AttributeName: k, AttributeValue: v));
+            if (!sel.IsNone && k.Length > 0)
+                ExecuteAndReport(new DevToolsCommandDto("setAttribute", NodeId: sel.RawValue, AttributeName: k, AttributeValue: v));
         });
 
-        // 4. DOM Structure Actions (Insert / Reorder / Duplicate / Hide / Delete)
         var domCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsDomActionsCard", ClassCard);
-        arena.AppendChild(parent, domCard);
+        arena.AppendChild(_contentWorkspaceCol, domCard);
         AddTextLine(arena, domCard, ClassCardTitle, "Live DOM Tree Actions");
 
         var domRow1 = CreateScopedNode(arena, ElementTag.Div, "DevToolsDomRow1", ClassRow);
@@ -659,66 +1105,247 @@ public sealed partial class InAppDevToolsPanel
 
         var domRow2 = CreateScopedNode(arena, ElementTag.Div, "DevToolsDomRow2", ClassRow);
         arena.AppendChild(domCard, domRow2);
-        AddStyleStepButton(arena, domRow2, "Move ↑", () => ExecuteAndReport(new DevToolsCommandDto("moveNode", NodeId: selectedDto.NodeId, PositionMode: "up")));
-        AddStyleStepButton(arena, domRow2, "Move ↓", () => ExecuteAndReport(new DevToolsCommandDto("moveNode", NodeId: selectedDto.NodeId, PositionMode: "down")));
-        AddStyleStepButton(arena, domRow2, "Duplicate", () => ExecuteAndReport(new DevToolsCommandDto("duplicateNode", NodeId: selectedDto.NodeId)));
-        AddStyleStepButton(arena, domRow2, selectedDto.IsHidden ? "Show (H)" : "Hide (H)", () => ExecuteAndReport(new DevToolsCommandDto("toggleHidden", NodeId: selectedDto.NodeId)));
+        AddStyleStepButton(arena, domRow2, "Move ↑", () =>
+        {
+            var sel = _agent.Overlay.SelectedNode;
+            if (!sel.IsNone) ExecuteAndReport(new DevToolsCommandDto("moveNode", NodeId: sel.RawValue, PositionMode: "up"));
+        });
+        AddStyleStepButton(arena, domRow2, "Move ↓", () =>
+        {
+            var sel = _agent.Overlay.SelectedNode;
+            if (!sel.IsNone) ExecuteAndReport(new DevToolsCommandDto("moveNode", NodeId: sel.RawValue, PositionMode: "down"));
+        });
+        AddStyleStepButton(arena, domRow2, "Duplicate", () =>
+        {
+            var sel = _agent.Overlay.SelectedNode;
+            if (!sel.IsNone) ExecuteAndReport(new DevToolsCommandDto("duplicateNode", NodeId: sel.RawValue));
+        });
+        _contentHideBtn = CreateScopedNode(arena, ElementTag.Button, "DevToolsToggleHideBtn", ClassActionBtn);
+        arena.SetText(_contentHideBtn, "Hide (H)");
+        arena.BindEvent(_contentHideBtn, EventKind.Click, () =>
+        {
+            var sel = _agent.Overlay.SelectedNode;
+            if (!sel.IsNone) ExecuteAndReport(new DevToolsCommandDto("toggleHidden", NodeId: sel.RawValue));
+        });
+        arena.AppendChild(domRow2, _contentHideBtn);
+
         var deleteFull = CreateScopedNode(arena, ElementTag.Button, "DevToolsDeleteFullBtn", ClassActionBtn);
         arena.ToggleClass(deleteFull, ClassActionBtnWarn, true);
         arena.SetText(deleteFull, "Delete");
-        arena.BindEvent(deleteFull, EventKind.Click, () => ExecuteAndReport(new DevToolsCommandDto("deleteNode", NodeId: selectedDto.NodeId)));
+        arena.BindEvent(deleteFull, EventKind.Click, () =>
+        {
+            var sel = _agent.Overlay.SelectedNode;
+            if (!sel.IsNone) ExecuteAndReport(new DevToolsCommandDto("deleteNode", NodeId: sel.RawValue));
+        });
         arena.AppendChild(domRow2, deleteFull);
     }
 
-    private static NodeId CreateBoxLayer(NodeArena arena, NodeId parent, string name, ColorRgba bg, ColorRgba border)
+    private void SyncRetainedContentPane(ElementNodeDto? selectedDto)
     {
-        var layer = CreateScopedNode(arena, ElementTag.Div, name);
-        StyleResolver.SetInlineStyle(arena, layer, new InlineStyleBuilder(new StyleDeclaration())
-            .FlexColumn()
-            .Padding(4f, 6f)
-            .Gap(3f)
-            .Background(bg)
-            .Border(1f, border)
-            .BorderRadius(4f)
-            .Declaration);
-        arena.AppendChild(parent, layer);
-        return layer;
-    }
+        if (_arena is null || _contentWorkspaceCol.IsNone || !_arena.IsAlive(_contentWorkspaceCol)) return;
 
-    private static void AddBoxLayerClickLabel(NodeArena arena, NodeId layer, string text, ColorRgba fg, Action onClick)
-    {
-        var btn = CreateScopedNode(arena, ElementTag.Button, "BoxLayerLbl");
-        StyleResolver.SetInlineStyle(arena, btn, new InlineStyleBuilder(new StyleDeclaration())
-            .Height(16f)
-            .Padding(0f, 2f)
-            .Background(new ColorRgba(0, 0, 0, 0))
-            .Border(0f, new ColorRgba(0, 0, 0, 0))
-            .Color(fg)
-            .FontSize(10f)
-            .Declaration);
-        arena.SetText(btn, text);
-        arena.BindEvent(btn, EventKind.Click, onClick);
-        arena.AppendChild(layer, btn);
-    }
+        var hasSel = selectedDto is not null;
+        SetDisplayVisible(_arena, _contentEmptyCard, !hasSel);
+        SetDisplayVisible(_arena, _contentWorkspaceCol, hasSel);
+        if (selectedDto is null) return;
 
-    private static void AddComputedKvRow(NodeArena arena, NodeId card, string key, string value, bool isColor = false)
-    {
-        var row = CreateScopedNode(arena, ElementTag.Div, $"Comp_{key}", ClassRow);
-        arena.AppendChild(card, row);
-        var kNode = CreateScopedNode(arena, ElementTag.Text, "CompK", ClassMutedText);
-        StyleResolver.SetInlineStyle(arena, kNode, new StyleDeclaration { Width = 128f });
-        arena.SetText(kNode, key);
-        arena.AppendChild(row, kNode);
+        _arena.SetText(_contentHeaderTitle, $"Element Content (<{selectedDto.Tag}> #{selectedDto.NodeId})");
+        _textContentInput?.SyncExternalText(selectedDto.Text ?? string.Empty);
+        _nameInput?.SyncExternalText(selectedDto.Name ?? string.Empty);
 
-        if (isColor && ColorRgba.TryParse(value, out var col))
+        // Sync pooled class chips (ZERO DestroySubtree!)
+        _arena.SetText(_contentClassesTitle, $"CSS Classes (.cls) ({selectedDto.Classes.Length}) — click chip to remove");
+        while (_classChipPool.Count < selectedDto.Classes.Length)
         {
-            AddTinyColorDot(arena, row, col);
+            var idx = _classChipPool.Count;
+            var chip = CreateScopedNode(_arena, ElementTag.Button, $"DevToolsPoolCls_{idx}", ClassChip);
+            var slot = new PooledRemovableChip { ChipButton = chip };
+            _arena.BindEvent(chip, EventKind.Click, () =>
+            {
+                if (slot.TargetNodeId != 0u && slot.KeyOrClass.Length > 0)
+                {
+                    ExecuteAndReport(new DevToolsCommandDto("toggleClass", NodeId: slot.TargetNodeId, ClassName: slot.KeyOrClass, Enabled: false));
+                }
+            });
+            _arena.AppendChild(_contentClassesWrap, chip);
+            _classChipPool.Add(slot);
+        }
+        for (var i = 0; i < _classChipPool.Count; i++)
+        {
+            var slot = _classChipPool[i];
+            if (i >= selectedDto.Classes.Length)
+            {
+                SetDisplayVisible(_arena, slot.ChipButton, false);
+                continue;
+            }
+            slot.TargetNodeId = selectedDto.NodeId;
+            slot.KeyOrClass = selectedDto.Classes[i];
+            _arena.SetText(slot.ChipButton, $".{selectedDto.Classes[i]} ×");
+            SetDisplayVisible(_arena, slot.ChipButton, true);
         }
 
-        var vNode = CreateScopedNode(arena, ElementTag.Text, "CompV", ClassMetaText);
-        StyleResolver.SetInlineStyle(arena, vNode, new StyleDeclaration { FlexGrow = 1f });
-        arena.SetText(vNode, value);
-        arena.AppendChild(row, vNode);
+        // Sync pooled data-* attribute chips (ZERO DestroySubtree!)
+        var attrs = selectedDto.Attributes;
+        var attrCount = attrs?.Length ?? 0;
+        _arena.SetText(_contentAttrsTitle, $"Attributes [data-*] ({attrCount})");
+        while (_attrChipPool.Count < attrCount)
+        {
+            var idx = _attrChipPool.Count;
+            var chip = CreateScopedNode(_arena, ElementTag.Button, $"DevToolsPoolAttr_{idx}", ClassChip);
+            var slot = new PooledRemovableChip { ChipButton = chip };
+            _arena.BindEvent(chip, EventKind.Click, () =>
+            {
+                if (slot.TargetNodeId != 0u && slot.KeyOrClass.Length > 0)
+                {
+                    ExecuteAndReport(new DevToolsCommandDto("removeAttribute", NodeId: slot.TargetNodeId, AttributeName: slot.KeyOrClass));
+                }
+            });
+            _arena.AppendChild(_contentAttrsWrap, chip);
+            _attrChipPool.Add(slot);
+        }
+        for (var i = 0; i < _attrChipPool.Count; i++)
+        {
+            var slot = _attrChipPool[i];
+            if (i >= attrCount)
+            {
+                SetDisplayVisible(_arena, slot.ChipButton, false);
+                continue;
+            }
+            var a = attrs![i];
+            slot.TargetNodeId = selectedDto.NodeId;
+            slot.KeyOrClass = a.Name;
+            _arena.SetText(slot.ChipButton, $"[{a.Name}=\"{Truncate(a.Value, 14)}\"] ×");
+            SetDisplayVisible(_arena, slot.ChipButton, true);
+        }
+
+        if (!_contentHideBtn.IsNone && _arena.IsAlive(_contentHideBtn))
+        {
+            _arena.SetText(_contentHideBtn, selectedDto.IsHidden ? "Show (H)" : "Hide (H)");
+        }
+    }
+
+    // ─── Live Change Ledger Tab ─────────────────────────────────────────────────────────
+
+    private void BuildChangesTab(NodeArena arena, NodeId parent, DevToolsFullSnapshotDto snapshot)
+    {
+        var changes = snapshot.Changes ?? Array.Empty<DevToolsChangeEntryDto>();
+
+        var barCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsChangesToolbar", ClassCard);
+        arena.AppendChild(parent, barCard);
+
+        var barRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsChangesBarRow", ClassRow);
+        arena.AppendChild(barCard, barRow);
+
+        var summaryLbl = CreateScopedNode(arena, ElementTag.Text, "DevToolsChangesSummary", ClassCardTitle);
+        StyleResolver.SetInlineStyle(arena, summaryLbl, new StyleDeclaration { FlexGrow = 1f });
+        arena.SetText(summaryLbl, changes.Length == 0
+            ? "Live Change Ledger (0 changes)"
+            : FormattableString.Invariant($"Live Change Ledger ({changes.Length} active edit{(changes.Length == 1 ? "" : "s")})"));
+        arena.AppendChild(barRow, summaryLbl);
+
+        if (changes.Length > 0)
+        {
+            AddMiniActionButton(arena, barRow, "DevToolsCopyAiDiff", "Copy for AI", () =>
+            {
+                var md = _agent.ExportChangesMarkdown();
+                if (!string.IsNullOrWhiteSpace(md))
+                {
+                    _clipboard.SetText(md);
+                    SetStatus($"Copied {changes.Length} live change(s) as AI Markdown summary!");
+                }
+                RequestPanelFrame();
+            });
+
+            var revAllBtn = AddMiniActionButton(arena, barRow, "DevToolsRevertAllChanges", "Revert All", () =>
+            {
+                ExecuteAndReport(new DevToolsCommandDto("revertAllChanges"));
+            });
+            arena.ToggleClass(revAllBtn, ClassActionBtnWarn, true);
+        }
+
+        if (changes.Length == 0)
+        {
+            var empty = CreateScopedNode(arena, ElementTag.Div, "DevToolsChangesEmpty", ClassCard);
+            arena.AppendChild(parent, empty);
+            AddTextLine(arena, empty, ClassMetaText, "No runtime changes recorded yet.");
+            AddTextLine(arena, empty, ClassMutedText,
+                "Edit any property, @param, Box Model edge, or stylesheet rule in the Elements tab to track Old → New values here, jump to .wowui source, or export for AI.");
+            return;
+        }
+
+        for (var i = 0; i < changes.Length; i++)
+        {
+            var ch = changes[i];
+            var card = CreateScopedNode(arena, ElementTag.Div, $"DevToolsChangeCard_{ch.ChangeId}", ClassCard);
+            arena.AppendChild(parent, card);
+
+            var topRow = CreateScopedNode(arena, ElementTag.Div, $"DevToolsChangeTop_{ch.ChangeId}", ClassRow);
+            arena.AppendChild(card, topRow);
+
+            var kindPill = CreateScopedNode(arena, ElementTag.Text, $"DevToolsChangeKind_{ch.ChangeId}");
+            StyleResolver.SetInlineStyle(arena, kindPill, new InlineStyleBuilder(new StyleDeclaration())
+                .Padding(1f, 5f)
+                .Background(new ColorRgba(21, 52, 89, 255))
+                .BorderRadius(3f)
+                .Color(AccentLightBlue)
+                .FontSize(9f)
+                .Declaration);
+            arena.SetText(kindPill, ch.Kind);
+            arena.AppendChild(topRow, kindPill);
+
+            var targetBtn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsChangeLocate_{ch.ChangeId}", ClassMiniBtn);
+            StyleResolver.SetInlineStyle(arena, targetBtn, new InlineStyleBuilder(new StyleDeclaration())
+                .FlexGrow(1f)
+                .Background(new ColorRgba(0, 0, 0, 0))
+                .Border(0f, new ColorRgba(0, 0, 0, 0))
+                .Color(AccentCyan)
+                .Declaration);
+            arena.SetText(targetBtn, Truncate($"{ch.TargetLabel}  •  {ch.PropertyName}", 42));
+            var capNodeId = ch.NodeId;
+            arena.BindEvent(targetBtn, EventKind.Click, () =>
+            {
+                if (capNodeId != 0u)
+                {
+                    _ = _agent.ExecuteCommand(new DevToolsCommandDto("selectNode", NodeId: capNodeId));
+                    SelectTab(DevToolsTab.Elements);
+                }
+            });
+            arena.AppendChild(topRow, targetBtn);
+
+            if (!string.IsNullOrEmpty(ch.SourceFile))
+            {
+                var fn = Path.GetFileName(ch.SourceFile);
+                var loc = ch.SourceLine > 0 ? $"{fn}:{ch.SourceLine} ↗" : $"{fn} ↗";
+                var capFile = ch.SourceFile;
+                var capLine = ch.SourceLine;
+                AddMiniActionButton(arena, topRow, $"DevToolsChangeSrc_{ch.ChangeId}", Truncate(loc, 18), () =>
+                {
+                    _ = TryOpenSourceLocation(capFile, capLine);
+                });
+            }
+
+            var capId = ch.ChangeId;
+            var revBtn = AddMiniActionButton(arena, topRow, $"DevToolsChangeRev_{ch.ChangeId}", "↺ Revert", () =>
+            {
+                ExecuteAndReport(new DevToolsCommandDto("revertChange", ChangeId: capId));
+            });
+            arena.ToggleClass(revBtn, ClassActionBtnWarn, true);
+
+            var diffRow = CreateScopedNode(arena, ElementTag.Div, $"DevToolsChangeDiff_{ch.ChangeId}", ClassRow);
+            arena.AppendChild(card, diffRow);
+
+            if (ColorRgba.TryParse(ch.OldValue, out var oldCol))
+            {
+                AddTinyColorDot(arena, diffRow, oldCol);
+            }
+            AddTextLine(arena, diffRow, ClassOverriddenText, Truncate(ch.OldValue.Length == 0 ? "(unset)" : ch.OldValue, 22));
+            AddTextLine(arena, diffRow, ClassMutedText, "→");
+            if (ColorRgba.TryParse(ch.NewValue, out var newCol))
+            {
+                AddTinyColorDot(arena, diffRow, newCol);
+            }
+            AddTextLine(arena, diffRow, ClassPropVal, Truncate(ch.NewValue.Length == 0 ? "(unset)" : ch.NewValue, 26));
+        }
     }
 
     private static void AddTinyColorDot(NodeArena arena, NodeId row, ColorRgba col)
@@ -735,7 +1362,7 @@ public sealed partial class InAppDevToolsPanel
         arena.AppendChild(row, dot);
     }
 
-    private static void AddColorSwatchButton(NodeArena arena, NodeId row, string debugName, string hex, Action onClick)
+    private static NodeId AddColorSwatchButton(NodeArena arena, NodeId row, string debugName, string hex, Action onClick)
     {
         var btn = CreateScopedNode(arena, ElementTag.Button, debugName);
         var swDecl = new InlineStyleBuilder(new StyleDeclaration())
@@ -748,20 +1375,7 @@ public sealed partial class InAppDevToolsPanel
         StyleResolver.SetInlineStyle(arena, btn, swDecl);
         arena.BindEvent(btn, EventKind.Click, onClick);
         arena.AppendChild(row, btn);
-    }
-
-    private void AddPseudoStateButton(NodeArena arena, NodeId row, ElementNodeDto dto, string label, string stateName, ElementStateFlags flag)
-    {
-        var isOn = _arena is not null && _arena.IsAlive(new NodeId(dto.NodeId)) && (_arena.GetState(new NodeId(dto.NodeId)) & flag) != 0;
-        var btn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsHov_{stateName}", ClassActionBtn);
-        if (isOn) arena.ToggleClass(btn, ClassActionBtnActive, true);
-        arena.SetText(btn, label);
-        var targetId = dto.NodeId;
-        arena.BindEvent(btn, EventKind.Click, () =>
-        {
-            ExecuteAndReport(new DevToolsCommandDto("toggleState", NodeId: targetId, StateName: stateName));
-        });
-        arena.AppendChild(row, btn);
+        return btn;
     }
 
     private static void AddStyleStepButton(NodeArena arena, NodeId row, string label, Action onClick)
@@ -774,11 +1388,10 @@ public sealed partial class InAppDevToolsPanel
 
     private void AdjustSelectedOpacity(float delta)
     {
-        if (_arena is null) return;
         var sel = _agent.Overlay.SelectedNode;
-        if (sel.IsNone || !_arena.IsAlive(sel)) return;
+        if (sel.IsNone || !_agent.Arena.IsAlive(sel)) return;
 
-        var current = _arena.GetVisualStyle(sel).Opacity;
+        var current = _agent.Arena.GetVisualStyle(sel).Opacity;
         var next = Math.Clamp(MathF.Round((current + delta) * 100f) / 100f, 0.2f, 1f);
         ExecuteAndReport(new DevToolsCommandDto(
             "setInlineStyle",
@@ -789,11 +1402,10 @@ public sealed partial class InAppDevToolsPanel
 
     private void AdjustSelectedNumericStyle(string property, float delta, float min, float max, Func<NodeVisualStyle, float> reader)
     {
-        if (_arena is null) return;
         var sel = _agent.Overlay.SelectedNode;
-        if (sel.IsNone || !_arena.IsAlive(sel)) return;
+        if (sel.IsNone || !_agent.Arena.IsAlive(sel)) return;
 
-        var current = reader(_arena.GetVisualStyle(sel));
+        var current = reader(_agent.Arena.GetVisualStyle(sel));
         var next = Math.Clamp(MathF.Round(current + delta), min, max);
         ExecuteAndReport(new DevToolsCommandDto(
             "setInlineStyle",
@@ -804,53 +1416,16 @@ public sealed partial class InAppDevToolsPanel
 
     private void AdjustSelectedPadding(float delta)
     {
-        if (_arena is null) return;
         var sel = _agent.Overlay.SelectedNode;
-        if (sel.IsNone || !_arena.IsAlive(sel)) return;
+        if (sel.IsNone || !_agent.Arena.IsAlive(sel)) return;
 
-        var current = _arena.GetBoxModel(sel).Padding.Top;
+        var current = _agent.Arena.GetBoxModel(sel).Padding.Top;
         var next = Math.Clamp(MathF.Round(current + delta), 0f, 48f);
         ExecuteAndReport(new DevToolsCommandDto(
             "setInlineStyle",
             NodeId: sel.RawValue,
             Property: "padding",
             Value: FormattableString.Invariant($"{next:0}px")));
-    }
-
-    private void ToggleSelectedFlexDirection()
-    {
-        if (_arena is null) return;
-        var sel = _agent.Overlay.SelectedNode;
-        if (sel.IsNone || !_arena.IsAlive(sel)) return;
-
-        var isRow = _arena.GetLayoutSpec(sel).IsFlexRow;
-        ExecuteAndReport(new DevToolsCommandDto(
-            "setInlineStyle",
-            NodeId: sel.RawValue,
-            Property: "flexDirection",
-            Value: isRow ? "column" : "row"));
-    }
-
-    private void ToggleSelectedDisplayMode()
-    {
-        if (_arena is null) return;
-        var sel = _agent.Overlay.SelectedNode;
-        if (sel.IsNone || !_arena.IsAlive(sel)) return;
-
-        var cur = LayoutStyleTable.GetStyle(_arena, sel).Display;
-        var next = cur == LayoutDisplayMode.Grid ? "flex" : "grid";
-        ExecuteAndReport(new DevToolsCommandDto("setInlineStyle", NodeId: sel.RawValue, Property: "display", Value: next));
-    }
-
-    private void ToggleSelectedFlexWrap()
-    {
-        if (_arena is null) return;
-        var sel = _agent.Overlay.SelectedNode;
-        if (sel.IsNone || !_arena.IsAlive(sel)) return;
-
-        var cur = LayoutStyleTable.GetStyle(_arena, sel).FlexWrap;
-        var next = cur == FlexWrap.Wrap ? "nowrap" : "wrap";
-        ExecuteAndReport(new DevToolsCommandDto("setInlineStyle", NodeId: sel.RawValue, Property: "flex-wrap", Value: next));
     }
 
     // ─── Tokens, Perf, Memory Tabs ──────────────────────────────────────────────────────
@@ -1109,7 +1684,7 @@ public sealed partial class InAppDevToolsPanel
         arena.BindEvent(_takeMemorySnapshotButton, EventKind.Click, () =>
         {
             _baselineMemorySnapshot = m;
-            Refresh();
+            Refresh(ignorePause: true);
         });
         arena.AppendChild(btnRow, _takeMemorySnapshotButton);
 
@@ -1118,7 +1693,7 @@ public sealed partial class InAppDevToolsPanel
         arena.BindEvent(clearSnapBtn, EventKind.Click, () =>
         {
             _baselineMemorySnapshot = null;
-            Refresh();
+            Refresh(ignorePause: true);
         });
         arena.AppendChild(btnRow, clearSnapBtn);
 

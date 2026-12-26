@@ -734,8 +734,9 @@ flowchart TD
         RPC["JSON-RPC / WebSocket (ws://127.0.0.1:9229/wowui-devtools)"]
     end
 
-    subgraph UI["两种调试入口"]
-        OVERLAY["模式 A: 应用内 F12 原生悬浮面板 (桌面快捷键 F12 / 移动三指摇一摇)"]
+    subgraph UI["三种调试形态"]
+        OVERLAY["模式 A1: 应用内 F12 原生停靠面板 (Right/Bottom, Split/Float)"]
+        WINDOW["模式 A2: 独立原生 GPU 调试窗口 (IWowUIWindowManager 一键弹出/回嵌)"]
         REMOTE["模式 B: 独立远程 DevTools 客户端 (跨设备调试 Android / iOS / WASM)"]
     end
 
@@ -744,22 +745,25 @@ flowchart TD
     PERF --> AGENT
     MEM --> AGENT
     AGENT --> OVERLAY
+    AGENT --> WINDOW
     AGENT <--> RPC
     RPC <--> REMOTE
 ```
 
-**四大核心 F12 面板能力**：
-1. **Elements & Layout Inspector（元素树与盒模型审查）**：
-   - 实时查看保留节点树（`NodeArena`），支持屏幕点选拾取元素（Hover Highlight）；
-   - 浏览器 F12 同款 **四层盒模型高亮叠加层**（Content 蓝 / Padding 绿 / Border 黄 / Margin 橙），直接绘制到 `DisplayList` 顶层，并标注 `RelayoutBoundary` 与 `RepaintBoundary` 边界；
-   - 查看节点最终 `ComputedStyle`、来源规则（哪个 `StyleSheetHandle` / Token 规则或 `InlineStyleSlot`），支持在线热改样式值立即生效。
-2. **Design Token & Theme Live Inspector（主题与 Token 实时调试）**：
+**五大核心 F12 工作台能力**：
+1. **Elements、零反射组件 `@param` 与富属性审查（`Properties` / `Layout` / `Styles` / `Content`）**：
+   - 支持 **`Hybrid`（组件+节点）/ `Comp`（纯 `.wowui` 组件）/ `Nodes`（底层 `NodeArena` 节点）** 三模式虚拟化滚动树与底部可点击面包屑，拾取模式（`Pick` / `Ctrl+Shift+C`）支持鼠标滚轮穿透重叠层（`LayoutStacking.HitTestStack`）、`Alt` 包含不可命中层与 `Ctrl+Shift` 悬停秒选；
+   - **编译期零反射组件属性读写**：`WowUI.Compiler` 在 `WowDevToolsFeature.IsSupported` 守卫下为 `.wowui` 组件自动生成 `IDevToolsInspectableComponent`（暴露 `@param`、`Signal<T>` 与编译期枚举选项表，Release/AOT 100% 静态裁剪为 0 字节）；
+   - **类型化原地编辑器**：常驻增量刷新面板（零焦点丢失、支持按住 `Ctrl` 暂停刷新），提供分段/下拉枚举选择、布尔开关、失焦自动提交与光标多数字微调/拖拽 Scrubbing 的 `DevToolsInlineInput`、上右下左四边原地输入盒模型、2D HSV + `AliasToken` 语义色板取色器及 CSS 自动补全，并支持顶栏一键冻结业务弹层（`PortalOverlayManager.IsPopupFreezeEnabled`）与动画倍速/暂停/`+16.7ms` 单帧步进（`AnimationController.StepClock`）。
+2. **Live Change Ledger（`Changes` 会话变更账本与源码跳转）**：
+   - 自动合并记录会话内对组件参数、内联样式、匹配样式表规则、类名与文本的 `Old → New` 变更轨迹，支持单条/全部一键还原、点击 `.wowui:line` 跳转 IDE 源码行，以及一键导出 CSS 片段或 AI 诊断 Markdown。
+3. **Design Token & Theme Live Inspector（主题与 Token 实时调试）**：
    - 检查当前 `<ConfigProvider>` 层级下的 `SeedToken → MapToken → AliasToken → ComponentToken` 派生值；
    - 支持在线切换 `Default / Dark / Compact` 算法与拖拽修改主色实时观察 120fps 换肤效果。
-3. **Performance & Frame Profiler（帧管线性能分析）**：
+4. **Performance & Frame Profiler（帧管线性能分析）**：
    - 零分配 `FrameMetricsRingBuffer` 实时采样每一帧的 6 阶段耗时（`Input` / `ReactiveFlush` / `Style` / `Layout` / `PaintRecord` / `GpuSubmit`），对照 120fps（8.33ms）/ 60fps（16.67ms）预算红线；
    - 统计每帧 `DirtyLayoutNodes`、`DisplayListCacheHitRate`、`ParagraphCacheHitRate`、`SignalUpdates`，支持开启「重绘彩虹框（Repaint Rainbow）」与「布局边界线」可视化排查掉帧根因。
-4. **Memory & Leak Diagnostics（内存、GC 与显存指标）**：
+5. **Memory & Leak Diagnostics（内存、GC 与显存指标）**：
    - 托管堆监控：实时追踪 `GC.GetTotalMemory`、Gen0/Gen1/Gen2 回收次数、**单帧内存分配速率（Bytes/Frame，快速定位热路径隐式装箱/闭包分配）**；
    - 原生与框架内部统计：`NodeArena` 存活节点数/槽位碎片率、`StyleSheetCache` 条目数、NImpeller `DisplayList` / `Paragraph` / `Texture` 缓存数量与显存估算、以及 Signal/Rx 订阅数泄漏追踪。
 

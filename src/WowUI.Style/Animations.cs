@@ -1895,6 +1895,18 @@ public readonly record struct AnimationTickStats(
 {
     /// <summary>Total active animations remaining after this tick.</summary>
     public int TotalActive => ActiveTransitions + ActiveKeyframes;
+
+    /// <summary>
+    /// Returns <see langword="true"/> when at least one animation remains active or this tick completed,
+    /// pruned, or applied an animated style change; <see langword="false"/> when idle or clock-frozen.
+    /// </summary>
+    public bool ToBoolean()
+        => TotalActive > 0 || CompletedCount > 0 || PrunedDeadNodes > 0 || Impact != StyleChangeImpact.None;
+
+    /// <summary>
+    /// Implicitly converts <see cref="AnimationTickStats"/> to <see cref="bool"/> via <see cref="ToBoolean"/>.
+    /// </summary>
+    public static implicit operator bool(AnimationTickStats stats) => stats.ToBoolean();
 }
 
 /// <summary>
@@ -2062,6 +2074,8 @@ public sealed class AnimationController
     private readonly Dictionary<NodeId, AnimatableProperty> _nodeKeyframeMasks;
 
     private bool _motionEnabled = true;
+    private double _timeScale = 1.0;
+    private bool _isClockFrozen;
 
     /// <summary>Creates a new <see cref="AnimationController"/> with an optional shared <see cref="AnimationRegistry"/>.</summary>
     public AnimationController(AnimationRegistry? registry = null, int initialCapacity = 16)
@@ -2092,6 +2106,28 @@ public sealed class AnimationController
         set => _motionEnabled = value;
     }
 
+    /// <summary>
+    /// Multiplier applied to frame <c>deltaMs</c> in <see cref="Advance(NodeArena, double)"/>
+    /// (default <c>1.0</c>; clamped to <c>[0.0, 10.0]</c>). Allows DevTools slow-motion (<c>0.1x</c>–<c>0.5x</c>)
+    /// or fast-forward (<c>2x</c>–<c>5x</c>) inspection of transitions and <c>@keyframes</c>.
+    /// </summary>
+    public double TimeScale
+    {
+        get => _timeScale;
+        set => _timeScale = double.IsFinite(value) ? Math.Clamp(value, 0.0, 10.0) : 1.0;
+    }
+
+    /// <summary>
+    /// When <see langword="true"/>, pauses automatic progression in <see cref="Advance(NodeArena, double)"/>
+    /// (returning <see langword="false"/> so idle frame loops do not spin) until resumed or manually stepped
+    /// via <see cref="StepClock(NodeArena, double)"/>.
+    /// </summary>
+    public bool IsClockFrozen
+    {
+        get => _isClockFrozen;
+        set => _isClockFrozen = value;
+    }
+
     /// <summary>True while at least one transition or keyframe animation is active.</summary>
     public bool HasActiveAnimations => _transitionCount > 0 || _keyframeCount > 0;
 
@@ -2106,6 +2142,17 @@ public sealed class AnimationController
 
     /// <summary>Attaches this controller to <paramref name="arena"/> so CSS rules declaring <c>transition</c>/<c>animation</c> drive automatically.</summary>
     public void AttachToArena(NodeArena arena) => StyleResolver.AttachAnimationController(arena, this);
+
+    /// <summary>
+    /// Returns the <see cref="AnimationController"/> currently attached to <paramref name="arena"/>
+    /// via <see cref="AttachToArena(NodeArena)"/> or <see cref="StyleResolver.AttachAnimationController(NodeArena, AnimationController?)"/>,
+    /// or <see langword="null"/> if none is attached.
+    /// </summary>
+    public static AnimationController? TryGetForArena(NodeArena arena)
+    {
+        ArgumentNullException.ThrowIfNull(arena);
+        return StyleResolver.GetAnimationController(arena);
+    }
 
     /// <summary>Starts or mid-flight retargets a scalar float transition on <paramref name="node"/>.</summary>
     public bool StartTransition(
@@ -2444,6 +2491,26 @@ public sealed class AnimationController
     }
 
     /// <summary>
+    /// Advances active transitions and <c>@keyframes</c> animations by an explicit unscaled <paramref name="stepMs"/>
+    /// (default <c>16.6667</c> ms, one 60 Hz frame) even while <see cref="IsClockFrozen"/> is <see langword="true"/>.
+    /// </summary>
+    public bool StepClock(NodeArena arena, double stepMs = 16.6667)
+    {
+        ArgumentNullException.ThrowIfNull(arena);
+        if (!double.IsFinite(stepMs) || stepMs < 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stepMs), stepMs, "Animation stepMs must be finite and >= 0.");
+        }
+
+        if (_transitionCount == 0 && _keyframeCount == 0)
+        {
+            return false;
+        }
+
+        return AdvanceCore(arena, stepMs, TransformSink).ToBoolean();
+    }
+
+    /// <summary>
     /// Advances all active transitions and <c>@keyframes</c> animations by <paramref name="deltaMs"/> milliseconds
     /// using zero steady-state heap allocations, automatically pruning destroyed nodes.
     /// </summary>
@@ -2462,6 +2529,16 @@ public sealed class AnimationController
             throw new ArgumentOutOfRangeException(nameof(deltaMs), deltaMs, "Animation deltaMs must be finite and >= 0.");
         }
 
+        if (_isClockFrozen || (_transitionCount == 0 && _keyframeCount == 0))
+        {
+            return new AnimationTickStats(0, 0, 0, 0, StyleChangeImpact.None);
+        }
+
+        return AdvanceCore(arena, deltaMs * _timeScale, transformSink);
+    }
+
+    private AnimationTickStats AdvanceCore(NodeArena arena, double deltaMs, IAnimationTransformSink? transformSink)
+    {
         if (_transitionCount == 0 && _keyframeCount == 0)
         {
             return new AnimationTickStats(0, 0, 0, 0, StyleChangeImpact.None);
