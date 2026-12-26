@@ -3,7 +3,7 @@
     <_WowUiDesktopDevToolsTargetsImported>true</_WowUiDesktopDevToolsTargetsImported>
 
     <!-- Active in non-Release builds by default (or when explicitly opted in via WowUIEnableDevTools / WowUIEnableHotReload).
-         In Release builds, even when WowUI.Desktop.DevTools is installed as an unconditional <PackageReference> without WowUI.Sdk,
+         In Release builds, even when WowUI.Desktop.DevTools is installed as an unconditional <PackageReference>,
          the bootstrap initializer is skipped (so csc emits 0 AssemblyRefs to dev DLLs) and all dev/compiler DLLs are pruned from
          bin/Release/, publish/, and *.deps.json (while Native AOT / TrimmedJit constant-folds DevToolsFeature.IsSupported to 0 bytes). -->
     <_WowUiDesktopDevToolsActive>false</_WowUiDesktopDevToolsActive>

@@ -20,7 +20,7 @@
   - [1. Prerequisites](#1-prerequisites)
   - [2. Install IDE Extensions (Visual Studio & VS Code)](#2-install-ide-extensions-visual-studio--vs-code)
   - [3. Install Project Templates & Create an App](#3-install-project-templates--create-an-app)
-  - [4. Referencing NuGet Packages (Recommended, Avalonia-Style) or Using `WowUI.Sdk`](#4-referencing-nuget-packages-recommended-avalonia-style-or-using-wowuisdk)
+  - [4. Referencing NuGet Packages (Avalonia-Style)](#4-referencing-nuget-packages-avalonia-style)
   - [5. DevTools, Hot Reload & Publishing Notes](#5-devtools-hot-reload--publishing-notes)
 - [`.wowui` Syntax Highlights](#wowui-syntax-highlights)
 - [Rendering Principles & Architecture](#rendering-principles--architecture)
@@ -124,7 +124,7 @@ dotnet run
 
 ---
 
-### 4. Referencing NuGet Packages (Recommended, Avalonia-Style) or Using `WowUI.Sdk`
+### 4. Referencing NuGet Packages (Avalonia-Style)
 
 WowUI follows an **Avalonia-style single-package & transitive source-generator architecture**:
 - **Zero manual `WowUI.Compiler`, `WowUI.Mvvm`, or `<AdditionalFiles>` boilerplate**: Referencing the top-level **`WowUI`** package, any platform host (`WowUI.Desktop` / `WowUI.Mobile` / `WowUI.Browser`), or any UI component library (`WowUI.ArcDesign` / `WowUI.AntDesign`) automatically flows the `.wowui`, `[DesignToken]`, and `CommunityToolkit.Mvvm` source generators at compile time without ever copying compiler/analyzer DLLs to `bin/`.
@@ -176,8 +176,6 @@ WowUI follows an **Avalonia-style single-package & transitive source-generator a
   </ItemGroup>
 </Project>
 ```
-
-> **Optional MSBuild SDK (`WowUI.Sdk`)**: Multi-project CPM (`Directory.Packages.props`) repositories that want automatic lockstep `<PackageVersion>` defaults for core/dev packages can also use `<Sdk Name="WowUI.Sdk" Version="0.1.18" />` (additive), `<Project Sdk="WowUI.Sdk/0.1.18">` (root), or `"msbuild-sdks": { "WowUI.Sdk": "0.1.18" }` in `global.json`.
 
 Minimal `Program.cs`:
 
@@ -526,7 +524,7 @@ All figures below are measured on `.NET 11.0.1` (`win-x64`, RyuJIT AVX2 / Native
 | **Ant Design Suite** | `WowUI.AntDesign` · `.Mobile` · `.Charts` · `.X` · `.Web3` | 70 desktop components (102 files), 69 mobile components, 42 vector charts, 16 AI chat/Agent components, 12 multi-chain Web3 components, full `SemanticsTree` accessibility |
 | **Arc Design Suite** | `WowUI.ArcDesign` | 276 modern C+D components, 8 OKLCH accents, Dock / Workflow / EditorsPro / AI / Blocks / Mobile |
 | **Vector Icons** | `WowUI.Lucide.Icons` | All **2,199 GPU vector icons + 325 aliases** from Lucide `v1.94.0` with 3-tier Native AOT tree-shaking |
-| **Compiler, SDK & Tooling** | `WowUI.Desktop.DevTools` · `WowUI.Mobile.DevTools` · `WowUI.Compiler` · `WowUI.Sdk` · `WowUI.Templates` | Debug Hot Reload & F12 host wiring (auto-stripped to 0 DLLs in Release), Roslyn incremental source generator, optional MSBuild SDK, 5 official `dotnet new` templates |
+| **Compiler, Templates & Tooling** | `WowUI.Desktop.DevTools` · `WowUI.Mobile.DevTools` · `WowUI.Compiler` · `WowUI.Templates` | Debug Hot Reload & F12 host wiring (auto-stripped to 0 DLLs in Release), Roslyn incremental source generator, 5 official `dotnet new` templates |
 
 See [docs/VERSIONING.md](docs/VERSIONING.md) for the complete 38-package dependency graph.
 

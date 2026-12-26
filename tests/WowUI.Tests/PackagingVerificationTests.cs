@@ -200,111 +200,20 @@ public sealed partial class PackagingVerificationTests
         Assert.Contains("[NuGetSmoke] PASS", text, StringComparison.Ordinal);
         Assert.Contains("[DesktopNuGetSmoke] PASS", text, StringComparison.Ordinal);
         Assert.Contains("[TemplatesSmoke] PASS", text, StringComparison.Ordinal);
-        Assert.Contains("[SdkSmoke] PASS", text, StringComparison.Ordinal);
         Assert.Contains("--debug:custom-hive", text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void WowUiSdk_ConfiguresMsBuildSdkDualModeAndCpmLockstepForAllPackages()
+    public void DevToolsHostPackages_RemainPhysicallyDecoupledFromCoreHostsAndWowUiSdkIsRemoved()
     {
         var root = FindRepoRoot();
         var slnxText = File.ReadAllText(Path.Combine(root, "WowUI.slnx"));
-        Assert.Contains("Path=\"src/WowUI.Sdk/WowUI.Sdk.csproj\"", slnxText, StringComparison.Ordinal);
+        Assert.DoesNotContain("WowUI.Sdk", slnxText, StringComparison.OrdinalIgnoreCase);
+        Assert.False(
+            Directory.Exists(Path.Combine(root, "src", "WowUI.Sdk")),
+            "Obsolete src/WowUI.Sdk directory must be removed now that standard NuGet packages flow WowUI.Compiler and prune DevTools in Release.");
         Assert.Contains("Path=\"src/WowUI.Desktop.DevTools/WowUI.Desktop.DevTools.csproj\"", slnxText, StringComparison.Ordinal);
         Assert.Contains("Path=\"src/WowUI.Mobile.DevTools/WowUI.Mobile.DevTools.csproj\"", slnxText, StringComparison.Ordinal);
-
-        var sdkCsprojPath = Path.Combine(root, "src", "WowUI.Sdk", "WowUI.Sdk.csproj");
-        Assert.True(File.Exists(sdkCsprojPath), "src/WowUI.Sdk/WowUI.Sdk.csproj must exist.");
-        var sdkCsprojDoc = XDocument.Load(sdkCsprojPath);
-        string? GetProp(string name) => sdkCsprojDoc.Descendants().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim();
-
-        Assert.Equal("MSBuildSdk", GetProp("PackageType"));
-        Assert.Equal("WowUI.Sdk", GetProp("PackageId"));
-        Assert.Equal("false", GetProp("IncludeBuildOutput"));
-        Assert.Equal("false", GetProp("IncludeSymbols"));
-        Assert.Equal("true", GetProp("SuppressDependenciesWhenPacking"));
-
-        var sdkPropsPath = Path.Combine(root, "src", "WowUI.Sdk", "Sdk", "Sdk.props");
-        var sdkTargetsPath = Path.Combine(root, "src", "WowUI.Sdk", "Sdk", "Sdk.targets");
-        var sdkCoreTargetsPath = Path.Combine(root, "src", "WowUI.Sdk", "Sdk", "WowUI.Sdk.Core.targets");
-        Assert.True(File.Exists(sdkPropsPath), "Sdk/Sdk.props must exist.");
-        Assert.True(File.Exists(sdkTargetsPath), "Sdk/Sdk.targets must exist.");
-        Assert.True(File.Exists(sdkCoreTargetsPath), "Sdk/WowUI.Sdk.Core.targets must exist.");
-
-        var propsText = File.ReadAllText(sdkPropsPath);
-        var targetsText = File.ReadAllText(sdkTargetsPath);
-        var coreText = File.ReadAllText(sdkCoreTargetsPath);
-
-        // Dual-mode support: root (<Project Sdk="WowUI.Sdk/...">) and additive (<Sdk Name="WowUI.Sdk" ... />)
-        Assert.Contains("UsingMicrosoftNETSdk", propsText, StringComparison.Ordinal);
-        Assert.Contains("Sdk=\"Microsoft.NET.Sdk\"", propsText, StringComparison.Ordinal);
-        Assert.Contains("BeforeMicrosoftNETSdkTargets", propsText, StringComparison.Ordinal);
-        Assert.Contains("Sdk=\"Microsoft.NET.Sdk\"", targetsText, StringComparison.Ordinal);
-
-        // Core & dev-tooling scope: WowUI.Sdk must NOT manage UI component libraries, icon packs, or optional ecosystem libraries.
-        Assert.DoesNotContain("WowUIDesignSystem", coreText, StringComparison.Ordinal);
-        Assert.DoesNotContain("WowUIFeatures", coreText, StringComparison.Ordinal);
-
-        // Compile-time WowUI.Compiler auto-injection must cover apps, libraries/plugins referencing WowUI.*, and projects with *.wowui files
-        Assert.Contains("_WowUiPkgPrefixCheck", coreText, StringComparison.Ordinal);
-        Assert.Contains("AnyHaveMetadataValue('_IsWowUi', 'true')", coreText, StringComparison.Ordinal);
-        Assert.Contains("_WowUiSourceFileProbe", coreText, StringComparison.Ordinal);
-        Assert.Contains("PrivateAssets=\"all\"", coreText, StringComparison.Ordinal);
-
-        string[] coreAndDevPackages =
-        [
-            "WowUI",
-            "WowUI.Core",
-            "WowUI.Reactive",
-            "WowUI.Style",
-            "WowUI.Layout",
-            "WowUI.Controls",
-            "WowUI.Hosting",
-            "WowUI.Rendering.Abstractions",
-            "WowUI.Rendering.Gpu",
-            "WowUI.Rendering.Impeller",
-            "WowUI.Platform.Abstractions",
-            "WowUI.Platform.Desktop",
-            "WowUI.Platform.Mobile",
-            "WowUI.Platform.Browser",
-            "WowUI.Desktop",
-            "WowUI.Mobile",
-            "WowUI.Browser",
-            "WowUI.Compiler",
-            "WowUI.Compiler.Core",
-            "WowUI.DevTools",
-            "WowUI.DevTools.Protocol",
-            "WowUI.HotReload",
-            "WowUI.Desktop.DevTools",
-            "WowUI.Mobile.DevTools"
-        ];
-
-        foreach (var pkgId in coreAndDevPackages)
-        {
-            Assert.Contains($"Include=\"{pkgId}\"", coreText, StringComparison.Ordinal);
-        }
-
-        string[] standaloneConsumerPackages =
-        [
-            "WowUI.ArcDesign",
-            "WowUI.AntDesign",
-            "WowUI.AntDesign.Mobile",
-            "WowUI.AntDesign.Charts",
-            "WowUI.AntDesign.X",
-            "WowUI.AntDesign.Web3",
-            "WowUI.Lucide.Icons",
-            "WowUI.LiveMarkdown",
-            "WowUI.Mvvm",
-            "WowUI.Router",
-            "WowUI.Reactive.R3",
-            "WowUI.Reactive.Rx",
-            "WowUI.Rendering.Web"
-        ];
-
-        foreach (var pkgId in standaloneConsumerPackages)
-        {
-            Assert.DoesNotContain($"Include=\"{pkgId}\"", coreText, StringComparison.Ordinal);
-        }
 
         // Option A physical decoupling: WowUI.Desktop and WowUI.Mobile must never directly reference DevTools/HotReload
         foreach (var hostName in new[] { "WowUI.Desktop", "WowUI.Mobile" })

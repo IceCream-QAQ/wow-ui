@@ -12,7 +12,7 @@
        and CommunityToolkit.Mvvm ([ObservableProperty] / [RelayCommand]) source generators from flowing
        through intermediate packages (such as WowUI.Controls, WowUI.Hosting, WowUI.ArcDesign, WowUI.AntDesign).
        Setting PrivateAssets="none" on runtime ProjectReferences ensures installing ANY single WowUI package
-       compiles .wowui and MVVM source generators out of the box without WowUI.Sdk or extra package installs. -->
+       compiles .wowui and MVVM source generators out of the box without extra package installs. -->
   <PropertyGroup>
     <_WowUiFlowsTransitiveAnalyzers>false</_WowUiFlowsTransitiveAnalyzers>
     <_WowUiFlowsTransitiveAnalyzers Condition="'$(_WowUiIsPackableLibrary)' == 'true'
@@ -23,7 +23,6 @@
                                            and '$(MSBuildProjectName)' != 'WowUI.DevTools.Protocol'
                                            and '$(MSBuildProjectName)' != 'WowUI.Desktop.DevTools'
                                            and '$(MSBuildProjectName)' != 'WowUI.Mobile.DevTools'
-                                           and '$(MSBuildProjectName)' != 'WowUI.Sdk'
                                            and '$(MSBuildProjectName)' != 'WowUI.Templates'">true</_WowUiFlowsTransitiveAnalyzers>
   </PropertyGroup>
 

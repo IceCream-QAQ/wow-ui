@@ -97,7 +97,6 @@
     <Project Path="tooling/WowUI.PreviewHost/WowUI.PreviewHost.csproj" />
   </Folder>
   <Folder Name="/tooling/Templates/">
-    <Project Path="src/WowUI.Sdk/WowUI.Sdk.csproj" />
     <Project Path="src/WowUI.Templates/WowUI.Templates.csproj" />
   </Folder>
   <Folder Name="/tooling/Grammars/">

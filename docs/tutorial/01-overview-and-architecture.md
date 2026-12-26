@@ -70,7 +70,7 @@ flowchart TD
 
 ## 1.4 仓库的 38 个可打包 NuGet 包全景图
 
-`src/` 目录下共有 39 个 `.csproj` 项目：其中 **`WowUI.LanguageServer`** 是随 IDE 扩展分发的独立 Native AOT 可执行程序（`wowui-lsp`），其余 **38 个**全部配置为锁步版本（当前 **`0.1.18`**）的可打包 NuGet 包（含对标 `Avalonia` 的顶层核心聚合包 **`WowUI`**、34 个 `.snupkg` 符号包、纯分析器包 `WowUI.Compiler`、可选 `WowUI.Sdk` 与模板包 `WowUI.Templates`）：
+`src/` 目录下共有 39 个 `.csproj` 项目：其中 **`WowUI.LanguageServer`** 是随 IDE 扩展分发的独立 Native AOT 可执行程序（`wowui-lsp`），其余 **38 个**全部配置为锁步版本（当前 **`0.1.18`**）的可打包 NuGet 包（含对标 `Avalonia` 的顶层核心聚合包 **`WowUI`**、35 个 `.snupkg` 符号包、纯分析器包 `WowUI.Compiler` 与模板包 `WowUI.Templates`）：
 
 | 分层 | 包名 | 职责说明 |
 | :--- | :--- | :--- |
@@ -82,9 +82,10 @@ flowchart TD
 | | `WowUI.Mvvm` | 透传 `CommunityToolkit.Mvvm 8.4.2`，提供零反射属性链观察与 `ICommand` 绑定 |
 | **样式与布局**（2） | `WowUI.Style` | AntD 三层 Token、`FastColor`、`ThemeSwitchCoordinator`、CSS-in-C#、动画控制器、SVG 路径解析 |
 | | `WowUI.Layout` | 纯 C# Flexbox L1、CSS Grid L1、定位 L3、层叠 `LayoutStacking`、测量缓存与 `RelayoutBoundary` |
-| **渲染层**（3） | `WowUI.Rendering.Abstractions` | `DisplayList IR`、`RenderFramePipeline`、富文本 IR、`Sdcb.SimdCodecs 2.1.0` 图像解码 |
-| | `WowUI.Rendering.Impeller` | 唯一直接引用 `Avalonia.NImpeller` 的项目，覆盖 Vulkan / Metal / OpenGL ES |
-| | `WowUI.Rendering.Web` | `SkiaWasmRenderBackend`（`SkiaSharp`）与 `WebGpuRenderBackend`（`WOW2` 协议）；**桌面 AOT 严禁引用** |
+| **渲染层**（4） | `WowUI.Rendering.Abstractions` | `DisplayList IR`、`RenderFramePipeline`、可插拔 `IWowUIRenderBackendFactory`、富文本 IR、`Sdcb.SimdCodecs 2.1.0` 图像解码 |
+| | `WowUI.Rendering.Gpu` | 全六端默认 `1x` 解析 SDF 硬件 GPU 渲染引擎（Win32 D3D11 + DirectWrite / Apple Metal + CoreText / Linux·Android GLES 3.0 + `mmap` `.ttc` / Browser WebGL 2.0 + `Canvas2D`） |
+| | `WowUI.Rendering.Impeller` | 可选按需 `Avalonia.NImpeller` 后端（`UseImpeller()`），覆盖 Vulkan / Metal / OpenGL ES |
+| | `WowUI.Rendering.Web` | 可选按需 `SkiaWasmRenderBackend`（`UseSkiaWasm()`，`SkiaSharp`）与 `WebGpuRenderBackend`（`WOW2` 协议）；**桌面 AOT 严禁引用** |
 | **平台宿主层**（4） | `WowUI.Platform.Abstractions` | 窗口、无边框标题栏选项、剪贴板、文件对话框、外部拖放、IME、无障碍、托盘、通知契约 |
 | | `WowUI.Platform.Desktop` | 纯原生 `[LibraryImport]` 桌面宿主（Win32+Vulkan / Cocoa+Metal / Wayland·X11+Vulkan） |
 | | `WowUI.Platform.Mobile` | Android（Vulkan/GLES）与 iOS（Metal + `impeller.framework`）宿主（条件目标） |
@@ -103,11 +104,10 @@ flowchart TD
 | | `WowUI.AntDesign.Charts` | 原生 GPU 矢量图表库（37 族 / 42 个图表类，零第三方图表依赖） |
 | | `WowUI.AntDesign.X` | AI 对话 / Agent 组件库（RICH 范式 16 类组件 + `XStream`/`XRequest`/`XAgent`/`XChatController`） |
 | | `WowUI.AntDesign.Web3` | 多链 dApp 组件库（12 组件 + 6 大链族适配器 + `Web3MockAdapter`） |
-| **编译器、SDK、模板与工程工具**（9） | `WowUI.Compiler.Core` | `.wowui` 词法/语法/AST、LESS 预处理器、CSS 属性目录、SVG 子集解析器（`netstandard2.0;net11.0`，供 LSP/HotReload/PreviewHost 复用） |
+| **编译器、模板与工程工具**（8） | `WowUI.Compiler.Core` | `.wowui` 词法/语法/AST、LESS 预处理器、CSS 属性目录、SVG 子集解析器（`netstandard2.0;net11.0`，供 LSP/HotReload/PreviewHost 复用） |
 | | `WowUI.Compiler` | Roslyn 增量源生成器 + 互操作分析器（`analyzers/dotnet/cs/` + `buildTransitive/WowUI.Compiler.props`，自动随全系包传递，0 运行时 DLL） |
 | | `WowUI.Desktop.DevTools` | 桌面端 Debug 热重载与 F12 自动挂接包（Release 构建/发布自动从输出目录与 `deps.json` 完全剥离） |
 | | `WowUI.Mobile.DevTools` | 移动端 Debug 远程 Chrome F12 自动挂接包（Release 自动 0 DLL 剥离） |
-| | `WowUI.Sdk` | 可选双模式 MSBuild Project SDK（支持多项目 CPM 锁步 `<PackageVersion>` 注入） |
 | | `WowUI.Templates` | 官方 5 套 `dotnet new` 项目脚手架模板包（`wowui-desktop`、`wowui-antd`、`wowui-arc`、`wowui-mobile`、`wowui-wasm`） |
 | | `WowUI.HotReload` | Debug 双路径热重载（Release / Native AOT 静态裁剪至零开销） |
 | | `WowUI.DevTools.Protocol` | F12 调试协议 DTO（`System.Text.Json` 源生成） |

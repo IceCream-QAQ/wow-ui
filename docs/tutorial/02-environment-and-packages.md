@@ -73,9 +73,9 @@ WowUI 当前版本为 **`0.1.18`**（提供 **38 个锁步 NuGet 包**与官方�
 
 该脚本会依次执行 4 件事：
 
-1. 对 `WowUI.slnx` 运行 `dotnet pack -c Release -warnaserror`，把所有 **38 个 NuGet 包**（含 34 个 `.snupkg` 符号包；`WowUI` 顶层聚合元包、`WowUI.Compiler` 纯分析器包、`WowUI.Sdk` 与 `WowUI.Templates` 模板包无 `.snupkg`）输出到 **`G:\wow-ui\artifacts\nupkgs\`**。
+1. 对 `WowUI.slnx` 运行 `dotnet pack -c Release -warnaserror`，把所有 **38 个 NuGet 包**（含 35 个 `.snupkg` 符号包；`WowUI` 顶层聚合元包、`WowUI.Compiler` 纯分析器包与 `WowUI.Templates` 模板包无 `.snupkg`）输出到 **`G:\wow-ui\artifacts\nupkgs\`**。
 2. 逐包校验元数据、`README.md`、`MIT` 许可证、`WowUI` 顶层聚合契约、`WowUI.Core` -> `WowUI.Compiler` 传递契约，以及 `WowUI.Templates` 中的全部 5 套模板清单。
-3. 在仓库外的临时目录执行单包消费者（仅引用 1 个包即可编译 `.wowui` 与 MVVM 且 `bin/` 零编译器残留）、非 SDK 桌面消费者（验证 `WowUI.Desktop.DevTools` 在 Release 发布下自动 0 DLL 剥离）以及 5 套 `dotnet new` 模板与 `WowUI.Sdk` 烟雾测试。
+3. 在仓库外的临时目录执行单包消费者（仅引用 1 个包即可编译 `.wowui` 与 MVVM 且 `bin/` 零编译器残留）、标准 NuGet 桌面消费者（验证 `WowUI.Desktop.DevTools` 在 Release 发布下自动 0 DLL 剥离）以及 5 套 `dotnet new` 模板烟雾测试。
 
 **预期成功结果**：
 

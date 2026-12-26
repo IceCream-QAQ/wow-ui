@@ -4,7 +4,7 @@
     <RootNamespace>WowUI.Mobile</RootNamespace>
     <AssemblyName>WowUI.Mobile.DevTools</AssemblyName>
     <DevelopmentDependency>true</DevelopmentDependency>
-    <Description>Development-only Mobile remote Chrome F12 DevTools host integration for WowUI.Mobile (automatically active in Debug and stripped to zero runtime DLLs in Release builds, with or without WowUI.Sdk).</Description>
+    <Description>Development-only Mobile remote Chrome F12 DevTools host integration for WowUI.Mobile (automatically active in Debug and stripped to zero runtime DLLs in Release builds).</Description>
     <PackageTags>wowui;mobile;android;ios;devtools;f12;dx;aot;dotnet</PackageTags>
   </PropertyGroup>
   <ItemGroup>

@@ -99,8 +99,8 @@ internal static class WowUIDeveloperToolsHost
 
 /// <summary>
 /// Zero-DevTools-dependency entry points on <see cref="WowUIDesktopApplicationBuilder"/> and
-/// <see cref="WowUIDesktopSession"/>. In development builds (when <c>WowUI.Desktop.DevTools</c> is referenced,
-/// automatically wired by <c>WowUI.Sdk</c>), <see cref="UseDeveloperTools"/> activates F12 DevTools and Hot Reload;
+/// <see cref="WowUIDesktopSession"/>. In development builds (when <c>WowUI.Desktop.DevTools</c> is referenced),
+/// <see cref="UseDeveloperTools"/> activates F12 DevTools and Hot Reload;
 /// in Release builds (JIT, ReadyToRun, TrimmedJit, or Native AOT), it compiles cleanly as a zero-overhead no-op
 /// with zero DevTools/HotReload assemblies deployed.
 /// </summary>

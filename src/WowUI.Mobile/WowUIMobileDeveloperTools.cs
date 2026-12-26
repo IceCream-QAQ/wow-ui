@@ -15,8 +15,8 @@ internal static partial class WowUIMobileFeatureSwitches
 
 /// <summary>
 /// Configuration for <see cref="WowUIMobileDeveloperToolsExtensions.UseDeveloperTools"/>.
-/// Completely omitted from Release builds when <c>WowUI.Mobile.DevTools</c> is referenced only in development
-/// (as done automatically by <c>WowUI.Sdk</c>), and statically trimmed to zero bytes under ILLink / Native AOT.
+/// Automatically pruned from Release build and publish outputs by <c>WowUI.Mobile.DevTools.targets</c>,
+/// and statically trimmed to zero bytes under ILLink / Native AOT.
 /// </summary>
 public sealed class WowUIMobileDeveloperToolsOptions
 {
@@ -81,7 +81,7 @@ internal static class WowUIMobileDeveloperToolsHost
 
 /// <summary>
 /// Extension methods enabling Debug remote Chrome F12 DevTools on <see cref="WowUIMobileApplicationBuilder"/>.
-/// Physically absent from Release outputs when packaged via <c>WowUI.Sdk</c> and statically trimmed to zero bytes under ILLink / AOT.
+/// Automatically stripped from Release outputs and statically trimmed to zero bytes under ILLink / AOT.
 /// </summary>
 public static class WowUIMobileDeveloperToolsExtensions
 {

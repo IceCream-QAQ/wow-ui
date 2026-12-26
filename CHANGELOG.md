@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- **Removed obsolete `WowUI.Sdk` MSBuild Project SDK (`SDK-04`)** — removed `src/WowUI.Sdk` (reducing packable NuGet packages from 39 to 38, with 35 `.snupkg` symbol packages). Following `PKG-01`, standard `<PackageReference>` projects receive `WowUI.Compiler` and `CommunityToolkit.Mvvm` source generators transitively from `WowUI.Core` / `WowUI`, strip 100% of `WowUI.Desktop.DevTools` / `WowUI.Mobile.DevTools` assemblies automatically in `Release` builds and publishes, and upgrade directly through the Visual Studio / Rider NuGet Package Manager GUI without MSBuild SDK lock-in.
+
 ## [0.1.18] - 2026-12-27
 
 Fixes CSS comma-separated `font-family` stack resolution in `WowUI.Rendering.Gpu` (`Win32DirectWriteTextEngine`, `AppleCoreTextEngine`, and `ManagedFallbackTextEngine`) so embedded/custom in-memory fonts (such as `Cascadia Mono` in `VelaShell`) resolve cleanly ahead of system fallback fonts.

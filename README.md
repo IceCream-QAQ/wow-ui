@@ -20,7 +20,7 @@
   - [1. 环境准备](#1-环境准备)
   - [2. 安装 IDE 插件（Visual Studio / VS Code）](#2-安装-ide-插件visual-studio--vs-code)
   - [3. 安装项目模板并创建应用](#3-安装项目模板并创建应用)
-  - [4. 引用 NuGet 包（推荐，类 Avalonia 模式）或使用 `WowUI.Sdk`](#4-引用-nuget-包推荐类-avalonia-模式或使用-wowuisdk)
+  - [4. 引用 NuGet 包（类 Avalonia 标准模式）](#4-引用-nuget-包类-avalonia-标准模式)
   - [5. 开发调试、热重载与发布事项](#5-开发调试热重载与发布事项)
 - [`.wowui` 语法特点](#wowui-语法特点)
 - [渲染原理与核心架构](#渲染原理与核心架构)
@@ -124,7 +124,7 @@ dotnet run
 
 ---
 
-### 4. 引用 NuGet 包（推荐，类 Avalonia 模式）或使用 `WowUI.Sdk`
+### 4. 引用 NuGet 包（类 Avalonia 标准模式）
 
 WowUI 采用对标 **Avalonia** 的单包聚合与编译期资产自动传递设计：
 - **无需手写 `WowUI.Compiler`、`WowUI.Mvvm` 或 `<AdditionalFiles>`**：无论安装顶层核心包 **`WowUI`**、平台宿主包（`WowUI.Desktop` / `WowUI.Mobile` / `WowUI.Browser`），还是任意 UI 组件库（`WowUI.ArcDesign` / `WowUI.AntDesign`），都会自动传递编译期 `.wowui`、`[DesignToken]` 与 `CommunityToolkit.Mvvm` 源生成器，且分析器绝不进入 `bin/` 或发布目录。
@@ -176,9 +176,6 @@ WowUI 采用对标 **Avalonia** 的单包聚合与编译期资产自动传递设
   </ItemGroup>
 </Project>
 ```
-
-> **可选进阶：使用 `WowUI.Sdk`（MSBuild Project SDK）**  
-> 对于大型多项目 + CPM（`Directory.Packages.props`）仓库，若希望自动注入核心与开发期包的锁步 `<PackageVersion>`，仍可按需使用 `<Sdk Name="WowUI.Sdk" Version="0.1.18" />`（附加式）、`<Project Sdk="WowUI.Sdk/0.1.18">`（根式）或在 `global.json` 中声明 `"msbuild-sdks": { "WowUI.Sdk": "0.1.18" }`，两种模式 100% 兼容。
 
 最小 `Program.cs` 入口：
 
@@ -529,7 +526,7 @@ flowchart LR
 | **Ant Design 生态** | `WowUI.AntDesign` · `.Mobile` · `.Charts` · `.X` · `.Web3` | 70 桌面组件（102 文件）、69 移动组件、42 矢量图表、16 AI 对话与流式 Agent 组件、12 多链 Web3 组件，全库接入 `SemanticsTree` |
 | **Arc Design 生态** | `WowUI.ArcDesign` | 276 个现代 C+D 组件、OKLCH 8 强调色、Dock / Workflow / EditorsPro / AI / Blocks / Mobile |
 | **矢量图标库** | `WowUI.Lucide.Icons` | Lucide `v1.94.0` 全部 **2,199 个原生 GPU 矢量图标 + 325 别名**，三层 Native AOT Tree-Shaking |
-| **编译器、SDK 与工具** | `WowUI.Desktop.DevTools` · `WowUI.Mobile.DevTools` · `WowUI.Compiler` · `WowUI.Sdk` · `WowUI.Templates` | Debug 热重载与 F12 宿主挂接（Release 自动 0 DLL 剥离）、Roslyn 增量源生成器、可选 MSBuild SDK、5 套官方 `dotnet new` 模板 |
+| **编译器、模板与工具** | `WowUI.Desktop.DevTools` · `WowUI.Mobile.DevTools` · `WowUI.Compiler` · `WowUI.Templates` | Debug 热重载与 F12 宿主挂接（Release 自动 0 DLL 剥离）、Roslyn 增量源生成器、5 套官方 `dotnet new` 模板 |
 
 完整 38 包分层依赖图详见 [docs/VERSIONING.md](docs/VERSIONING.md)。
 

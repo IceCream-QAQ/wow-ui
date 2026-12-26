@@ -15,8 +15,8 @@ namespace WowUI.Desktop;
 
 /// <summary>
 /// Configuration for <see cref="WowUIDeveloperToolsExtensions.UseDeveloperTools(WowUIDesktopApplicationBuilder, Action{WowUIDeveloperToolsOptions})"/>.
-/// Completely omitted from Release builds when <c>WowUI.Desktop.DevTools</c> is referenced only in development
-/// (as done automatically by <c>WowUI.Sdk</c>), and statically trimmed to zero bytes under Native AOT when
+/// Automatically pruned from Release build and publish outputs by <c>WowUI.Desktop.DevTools.targets</c>,
+/// and statically trimmed to zero bytes under Native AOT when
 /// <see cref="DevToolsFeature.IsSupported"/> and <see cref="HotReloadFeature.IsSupported"/> are <see langword="false"/>.
 /// </summary>
 public sealed class WowUIDeveloperToolsOptions
@@ -130,8 +130,8 @@ public static class WowUIDesktopDeveloperToolsBootstrap
 
 /// <summary>
 /// Extension methods enabling out-of-the-box Debug dual-path Hot Reload and native in-app F12 DevTools on
-/// <see cref="WowUIDesktopApplicationBuilder"/>. Physically absent from Release outputs when packaged via
-/// <c>WowUI.Sdk</c> and statically trimmed to zero bytes under Native AOT.
+/// <see cref="WowUIDesktopApplicationBuilder"/>. Automatically stripped from Release outputs and statically trimmed
+/// to zero bytes under Native AOT.
 /// </summary>
 public static class WowUIDeveloperToolsExtensions
 {

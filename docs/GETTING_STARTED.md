@@ -25,7 +25,7 @@
 
 ## 2. 安装 NuGet 包与官方模板
 
-WowUI 按清晰的分层锁步发布 **38 个 NuGet 包**（版本 **`0.1.18`**，含顶层跨平台核心包 `WowUI`、34 个 `.snupkg` 符号包、纯分析器包 `WowUI.Compiler`、可选 `WowUI.Sdk` 与 5 套官方脚手架模板包 `WowUI.Templates`，详见 [VERSIONING.md](VERSIONING.md)）。
+WowUI 按清晰的分层锁步发布 **38 个 NuGet 包**（版本 **`0.1.18`**，含顶层跨平台核心包 `WowUI`、35 个 `.snupkg` 符号包、纯分析器包 `WowUI.Compiler` 与 5 套官方脚手架模板包 `WowUI.Templates`，详见 [VERSIONING.md](VERSIONING.md)）。
 
 ### 2.1 一键脚手架创建项目（推荐）
 
