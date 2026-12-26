@@ -3,7 +3,7 @@
 **简体中文** | [English](README.en.md)
 
 [![.NET 11](https://img.shields.io/badge/.NET-11%20%7C%20C%23%2015-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![Version](https://img.shields.io/badge/version-0.1.18-1677FF)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.19-1677FF)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22C55E)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Win%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20%7C%20iOS%20%7C%20WASM-0EA5E9)](docs/CROSS_PLATFORM.md)
 [![Online Playground](https://img.shields.io/badge/Playground-Skwasm%20Live-F59E0B)](https://joesdu.github.io/wow-ui/playground/)
@@ -81,7 +81,7 @@
 2. 通过命令行或在 VS Code 扩展面板（右上角 `...` -> **Install from VSIX...**）安装：
 
 ```powershell
-code --install-extension wowui-vscode-win32-x64-0.3.2.vsix
+code --install-extension wowui-vscode-win32-x64-0.4.0.vsix
 ```
 
 3. 打开 `.wowui` 文件后，点击编辑器标题栏右上角的 **Open Live Preview to the Side** / **Open Live Preview Below** 图标即可开启双模实时分栏预览（支持实时运行态交互、亚 50ms 样式热修补、主题/视口切换及 Inspect 盒模型点击跳转源码）。
@@ -98,7 +98,7 @@ code --install-extension wowui-vscode-win32-x64-0.3.2.vsix
 安装官方脚手架包 `WowUI.Templates`（内置 5 套项目模板）：
 
 ```powershell
-# 安装最新版本官方模板包（或指定版本：dotnet new install WowUI.Templates::0.1.18）
+# 安装最新版本官方模板包（或指定版本：dotnet new install WowUI.Templates::0.1.19）
 dotnet new install WowUI.Templates
 
 # 查看已安装的 WowUI 模板
@@ -141,12 +141,12 @@ WowUI 采用对标 **Avalonia** 的单包聚合与编译期资产自动传递设
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="WowUI.Desktop" Version="0.1.18" />
+    <PackageReference Include="WowUI.Desktop" Version="0.1.19" />
     <!-- 可选开发期 F12 与热重载：无需写 Condition，Release 构建/发布自动 0 DLL 剥离 -->
-    <PackageReference Include="WowUI.Desktop.DevTools" Version="0.1.18" />
+    <PackageReference Include="WowUI.Desktop.DevTools" Version="0.1.19" />
     <!-- 按需选择 UI 组件库与可选能力 -->
-    <PackageReference Include="WowUI.AntDesign" Version="0.1.18" />
-    <PackageReference Include="WowUI.Router" Version="0.1.18" />
+    <PackageReference Include="WowUI.AntDesign" Version="0.1.19" />
+    <PackageReference Include="WowUI.Router" Version="0.1.19" />
   </ItemGroup>
 </Project>
 ```
@@ -159,7 +159,7 @@ WowUI 采用对标 **Avalonia** 的单包聚合与编译期资产自动传递设
   </PropertyGroup>
   <ItemGroup>
     <!-- 仅需 1 个顶层包（若类库直接使用 ArcDesign / AntDesign，也可只引对应 UI 库 1 个包） -->
-    <PackageReference Include="WowUI" Version="0.1.18" />
+    <PackageReference Include="WowUI" Version="0.1.19" />
   </ItemGroup>
 </Project>
 ```
@@ -172,7 +172,7 @@ WowUI 采用对标 **Avalonia** 的单包聚合与编译期资产自动传递设
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="WowUI" Version="0.1.18" ExcludeAssets="runtime" />
+    <PackageReference Include="WowUI" Version="0.1.19" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>
 ```

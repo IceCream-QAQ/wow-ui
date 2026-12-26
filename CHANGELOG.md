@@ -5,7 +5,22 @@ All notable changes to **WowUI** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
-## [Unreleased]
+## [0.1.19] - 2026-12-27
+
+Browser-grade F12 DevTools v2 workbench (`DEV-02`–`DEV-04`), dual-IDE Live Preview & Designer v2 (`PRV-02`–`PRV-03`, Visual Studio & VS Code extensions `v0.4.0`) featuring stateful in-process Roslyn incremental hot compilation and interactive Props & Signal control panels, and standard Avalonia-style `<PackageReference>` package convergence (`SDK-04`).
+
+### Added
+
+- **In-Process Stateful Roslyn Incremental Hot Compiler & Interactive Props Control Panel — VS & VS Code `v0.4.0` (`PRV-03`)**:
+  - Added `PreviewRoslynHotCompiler` in `WowUI.PreviewHost` integrating `Microsoft.CodeAnalysis.CSharp`, `WowUiSourceGenerator`, and `DesignTokenSourceGenerator` with three execution tiers: a **Single-Component Delta Hot-Compile** fast path (keeping a fixed assembly name to preserve Roslyn's `ReferenceManager` symbol cache and applying `BinderFlags.IgnoreAccessibility` + `[IgnoresAccessChecksTo]` to seamlessly consume project `internal` members and third-party source-generator outputs with zero Windows `bin/*.dll` locks), an incremental full-project fallback, and standalone zero-`.csproj` `.wowui` in-memory `LIVE` compilation. Unsaved `<template>`, `<script>`, `@param`, and `.wowui.cs` edits hot-compile directly in memory (`243.3 ms` median vs. `6,346.8 ms` `dotnet build`, `26.1x` faster) while migrating runtime-modified `Signal<T>` values without clobbering newly edited `<script>` initializers.
+  - Added `PreviewPropsInspector`, `preview/setProp`, and `preview/resetProps` JSON-RPC endpoints plus focus-preserving interactive `Props (N · M*)` drawers in both **Visual Studio 2022/2026 (`WowUiPreviewControl` WPF with Fluent Dark/Light `TextBox`/`CheckBox`/`ComboBox` templates)** and **VS Code (`previewPanel.js` Webview)** supporting live `@param` & `Signal<T>` editing (`0.57 ms` median in-place `Signal<T>` update), filter search, per-property & full `↺ Reset`, and click-to-reveal `.wowui` source declaration lines across both `LIVE` and `STATIC AST` modes.
+- **Intelligent Design-Time Hydration, Vector Box-Model Overlay & Designer Performance Acceleration (`PRV-02`)**:
+  - Full ambient environment wiring (`ThemeAmbient`, `InputServicesAmbient`, `FileDialogAmbient`, `AnimationController` entrance fast-forward, `PortalOverlayManager` anchor layout, and shared worker-thread `ReactiveScheduler`), `PreviewDesignTimeSupport` automatic DI/delegate/R3 synthesis, automatic `Modal`/`Dialog`/`Drawer`/`Popover`/`Tooltip` open-state & sample collection hydration (`444/444` `.wowui` components mount cleanly in `LIVE` mode, `98.2%` visible render coverage), and zero-PNG DOM/WPF vector 4-layer inspect overlays (`preview/inspectHighlight`, `>1,100x` faster hover).
+  - 16-slot LRU `LoadedPreviewBundle` pool with shared `StyleSheetCache` & O(1) `BundleMetadataIndex`, persistent `SkiaWasmRenderBackend` (`InvalidateLayerCache()`), and 64-bit pixel hash deduplication (`6.8x` faster 444-component scan, `10.7x–35.4x` faster component switching).
+- **OpenDevTools-Grade F12 DevTools v2 Workbench (`DEV-02` / `DEV-03` / `DEV-04`)**:
+  - Zero-destroy pooled `InAppDevToolsPanel`, live ephemeral property preview (`Esc` rollback, `Enter`/blur commit, `↑/↓` numeric scrubbing), structured `Properties` table, 14-input `Layout` box-model editor, and 2D HSV + `AliasToken` color picker (`DEV-02`).
+  - Detachable standalone native GPU DevTools window (`Win↗` / `DockIn`), virtualized `Hybrid` / `Comp` / `Nodes` tree with clickable ancestor breadcrumbs, and compile-time source-generated zero-reflection `IDevToolsInspectableComponent` `@param` & `Signal<T>` inspection (0 bytes in Release / Native AOT via `WowDevToolsFeature.IsSupported`) (`DEV-03`).
+  - Zero-allocation reverse-stacking `LayoutStacking.HitTestStack` overlap picker (mouse-wheel layer penetration `[k/n]`, `Alt` `IgnoreHitTest` inclusion, `Ctrl+Shift` instant pick), `PortalOverlayManager` popup freeze (`Ctrl+Alt+F`), `AnimationController` time-scale & `+16.7ms` single-frame step (`Ctrl+Alt+Space`), and `Changes (N)` ledger with `.wowui:line` IDE jump and one-click AI diagnostic Markdown export (`DEV-04`).
 
 ### Removed
 
