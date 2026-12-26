@@ -183,7 +183,7 @@ dotnet publish samples/WowUI.Demo.Desktop -c Release -r win-x64 -o artifacts/aot
 ## 6. 环境说明（当前开发机）
 
 - Windows，shell 为 **Windows PowerShell 5.1**：不要使用 `&&`、`||` 或 POSIX 命令；命令输出为中文。
-- 已安装 .NET SDK 11.0.101（`global.json` 锁定 11.0.100 + latestFeature）。
+- 已安装 .NET SDK 11.0.101。
 - 未安装 android / ios / wasm-tools 工作负载；未安装 Node.js。安装任何工具前须征得用户同意。
 - 具备 Vulkan（`vulkan-1.dll`），可运行 GPU 冒烟测试。
 - **已安装** Visual Studio Build Tools 2026（18.13.x，C++ 桌面开发工作负载）与 **Visual Studio Enterprise 2026 Insiders**（`18.14.x`，`C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\devenv.exe`，需 `vswhere -prerelease` 检出）：可完整执行 Native AOT 发布与 VSIX 实机安装验证。

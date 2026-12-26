@@ -1139,7 +1139,7 @@ public static partial class ArcComponentCatalog
                 };
                 listComp.Items =
                 [
-                    new("s1", "Install .NET 11 SDK", "Configured via global.json", Completed: true),
+                    new("s1", "Install .NET 11 SDK", "TargetFramework net11.0", Completed: true),
                     new("s2", "Enable ArcDesign Tokens", "AntD 6px / Compact 4px", Completed: true),
                     new("s3", "Publish Native AOT", "0 IL2xxx/IL3xxx warnings", Completed: false)
                 ];

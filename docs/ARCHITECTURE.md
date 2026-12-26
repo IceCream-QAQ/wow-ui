@@ -776,7 +776,6 @@ WowUI/
 ├── Directory.Build.props            # 统一 .NET 11 / C# 15 / AOT / TrimAnalyzer / Nullable / NuGet 打包配置
 ├── Directory.Build.targets          # 全包链源生成器传递 (PrivateAssets=none) 与仓库内 WowUI.Compiler 零运行期输出隔离
 ├── Directory.Packages.props         # NuGet 中央包版本管理 (CPM)
-├── global.json                      # 锁定 .NET 11 SDK
 ├── WowUI.slnx                       # 现代 XML 解决方案文件
 ├── src/
 │   ├── WowUI/                       # 顶层跨平台核心聚合包（对标 Avalonia，单包聚合核心框架与源生成器，无空壳 DLL）

@@ -733,8 +733,9 @@ public sealed class ArcScrollAreaTests
         var notifications = 0;
         scroll.Controller!.BoundsChanged += _ => notifications++;
 
-        // Warm up layout caches and initial bounds notification.
+        // Warm up layout caches, initial bounds notification, and current-thread incremental dirty-subtree ArrayPool TLS slot.
         layout.ComputeLayout(arena, root, 400f, 300f);
+        arena.MarkDirty(scroll.ViewportNode, DirtyFlags.Layout);
         layout.ComputeLayout(arena, root, 400f, 300f);
         Assert.Equal(1, notifications);
 
