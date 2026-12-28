@@ -19,6 +19,9 @@ public sealed class IosDisplayLinkPacer(bool enableProMotion = true, TimeProvide
     private SurfaceState _surfaceState = SurfaceState.None;
     private bool _manualPause;
     private bool _disposed;
+#if IOS
+    private CADisplayLink? _nativeDisplayLink;
+#endif
 
     /// <summary>Active QuartzCore <c>preferredFrameRateRange</c> (60Hz or 120Hz ProMotion).</summary>
     public IosCaFrameRateRange FrameRateRange { get; private set; } = enableProMotion ? IosCaFrameRateRange.ProMotion120Hz : IosCaFrameRateRange.Standard60Hz;
