@@ -209,18 +209,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang zlib1g-dev libfontconfig1
 
-      - name: Build solution (0 warnings, 0 errors)
+      - name: Build solution (Debug + Release, 0 warnings, 0 errors)
         shell: bash
         run: |
           set -euo pipefail
+          # The full test suite includes Debug-only DevTools/HotReload contracts. Build both configurations
+          # so the test phase can run Debug like the Windows job while Release remains available for AOT/demos.
+          dotnet build WowUI.slnx -c Debug --no-incremental -warnaserror -p:EnableAndroidTarget=false -nologo
           dotnet build WowUI.slnx -c Release --no-incremental -warnaserror -p:EnableAndroidTarget=false -nologo
 
-      - name: Run cross-platform unit tests (full suite + explicit M9 platform suites)
+      - name: Run cross-platform unit tests (Debug full suite + explicit M9 platform suites)
         shell: bash
         run: |
           set -euo pipefail
-          dotnet test WowUI.slnx -c Release --no-build -nologo -p:EnableAndroidTarget=false
-          dotnet test tests/WowUI.Tests/WowUI.Tests.csproj -c Release --no-build -nologo -p:EnableAndroidTarget=false --filter "FullyQualifiedName~CrossPlatformDesktopTests|FullyQualifiedName~MobilePlatformTests|FullyQualifiedName~SkiaWasmBackendTests"
+          dotnet test WowUI.slnx -c Debug --no-build -nologo -p:EnableAndroidTarget=false
+          dotnet test tests/WowUI.Tests/WowUI.Tests.csproj -c Debug --no-build -nologo -p:EnableAndroidTarget=false --filter "FullyQualifiedName~CrossPlatformDesktopTests|FullyQualifiedName~MobilePlatformTests|FullyQualifiedName~SkiaWasmBackendTests"
 
       - name: Verify headless demos on Linux
         shell: bash
@@ -272,18 +275,21 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
           dotnet-quality: preview
 
-      - name: Build solution (0 warnings, 0 errors)
+      - name: Build solution (Debug + Release, 0 warnings, 0 errors)
         shell: bash
         run: |
           set -euo pipefail
+          # The full test suite includes Debug-only DevTools/HotReload contracts. Build both configurations
+          # so the test phase can run Debug like the Windows job while Release remains available for AOT/demos.
+          dotnet build WowUI.slnx -c Debug --no-incremental -warnaserror -p:EnableAndroidTarget=false -nologo
           dotnet build WowUI.slnx -c Release --no-incremental -warnaserror -p:EnableAndroidTarget=false -nologo
 
-      - name: Run cross-platform unit tests (full suite + explicit M9 platform suites)
+      - name: Run cross-platform unit tests (Debug full suite + explicit M9 platform suites)
         shell: bash
         run: |
           set -euo pipefail
-          dotnet test WowUI.slnx -c Release --no-build -nologo -p:EnableAndroidTarget=false
-          dotnet test tests/WowUI.Tests/WowUI.Tests.csproj -c Release --no-build -nologo -p:EnableAndroidTarget=false --filter "FullyQualifiedName~CrossPlatformDesktopTests|FullyQualifiedName~MobilePlatformTests|FullyQualifiedName~SkiaWasmBackendTests"
+          dotnet test WowUI.slnx -c Debug --no-build -nologo -p:EnableAndroidTarget=false
+          dotnet test tests/WowUI.Tests/WowUI.Tests.csproj -c Debug --no-build -nologo -p:EnableAndroidTarget=false --filter "FullyQualifiedName~CrossPlatformDesktopTests|FullyQualifiedName~MobilePlatformTests|FullyQualifiedName~SkiaWasmBackendTests"
 
       - name: Verify headless demos on macOS
         shell: bash
