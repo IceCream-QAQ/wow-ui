@@ -14,6 +14,9 @@
   <Import Project="$(MSBuildThisFileDirectory)src\WowUI.Compiler\buildTransitive\WowUI.Compiler.props"
           Condition="'$(_WowUiIsSampleProject)' == 'true' or '$(_WowUiIsSrcUiComponentLibrary)' == 'true'" />
 
+  <Import Project="$(MSBuildThisFileDirectory)src\WowUI.Mobile\buildTransitive\WowUI.Mobile.targets"
+          Condition="'$(_WowUiIsSampleProject)' == 'true' and '$(AndroidApplication)' == 'true'" />
+
   <ItemGroup Condition="'$(_WowUiIsSampleProject)' == 'true' or '$(_WowUiUsesSourceGenerator)' == 'true'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)src\WowUI.Compiler\WowUI.Compiler.csproj"
                       OutputItemType="Analyzer"

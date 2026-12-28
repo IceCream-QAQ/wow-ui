@@ -1,6 +1,7 @@
 using System.Globalization;
 using WowUI.AntDesign.Mobile;
 using WowUI.Core;
+using WowUI.Reactive;
 using WowUI.Style;
 
 namespace WowUI.Demo.Mobile.Pages;
@@ -18,6 +19,10 @@ public partial class MobileControlsPage : IThemeableComponent
     private MobileShowcaseApp Host => App ?? throw new InvalidOperationException("MobileControlsPage requires App host.");
 
     public IReadOnlyList<AdmSegmentedOption> ComponentFilterOptions => s_componentFilterOptions;
+
+    public Signal<string> NumericPinText { get; } = new(string.Empty);
+
+    public Signal<string> SecretPinText { get; } = new(string.Empty);
 
     /// <inheritdoc />
     public void ApplyTheme(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache)

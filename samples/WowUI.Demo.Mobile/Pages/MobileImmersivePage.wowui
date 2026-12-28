@@ -16,6 +16,7 @@
         class="imm-header"
         class:imm-header-blue={HeaderPreset.Value == "auto"}
         class:imm-header-gradient={HeaderPreset.Value == "gradient"}
+        class:imm-header-conflict={HeaderPreset.Value == "conflict"}
         class:imm-header-purple={HeaderPreset.Value == "custom"}
         class:imm-header-light={HeaderPreset.Value == "light"}
       >
@@ -55,6 +56,9 @@
               </button>
               <button class="imm-chip" class:imm-chip-active={HeaderPreset.Value == "gradient"} onClick={() => SelectPreset("gradient")}>
                 <text class={HeaderPreset.Value == "gradient" ? "imm-chip-text-active" : "imm-chip-text"}>Auto 渐变</text>
+              </button>
+              <button class="imm-chip" class:imm-chip-active={HeaderPreset.Value == "conflict"} onClick={() => SelectPreset("conflict")}>
+                <text class={HeaderPreset.Value == "conflict" ? "imm-chip-text-active" : "imm-chip-text"}>双区护眼</text>
               </button>
               <button class="imm-chip" class:imm-chip-active={HeaderPreset.Value == "custom"} onClick={() => SelectPreset("custom")}>
                 <text class={HeaderPreset.Value == "custom" ? "imm-chip-text-active" : "imm-chip-text"}>自定义紫</text>
@@ -155,6 +159,10 @@
 
 .imm-header-gradient {
   background: linear-gradient(90deg, #1D4ED8 0%, #2563EB 50%, #0284C7 100%);
+}
+
+.imm-header-conflict {
+  background: linear-gradient(90deg, #1E3A8A 0%, #2563EB 45%, #E0F2FE 100%);
 }
 
 .imm-header-purple {
@@ -451,9 +459,10 @@
   padding: 0px 10px;
   border-radius: 28px;
   border-width: 1px;
-  border-color: rgba(255, 255, 255, 0.85);
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0px 8px 24px rgba(15, 23, 42, 0.14);
+  border-color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(20px);
+  box-shadow: 0px 8px 24px rgba(15, 23, 42, 0.16);
 }
 
 .imm-dock-item {

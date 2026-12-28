@@ -2,6 +2,7 @@
 @using System;
 @using WowUI.AntDesign.Mobile;
 @using WowUI.Demo.Mobile;
+@using WowUI.Platform.Abstractions;
 
 @component MobileControlsPage(MobileShowcaseApp? App = null) {
   return (
@@ -72,9 +73,34 @@
               Value={Host.ImeInputText.Value}
               Placeholder="Tap to type (English / 中文拼音)..."
               Clearable={true}
+              KeyboardType={TextInputKeyboardType.Search}
+              ImeAction={TextInputActionKind.Search}
               OnChange={HandleImeInputChange}
               OnEnterPress={HandleImeInputSubmit}
             />
+          </div>
+          <div class="action-row">
+            <div class="action-flex">
+              <div class="ime-input-box">
+                <AdmInput
+                  Value={NumericPinText.Value}
+                  Placeholder="Numeric Keypad (0-9)"
+                  Clearable={true}
+                  KeyboardType={TextInputKeyboardType.Number}
+                  OnChange={v => NumericPinText.Value = v}
+                />
+              </div>
+            </div>
+            <div class="action-flex">
+              <div class="ime-input-box">
+                <AdmInput
+                  Value={SecretPinText.Value}
+                  Placeholder="Masked Password"
+                  Password={true}
+                  OnChange={v => SecretPinText.Value = v}
+                />
+              </div>
+            </div>
           </div>
           <text class="telemetry-text">{Host.ImeStatusText.Value}</text>
         </div>

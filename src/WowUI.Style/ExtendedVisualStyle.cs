@@ -334,3 +334,91 @@ public static class CssValueFormatter
     /// <summary>Formats a pre-formatted CSS color string (or falls back to <c>transparent</c> when null/empty).</summary>
     public static string FormatColor(string? color) => string.IsNullOrWhiteSpace(color) ? "transparent" : color.Trim();
 }
+
+/// <summary>
+/// Zero-reflection CSS <c>backdrop-filter</c> / <c>-webkit-backdrop-filter</c> parser supporting
+/// <c>none</c> and <c>blur(&lt;non-negative-length&gt;)</c> (in <c>px</c>, <c>rem</c>, <c>em</c>, or unitless <c>0</c>).
+/// </summary>
+public static class CssBackdropFilterParser
+{
+    /// <summary>Parses a CSS <c>backdrop-filter</c> value into a non-negative logical blur radius in pixels (<c>0</c> for <c>none</c>).</summary>
+    public static bool TryParseBlurPx(
+        ReadOnlySpan<char> raw,
+        out float blurRadiusPx)
+        => TryParseBlurPx(raw, elementFontSize: 14f, rootFontSize: 16f, viewportWidth: 0f, viewportHeight: 0f, out blurRadiusPx);
+
+    /// <summary>Parses a CSS <c>backdrop-filter</c> string into a non-negative logical blur radius in pixels (<c>0</c> for <c>none</c>).</summary>
+    public static bool TryParseBlurPx(
+        string? raw,
+        out float blurRadiusPx)
+        => TryParseBlurPx(raw is not null ? raw.AsSpan() : ReadOnlySpan<char>.Empty, out blurRadiusPx);
+
+    /// <summary>Parses a CSS <c>backdrop-filter</c> value against active font/viewport dimensions.</summary>
+    public static bool TryParseBlurPx(
+        ReadOnlySpan<char> raw,
+        float elementFontSize,
+        float rootFontSize,
+        float viewportWidth,
+        float viewportHeight,
+        out float blurRadiusPx)
+    {
+        blurRadiusPx = 0f;
+        var s = raw.Trim();
+        if (s.IsEmpty)
+        {
+            return false;
+        }
+
+        if (s.Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            blurRadiusPx = 0f;
+            return true;
+        }
+
+        if (s.Length < 6 || !s.StartsWith("blur(", StringComparison.OrdinalIgnoreCase) || s[^1] != ')')
+        {
+            return false;
+        }
+
+        // Verify the opening '(' of blur( closes at the final character (no trailing extra filter tokens).
+        var depth = 0;
+        for (var i = 4; i < s.Length; i++)
+        {
+            if (s[i] == '(') depth++;
+            else if (s[i] == ')')
+            {
+                depth--;
+                if (depth == 0 && i != s.Length - 1)
+                {
+                    return false;
+                }
+            }
+        }
+        if (depth != 0)
+        {
+            return false;
+        }
+
+        var inner = s[5..^1].Trim();
+        if (inner.IsEmpty)
+        {
+            return false;
+        }
+
+        if (!CssLength.TryParse(inner, out var len) || len.IsAuto || len.UsesPercent)
+        {
+            return false;
+        }
+
+        var fs = elementFontSize > 0f ? elementFontSize : 14f;
+        var rfs = rootFontSize > 0f ? rootFontSize : 16f;
+        var ctx = new CssLengthContext(0f, fs, fs, rfs, viewportWidth, viewportHeight);
+        if (!len.TryResolve(in ctx, out var px) || !float.IsFinite(px) || px < 0f)
+        {
+            return false;
+        }
+
+        blurRadiusPx = px;
+        return true;
+    }
+}

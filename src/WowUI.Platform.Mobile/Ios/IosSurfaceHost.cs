@@ -19,6 +19,9 @@ public sealed class IosSurfaceHostOptions
     /// <summary>Initial safe-area insets (defaults to Dynamic Island portrait).</summary>
     public SafeAreaInsets InitialSafeArea { get; init; } = IosSafeAreaObserver.DynamicIslandPortrait;
 
+    /// <summary>Initial display posture and Dynamic Type font scale factor (defaults to flat <c>1.0x</c>).</summary>
+    public MobileDisplayPosture InitialDisplayPosture { get; init; } = MobileDisplayPosture.Default;
+
     /// <summary>Enables 120Hz ProMotion frame rate range on <see cref="IosDisplayLinkPacer"/>.</summary>
     public bool EnableProMotion { get; init; } = true;
 
@@ -238,7 +241,7 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
             BackendBridge = _defaultBackendBridge;
         }
 
-        SafeAreaObserver = new IosSafeAreaObserver(_options.InitialSafeArea);
+        SafeAreaObserver = new IosSafeAreaObserver(_options.InitialSafeArea, _options.InitialDisplayPosture);
         DisplayLink = new IosDisplayLinkPacer(_options.EnableProMotion, _options.TimeProvider);
         ImeBridge = new IosImeBridge(SafeAreaObserver, _options.TextInputResponderAdapter);
         Clipboard = new IosClipboard(_options.ClipboardAdapter);
@@ -261,6 +264,7 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
             SafeAreaObserver.CurrentSafeArea);
 
         SafeAreaObserver.SafeAreaChanged += OnObserverSafeAreaChanged;
+        SafeAreaObserver.DisplayPostureChanged += OnObserverDisplayPostureChanged;
     }
 
     /// <summary>QuartzCore <c>CADisplayLink</c> 60/120Hz ProMotion frame pacer.</summary>
@@ -338,6 +342,12 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
     /// <inheritdoc />
     public MobileOrientation Orientation { get; private set; }
 
+    /// <summary>Latest display posture and Dynamic Type accessibility font scale reported on this iOS host.</summary>
+    public MobileDisplayPosture DisplayPosture => SafeAreaObserver.CurrentDisplayPosture;
+
+    /// <summary>Latest Dynamic Type accessibility font scale reported on this iOS host (defaults to <c>1.0</c>).</summary>
+    public float FontScale => SafeAreaObserver.FontScale;
+
     /// <inheritdoc />
     public WindowMetrics CurrentMetrics { get; private set; }
 
@@ -349,6 +359,9 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
 
     /// <inheritdoc />
     public event Action<SafeAreaInsets>? SafeAreaChanged;
+
+    /// <summary>Raised whenever display posture or Dynamic Type <see cref="FontScale"/> changes.</summary>
+    public event Action<MobileDisplayPosture>? DisplayPostureChanged;
 
     /// <summary>Raised when the initial <c>CAMetalLayer</c> surface becomes active.</summary>
     public event Action? SurfaceCreated;
@@ -668,6 +681,20 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
         }
     }
 
+    /// <summary>Updates display posture and Dynamic Type accessibility font scale metadata.</summary>
+    public void SetDisplayPosture(MobileDisplayPosture posture)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        SafeAreaObserver.UpdateDisplayPosture(posture);
+    }
+
+    /// <summary>Updates iOS Dynamic Type accessibility font scale while preserving current posture metadata.</summary>
+    public void SetFontScale(float fontScale)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        SafeAreaObserver.UpdateFontScale(fontScale);
+    }
+
     /// <summary>Triggers a redraw request for the next active <c>CADisplayLink</c> tick.</summary>
     public void RequestRedraw()
     {
@@ -690,6 +717,14 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
         CurrentMetrics = CurrentMetrics with { SafeArea = merged };
         SafeAreaChanged?.Invoke(merged);
         MetricsChanged?.Invoke(CurrentMetrics);
+    }
+
+    private void OnObserverDisplayPostureChanged(MobileDisplayPosture posture)
+    {
+        if (!_disposed)
+        {
+            DisplayPostureChanged?.Invoke(posture);
+        }
     }
 
     private void UpdateMetricsCore(int physicalWidth, int physicalHeight, float scaleFactor)
@@ -728,6 +763,7 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
 
         _disposed = true;
         SafeAreaObserver.SafeAreaChanged -= OnObserverSafeAreaChanged;
+        SafeAreaObserver.DisplayPostureChanged -= OnObserverDisplayPostureChanged;
 
         DrawableSource?.Dispose();
         DrawableSource = null;

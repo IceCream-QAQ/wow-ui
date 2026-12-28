@@ -1134,6 +1134,12 @@ public static class HotReloadStyleEvaluator
                     else RecordValueDiag("box-shadow", raw, d);
                     break;
 
+                case "backdrop-filter":
+                case "-webkit-backdrop-filter":
+                    if (TryEvaluateBackdropFilter(raw, in token, customTokenResolver, out var backdropBlurPx)) rb.BackdropBlur(backdropBlurPx);
+                    else RecordValueDiag(prop, raw, d);
+                    break;
+
                 case "transform":
                     if (CssTransformParser.TryParse(raw, out var tr))
                     {
@@ -1680,6 +1686,38 @@ public static class HotReloadStyleEvaluator
 
         shadow = new BoxShadowToken(l1, l2, l3, (byte)rawLayers.Count);
         return true;
+    }
+
+    private static bool TryEvaluateBackdropFilter(
+        string raw,
+        in AliasToken token,
+        IHotReloadTokenResolver? customTokenResolver,
+        out float blurRadiusPx)
+    {
+        blurRadiusPx = 0f;
+        var s = raw.Trim();
+        if (s.Length == 0) return false;
+        if (CssBackdropFilterParser.TryParseBlurPx(s, out blurRadiusPx))
+        {
+            return true;
+        }
+        if (s.StartsWith('{') && s.EndsWith('}'))
+        {
+            return TryEvaluateFloat(s, in token, customTokenResolver, out blurRadiusPx) && blurRadiusPx >= 0f;
+        }
+        if (s.Length >= 6 && s.StartsWith("blur(", StringComparison.OrdinalIgnoreCase) && s[^1] == ')')
+        {
+            var inner = s[5..^1].Trim();
+            if (inner.EndsWith("px", StringComparison.OrdinalIgnoreCase))
+            {
+                inner = inner[..^2].Trim();
+            }
+            if (inner.StartsWith('{') && inner.EndsWith('}'))
+            {
+                return TryEvaluateFloat(inner, in token, customTokenResolver, out blurRadiusPx) && blurRadiusPx >= 0f;
+            }
+        }
+        return false;
     }
 
     private static bool TryParseBoxShadowLayer(

@@ -42,4 +42,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="buildTransitive\WowUI.Mobile.targets" Pack="true" PackagePath="buildTransitive\WowUI.Mobile.targets" />
+    <None Include="buildTransitive\WowUI.Mobile.targets" Pack="true" PackagePath="build\WowUI.Mobile.targets" />
+  </ItemGroup>
 </Project>

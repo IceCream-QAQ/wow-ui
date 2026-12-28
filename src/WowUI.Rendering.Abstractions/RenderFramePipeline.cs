@@ -1982,6 +1982,24 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         var isSelfHidden = StyleResolver.IsVisibilityHidden(_arena, node);
         CornerRadii cornerRadii = default;
         var hasCornerRadii = !isSelfHidden && StyleResolver.TryGetComputedCornerRadii(_arena, node, out cornerRadii);
+        var backdropBlurRadius = 0f;
+        var hasBackdropBlur = !isSelfHidden
+            && borderBox.Width > 0f
+            && borderBox.Height > 0f
+            && StyleResolver.TryGetComputedBackdropBlur(_arena, node, out backdropBlurRadius)
+            && backdropBlurRadius > 0.05f;
+        CornerRadii backdropBlurRadii = default;
+        if (hasBackdropBlur)
+        {
+            var baseRadius = MathF.Max(0f, visual.BorderRadius);
+            backdropBlurRadii = hasCornerRadii
+                ? CornerRadii.AllFour(
+                    MathF.Max(0f, cornerRadii.ResolveTopLeft(baseRadius)),
+                    MathF.Max(0f, cornerRadii.ResolveTopRight(baseRadius)),
+                    MathF.Max(0f, cornerRadii.ResolveBottomRight(baseRadius)),
+                    MathF.Max(0f, cornerRadii.ResolveBottomLeft(baseRadius)))
+                : (baseRadius > 0f ? CornerRadii.AllFour(baseRadius, baseRadius, baseRadius, baseRadius) : default);
+        }
 
         BoxShadowEffect[]? explicitShadows = null;
         var hasExplicitShadows = _nodeBoxShadows.Count > 0
@@ -1992,6 +2010,11 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             && StyleResolver.TryGetComputedBoxShadow(_arena, node, out styledShadowToken);
 
         var pushedSaveLayer = includeSelfCompositorState && visual.Opacity < 0.999f;
+        if (pushedSaveLayer && hasBackdropBlur)
+        {
+            // Sample and blur the live parent backdrop BEFORE entering the isolated transparent SaveLayer.
+            target.DrawBackdropBlurRRect(borderBox, backdropBlurRadii, backdropBlurRadius, Math.Clamp(visual.Opacity, 0f, 1f));
+        }
         if (pushedSaveLayer)
         {
             var saveLayerBounds = ComputeSaveLayerBounds(
@@ -2028,6 +2051,12 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                     target.DrawBoxShadow(borderBox, visual.BorderRadius, in styledLayers[i]);
                 }
             }
+        }
+
+        // 1b. Real-time backdrop blur (CSS backdrop-filter: blur(<px>), painted behind element's own translucent background)
+        if (hasBackdropBlur && !pushedSaveLayer)
+        {
+            target.DrawBackdropBlurRRect(borderBox, backdropBlurRadii, backdropBlurRadius);
         }
 
         // 2. Solid background color (paints underneath gradient if gradient has translucent stops)

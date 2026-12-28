@@ -87,6 +87,8 @@ public static class CssPropertyCatalog
         "outline-offset",
         "opacity",
         "box-shadow",
+        "backdrop-filter",
+        "-webkit-backdrop-filter",
         "transform",
         "transform-origin",
         "transition",
@@ -623,6 +625,11 @@ public static class CssPropertyCatalog
                 return TryMapTextOverflow(raw, out _) ? null : "expected 'clip' or 'ellipsis'.";
             case "box-shadow":
                 return TryParseBoxShadow(raw, out _, out _) ? null : "expected 'none' or 1-3 '<offset-x> <offset-y> [blur [spread]] [color] [inset]' layers.";
+            case "backdrop-filter":
+            case "-webkit-backdrop-filter":
+                return TryParseBackdropFilterBlur(raw, out _, out _)
+                    ? null
+                    : "expected 'none' or 'blur(<non-negative-length>)' (e.g. 'blur(16px)').";
             case "transform":
                 return TryParseTransform(raw, out _) ? null : "expected 'none' or one or more 2D transform functions (translate*, scale*, rotate, skew*, matrix).";
             case "transform-origin":
@@ -797,6 +804,112 @@ public static class CssPropertyCatalog
         if (string.Equals(raw, "ellipsis", StringComparison.OrdinalIgnoreCase)) { enumExpr = "global::WowUI.Style.CssTextOverflow.Ellipsis"; return true; }
         enumExpr = string.Empty;
         return false;
+    }
+
+    /// <summary>
+    /// Parses and validates a CSS <c>backdrop-filter</c> / <c>-webkit-backdrop-filter</c> value
+    /// (<c>none</c>, <c>blur(&lt;non-negative-length&gt;)</c>, or dynamic <c>{expr}</c> / <c>blur({expr}px)</c>).
+    /// Rejects negative radii, percentages, empty <c>blur()</c>, unitless non-zero numbers, and unsupported filter functions.
+    /// </summary>
+    public static bool TryParseBackdropFilterBlur(string? raw, out float staticBlurPx, out string? dynamicCSharpExpr)
+    {
+        staticBlurPx = 0f;
+        dynamicCSharpExpr = null;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var s = raw!.Trim();
+        if (string.Equals(s, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            staticBlurPx = 0f;
+            return true;
+        }
+
+        if (IsSingleBraceExpression(s))
+        {
+            var expr = UnwrapBraces(s);
+            if (expr.Length == 0)
+            {
+                return false;
+            }
+            dynamicCSharpExpr = expr;
+            return true;
+        }
+
+        if (s.Length < 6 || !s.StartsWith("blur(", StringComparison.OrdinalIgnoreCase) || s[s.Length - 1] != ')')
+        {
+            return false;
+        }
+
+        var depth = 0;
+        for (var i = 4; i < s.Length; i++)
+        {
+            var ch = s[i];
+            if (ch == '(') depth++;
+            else if (ch == ')')
+            {
+                depth--;
+                if (depth == 0 && i != s.Length - 1)
+                {
+                    return false;
+                }
+            }
+        }
+        if (depth != 0)
+        {
+            return false;
+        }
+
+        var inner = s.Substring(5, s.Length - 6).Trim();
+        if (inner.Length == 0)
+        {
+            return false;
+        }
+
+        if (IsSingleBraceExpression(inner))
+        {
+            var expr = UnwrapBraces(inner);
+            if (expr.Length == 0) return false;
+            dynamicCSharpExpr = expr;
+            return true;
+        }
+
+        if (inner.Length > 2 && inner.EndsWith("px", StringComparison.OrdinalIgnoreCase))
+        {
+            var beforePx = inner.Substring(0, inner.Length - 2).Trim();
+            if (IsSingleBraceExpression(beforePx))
+            {
+                var expr = UnwrapBraces(beforePx);
+                if (expr.Length == 0) return false;
+                dynamicCSharpExpr = expr;
+                return true;
+            }
+        }
+
+        if (!CssValueParser.TryParseLength(inner, out var parsed))
+        {
+            return false;
+        }
+
+        switch (parsed.Kind)
+        {
+            case ParsedCssLengthKind.Px:
+                if (parsed.Px < 0f) return false;
+                staticBlurPx = parsed.Px;
+                return true;
+            case ParsedCssLengthKind.Rem:
+                if (parsed.Rem < 0f) return false;
+                staticBlurPx = parsed.Rem * 16f;
+                return true;
+            case ParsedCssLengthKind.Em:
+                if (parsed.Em < 0f) return false;
+                staticBlurPx = parsed.Em * 14f;
+                return true;
+            default:
+                return false;
+        }
     }
 
     /// <summary>Returns <see langword="true"/> when <paramref name="raw"/> starts with a CSS linear/radial gradient function.</summary>

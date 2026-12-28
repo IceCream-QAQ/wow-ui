@@ -1,0 +1,56 @@
+<Project Condition="'$(_WowUiMobileTargetsImported)' != 'true'">
+  <PropertyGroup>
+    <_WowUiMobileTargetsImported>true</_WowUiMobileTargetsImported>
+
+    <!-- Automatically archive unstripped Android NativeAOT debug symbol sidecars (*.so.dbg / *.dbg)
+         into $(PublishDir)symbols\ during PublishAot builds for production llvm-addr2line crash symbolication.
+         Opt out via <WowUIArchiveNativeSymbols>false</WowUIArchiveNativeSymbols>. -->
+    <WowUIArchiveNativeSymbols Condition="'$(WowUIArchiveNativeSymbols)' == ''">true</WowUIArchiveNativeSymbols>
+  </PropertyGroup>
+
+  <Target Name="_WowUiArchiveAndroidNativeAotSymbols"
+          AfterTargets="_AndroidLinkNativeAotSharedLibrary;LinkNative;Publish"
+          Condition="'$(WowUIArchiveNativeSymbols)' != 'false'
+                 and '$(PublishAot)' == 'true'
+                 and ('$(AndroidApplication)' == 'true' or ($(TargetFramework.Contains('-android')) and '$(OutputType)' == 'Exe'))">
+    <PropertyGroup>
+      <_WowUiSymbolsBasePublishDir Condition="'$(PublishDir)' != ''">$(PublishDir)</_WowUiSymbolsBasePublishDir>
+      <_WowUiSymbolsBasePublishDir Condition="'$(_WowUiSymbolsBasePublishDir)' == '' and '$(OutputPath)' != ''">$(OutputPath)publish\</_WowUiSymbolsBasePublishDir>
+      <_WowUiSymbolsArchiveDir Condition="'$(WowUINativeSymbolsArchiveDir)' != ''">$([MSBuild]::EnsureTrailingSlash('$(WowUINativeSymbolsArchiveDir)'))</_WowUiSymbolsArchiveDir>
+      <_WowUiSymbolsArchiveDir Condition="'$(_WowUiSymbolsArchiveDir)' == '' and '$(_WowUiSymbolsBasePublishDir)' != ''">$([MSBuild]::EnsureTrailingSlash('$(_WowUiSymbolsBasePublishDir)'))symbols\</_WowUiSymbolsArchiveDir>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(_WowUiSymbolsArchiveDir)' != ''">
+      <_WowUiCandidateNativeSymbol Include="$(NativeOutputPath)*.dbg.so" Condition="'$(NativeOutputPath)' != '' and Exists('$(NativeOutputPath)')" />
+      <_WowUiCandidateNativeSymbol Include="$(NativeOutputPath)*.so.dbg" Condition="'$(NativeOutputPath)' != '' and Exists('$(NativeOutputPath)')" />
+      <_WowUiCandidateNativeSymbol Include="$(NativeOutputPath)*.dbg" Condition="'$(NativeOutputPath)' != '' and Exists('$(NativeOutputPath)')" />
+      <_WowUiCandidateNativeSymbol Include="$(OutDir)native\*.dbg.so" Condition="'$(OutDir)' != '' and Exists('$(OutDir)native\')" />
+      <_WowUiCandidateNativeSymbol Include="$(OutDir)native\*.so.dbg" Condition="'$(OutDir)' != '' and Exists('$(OutDir)native\')" />
+      <_WowUiCandidateNativeSymbol Include="$(NativeIntermediateOutputPath)*.dbg.so" Condition="'$(NativeIntermediateOutputPath)' != '' and Exists('$(NativeIntermediateOutputPath)')" />
+      <_WowUiCandidateNativeSymbol Include="$(NativeIntermediateOutputPath)*.so.dbg" Condition="'$(NativeIntermediateOutputPath)' != '' and Exists('$(NativeIntermediateOutputPath)')" />
+      <_WowUiCandidateNativeSymbol Include="$(NativeIntermediateOutputPath)*.dbg" Condition="'$(NativeIntermediateOutputPath)' != '' and Exists('$(NativeIntermediateOutputPath)')" />
+      <_WowUiCandidateNativeSymbol Include="$(IntermediateOutputPath)**\*.dbg.so"
+                                   Exclude="$(IntermediateOutputPath)**\publish\**\*.dbg.so"
+                                   Condition="'$(IntermediateOutputPath)' != '' and Exists('$(IntermediateOutputPath)')" />
+      <_WowUiCandidateNativeSymbol Include="$(IntermediateOutputPath)**\*.so.dbg"
+                                   Exclude="$(IntermediateOutputPath)**\publish\**\*.so.dbg"
+                                   Condition="'$(IntermediateOutputPath)' != '' and Exists('$(IntermediateOutputPath)')" />
+      <_WowUiCandidateNativeSymbol Include="$(IntermediateOutputPath)**\*.dbg"
+                                   Exclude="$(IntermediateOutputPath)**\publish\**\*.dbg;$(IntermediateOutputPath)**\*.so.dbg"
+                                   Condition="'$(IntermediateOutputPath)' != '' and Exists('$(IntermediateOutputPath)')" />
+      <_WowUiUniqueNativeSymbol Include="@(_WowUiCandidateNativeSymbol->Distinct())" />
+    </ItemGroup>
+
+    <MakeDir Directories="$(_WowUiSymbolsArchiveDir)"
+             Condition="'$(_WowUiSymbolsArchiveDir)' != '' and '@(_WowUiUniqueNativeSymbol)' != ''" />
+
+    <Copy SourceFiles="@(_WowUiUniqueNativeSymbol)"
+          DestinationFolder="$(_WowUiSymbolsArchiveDir)"
+          SkipUnchangedFiles="true"
+          OverwriteReadOnlyFiles="true"
+          Condition="'$(_WowUiSymbolsArchiveDir)' != '' and '@(_WowUiUniqueNativeSymbol)' != ''">
+      <Output TaskParameter="CopiedFiles" ItemName="_WowUiArchivedNativeSymbols" />
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+</Project>

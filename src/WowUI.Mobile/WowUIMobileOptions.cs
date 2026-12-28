@@ -59,8 +59,33 @@ public sealed class WowUIMobileOptions
     public bool EnableOverscrollBounce { get; set; } = true;
 
     /// <summary>
-    /// Top status-bar and bottom gesture/navigation-bar safe-area coloring, immersive penetration, and OS icon contrast policy.
+    /// Top status-bar, bottom gesture/navigation-bar, and landscape left/right safe-area coloring, immersive penetration,
+    /// automatic contrast scrim, and OS icon contrast policy.
     /// Defaults to <see cref="MobileSystemBarsStyle.Auto"/> (zero-config edge color sampling + automatic WCAG luminance icon contrast).
     /// </summary>
     public MobileSystemBarsStyle SystemBars { get; set; } = MobileSystemBarsStyle.Auto;
+
+    /// <summary>
+    /// Synchronizes OS accessibility text scaling (Android <c>Configuration.FontScale</c> and iOS <c>UIFontMetrics</c> Dynamic Type)
+    /// into root <c>font-size</c> (<c>16px * clampedScale</c>) and <c>rem</c> <see cref="WowUI.Layout.LayoutLength"/> resolution.
+    /// Default <see langword="true"/>.
+    /// </summary>
+    public bool EnableSystemFontScale { get; set; } = true;
+
+    /// <summary>
+    /// Upper clamp bound applied to OS accessibility <c>FontScale</c> when <see cref="EnableSystemFontScale"/> is enabled,
+    /// preventing extreme accessibility multipliers from breaking compact mobile chrome layouts. Default <c>1.35</c>.
+    /// </summary>
+    public float MaxFontScale { get; set; } = 1.35f;
+
+    /// <summary>
+    /// Optional host-side smooth keyboard height interpolator for platforms that report discrete keyboard height jumps
+    /// rather than per-frame native <c>WindowInsetsAnimation</c> callbacks. Default <see langword="false"/>.
+    /// </summary>
+    public bool EnableKeyboardHeightSmoothing { get; set; }
+
+    /// <summary>
+    /// Interpolation duration in milliseconds used when <see cref="EnableKeyboardHeightSmoothing"/> is enabled. Default <c>220ms</c>.
+    /// </summary>
+    public float KeyboardSmoothingDurationMs { get; set; } = 220f;
 }

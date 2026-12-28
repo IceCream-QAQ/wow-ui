@@ -205,6 +205,7 @@ public sealed class StyleDeclaration
     private const ulong Bit2TransformMatrix = 1UL << 53;
     private const ulong Bit2LetterSpacingLength = 1UL << 54;
     private const ulong Bit2OutlineOffsetLength = 1UL << 55;
+    private const ulong Bit2BackdropBlurRadius = 1UL << 56;
 
     private const ulong LayoutGroupMask2 =
         Bit2PaddingTop | Bit2PaddingRight | Bit2PaddingBottom | Bit2PaddingLeft |
@@ -222,7 +223,7 @@ public sealed class StyleDeclaration
         Bit2Visibility | Bit2PointerEvents | Bit2Cursor |
         Bit2OutlineWidth | Bit2OutlineStyle | Bit2OutlineColor | Bit2OutlineOffset |
         Bit2BorderTopLeftRadius | Bit2BorderTopRightRadius | Bit2BorderBottomRightRadius | Bit2BorderBottomLeftRadius |
-        Bit2TransformMatrix | Bit2LetterSpacingLength | Bit2OutlineOffsetLength;
+        Bit2TransformMatrix | Bit2LetterSpacingLength | Bit2OutlineOffsetLength | Bit2BackdropBlurRadius;
 
     private const ulong MotionGroupMask2 = Bit2TransitionLonghand | Bit2AnimationLonghand;
 
@@ -320,6 +321,7 @@ public sealed class StyleDeclaration
         public Optional<float> _borderTopRightRadius;
         public Optional<float> _borderBottomRightRadius;
         public Optional<float> _borderBottomLeftRadius;
+        public Optional<float> _backdropBlurRadius;
         public Dictionary<string, string>? _customProperties;
         public List<(string Property, string RawValue)>? _varBindings;
 
@@ -430,6 +432,7 @@ public sealed class StyleDeclaration
             _borderTopRightRadius = source._borderTopRightRadius;
             _borderBottomRightRadius = source._borderBottomRightRadius;
             _borderBottomLeftRadius = source._borderBottomLeftRadius;
+            _backdropBlurRadius = source._backdropBlurRadius;
             _customProperties = source._customProperties is not null
                 ? new Dictionary<string, string>(source._customProperties, StringComparer.Ordinal)
                 : null;
@@ -974,6 +977,13 @@ public sealed class StyleDeclaration
     {
         get => _ext is not null ? _ext._borderBottomLeftRadius : Optional<float>.None;
         set { if (value.HasValue) (_ext ??= new ExtendedFields())._borderBottomLeftRadius = value; else if (_ext is not null) _ext._borderBottomLeftRadius = default; UpdateMask2(Bit2BorderBottomLeftRadius, value.HasValue); }
+    }
+
+    /// <summary>Non-inherited CSS <c>backdrop-filter: blur(&lt;px&gt;)</c> blur radius in logical pixels (<c>0</c> = <c>none</c>).</summary>
+    public Optional<float> BackdropBlurRadius
+    {
+        get => _ext is not null ? _ext._backdropBlurRadius : Optional<float>.None;
+        set { if (value.HasValue) (_ext ??= new ExtendedFields())._backdropBlurRadius = value; else if (_ext is not null) _ext._backdropBlurRadius = default; UpdateMask2(Bit2BackdropBlurRadius, value.HasValue); }
     }
 
     internal bool HasCustomPropsOrVars => (_setMask2 & Bit2CustomPropsOrVars) != 0UL;
@@ -1729,6 +1739,11 @@ public sealed class StyleDeclaration
                 if ((mask2 & Bit2OutlineColor) != 0UL) target.Outline = target.Outline with { ColorRgba = ext._outlineColor.Value.Packed };
                 if ((mask2 & Bit2OutlineOffset) != 0UL) { target.Outline = target.Outline with { Offset = ext._outlineOffset.Value }; pending.HasOutlineOffset = false; }
                 else if ((mask2 & Bit2OutlineOffsetLength) != 0UL) { pending.OutlineOffset = ext._outlineOffsetLength.Value; pending.HasOutlineOffset = true; pending.HasAny = true; pending.Deps |= PendingLengthValues.TrackDeps(ext._outlineOffsetLength.Value); }
+                if ((mask2 & Bit2BackdropBlurRadius) != 0UL)
+                {
+                    var blurVal = ext._backdropBlurRadius.Value;
+                    target.BackdropBlurRadius = float.IsFinite(blurVal) && blurVal > 0f ? blurVal : 0f;
+                }
             }
         }
     }
@@ -2606,6 +2621,33 @@ public sealed class StyleSheetBuilder(ushort scopeId, uint themeHash = 0)
         public RuleBuilder AnimationPlayState(AnimationPlayState playState) { _decl.AnimationPlayState = playState; return this; }
         public RuleBuilder BoxShadow(BoxShadowToken shadow) { _decl.BoxShadow = shadow; return this; }
         public RuleBuilder BoxShadow(BoxShadowLayer layer) { _decl.BoxShadow = new BoxShadowToken(layer, LayerCount: 1); return this; }
+
+        /// <summary>Sets CSS <c>backdrop-filter: blur(&lt;px&gt;)</c> radius in logical pixels (<c>0</c> for <c>none</c>).</summary>
+        public RuleBuilder BackdropBlur(float radiusPx)
+        {
+            _decl.BackdropBlurRadius = float.IsFinite(radiusPx) && radiusPx > 0f ? radiusPx : 0f;
+            return this;
+        }
+
+        /// <summary>Clears CSS <c>backdrop-filter</c> (<c>backdrop-filter: none</c>).</summary>
+        public RuleBuilder BackdropFilterNone()
+        {
+            _decl.BackdropBlurRadius = 0f;
+            return this;
+        }
+
+        /// <summary>Sets CSS <c>backdrop-filter: blur(&lt;px&gt;)</c> radius in logical pixels.</summary>
+        public RuleBuilder BackdropFilter(float radiusPx) => BackdropBlur(radiusPx);
+
+        /// <summary>Parses and applies a CSS <c>backdrop-filter</c> expression (<c>blur(&lt;px&gt;)</c> or <c>none</c>).</summary>
+        public RuleBuilder BackdropFilter(string? cssBackdropFilter)
+        {
+            if (CssBackdropFilterParser.TryParseBlurPx(cssBackdropFilter, out var px))
+            {
+                _decl.BackdropBlurRadius = px;
+            }
+            return this;
+        }
         public RuleBuilder JustifyCenter() { _decl.JustifyContent = 1; return this; }
         public RuleBuilder JustifyContent(byte value) { _decl.JustifyContent = value; return this; }
         public RuleBuilder AlignCenter() { _decl.AlignItems = 2; return this; }
@@ -5376,6 +5418,15 @@ public static class StyleResolver
         return false;
     }
 
+    /// <summary>Zero-allocation lookup returning the node's computed CSS <c>backdrop-filter: blur(&lt;px&gt;)</c> radius when active (<c>&gt; 0.05px</c>).</summary>
+    public static bool TryGetComputedBackdropBlur(NodeArena arena, NodeId node, out float blurRadiusPx)
+    {
+        if (ArenaStyleState.TryGet(arena, out var state) && state is not null)
+            return state.TryGetComputedBackdropBlur(node, out blurRadiusPx);
+        blurRadiusPx = 0f;
+        return false;
+    }
+
     /// <summary>Zero-allocation lookup returning a visible CSS <c>outline</c> token when set on <paramref name="node"/>.</summary>
     public static bool TryGetComputedOutline(NodeArena arena, NodeId node, out OutlineStyleToken outline)
     {
@@ -5778,7 +5829,7 @@ public static class StyleResolver
         {
             impact |= StyleChangeImpact.PaintOnly;
         }
-        if (previous.CornerRadii != next.CornerRadii || previous.Outline != next.Outline || previous.Visibility != next.Visibility || previous.TextShadow != next.TextShadow)
+        if (previous.CornerRadii != next.CornerRadii || previous.Outline != next.Outline || previous.Visibility != next.Visibility || previous.TextShadow != next.TextShadow || previous.BackdropBlurRadius != next.BackdropBlurRadius)
         {
             if (next.Visibility == CssVisibility.Hidden) arenaState.MarkVisibilityHiddenPresent();
             impact |= StyleChangeImpact.PaintOnly;

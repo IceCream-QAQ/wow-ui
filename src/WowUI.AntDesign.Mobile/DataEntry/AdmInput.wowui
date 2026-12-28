@@ -1,6 +1,7 @@
 @namespace WowUI.AntDesign.Mobile;
 @inherits AdmWowComponentBase;
 @using System;
+@using WowUI.Platform.Abstractions;
 
 @component AdmInput(
   string Value = "",
@@ -8,7 +9,10 @@
   bool Clearable = false,
   bool ReadOnly = false,
   bool Disabled = false,
+  bool Password = false,
   AdmInputType Type = AdmInputType.Text,
+  TextInputKeyboardType KeyboardType = TextInputKeyboardType.Default,
+  TextInputActionKind ImeAction = TextInputActionKind.Default,
   int? MaxLength = null,
   Action<string>? OnChange = null,
   Action? OnClear = null,

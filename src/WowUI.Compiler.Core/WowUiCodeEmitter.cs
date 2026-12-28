@@ -1189,6 +1189,7 @@ public static class WowUiCodeEmitter
         public bool NeedsExtLayoutStyleHelper { get; set; }
         public bool NeedsFontFamilyStyleHelper { get; set; }
         public bool NeedsDirectionStyleHelper { get; set; }
+        public bool NeedsBackdropFilterStyleHelper { get; set; }
         public bool NeedsUntrackedHelper { get; set; }
         public bool NeedsInpcHelper { get; set; }
         public List<LoopBinding> LoopScopes { get; } = [];
@@ -1686,6 +1687,14 @@ public static class WowUiCodeEmitter
             {
                 AppendLf(sb, "    private static void __SetStyleDirection(StyleDeclaration d, global::WowUI.Core.LayoutDirection dir) { d.Direction = dir; }");
                 AppendLf(sb, "    private static void __SetStyleDirection(StyleDeclaration d, string? dir) { if (string.Equals(dir, \"rtl\", global::System.StringComparison.OrdinalIgnoreCase)) d.Direction = global::WowUI.Core.LayoutDirection.Rtl; else if (string.Equals(dir, \"ltr\", global::System.StringComparison.OrdinalIgnoreCase)) d.Direction = global::WowUI.Core.LayoutDirection.Ltr; else d.Direction = Optional<global::WowUI.Core.LayoutDirection>.None; }");
+            }
+            if (emitCtx.NeedsBackdropFilterStyleHelper)
+            {
+                AppendLf(sb, "    private static void __SetStyleBackdropFilter(StyleDeclaration d, float blurPx) { d.BackdropBlurRadius = blurPx > 0f ? blurPx : 0f; }");
+                AppendLf(sb, "    private static void __SetStyleBackdropFilter(StyleDeclaration d, int blurPx) { d.BackdropBlurRadius = blurPx > 0 ? (float)blurPx : 0f; }");
+                AppendLf(sb, "    private static void __SetStyleBackdropFilter(StyleDeclaration d, double blurPx) { d.BackdropBlurRadius = blurPx > 0.0 ? (float)blurPx : 0f; }");
+                AppendLf(sb, "    private static void __SetStyleBackdropFilter(StyleDeclaration d, CssLength len) { d.BackdropBlurRadius = len.Unit == CssLengthUnit.Px && len.PxValue > 0f ? len.PxValue : 0f; }");
+                AppendLf(sb, "    private static void __SetStyleBackdropFilter(StyleDeclaration d, string? raw) { if (string.IsNullOrWhiteSpace(raw)) { d.BackdropBlurRadius = Optional<float>.None; } else if (global::WowUI.Style.CssBackdropFilterParser.TryParseBlurPx(raw, out var px)) { d.BackdropBlurRadius = px; } else { var t = raw.Trim(); if (t.EndsWith(\"px\", global::System.StringComparison.OrdinalIgnoreCase)) t = t.Substring(0, t.Length - 2).Trim(); if (float.TryParse(t, global::System.Globalization.NumberStyles.Float, global::System.Globalization.CultureInfo.InvariantCulture, out var num) && num >= 0f) d.BackdropBlurRadius = num; } }");
             }
         }
 
@@ -3819,7 +3828,7 @@ public static class WowUiCodeEmitter
                      "color" or "borderradius" or "fontsize" or "fontfamily" or
                      "direction" or "bordercolor" or "borderwidth" or "padding" or
                      "margin" or "gap" or "scalex" or "scaley" or
-                     "rotate" or "rotation" or "flexgrow")
+                     "rotate" or "rotation" or "flexgrow" or "backdropfilter")
             {
                 if (norm == "fontfamily")
                 {
@@ -3832,6 +3841,10 @@ public static class WowUiCodeEmitter
                 else if (norm == "flexgrow")
                 {
                     emitCtx.NeedsFlexGrowStyleHelper = true;
+                }
+                else if (norm == "backdropfilter")
+                {
+                    emitCtx.NeedsBackdropFilterStyleHelper = true;
                 }
                 layoutOrPaint.Add((norm, b.RawVal, b.Span));
             }
@@ -3977,6 +3990,7 @@ public static class WowUiCodeEmitter
                 "borderradius" => "__SetStyleBorderRadius",
                 "fontfamily" => "__SetStyleFontFamily",
                 "direction" => "__SetStyleDirection",
+                "backdropfilter" => "__SetStyleBackdropFilter",
                 _ => "__SetStyleFontSize"
             };
 
@@ -4014,11 +4028,13 @@ public static class WowUiCodeEmitter
                     ? ToFontFamilyExpr(trimmed)
                     : norm == "direction"
                         ? ToDirectionExpr(trimmed)
-                        : (norm is "background" or "backgroundcolor" or "color" or "bordercolor")
-                            ? ToColorExpr(trimmed)
-                            : (norm is "scalex" or "scaley" or "rotate" or "rotation" or "borderwidth" or "padding" or "margin" or "flexgrow")
-                                ? ToFloatExpr(trimmed)
-                                : ToLengthExpr(trimmed);
+                        : norm == "backdropfilter"
+                            ? ToBackdropFilterExpr(trimmed)
+                            : (norm is "background" or "backgroundcolor" or "color" or "bordercolor")
+                                ? ToColorExpr(trimmed)
+                                : (norm is "scalex" or "scaley" or "rotate" or "rotation" or "borderwidth" or "padding" or "margin" or "flexgrow")
+                                    ? ToFloatExpr(trimmed)
+                                    : ToLengthExpr(trimmed);
                 sb.Append(indent).Append(helperMethod).Append('(').Append(stVar).Append(", ").Append(literalExpr).Append(");\n");
                 hasStaticOnly = true;
             }
@@ -4131,6 +4147,7 @@ public static class WowUiCodeEmitter
         if (lower == "max-width") return "maxwidth";
         if (lower == "min-height") return "minheight";
         if (lower == "max-height") return "maxheight";
+        if (lower is "backdrop-filter" or "backdropfilter" or "-webkit-backdrop-filter" or "webkitbackdropfilter") return "backdropfilter";
         return lower;
     }
 
@@ -4147,7 +4164,7 @@ public static class WowUiCodeEmitter
             or "color" or "borderradius" or "fontsize" or "fontfamily"
             or "direction" or "bordercolor" or "borderwidth" or "padding"
             or "margin" or "gap" or "scalex" or "scaley" or "rotate" or "rotation"
-            or "flexgrow"
+            or "flexgrow" or "backdropfilter"
             || IsExtLayoutStyleBindingKey(norm);
     }
 
@@ -4168,7 +4185,7 @@ public static class WowUiCodeEmitter
                     {
                         diagnostics.Add(new WowDiagnostic(
                             "WOW033",
-                            $"Unsupported inline style binding 'style:{key}' on '<{elem.Tag}>' will be ignored. Supported keys include width, height, flexGrow, flexShrink, left, top, right, bottom, minWidth, maxWidth, minHeight, maxHeight, background, color, borderRadius, borderColor, borderWidth, padding, margin, gap, fontSize, fontFamily, direction, opacity, translateX, translateY, scaleX, scaleY, and rotate.",
+                            $"Unsupported inline style binding 'style:{key}' on '<{elem.Tag}>' will be ignored. Supported keys include width, height, flexGrow, flexShrink, left, top, right, bottom, minWidth, maxWidth, minHeight, maxHeight, background, color, borderRadius, borderColor, borderWidth, padding, margin, gap, fontSize, fontFamily, direction, backdropFilter, opacity, translateX, translateY, scaleX, scaleY, and rotate.",
                             WowDiagnosticSeverity.Warning,
                             attr.NameSpan.IsEmpty ? attr.Span : attr.NameSpan));
                     }
@@ -5427,6 +5444,24 @@ public static class WowUiCodeEmitter
                     else
                     {
                         declSb.Append(".BoxShadow(").Append(shadowExpr).Append(')');
+                    }
+                }
+            }
+            else if (p is "backdrop-filter" or "-webkit-backdrop-filter")
+            {
+                if (CssPropertyCatalog.TryParseBackdropFilterBlur(v, out var blurPx, out var dynBlurExpr))
+                {
+                    if (dynBlurExpr != null)
+                    {
+                        AppendCssCall(declSb, ".BackdropFilter(", ruleFilePath, v, dynBlurExpr, d.ValueSpan);
+                    }
+                    else if (blurPx <= 0f)
+                    {
+                        declSb.Append(".BackdropFilterNone()");
+                    }
+                    else
+                    {
+                        declSb.Append(".BackdropBlur(").Append(FormatFloat(blurPx)).Append(')');
                     }
                 }
             }
@@ -7015,6 +7050,15 @@ public static class WowUiCodeEmitter
         if (CssPropertyCatalog.TryMapDirection(raw, out var enumExpr))
             return enumExpr;
         return $"\"{EscapeString(raw.Trim().Trim('"', '\''))}\"";
+    }
+
+    private static string ToBackdropFilterExpr(string raw)
+    {
+        if (CssPropertyCatalog.TryParseBackdropFilterBlur(raw, out var blurPx, out var dynExpr))
+        {
+            return dynExpr ?? FormatFloat(blurPx);
+        }
+        return ToFloatExpr(raw);
     }
 
     private static string ToFontWeightExpr(string raw)

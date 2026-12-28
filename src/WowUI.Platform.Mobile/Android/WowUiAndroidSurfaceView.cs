@@ -10,6 +10,7 @@ using Android.Views.Accessibility;
 using Android.Views.InputMethods;
 using Java.Lang;
 using WowUI.Core;
+using WowUI.Platform.Abstractions;
 using Action = System.Action;
 using AndroidA11yAction = Android.Views.Accessibility.Action;
 
@@ -83,20 +84,105 @@ public sealed class WowUiAndroidSurfaceView : SurfaceView, IAndroidImePlatformAd
     /// <inheritdoc />
     public override IInputConnection? OnCreateInputConnection(EditorInfo? outAttrs)
     {
-        if (_disposed || !_imeBridge.IsTextInputActive)
+        if (_disposed || !_imeBridge.IsTextInputActive || _imeBridge.ActiveOptions.IsReadOnly)
         {
             return null;
         }
 
         if (outAttrs is not null)
         {
-            outAttrs.InputType = InputTypes.ClassText | InputTypes.TextVariationNormal;
-            outAttrs.ImeOptions = ImeFlags.NoExtractUi | ImeFlags.NoFullscreen | (ImeFlags)ImeAction.Done;
-            outAttrs.InitialSelStart = _imeBridge.SelectionStart;
-            outAttrs.InitialSelEnd = _imeBridge.SelectionEnd;
+            ApplyEditorInfo(_imeBridge.ActiveOptions, _imeBridge.SelectionStart, _imeBridge.SelectionEnd, outAttrs);
         }
 
         return new WowUiInputConnection(this, _imeBridge, _onInputDelivered);
+    }
+
+    private static void ApplyEditorInfo(TextInputOptions options, int selectionStart, int selectionEnd, EditorInfo outAttrs)
+    {
+        var noPersonalizedLearning = false;
+        var isMultiline = false;
+        InputTypes inputType;
+
+        switch (options.KeyboardType)
+        {
+            case TextInputKeyboardType.Number:
+                inputType = InputTypes.ClassNumber;
+                break;
+
+            case TextInputKeyboardType.Decimal:
+                inputType = InputTypes.ClassNumber | InputTypes.NumberFlagDecimal | InputTypes.NumberFlagSigned;
+                break;
+
+            case TextInputKeyboardType.Phone:
+                inputType = InputTypes.ClassPhone;
+                break;
+
+            case TextInputKeyboardType.Email:
+                inputType = InputTypes.ClassText | InputTypes.TextVariationEmailAddress | InputTypes.TextFlagNoSuggestions;
+                break;
+
+            case TextInputKeyboardType.Url:
+                inputType = InputTypes.ClassText | InputTypes.TextVariationUri | InputTypes.TextFlagNoSuggestions;
+                break;
+
+            case TextInputKeyboardType.Password:
+                inputType = InputTypes.ClassText | InputTypes.TextVariationPassword | InputTypes.TextFlagNoSuggestions;
+                noPersonalizedLearning = true;
+                break;
+
+            case TextInputKeyboardType.VisiblePassword:
+                inputType = InputTypes.ClassText | InputTypes.TextVariationVisiblePassword | InputTypes.TextFlagNoSuggestions;
+                noPersonalizedLearning = true;
+                break;
+
+            case TextInputKeyboardType.Multiline:
+                inputType = InputTypes.ClassText | InputTypes.TextFlagMultiLine;
+                isMultiline = true;
+                if (options.AutoCapitalize)
+                {
+                    inputType |= InputTypes.TextFlagCapSentences;
+                }
+                inputType |= options.AutoCorrect ? InputTypes.TextFlagAutoCorrect : InputTypes.TextFlagNoSuggestions;
+                break;
+
+            case TextInputKeyboardType.Search:
+            case TextInputKeyboardType.Text:
+            case TextInputKeyboardType.Default:
+            default:
+                inputType = InputTypes.ClassText | InputTypes.TextVariationNormal;
+                if (options.AutoCapitalize)
+                {
+                    inputType |= InputTypes.TextFlagCapSentences;
+                }
+                inputType |= options.AutoCorrect ? InputTypes.TextFlagAutoCorrect : InputTypes.TextFlagNoSuggestions;
+                break;
+        }
+
+        var effectiveAction = options.EffectiveAction;
+        var imeAction = effectiveAction switch
+        {
+            TextInputActionKind.Go => ImeAction.Go,
+            TextInputActionKind.Search => ImeAction.Search,
+            TextInputActionKind.Send => ImeAction.Send,
+            TextInputActionKind.Next => ImeAction.Next,
+            TextInputActionKind.NewLine => ImeAction.None,
+            _ => ImeAction.Done
+        };
+
+        var imeOptions = ImeFlags.NoExtractUi | ImeFlags.NoFullscreen | (ImeFlags)imeAction;
+        if (noPersonalizedLearning && OperatingSystem.IsAndroidVersionAtLeast(26))
+        {
+            imeOptions |= ImeFlags.NoPersonalizedLearning;
+        }
+        if (isMultiline && effectiveAction == TextInputActionKind.NewLine)
+        {
+            imeOptions |= ImeFlags.NoEnterAction;
+        }
+
+        outAttrs.InputType = inputType;
+        outAttrs.ImeOptions = imeOptions;
+        outAttrs.InitialSelStart = selectionStart;
+        outAttrs.InitialSelEnd = selectionEnd;
     }
 
     /// <inheritdoc />
@@ -121,6 +207,23 @@ public sealed class WowUiAndroidSurfaceView : SurfaceView, IAndroidImePlatformAd
         }
 
         return base.OnKeyMultiple(keyCode, repeatCount, e);
+    }
+
+    /// <inheritdoc />
+    public void RestartInput()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        Post(() =>
+        {
+            if (!_disposed)
+            {
+                _imm?.RestartInput(this);
+            }
+        });
     }
 
     /// <inheritdoc />

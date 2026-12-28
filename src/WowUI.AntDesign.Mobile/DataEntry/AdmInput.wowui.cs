@@ -45,6 +45,18 @@ public partial class AdmInput
     /// <summary>Underlying grapheme-safe <see cref="TextEditModel"/> supporting selection, Undo/Redo, and IME.</summary>
     public TextEditModel EditModel { get; } = new(isMultiline: false);
 
+    /// <summary>Mobile touch selection and floating edit menu controller attached to <see cref="InputNode"/> while mounted.</summary>
+    public MobileTouchSelectionController? SelectionController { get; private set; }
+
+    /// <summary>True when visual input glyphs are masked as <c>•</c> bullets (via <c>Password = true</c>, <c>Type = Password</c>, or <c>KeyboardType = Password</c>).</summary>
+    public bool IsPasswordMasked
+        => (Password && KeyboardType != TextInputKeyboardType.VisiblePassword)
+            || Type == AdmInputType.Password
+            || KeyboardType == TextInputKeyboardType.Password;
+
+    /// <summary>Resolved <see cref="TextInputOptions"/> published to <see cref="NodeTextInputOptionsTable"/> for <see cref="InputNode"/>.</summary>
+    public TextInputOptions EffectiveTextInputOptions => ResolveTextInputOptions();
+
     /// <inheritdoc />
     public override ComponentStyleKey EffectiveStyleKey => StyleKey;
 
@@ -106,11 +118,39 @@ public partial class AdmInput
             var raw = BoundValue.Peek() ?? string.Empty;
             var preedit = ComposingPreview.Peek() ?? string.Empty;
             var combined = preedit.Length > 0 ? raw + preedit : raw;
-            var display = Type == AdmInputType.Password ? new string('\u2022', combined.Length) : combined;
+            var masked = IsPasswordMasked;
+            var display = masked ? BuildMaskedDisplay(combined) : combined;
             arena.SetText(inputNode, display);
+
+            if (preedit.Length == 0 && EditModel.HasSelection)
+            {
+                var caret = masked ? CountGraphemes(EditModel.Text, EditModel.CaretIndex) : EditModel.CaretIndex;
+                var selStart = masked ? CountGraphemes(EditModel.Text, EditModel.SelectionStart) : EditModel.SelectionStart;
+                var selEnd = masked ? CountGraphemes(EditModel.Text, EditModel.SelectionEnd) : EditModel.SelectionEnd;
+                TextInputStateTable.For(arena).UpdateCaretAndSelection(
+                    arena,
+                    inputNode,
+                    caret,
+                    selStart,
+                    selEnd,
+                    isShowingPlaceholder: false,
+                    isReadOnly: ReadOnly || Disabled,
+                    hideCaret: Disabled);
+            }
         }
 
-        // Effect 1: External Value / Type / MaxLength / ReadOnly / Disabled prop changes -> sync model & visual text.
+        void SyncNodeTextInputOptions()
+        {
+            if (inputNode.IsNone || !arena.IsAlive(inputNode)) return;
+            var opts = ResolveTextInputOptions();
+            NodeTextInputOptionsTable.SetOptions(arena, inputNode, in opts);
+            if ((arena.GetState(inputNode) & ElementStateFlags.Focus) != 0)
+            {
+                InputServicesAmbient.TryGetImeBridge(arena)?.UpdateOptions(opts);
+            }
+        }
+
+        // Effect 1: External Value / Type / Password / KeyboardType / ImeAction / MaxLength / ReadOnly / Disabled prop changes -> sync model, options & visual text.
         // Uses BoundValue.Peek() so internal typing updates to BoundValue never loop back and overwrite with stale Value.
         disposables.Add(new ReactiveEffect(() =>
         {
@@ -118,6 +158,10 @@ public partial class AdmInput
             EditModel.MaxLength = MaxLength;
             var extVal = Value ?? string.Empty;
             _ = Type;
+            _ = Password;
+            _ = KeyboardType;
+            _ = ImeAction;
+            SyncNodeTextInputOptions();
             if (!_syncing && !string.Equals(extVal, BoundValue.Peek(), StringComparison.Ordinal))
             {
                 ApplyNormalizedValue(extVal, fireChange: false);
@@ -152,13 +196,73 @@ public partial class AdmInput
 
         if (!inputNode.IsNone && arena.IsAlive(inputNode))
         {
+            SyncNodeTextInputOptions();
+
+            void OnEditModelTextChanged()
+            {
+                if (_syncing) return;
+                _syncing = true;
+                try
+                {
+                    var normalized = EditModel.Text;
+                    BoundValue.Value = normalized;
+                    Value = normalized;
+                }
+                finally
+                {
+                    _syncing = false;
+                }
+                SyncInputVisualText();
+                OnChange?.Invoke(EditModel.Text);
+            }
+
+            void OnEditModelSelectionChanged()
+            {
+                if (inputNode.IsNone || !arena.IsAlive(inputNode)) return;
+                if (ComposingPreview.Peek().Length > 0) return;
+                var masked = IsPasswordMasked;
+                var caret = masked ? CountGraphemes(EditModel.Text, EditModel.CaretIndex) : EditModel.CaretIndex;
+                var selStart = masked ? CountGraphemes(EditModel.Text, EditModel.SelectionStart) : EditModel.SelectionStart;
+                var selEnd = masked ? CountGraphemes(EditModel.Text, EditModel.SelectionEnd) : EditModel.SelectionEnd;
+                TextInputStateTable.For(arena).UpdateCaretAndSelection(
+                    arena,
+                    inputNode,
+                    caret,
+                    selStart,
+                    selEnd,
+                    isShowingPlaceholder: false,
+                    isReadOnly: ReadOnly || Disabled,
+                    hideCaret: Disabled);
+            }
+
+            EditModel.TextChanged += OnEditModelTextChanged;
+            EditModel.SelectionChanged += OnEditModelSelectionChanged;
+
+            var selectionCtrl = new MobileTouchSelectionController(
+                arena,
+                inputNode,
+                EditModel,
+                triggerRootNode: rootNode)
+            {
+                IsPasswordProvider = () => ResolveTextInputOptions().IsPassword
+            };
+            SelectionController = selectionCtrl;
+
             void OnTextInput(RoutedEvent evt)
             {
                 if (Disabled || ReadOnly) return;
                 var incoming = evt.Text ?? string.Empty;
-                var current = EditModel.Text;
-                var next = evt.IsIncrementalTextInput ? current + incoming : incoming;
-                ApplyNormalizedValue(next, fireChange: true);
+                if (evt.IsIncrementalTextInput)
+                {
+                    if (incoming.Length > 0)
+                    {
+                        _ = EditModel.InsertText(incoming);
+                    }
+                }
+                else
+                {
+                    ApplyNormalizedValue(incoming, fireChange: true);
+                }
                 SyncInputVisualText();
                 TextInputStateTable.For(arena).NotifyCaretActivity(arena, inputNode);
                 evt.PreventDefault();
@@ -177,11 +281,8 @@ public partial class AdmInput
 
                 if (key == VirtualKey.Backspace && !ReadOnly)
                 {
-                    var current = EditModel.Text;
-                    if (current.Length > 0)
+                    if (EditModel.Backspace())
                     {
-                        var trimLen = current.Length >= 2 && char.IsLowSurrogate(current[^1]) && char.IsHighSurrogate(current[^2]) ? 2 : 1;
-                        ApplyNormalizedValue(current[..^trimLen], fireChange: true);
                         SyncInputVisualText();
                         TextInputStateTable.For(arena).NotifyCaretActivity(arena, inputNode);
                     }
@@ -217,6 +318,16 @@ public partial class AdmInput
 
             disposables.Add(new ActionDisposable(() =>
             {
+                EditModel.TextChanged -= OnEditModelTextChanged;
+                EditModel.SelectionChanged -= OnEditModelSelectionChanged;
+                selectionCtrl.Dispose();
+                if (ReferenceEquals(SelectionController, selectionCtrl))
+                {
+                    SelectionController = null;
+                }
+                NodeTextInputOptionsTable.ClearOptions(arena, inputNode);
+                TextInputStateTable.TryGetFor(arena)?.Clear(arena, inputNode);
+
                 if (imeBridge is not null)
                 {
                     if (onImeUpdate is not null) imeBridge.CompositionUpdated -= onImeUpdate;
@@ -238,8 +349,79 @@ public partial class AdmInput
             ref disposables,
             defaultRole: SemanticsRole.TextBox,
             defaultNameGetter: () => Placeholder,
-            valueGetter: () => Type == AdmInputType.Password ? new string('\u2022', BoundValue.Value.Length) : BoundValue.Value,
+            valueGetter: () => IsPasswordMasked ? BuildMaskedDisplay(BoundValue.Value) : BoundValue.Value,
             enabledGetter: () => !Disabled);
+    }
+
+    private TextInputOptions ResolveTextInputOptions()
+    {
+        TextInputKeyboardType effectiveKeyboard;
+        if (KeyboardType != TextInputKeyboardType.Default)
+        {
+            effectiveKeyboard = KeyboardType;
+        }
+        else if (Password)
+        {
+            effectiveKeyboard = TextInputKeyboardType.Password;
+        }
+        else
+        {
+            effectiveKeyboard = Type switch
+            {
+                AdmInputType.Password => TextInputKeyboardType.Password,
+                AdmInputType.Number => TextInputKeyboardType.Number,
+                AdmInputType.Tel => TextInputKeyboardType.Phone,
+                AdmInputType.Email => TextInputKeyboardType.Email,
+                _ => TextInputKeyboardType.Default
+            };
+        }
+
+        var effectiveAction = ImeAction != TextInputActionKind.Default
+            ? ImeAction
+            : effectiveKeyboard switch
+            {
+                TextInputKeyboardType.Search => TextInputActionKind.Search,
+                TextInputKeyboardType.Url => TextInputActionKind.Go,
+                TextInputKeyboardType.Multiline => TextInputActionKind.NewLine,
+                _ => TextInputActionKind.Done
+            };
+
+        var disableAutoText = effectiveKeyboard is TextInputKeyboardType.Password
+            or TextInputKeyboardType.VisiblePassword
+            or TextInputKeyboardType.Number
+            or TextInputKeyboardType.Decimal
+            or TextInputKeyboardType.Phone
+            or TextInputKeyboardType.Email
+            or TextInputKeyboardType.Url;
+
+        var autoCap = !disableAutoText && effectiveKeyboard != TextInputKeyboardType.Search;
+        var autoCorrect = !disableAutoText;
+
+        return new TextInputOptions(
+            KeyboardType: effectiveKeyboard,
+            Action: effectiveAction,
+            AutoCapitalize: autoCap,
+            AutoCorrect: autoCorrect,
+            IsReadOnly: ReadOnly || Disabled);
+    }
+
+    private static string BuildMaskedDisplay(string text)
+        => string.IsNullOrEmpty(text) ? string.Empty : new string('\u2022', CountGraphemes(text, text.Length));
+
+    private static int CountGraphemes(string text, int utf16Limit)
+    {
+        if (string.IsNullOrEmpty(text) || utf16Limit <= 0) return 0;
+        var limit = Math.Min(utf16Limit, text.Length);
+        var count = 0;
+        var idx = 0;
+        while (idx < limit)
+        {
+            var len = Math.Max(1, System.Globalization.StringInfo.GetNextTextElementLength(text.AsSpan(idx)));
+            if (idx + len > limit) break;
+            idx += len;
+            count++;
+        }
+        return count;
     }
 
     private void ApplyNormalizedValue(string raw, bool fireChange)

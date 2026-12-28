@@ -495,6 +495,10 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
                         EmitBoxShadow(targetPass, isOffscreenTarget, in cmd, curOpacity, in curTransform, in curClip);
                         break;
 
+                    case DisplayListCommandKind.DrawBackdropBlurRRect:
+                        EmitBackdropBlurRRect(targetPass, isOffscreenTarget, in cmd, curOpacity, in curTransform, in curClip, ref nextOffscreenLayerIndex);
+                        break;
+
                     case DisplayListCommandKind.DrawLinearGradientRRect:
                         if (cmd.Gradient is LinearGradientBrush lg)
                         {
@@ -1000,6 +1004,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
                 case DisplayListCommandKind.DrawLayer:
                 case DisplayListCommandKind.PushSaveLayer:
                 case DisplayListCommandKind.PushClipRRect:
+                case DisplayListCommandKind.DrawBackdropBlurRRect:
                     return false;
                 case DisplayListCommandKind.PushClipRect:
                     if (c.ClipOp == ClipOperation.Difference) return false;
@@ -1227,6 +1232,460 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
 
         var batchKey = CreateBatchKey(GpuBatchTextureKind.AtlasOnly, 0UL, -1, useNearestSampling: false, in clip);
         AppendInstance(targetPass, isOffscreenTarget, in batchKey, in inst);
+    }
+
+    private void EmitBackdropBlurRRect(
+        PassAccumulationBuffer targetPass,
+        bool isOffscreenTarget,
+        in DisplayListCommand cmd,
+        float inheritedOpacity,
+        in Matrix3x2 curTransform,
+        in ClipState curClip,
+        ref int nextOffscreenLayerIndex)
+    {
+        var effectiveOpacity = Math.Clamp(cmd.Opacity * inheritedOpacity, 0f, 1f);
+        if (cmd.BlurRadius <= 0.05f
+            || cmd.Rect.Width <= 0f
+            || cmd.Rect.Height <= 0f
+            || effectiveOpacity <= 0.001f
+            || IsClipEmpty(in curClip))
+        {
+            return;
+        }
+
+        TransformRectToPhysAabb(cmd.Rect, in curTransform, out var cardMinX, out var cardMinY, out var cardMaxX, out var cardMaxY);
+        var visLeft = MathF.Max(0f, MathF.Max(cardMinX, curClip.PrimaryAabbPhys.X));
+        var visTop = MathF.Max(0f, MathF.Max(cardMinY, curClip.PrimaryAabbPhys.Y));
+        var visRight = MathF.Min(targetPass.PhysWidth, MathF.Min(cardMaxX, curClip.PrimaryAabbPhys.Z));
+        var visBottom = MathF.Min(targetPass.PhysHeight, MathF.Min(cardMaxY, curClip.PrimaryAabbPhys.W));
+        if (visRight <= visLeft || visBottom <= visTop)
+        {
+            return;
+        }
+
+        var sx = MathF.Sqrt((curTransform.M11 * curTransform.M11) + (curTransform.M12 * curTransform.M12));
+        var sy = MathF.Sqrt((curTransform.M21 * curTransform.M21) + (curTransform.M22 * curTransform.M22));
+        var avgScale = MathF.Max(0.5f, 0.5f * (sx + sy));
+        var sigmaPhys = cmd.BlurRadius * avgScale;
+        if (sigmaPhys <= 0.1f)
+        {
+            return;
+        }
+
+        var capDownsample = sigmaPhys <= 2.5f ? 1 : (sigmaPhys <= 6.5f ? 2 : 4);
+        var haloPx = MathF.Ceiling(MathF.Min(sigmaPhys * 2.5f, 256f));
+        var rawLeft = Math.Max(0, (int)MathF.Floor(MathF.Min(cardMinX, visLeft) - haloPx));
+        var rawTop = Math.Max(0, (int)MathF.Floor(MathF.Min(cardMinY, visTop) - haloPx));
+        var rawRight = Math.Min(targetPass.PhysWidth, (int)MathF.Ceiling(MathF.Max(cardMaxX, visRight) + haloPx));
+        var rawBottom = Math.Min(targetPass.PhysHeight, (int)MathF.Ceiling(MathF.Max(cardMaxY, visBottom) + haloPx));
+        var rawW = rawRight - rawLeft;
+        var rawH = rawBottom - rawTop;
+        if (rawW <= 0 || rawH <= 0)
+        {
+            return;
+        }
+
+        var dsW = Math.Max(1, (int)MathF.Ceiling(rawW / (float)capDownsample));
+        var dsH = Math.Max(1, (int)MathF.Ceiling(rawH / (float)capDownsample));
+        var scaleDownX = dsW / (float)rawW;
+        var scaleDownY = dsH / (float)rawH;
+        var avgScaleDown = 0.5f * (scaleDownX + scaleDownY);
+
+        FlushOpenBatch(targetPass);
+        var priorBatchCount = targetPass.Batches.Count;
+
+        var capPassBuf = _passPool.Count > 0 ? _passPool.Pop() : new PassAccumulationBuffer();
+        capPassBuf.Reset(dsW, dsH);
+
+        // 1. Seed backdrop capture offscreen layer with root ClearColorRgba when capturing from root framebuffer.
+        if (!isOffscreenTarget && (ClearColorRgba >> 24) != 0)
+        {
+            var clearPremul = ToPremulVector4(ClearColorRgba, 1f);
+            var clearInst = new GpuPrimitiveInstance
+            {
+                V0 = new Vector4(0f, 0f, dsW, dsH),
+                V1 = Vector4.Zero,
+                V2 = clearPremul,
+                V3 = Vector4.Zero,
+                V4 = Vector4.Zero,
+                V5 = new Vector4(1f, 0f, 0f, 1f),
+                V6 = new Vector4(0f, 0f, (float)GpuPrimitiveKind.SolidRRect, 0f),
+                V7 = new Vector4(0f, 0f, dsW, dsH)
+            };
+            var clearClip = new ClipState(new Vector4(0f, 0f, dsW, dsH), 0, Vector4.Zero, Vector4.Zero, Vector4.Zero);
+            var clearKey = CreateBatchKey(GpuBatchTextureKind.AtlasOnly, 0UL, -1, useNearestSampling: false, in clearClip);
+            AppendInstance(capPassBuf, isOffscreenTarget: true, in clearKey, in clearInst);
+        }
+
+        // 2. Re-emit intersecting already-recorded backdrop instances from targetPass into downsampled capture pass.
+        for (var b = 0; b < priorBatchCount; b++)
+        {
+            var srcBatch = targetPass.Batches[b];
+            if (srcBatch.InstanceCount <= 0 || srcBatch.InstanceStart < 0)
+            {
+                continue;
+            }
+
+            var clipMode = (int)MathF.Round(srcBatch.Uniforms.Options.X);
+            var secRect = srcBatch.Uniforms.SecondaryClipRect;
+            if (clipMode == 1
+                && (secRect.X + secRect.Z <= rawLeft
+                    || secRect.X >= rawRight
+                    || secRect.Y + secRect.W <= rawTop
+                    || secRect.Y >= rawBottom))
+            {
+                continue;
+            }
+
+            var dsSecRect = clipMode != 0
+                ? new Vector4(
+                    (secRect.X - rawLeft) * scaleDownX,
+                    (secRect.Y - rawTop) * scaleDownY,
+                    secRect.Z * scaleDownX,
+                    secRect.W * scaleDownY)
+                : Vector4.Zero;
+            var dsSecRadii = clipMode != 0 ? srcBatch.Uniforms.SecondaryClipRadii * avgScaleDown : Vector4.Zero;
+            var tert = srcBatch.Uniforms.TertiaryDiffRect;
+            var dsTertRect = tert.Z > 0f && tert.W > 0f
+                ? new Vector4(
+                    (tert.X - rawLeft) * scaleDownX,
+                    (tert.Y - rawTop) * scaleDownY,
+                    tert.Z * scaleDownX,
+                    tert.W * scaleDownY)
+                : Vector4.Zero;
+
+            var residentKey = b < targetPass.BatchResidentKeys.Count ? targetPass.BatchResidentKeys[b] : default;
+            var capBatchKey = new BatchStateKey(
+                TextureKind: srcBatch.TextureKind,
+                TextureHandle: srcBatch.TextureHandle,
+                OffscreenLayerIndex: srcBatch.OffscreenLayerIndex,
+                UseNearestSampling: srcBatch.UseNearestSampling,
+                ClipMode: clipMode,
+                SecondaryRectPhys: dsSecRect,
+                SecondaryRadiiPhys: dsSecRadii,
+                TertiaryDiffRectPhys: dsTertRect,
+                ResidentCacheKey: residentKey);
+
+            for (var k = 0; k < srcBatch.InstanceCount; k++)
+            {
+                var srcIdx = srcBatch.InstanceStart + k;
+                var inst = isOffscreenTarget ? _offscreenInstances[srcIdx] : _rootInstances[srcIdx];
+                if (inst.V7.Z <= rawLeft || inst.V7.X >= rawRight || inst.V7.W <= rawTop || inst.V7.Y >= rawBottom)
+                {
+                    continue;
+                }
+
+                ComputeInstancePhysBounds(in inst, out var pMinX, out var pMinY, out var pMaxX, out var pMaxY);
+                if (pMaxX <= rawLeft || pMinX >= rawRight || pMaxY <= rawTop || pMinY >= rawBottom)
+                {
+                    continue;
+                }
+
+                var cL = MathF.Max(0f, (inst.V7.X - rawLeft) * scaleDownX);
+                var cT = MathF.Max(0f, (inst.V7.Y - rawTop) * scaleDownY);
+                var cR = MathF.Min(dsW, (inst.V7.Z - rawLeft) * scaleDownX);
+                var cB = MathF.Min(dsH, (inst.V7.W - rawTop) * scaleDownY);
+                if (cR <= cL || cB <= cT)
+                {
+                    continue;
+                }
+
+                var dsInst = inst;
+                dsInst.V5 = new Vector4(
+                    inst.V5.X * scaleDownX,
+                    inst.V5.Y * scaleDownY,
+                    inst.V5.Z * scaleDownX,
+                    inst.V5.W * scaleDownY);
+                dsInst.V6 = new Vector4(
+                    (inst.V6.X - rawLeft) * scaleDownX,
+                    (inst.V6.Y - rawTop) * scaleDownY,
+                    inst.V6.Z,
+                    inst.V6.W);
+                dsInst.V7 = new Vector4(cL, cT, cR, cB);
+                AppendInstance(capPassBuf, isOffscreenTarget: true, in capBatchKey, in dsInst);
+            }
+        }
+
+        FlushOpenBatch(capPassBuf);
+        if (capPassBuf.Batches.Count == 0)
+        {
+            _passPool.Push(capPassBuf);
+            return;
+        }
+
+        var curLayerIdx = CommitOffscreenPassBuffer(capPassBuf, dsW, dsH, ref nextOffscreenLayerIndex);
+        _passPool.Push(capPassBuf);
+
+        var curW = dsW;
+        var curH = dsH;
+        var curSigmaX = sigmaPhys * scaleDownX;
+        var curSigmaY = sigmaPhys * scaleDownY;
+
+        // 3. Progressive 2x box-bilinear pyramid downsample for large blur radii to eliminate aliasing & keep kernel compact.
+        while ((curSigmaX > 4.25f || curSigmaY > 4.25f) && (curW > 2 || curH > 2))
+        {
+            var nextW = Math.Max(1, (curW + 1) / 2);
+            var nextH = Math.Max(1, (curH + 1) / 2);
+            if (nextW == curW && nextH == curH)
+            {
+                break;
+            }
+
+            curLayerIdx = EmitBilinearDownsampleOffscreenPass(curLayerIdx, curW, curH, nextW, nextH, ref nextOffscreenLayerIndex);
+            curSigmaX *= (float)nextW / curW;
+            curSigmaY *= (float)nextH / curH;
+            curW = nextW;
+            curH = nextH;
+        }
+
+        // 4. Separable Horizontal + Vertical bilinear-optimized Gaussian blur passes.
+        var hBlurredLayerIdx = EmitSeparableBlurOffscreenPass(curLayerIdx, curW, curH, curSigmaX, horizontal: true, ref nextOffscreenLayerIndex);
+        var blurredLayerIdx = EmitSeparableBlurOffscreenPass(hBlurredLayerIdx, curW, curH, curSigmaY, horizontal: false, ref nextOffscreenLayerIndex);
+
+        // 5. Composite blurred backdrop back onto targetPass with analytical 4-corner rounded-box SDF clipping (V6.W = 1f).
+        float pX0, pY0, pX1, pY1;
+        if (MathF.Abs(curTransform.M12) <= 1e-5f && MathF.Abs(curTransform.M21) <= 1e-5f)
+        {
+            pX0 = (cmd.Rect.X * curTransform.M11) + curTransform.M31;
+            pY0 = (cmd.Rect.Y * curTransform.M22) + curTransform.M32;
+            pX1 = ((cmd.Rect.X + cmd.Rect.Width) * curTransform.M11) + curTransform.M31;
+            pY1 = ((cmd.Rect.Y + cmd.Rect.Height) * curTransform.M22) + curTransform.M32;
+        }
+        else
+        {
+            pX0 = cardMinX;
+            pY0 = cardMinY;
+            pX1 = cardMaxX;
+            pY1 = cardMaxY;
+        }
+
+        var u0 = (pX0 - rawLeft) / rawW;
+        var v0 = (pY0 - rawTop) / rawH;
+        var u1 = (pX1 - rawLeft) / rawW;
+        var v1 = (pY1 - rawTop) / rawH;
+
+        var compositeInst = new GpuPrimitiveInstance
+        {
+            V0 = new Vector4(cmd.Rect.X, cmd.Rect.Y, cmd.Rect.Width, cmd.Rect.Height),
+            V1 = ResolveCornerRadii(cmd.Radius, cmd.CornerRadii, cmd.Rect.Width, cmd.Rect.Height),
+            V2 = new Vector4(effectiveOpacity, effectiveOpacity, effectiveOpacity, effectiveOpacity),
+            V3 = Vector4.Zero,
+            V4 = new Vector4(u0, v0, u1, v1),
+            V5 = new Vector4(curTransform.M11, curTransform.M12, curTransform.M21, curTransform.M22),
+            V6 = new Vector4(curTransform.M31, curTransform.M32, (float)GpuPrimitiveKind.RgbaTextureQuad, 1f),
+            V7 = curClip.PrimaryAabbPhys
+        };
+
+        var compositeKey = CreateBatchKey(
+            GpuBatchTextureKind.OffscreenLayer,
+            textureHandle: 0UL,
+            offscreenLayerIndex: blurredLayerIdx,
+            useNearestSampling: false,
+            in curClip);
+        AppendInstance(targetPass, isOffscreenTarget, in compositeKey, in compositeInst);
+    }
+
+    private int CommitOffscreenPassBuffer(PassAccumulationBuffer offPassBuf, int physW, int physH, ref int nextOffscreenLayerIndex)
+    {
+        var layerIndex = nextOffscreenLayerIndex++;
+        var batchStart = _offscreenBatches.Count;
+        var count = offPassBuf.Batches.Count;
+        for (var i = 0; i < count; i++)
+        {
+            _offscreenBatches.Add(offPassBuf.Batches[i]);
+        }
+        _offscreenPasses.Add(new GpuOffscreenLayerPass(layerIndex, physW, physH, batchStart, count));
+        offPassBuf.Batches.Clear();
+        offPassBuf.BatchResidentKeys.Clear();
+        return layerIndex;
+    }
+
+    private int EmitBilinearDownsampleOffscreenPass(
+        int srcLayerIdx,
+        int srcW,
+        int srcH,
+        int dstW,
+        int dstH,
+        ref int nextOffscreenLayerIndex)
+    {
+        var passBuf = _passPool.Count > 0 ? _passPool.Pop() : new PassAccumulationBuffer();
+        passBuf.Reset(dstW, dstH);
+
+        var clip = new ClipState(new Vector4(0f, 0f, dstW, dstH), 0, Vector4.Zero, Vector4.Zero, Vector4.Zero);
+        var key = CreateBatchKey(GpuBatchTextureKind.OffscreenLayer, 0UL, srcLayerIdx, useNearestSampling: false, in clip);
+
+        var du = 0.25f / Math.Max(1, srcW);
+        var dv = 0.25f / Math.Max(1, srcH);
+        Span<Vector2> offsets = stackalloc Vector2[4]
+        {
+            new(-du, -dv),
+            new(du, -dv),
+            new(-du, dv),
+            new(du, dv)
+        };
+
+        for (var t = 0; t < 4; t++)
+        {
+            var alpha = 1f / (t + 1);
+            var off = offsets[t];
+            var inst = new GpuPrimitiveInstance
+            {
+                V0 = new Vector4(0f, 0f, dstW, dstH),
+                V1 = Vector4.Zero,
+                V2 = new Vector4(alpha, alpha, alpha, alpha),
+                V3 = Vector4.Zero,
+                V4 = new Vector4(off.X, off.Y, 1f + off.X, 1f + off.Y),
+                V5 = new Vector4(1f, 0f, 0f, 1f),
+                V6 = new Vector4(0f, 0f, (float)GpuPrimitiveKind.RgbaTextureQuad, 0f),
+                V7 = new Vector4(0f, 0f, dstW, dstH)
+            };
+            AppendInstance(passBuf, isOffscreenTarget: true, in key, in inst);
+        }
+
+        FlushOpenBatch(passBuf);
+        var outIdx = CommitOffscreenPassBuffer(passBuf, dstW, dstH, ref nextOffscreenLayerIndex);
+        _passPool.Push(passBuf);
+        return outIdx;
+    }
+
+    private int EmitSeparableBlurOffscreenPass(
+        int srcLayerIdx,
+        int width,
+        int height,
+        float sigmaTexels,
+        bool horizontal,
+        ref int nextOffscreenLayerIndex)
+    {
+        var passBuf = _passPool.Count > 0 ? _passPool.Pop() : new PassAccumulationBuffer();
+        passBuf.Reset(width, height);
+
+        var clip = new ClipState(new Vector4(0f, 0f, width, height), 0, Vector4.Zero, Vector4.Zero, Vector4.Zero);
+        var key = CreateBatchKey(GpuBatchTextureKind.OffscreenLayer, 0UL, srcLayerIdx, useNearestSampling: false, in clip);
+
+        var clampedSigma = Math.Clamp(sigmaTexels, 0.25f, 6f);
+        var halfRadius = Math.Clamp((int)MathF.Ceiling(clampedSigma * 2.5f), 1, 8);
+        var invTwoSigmaSq = 1f / (2f * clampedSigma * clampedSigma);
+
+        Span<float> weights = stackalloc float[9];
+        weights[0] = 1f;
+        var weightSum = 1f;
+        for (var d = 1; d <= halfRadius; d++)
+        {
+            var w = MathF.Exp(-(d * d) * invTwoSigmaSq);
+            weights[d] = w;
+            weightSum += 2f * w;
+        }
+        for (var d = 0; d <= halfRadius; d++)
+        {
+            weights[d] /= weightSum;
+        }
+
+        Span<float> tapOffsets = stackalloc float[9];
+        Span<float> tapWeights = stackalloc float[9];
+        var tapCount = 0;
+        tapOffsets[tapCount] = 0f;
+        tapWeights[tapCount] = weights[0];
+        tapCount++;
+
+        for (var d = 1; d <= halfRadius; d += 2)
+        {
+            if (d + 1 <= halfRadius)
+            {
+                var wPair = weights[d] + weights[d + 1];
+                var off = d + (weights[d + 1] / MathF.Max(wPair, 1e-7f));
+                tapOffsets[tapCount] = off;
+                tapWeights[tapCount] = wPair;
+                tapCount++;
+                tapOffsets[tapCount] = -off;
+                tapWeights[tapCount] = wPair;
+                tapCount++;
+            }
+            else
+            {
+                tapOffsets[tapCount] = d;
+                tapWeights[tapCount] = weights[d];
+                tapCount++;
+                tapOffsets[tapCount] = -d;
+                tapWeights[tapCount] = weights[d];
+                tapCount++;
+            }
+        }
+
+        var invDim = horizontal ? (1f / Math.Max(1, width)) : (1f / Math.Max(1, height));
+        var prefixWeight = 0f;
+        for (var t = 0; t < tapCount; t++)
+        {
+            var w = tapWeights[t];
+            prefixWeight += w;
+            var alpha = t == 0 ? 1f : Math.Clamp(w / MathF.Max(prefixWeight, 1e-7f), 0f, 1f);
+            var du = horizontal ? (tapOffsets[t] * invDim) : 0f;
+            var dv = horizontal ? 0f : (tapOffsets[t] * invDim);
+
+            var inst = new GpuPrimitiveInstance
+            {
+                V0 = new Vector4(0f, 0f, width, height),
+                V1 = Vector4.Zero,
+                V2 = new Vector4(alpha, alpha, alpha, alpha),
+                V3 = Vector4.Zero,
+                V4 = new Vector4(du, dv, 1f + du, 1f + dv),
+                V5 = new Vector4(1f, 0f, 0f, 1f),
+                V6 = new Vector4(0f, 0f, (float)GpuPrimitiveKind.RgbaTextureQuad, 0f),
+                V7 = new Vector4(0f, 0f, width, height)
+            };
+            AppendInstance(passBuf, isOffscreenTarget: true, in key, in inst);
+        }
+
+        FlushOpenBatch(passBuf);
+        var outIdx = CommitOffscreenPassBuffer(passBuf, width, height, ref nextOffscreenLayerIndex);
+        _passPool.Push(passBuf);
+        return outIdx;
+    }
+
+    private static void ComputeInstancePhysBounds(
+        in GpuPrimitiveInstance inst,
+        out float minX,
+        out float minY,
+        out float maxX,
+        out float maxY)
+    {
+        var kind = (int)MathF.Round(inst.V6.Z);
+        LayoutRect localQuad;
+        if (kind is 6 or 7)
+        {
+            localQuad = new LayoutRect(inst.V0.X, inst.V0.Y, inst.V0.Z, inst.V0.W);
+        }
+        else if (kind == 5)
+        {
+            if (inst.V4.Z > 0.5f)
+            {
+                localQuad = new LayoutRect(inst.V0.X - 3f, inst.V0.Y - 3f, inst.V0.Z + 6f, inst.V0.W + 6f);
+            }
+            else
+            {
+                var pad = (3.5f * MathF.Max(inst.V4.X, 0f)) + inst.V4.Y + 4f;
+                var sx0 = inst.V0.X + inst.V3.X - pad;
+                var sy0 = inst.V0.Y + inst.V3.Y - pad;
+                var sx1 = inst.V0.X + inst.V0.Z + inst.V3.X + pad;
+                var sy1 = inst.V0.Y + inst.V0.W + inst.V3.Y + pad;
+                localQuad = new LayoutRect(sx0, sy0, MathF.Max(0f, sx1 - sx0), MathF.Max(0f, sy1 - sy0));
+            }
+        }
+        else if (kind == 2)
+        {
+            var pad = (0.5f * MathF.Max(inst.V4.X, 1f)) + 4f;
+            localQuad = new LayoutRect(inst.V0.X - pad, inst.V0.Y - pad, inst.V0.Z + (pad * 2f), inst.V0.W + (pad * 2f));
+        }
+        else
+        {
+            localQuad = new LayoutRect(inst.V0.X - 3f, inst.V0.Y - 3f, inst.V0.Z + 6f, inst.V0.W + 6f);
+        }
+
+        var m = new Matrix3x2(inst.V5.X, inst.V5.Y, inst.V5.Z, inst.V5.W, inst.V6.X, inst.V6.Y);
+        TransformRectToPhysAabb(localQuad, in m, out minX, out minY, out maxX, out maxY);
+        minX = MathF.Max(minX, inst.V7.X);
+        minY = MathF.Max(minY, inst.V7.Y);
+        maxX = MathF.Min(maxX, inst.V7.Z);
+        maxY = MathF.Min(maxY, inst.V7.W);
     }
 
     private void EmitLinearGradient(
@@ -2782,6 +3241,9 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
                 case DisplayListCommandKind.DrawBoxShadow:
                     if (c.BoxShadow.IsVisible) draws++;
                     break;
+                case DisplayListCommandKind.DrawBackdropBlurRRect:
+                    if (c.BlurRadius > 0.05f) draws += 2;
+                    break;
                 case DisplayListCommandKind.DrawLinearGradientRRect:
                 case DisplayListCommandKind.DrawRadialGradientRRect:
                 case DisplayListCommandKind.DrawImage:
@@ -2891,6 +3353,9 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
                 break;
             case DisplayListCommandKind.DrawBoxShadow:
                 dst.DrawBoxShadow(cmd.Rect, cmd.Radius, cmd.BoxShadow);
+                break;
+            case DisplayListCommandKind.DrawBackdropBlurRRect:
+                dst.DrawBackdropBlurRRect(cmd.Rect, cmd.CornerRadii, cmd.BlurRadius, cmd.Opacity);
                 break;
             case DisplayListCommandKind.DrawLinearGradientRRect:
                 if (cmd.Gradient is LinearGradientBrush lg) dst.DrawLinearGradientRRect(cmd.Rect, cmd.Radius, lg);

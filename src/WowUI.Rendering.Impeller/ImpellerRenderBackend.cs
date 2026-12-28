@@ -3165,6 +3165,10 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
                     DrawBoxShadowCommand(builder, in cmd);
                     break;
 
+                case DisplayListCommandKind.DrawBackdropBlurRRect:
+                    DrawBackdropBlurRRectCommand(builder, in cmd);
+                    break;
+
                 case DisplayListCommandKind.DrawLinearGradientRRect:
                     if (cmd.Gradient is LinearGradientBrush linearGrad)
                     {
@@ -3250,6 +3254,12 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
                         return true;
                     }
                     break;
+                case DisplayListCommandKind.DrawBackdropBlurRRect:
+                    if (c.BlurRadius > 0.05f)
+                    {
+                        return true;
+                    }
+                    break;
                 case DisplayListCommandKind.DrawText:
                     if (c.TextStyle is { TextShadow: { HasShadow: true, BlurRadius: > 0.002f } })
                     {
@@ -3282,6 +3292,11 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             if (c.Kind == DisplayListCommandKind.DrawBoxShadow
                 && c.BoxShadow.IsVisible
                 && c.BoxShadow.BlurRadius > 0.002f)
+            {
+                return true;
+            }
+            if (c.Kind == DisplayListCommandKind.DrawBackdropBlurRRect
+                && c.BlurRadius > 0.05f)
             {
                 return true;
             }
@@ -3358,6 +3373,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
                 case DisplayListCommandKind.DrawRect:
                 case DisplayListCommandKind.DrawRRect:
                 case DisplayListCommandKind.DrawBorderRRect:
+                case DisplayListCommandKind.DrawBackdropBlurRRect:
                 case DisplayListCommandKind.DrawLinearGradientRRect:
                 case DisplayListCommandKind.DrawRadialGradientRRect:
                 case DisplayListCommandKind.DrawImage:
@@ -6493,6 +6509,67 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
     }
 
     internal int CachedBlurImageFilterCount => _blurImageFilterCache.Count;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawBackdropBlurRRectCommand(ImpellerDisplayListBuilder builder, in DisplayListCommand cmd)
+    {
+        if (cmd.BlurRadius <= 0.05f || cmd.Rect.Width <= 0f || cmd.Rect.Height <= 0f)
+        {
+            return;
+        }
+
+        var alpha = (int)MathF.Round(Math.Clamp(cmd.Opacity, 0f, 1f) * 255f);
+        if (alpha <= 0)
+        {
+            return;
+        }
+
+        var blurFilter = GetOrCreateBackdropBlurImageFilter(cmd.BlurRadius);
+        var layerPaint = EnsureRasterPaint(ref _rasterLayerPaint, ImpellerDrawStyle.kImpellerDrawStyleFill);
+        if (blurFilter is null || layerPaint is null)
+        {
+            return;
+        }
+
+        var rect = ToImpellerRect(cmd.Rect);
+        builder.Save();
+        if (cmd.CornerRadii.HasAnyOverride || cmd.Radius > 0f)
+        {
+            builder.ClipRoundedRect(rect, ToEffectiveRadii(cmd.Radius, cmd.CornerRadii), ImpellerClipOperation.kImpellerClipOperationIntersect);
+        }
+        else
+        {
+            builder.ClipRect(rect, ImpellerClipOperation.kImpellerClipOperationIntersect);
+        }
+
+        layerPaint.SetColor(ImpellerColor.FromArgb(alpha, 255, 255, 255));
+        builder.SaveLayer(rect, layerPaint, blurFilter);
+        builder.Restore();
+        builder.Restore();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ImpellerImageFilter? GetOrCreateBackdropBlurImageFilter(float sigma)
+    {
+        var key = -Math.Max(1, (int)MathF.Round(sigma * 100f));
+        if (_blurImageFilterCache.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        if (_blurImageFilterCache.Count >= MaxBlurImageFilterCacheEntries)
+        {
+            foreach (var existing in _blurImageFilterCache.Values) existing.Dispose();
+            _blurImageFilterCache.Clear();
+        }
+
+        var created = ImpellerImageFilter.CreateBlurNew(sigma, sigma, ImpellerTileMode.kImpellerTileModeClamp);
+        if (created is not null)
+        {
+            _blurImageFilterCache[key] = created;
+        }
+        return created;
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private ImpellerImageFilter? GetOrCreateBlurImageFilter(float sigma)

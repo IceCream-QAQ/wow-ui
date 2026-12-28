@@ -107,7 +107,8 @@ public sealed class WowUiIosViewController : UIViewController
             onTouches: OnTouchesReceived,
             onInputDelivered: OnInputDelivered,
             onBackSwipe: OnBackSwipe,
-            accessibilityBridge: _iosHost.AccessibilityBridge)
+            accessibilityBridge: _iosHost.AccessibilityBridge,
+            onBackSwipeProgress: (phase, progress) => _ = HandleInteractiveBackProgress(phase, progress))
         {
             ContentScaleFactor = _initialScale,
             IsBackSwipeEnabled = _session.CanHandleBack
@@ -121,6 +122,7 @@ public sealed class WowUiIosViewController : UIViewController
         base.ViewDidLoad();
         _keyboardChangeObserver = UIKeyboard.Notifications.ObserveWillChangeFrame(OnKeyboardWillChangeFrame);
         _keyboardHideObserver = UIKeyboard.Notifications.ObserveWillHide(OnKeyboardWillHide);
+        SyncDynamicTypeFontScale();
     }
 
     /// <inheritdoc />
@@ -171,6 +173,7 @@ public sealed class WowUiIosViewController : UIViewController
 
         SyncThemeAppearance(_session.IsDarkTheme);
         SyncOrientationFromScene();
+        SyncDynamicTypeFontScale();
 
         var bounds = _metalView.Bounds;
         if (!_surfaceAttached && bounds.Width > 0 && bounds.Height > 0)
@@ -250,6 +253,8 @@ public sealed class WowUiIosViewController : UIViewController
             return;
         }
 
+        SyncDynamicTypeFontScale();
+
         var currentScale = (float)TraitCollection.DisplayScale;
         var previousScale = previousTraitCollection is not null ? (float)previousTraitCollection.DisplayScale : 0f;
         if (currentScale > 0f && MathF.Abs(currentScale - previousScale) > 0.01f)
@@ -275,6 +280,16 @@ public sealed class WowUiIosViewController : UIViewController
         => _session.ResolvedSystemBars.UseLightStatusBarIcons
             ? UIStatusBarStyle.LightContent
             : UIStatusBarStyle.DarkContent;
+
+    /// <inheritdoc />
+    public override bool PrefersHomeIndicatorAutoHidden
+        => !_disposed && _session.ResolvedSystemBars.AutoHideHomeIndicator;
+
+    /// <inheritdoc />
+    public override UIRectEdge PreferredScreenEdgesDeferringSystemGestures
+        => !_disposed && _session.ResolvedSystemBars.DeferSystemEdgeGestures
+            ? UIRectEdge.All
+            : UIRectEdge.None;
 
     /// <inheritdoc />
     public override void DidReceiveMemoryWarning()
@@ -304,6 +319,8 @@ public sealed class WowUiIosViewController : UIViewController
             }
 
             SetNeedsStatusBarAppearanceUpdate();
+            SetNeedsUpdateOfHomeIndicatorAutoHidden();
+            SetNeedsUpdateOfScreenEdgesDeferringSystemGestures();
             if (View?.Window is { } window)
             {
                 window.OverrideUserInterfaceStyle = isDark
@@ -717,6 +734,142 @@ public sealed class WowUiIosViewController : UIViewController
         return handled;
     }
 
+    /// <summary>
+    /// Drives interactive edge-swipe back preview progress (<paramref name="phase"/> = Began / Moved / Ended / Cancelled)
+    /// on the hosted <see cref="WowUIMobileSession"/> at 60/120Hz ProMotion <c>CADisplayLink</c> cadence.
+    /// </summary>
+    public bool HandleInteractiveBackProgress(
+        TouchPhase phase,
+        float progress01,
+        bool commitOnEnd = true,
+        bool fromRightEdge = false)
+    {
+        if (_disposed)
+        {
+            return false;
+        }
+
+        switch (phase)
+        {
+            case TouchPhase.Began:
+            {
+                bool started;
+                _suppressRenderRequests = true;
+                try
+                {
+                    started = _session.BeginInteractiveBack(fromRightEdge);
+                    if (started && progress01 > 0f)
+                    {
+                        _session.UpdateInteractiveBack(progress01);
+                    }
+                }
+                finally
+                {
+                    _suppressRenderRequests = false;
+                }
+
+                if (started && IsForegroundActive)
+                {
+                    Interlocked.Exchange(ref _touchMoveVsyncPending, 1);
+                    if (!ScheduleDisplayLinkFrameIfAvailable())
+                    {
+                        Interlocked.Exchange(ref _touchMoveVsyncPending, 0);
+                        ScheduleCoalescedRender("InteractiveBackBegan");
+                    }
+                }
+
+                return started;
+            }
+
+            case TouchPhase.Moved:
+            case TouchPhase.Stationary:
+            {
+                _suppressRenderRequests = true;
+                try
+                {
+                    if (!_session.IsInteractiveBackActive && !_session.BeginInteractiveBack(fromRightEdge))
+                    {
+                        return false;
+                    }
+
+                    _session.UpdateInteractiveBack(progress01);
+                }
+                finally
+                {
+                    _suppressRenderRequests = false;
+                }
+
+                if (IsForegroundActive)
+                {
+                    Interlocked.Exchange(ref _touchMoveVsyncPending, 1);
+                    if (!ScheduleDisplayLinkFrameIfAvailable())
+                    {
+                        Interlocked.Exchange(ref _touchMoveVsyncPending, 0);
+                        ScheduleCoalescedRender("InteractiveBackMoved");
+                    }
+                }
+
+                return true;
+            }
+
+            case TouchPhase.Ended:
+            {
+                Interlocked.Exchange(ref _touchMoveVsyncPending, 0);
+                if (commitOnEnd)
+                {
+                    var committed = _session.CommitInteractiveBack();
+                    if (IsForegroundActive)
+                    {
+                        _ = RenderAndFlush("InteractiveBackCommit", forceRender: true);
+                    }
+                    return committed;
+                }
+
+                _session.CancelInteractiveBack();
+                if (IsForegroundActive)
+                {
+                    _ = RenderAndFlush("InteractiveBackCancel", forceRender: true);
+                }
+                EnsureContinuousVsyncIfNeeded();
+                return false;
+            }
+
+            default:
+            {
+                Interlocked.Exchange(ref _touchMoveVsyncPending, 0);
+                _session.CancelInteractiveBack();
+                if (IsForegroundActive)
+                {
+                    _ = RenderAndFlush("InteractiveBackCancel", forceRender: true);
+                }
+                EnsureContinuousVsyncIfNeeded();
+                return false;
+            }
+        }
+    }
+
+    private void SyncDynamicTypeFontScale()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            var metrics = UIFontMetrics.DefaultMetrics;
+            var scaled16 = TraitCollection is { } traits
+                ? (float)metrics.GetScaledValue(16f, traits)
+                : (float)metrics.GetScaledValue(16f);
+            var fontScale = float.IsFinite(scaled16) && scaled16 > 0f ? (scaled16 / 16f) : 1f;
+            _platformHost.SetFontScale(fontScale);
+        }
+        catch
+        {
+            // Keep default 1.0x font scale if UIFontMetrics is unavailable in an atypical host environment.
+        }
+    }
+
     private void OnSessionDarkThemeChanged(bool isDark)
         => SyncThemeAppearance(isDark);
 
@@ -727,19 +880,25 @@ public sealed class WowUiIosViewController : UIViewController
             return;
         }
 
+        void ApplyAppearanceUpdate()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            SetNeedsStatusBarAppearanceUpdate();
+            SetNeedsUpdateOfHomeIndicatorAutoHidden();
+            SetNeedsUpdateOfScreenEdgesDeferringSystemGestures();
+        }
+
         if (NSThread.IsMain)
         {
-            SetNeedsStatusBarAppearanceUpdate();
+            ApplyAppearanceUpdate();
         }
         else
         {
-            NSRunLoop.Main.BeginInvokeOnMainThread(() =>
-            {
-                if (!_disposed)
-                {
-                    SetNeedsStatusBarAppearanceUpdate();
-                }
-            });
+            NSRunLoop.Main.BeginInvokeOnMainThread(ApplyAppearanceUpdate);
         }
     }
 

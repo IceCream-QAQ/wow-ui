@@ -29,7 +29,7 @@ internal static class DevToolsCssEngine
         "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
         "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
         "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
-        "box-shadow", "opacity",
+        "box-shadow", "backdrop-filter", "-webkit-backdrop-filter", "opacity",
         "font-size", "font-weight", "line-height", "font-family", "text-align", "white-space", "text-overflow", "direction",
         "transform", "transform-origin", "transition", "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
         "animation", "animation-name", "animation-duration", "animation-timing-function", "animation-delay",
@@ -73,6 +73,7 @@ internal static class DevToolsCssEngine
             "lineheight" => "line-height",
             "fontfamily" => "font-family",
             "boxshadow" => "box-shadow",
+            "backdropfilter" or "-webkit-backdrop-filter" or "webkitbackdropfilter" => "backdrop-filter",
             "flexdirection" => "flex-direction",
             "flexwrap" => "flex-wrap",
             "flexgrow" => "flex-grow",
@@ -705,6 +706,11 @@ internal static class DevToolsCssEngine
                 decl.BoxShadow = shadow;
                 return true;
 
+            case "backdrop-filter":
+                if (!CssBackdropFilterParser.TryParseBlurPx(val, out var bfBlurPx)) { error = Invalid(canonicalProp, val); return false; }
+                decl.BackdropBlurRadius = bfBlurPx;
+                return true;
+
             case "transform":
                 if (!CssTransformParser.TryParse(val, out var tr)) { error = Invalid(canonicalProp, val); return false; }
                 decl.TranslateX = tr.TranslateX;
@@ -1085,6 +1091,7 @@ internal static class DevToolsCssEngine
                 return true;
             case "rotate": decl.RotationDeg = Optional<float>.None; return true;
             case "box-shadow": decl.BoxShadow = Optional<BoxShadowToken>.None; return true;
+            case "backdrop-filter": decl.BackdropBlurRadius = Optional<float>.None; return true;
             case "transform":
                 decl.TranslateX = Optional<float>.None; decl.TranslateY = Optional<float>.None;
                 decl.ScaleX = Optional<float>.None; decl.ScaleY = Optional<float>.None;
@@ -1451,6 +1458,9 @@ internal static class DevToolsCssEngine
         "scale-y" => decl.ScaleY.HasValue ? FormattableString.Invariant($"{decl.ScaleY.Value:0.##}") : null,
         "rotate" => decl.RotationDeg.HasValue ? FormattableString.Invariant($"{decl.RotationDeg.Value:0.##}deg") : null,
         "box-shadow" => decl.BoxShadow.HasValue ? decl.BoxShadow.Value.ToCss() : null,
+        "backdrop-filter" => decl.BackdropBlurRadius.HasValue
+            ? (decl.BackdropBlurRadius.Value > 0.05f ? FormattableString.Invariant($"blur({decl.BackdropBlurRadius.Value:0.##}px)") : "none")
+            : null,
         _ => null
     };
 

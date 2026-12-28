@@ -13,7 +13,11 @@ namespace WowUI.Router;
 /// </summary>
 public sealed class RouterOutlet : WowComponent, IThemeableComponent
 {
+    private const float DefaultInteractiveCancelReboundMs = 160f;
+    private const float MaxInteractiveOpacityAttenuation = 0.18f;
+
     private static readonly ConditionalWeakTable<NodeArena, Stack<int>> ActiveOutletDepths = [];
+    private static readonly ConditionalWeakTable<WowRouter, Dictionary<int, RouterOutlet>> MountedRouterOutlets = [];
 
     private WowRouter? _resolvedRouter;
     private NodeArena? _arena;
@@ -27,6 +31,13 @@ public sealed class RouterOutlet : WowComponent, IThemeableComponent
     private StyleSheetCache? _lastStyleCache;
     private bool _hasMountedInitialRoute;
     private int _lastHistoryIndex;
+    private NodeId _interactiveTargetNode = NodeId.None;
+    private float _interactiveBaseTranslateX;
+    private float _interactiveBaseOpacity = 1f;
+    private float _interactiveProgress;
+    private bool _interactiveFromRightEdge;
+    private bool _isInteractiveBackActive;
+    private bool _suppressNextEnterTransition;
 
     /// <summary>Optional explicit <see cref="WowRouter"/> overriding ambient host or parent router lookup.</summary>
     public WowRouter? Router { get; set; }
@@ -48,6 +59,12 @@ public sealed class RouterOutlet : WowComponent, IThemeableComponent
 
     /// <summary>Zero-based nesting depth resolved for this outlet when mounted.</summary>
     public int Depth { get; private set; }
+
+    /// <summary>True while an interactive predictive-back swipe preview is actively translating this outlet's view.</summary>
+    public bool IsInteractiveBackActive => _isInteractiveBackActive;
+
+    /// <summary>Current normalized progress (<c>0..1</c>) of an active interactive back preview on this outlet.</summary>
+    public float InteractiveBackProgress => _interactiveProgress;
 
     /// <inheritdoc />
     public void ApplyTheme(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache)
@@ -87,17 +104,29 @@ public sealed class RouterOutlet : WowComponent, IThemeableComponent
 
         var router = Router ?? WowRouter.TryGetForNode(arena, host);
         _resolvedRouter = router;
+        if (router is not null)
+        {
+            RegisterMountedOutlet(router, Depth, this);
+        }
 
         // Register teardown BEFORE the ReactiveEffect so LIFO disposal stops the effect first, then cleanly unmounts
         // the active child component and removes any outlet registration.
         disposables.Add(new ActionDisposable(() =>
         {
+            _isInteractiveBackActive = false;
+            _interactiveProgress = 0f;
+            _interactiveTargetNode = NodeId.None;
+            _suppressNextEnterTransition = false;
             TeardownCurrentChild(arena);
             if (!_hostNode.IsNone && arena.IsAlive(_hostNode))
             {
                 ResolveAnimationController(arena)?.CancelAll(_hostNode);
             }
-            _resolvedRouter?.RegisterActiveOutletComponent(Depth, null);
+            if (_resolvedRouter is { } activeRouter)
+            {
+                UnregisterMountedOutlet(activeRouter, Depth, this);
+                activeRouter.RegisterActiveOutletComponent(Depth, null);
+            }
             _resolvedRouter = null;
             _arena = null;
             _hostNode = NodeId.None;
@@ -213,9 +242,245 @@ public sealed class RouterOutlet : WowComponent, IThemeableComponent
         ApplyActiveThemeToChild(arena, nextComponent);
         NotifyHostFrame(arena, host);
 
-        if (isSubsequentNavigation)
+        var suppressEnter = _suppressNextEnterTransition;
+        _suppressNextEnterTransition = false;
+        if (isSubsequentNavigation && !suppressEnter)
         {
             StartEnterTransition(arena, host, nextComponent, isBackNavigation);
+        }
+    }
+
+    internal static RouterOutlet? ResolveInteractiveBackOutlet(WowRouter router)
+    {
+        if (!MountedRouterOutlets.TryGetValue(router, out var map) || map.Count == 0)
+        {
+            return null;
+        }
+
+        if (router.History.TryPeekGo(-1, out var targetUrl))
+        {
+            var fromChain = ReactiveScheduler.RunUntracked(() => router.CurrentMatch.Value).MatchedChain;
+            var targetMatch = router.RouteTable.Match(targetUrl);
+            var redirects = 0;
+            while (!string.IsNullOrEmpty(targetMatch.RedirectTo) && ++redirects <= 8)
+            {
+                targetMatch = router.RouteTable.Match(targetMatch.RedirectTo);
+            }
+
+            var toChain = targetMatch.MatchedChain;
+            var maxCommon = Math.Min(fromChain.Count, toChain.Count);
+            var commonPrefix = 0;
+            while (commonPrefix < maxCommon
+                   && ReferenceEquals(fromChain[commonPrefix].Route, toChain[commonPrefix].Route)
+                   && fromChain[commonPrefix].Params.ValuesEqual(toChain[commonPrefix].Params))
+            {
+                commonPrefix++;
+            }
+
+            if (map.TryGetValue(commonPrefix, out var exactOutlet) && exactOutlet.CanAnimateInteractiveBack())
+            {
+                return exactOutlet;
+            }
+        }
+
+        RouterOutlet? deepest = null;
+        var deepestDepth = -1;
+        foreach (var kv in map)
+        {
+            if (kv.Key > deepestDepth && kv.Value.CanAnimateInteractiveBack())
+            {
+                deepestDepth = kv.Key;
+                deepest = kv.Value;
+            }
+        }
+
+        return deepest;
+    }
+
+    internal bool BeginInteractiveBackPreview(bool fromRightEdge)
+    {
+        if (_arena is not { } arena || _hostNode.IsNone || !arena.IsAlive(_hostNode))
+        {
+            return false;
+        }
+
+        var targetNode = ResolveInteractiveTargetNode(arena);
+        if (targetNode.IsNone || !arena.IsAlive(targetNode))
+        {
+            return false;
+        }
+
+        ResolveAnimationController(arena)?.CancelTransitions(targetNode, AnimatableProperty.Opacity | AnimatableProperty.TranslateX);
+
+        var computed = StyleResolver.GetComputedStyle(arena, targetNode);
+        _interactiveTargetNode = targetNode;
+        _interactiveBaseTranslateX = computed.TranslateX;
+        _interactiveBaseOpacity = Math.Clamp(computed.Opacity, 0f, 1f);
+        _interactiveFromRightEdge = fromRightEdge;
+        _interactiveProgress = 0f;
+        _isInteractiveBackActive = true;
+        return true;
+    }
+
+    internal void UpdateInteractiveBackPreview(float progress01)
+    {
+        if (!_isInteractiveBackActive || _arena is not { } arena)
+        {
+            return;
+        }
+
+        var targetNode = !_interactiveTargetNode.IsNone && arena.IsAlive(_interactiveTargetNode)
+            ? _interactiveTargetNode
+            : ResolveInteractiveTargetNode(arena);
+        if (targetNode.IsNone || !arena.IsAlive(targetNode))
+        {
+            return;
+        }
+
+        var p = float.IsFinite(progress01) ? Math.Clamp(progress01, 0f, 1f) : 0f;
+        _interactiveProgress = p;
+        var viewportWidth = ResolveInteractiveViewportWidth(arena);
+        _ = _interactiveFromRightEdge;
+
+        ref var visual = ref arena.GetVisualStyle(targetNode);
+        visual.TranslateX = _interactiveBaseTranslateX + (p * viewportWidth);
+        visual.Opacity = Math.Clamp(_interactiveBaseOpacity * (1f - (MaxInteractiveOpacityAttenuation * p)), 0f, 1f);
+        arena.MarkDirty(targetNode, DirtyFlags.Compositor | DirtyFlags.Paint);
+        WowRouter.TryGetHostContext(arena)?.RequestFrame();
+    }
+
+    internal void CancelInteractiveBackPreview()
+    {
+        if (!_isInteractiveBackActive)
+        {
+            return;
+        }
+
+        _isInteractiveBackActive = false;
+        _interactiveProgress = 0f;
+        _suppressNextEnterTransition = false;
+
+        if (_arena is not { } arena)
+        {
+            _interactiveTargetNode = NodeId.None;
+            return;
+        }
+
+        var targetNode = !_interactiveTargetNode.IsNone && arena.IsAlive(_interactiveTargetNode)
+            ? _interactiveTargetNode
+            : ResolveInteractiveTargetNode(arena);
+        _interactiveTargetNode = NodeId.None;
+        if (targetNode.IsNone || !arena.IsAlive(targetNode))
+        {
+            return;
+        }
+
+        ref var visual = ref arena.GetVisualStyle(targetNode);
+        var currentTranslateX = visual.TranslateX;
+        var currentOpacity = visual.Opacity;
+        var animations = ResolveAnimationController(arena);
+        var reboundMs = float.IsFinite(TransitionDurationMs) && TransitionDurationMs > 0f
+            ? MathF.Min(TransitionDurationMs, 180f)
+            : DefaultInteractiveCancelReboundMs;
+
+        var startedTranslate = false;
+        var startedOpacity = false;
+        if (animations is not null)
+        {
+            animations.CancelTransitions(targetNode, AnimatableProperty.Opacity | AnimatableProperty.TranslateX);
+            if (MathF.Abs(currentTranslateX - _interactiveBaseTranslateX) > 0.25f)
+            {
+                startedTranslate = animations.StartTransition(
+                    arena,
+                    targetNode,
+                    AnimatableProperty.TranslateX,
+                    from: currentTranslateX,
+                    to: _interactiveBaseTranslateX,
+                    durationMs: reboundMs,
+                    easing: CssEasing.MotionEaseOut);
+            }
+
+            if (MathF.Abs(currentOpacity - _interactiveBaseOpacity) > 0.005f)
+            {
+                startedOpacity = animations.StartTransition(
+                    arena,
+                    targetNode,
+                    AnimatableProperty.Opacity,
+                    from: currentOpacity,
+                    to: _interactiveBaseOpacity,
+                    durationMs: reboundMs,
+                    easing: CssEasing.MotionEaseOut);
+            }
+        }
+
+        if (!startedTranslate)
+        {
+            arena.GetVisualStyle(targetNode).TranslateX = _interactiveBaseTranslateX;
+        }
+        if (!startedOpacity)
+        {
+            arena.GetVisualStyle(targetNode).Opacity = _interactiveBaseOpacity;
+        }
+
+        arena.MarkDirty(targetNode, DirtyFlags.Compositor | DirtyFlags.Paint);
+        WowRouter.TryGetHostContext(arena)?.RequestFrame();
+    }
+
+    internal void PrepareInteractiveBackCommit()
+    {
+        _isInteractiveBackActive = false;
+        _interactiveProgress = 0f;
+        _interactiveTargetNode = NodeId.None;
+        _suppressNextEnterTransition = true;
+    }
+
+    internal void RevertInteractiveBackCommitOnGuardCancel()
+    {
+        _suppressNextEnterTransition = false;
+        _isInteractiveBackActive = true;
+        CancelInteractiveBackPreview();
+    }
+
+    private bool CanAnimateInteractiveBack()
+        => _arena is { } arena && !_hostNode.IsNone && arena.IsAlive(_hostNode);
+
+    private NodeId ResolveInteractiveTargetNode(NodeArena arena)
+        => ActiveChild is not null && !ActiveChild.RootNode.IsNone && arena.IsAlive(ActiveChild.RootNode)
+            ? ActiveChild.RootNode
+            : _hostNode;
+
+    private float ResolveInteractiveViewportWidth(NodeArena arena)
+    {
+        if (WowRouter.TryGetHostContext(arena) is { ViewportWidth: > 0f } hostCtx)
+        {
+            return hostCtx.ViewportWidth;
+        }
+
+        if (!_hostNode.IsNone && arena.IsAlive(_hostNode))
+        {
+            var boxW = arena.GetBoxModel(_hostNode).BorderBox.Width;
+            if (boxW > 0f)
+            {
+                return boxW;
+            }
+        }
+
+        return 393f;
+    }
+
+    private static void RegisterMountedOutlet(WowRouter router, int depth, RouterOutlet outlet)
+    {
+        var map = MountedRouterOutlets.GetValue(router, static _ => []);
+        map[depth] = outlet;
+    }
+
+    private static void UnregisterMountedOutlet(WowRouter router, int depth, RouterOutlet outlet)
+    {
+        if (MountedRouterOutlets.TryGetValue(router, out var map)
+            && map.TryGetValue(depth, out var current)
+            && ReferenceEquals(current, outlet))
+        {
+            map.Remove(depth);
         }
     }
 

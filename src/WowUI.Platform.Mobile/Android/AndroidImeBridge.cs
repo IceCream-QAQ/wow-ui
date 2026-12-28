@@ -12,6 +12,52 @@ public interface IAndroidImePlatformAdapter
     void RequestShowSoftInput();
     void RequestHideSoftInput();
     void UpdateCursorAnchor(LayoutRect caretRect);
+
+    /// <summary>Restarts the active <c>InputConnection</c> when <see cref="TextInputOptions"/> change dynamically while focused.</summary>
+    void RestartInput() => RequestShowSoftInput();
+}
+
+/// <summary>
+/// Stable Android <c>android.text.InputType</c> and <c>android.view.inputmethod.EditorInfo</c> bitflags
+/// resolved from <see cref="TextInputOptions"/> for both native <c>OnCreateInputConnection</c> and headless tests.
+/// </summary>
+public readonly record struct AndroidEditorConfiguration(
+    int InputTypeFlags,
+    int ImeOptionFlags,
+    int ImeActionCode,
+    bool NoPersonalizedLearning,
+    bool IsMultiline)
+{
+    public const int TypeNull = 0x0000_0000;
+    public const int TypeClassText = 0x0000_0001;
+    public const int TypeClassNumber = 0x0000_0002;
+    public const int TypeClassPhone = 0x0000_0003;
+
+    public const int TypeTextVariationNormal = 0x0000_0000;
+    public const int TypeTextVariationUri = 0x0000_0010;
+    public const int TypeTextVariationEmailAddress = 0x0000_0020;
+    public const int TypeTextVariationPassword = 0x0000_0080;
+    public const int TypeTextVariationVisiblePassword = 0x0000_0090;
+
+    public const int TypeNumberFlagSigned = 0x0000_1000;
+    public const int TypeNumberFlagDecimal = 0x0000_2000;
+
+    public const int TypeTextFlagCapSentences = 0x0000_4000;
+    public const int TypeTextFlagAutoCorrect = 0x0000_8000;
+    public const int TypeTextFlagMultiLine = 0x0002_0000;
+    public const int TypeTextFlagNoSuggestions = 0x0008_0000;
+
+    public const int ImeActionNone = 0x0000_0001;
+    public const int ImeActionGo = 0x0000_0002;
+    public const int ImeActionSearch = 0x0000_0003;
+    public const int ImeActionSend = 0x0000_0004;
+    public const int ImeActionNext = 0x0000_0005;
+    public const int ImeActionDone = 0x0000_0006;
+
+    public const int ImeFlagNoPersonalizedLearning = 0x0100_0000;
+    public const int ImeFlagNoFullscreen = 0x0200_0000;
+    public const int ImeFlagNoExtractUi = 0x1000_0000;
+    public const int ImeFlagNoEnterAction = 0x4000_0000;
 }
 
 /// <summary>
@@ -43,6 +89,15 @@ public sealed class AndroidImeBridge(IAndroidImePlatformAdapter? platformAdapter
 
     /// <inheritdoc />
     public LayoutRect CaretRect { get; private set; }
+
+    /// <inheritdoc />
+    public TextInputOptions ActiveOptions { get; private set; } = TextInputOptions.Default;
+
+    /// <summary>Initial surrounding text supplied to the current <c>BeginTextInput</c> session.</summary>
+    public string InitialText { get; private set; } = string.Empty;
+
+    /// <summary>Number of dynamic <c>InputMethodManager.restartInput</c> refreshes triggered by option changes.</summary>
+    public int RestartInputRequestCount { get; private set; }
 
     /// <summary>Current active preedit (composing) text managed by Android <c>InputConnection</c>.</summary>
     public string ComposingText { get; private set; } = string.Empty;
@@ -86,18 +141,221 @@ public sealed class AndroidImeBridge(IAndroidImePlatformAdapter? platformAdapter
     /// <summary>Raised when Android IME editor actions or soft/hardware keys dispatch a special key (e.g. Backspace or Enter).</summary>
     public event Action<VirtualKey, KeyModifiers>? SpecialKeyPressed;
 
+    /// <summary>Resolves Android <c>EditorInfo.inputType</c> and <c>EditorInfo.imeOptions</c> bitflags from <paramref name="options"/>.</summary>
+    public static AndroidEditorConfiguration ResolveEditorConfiguration(TextInputOptions options)
+    {
+        if (options.IsReadOnly)
+        {
+            var roOptions = AndroidEditorConfiguration.ImeFlagNoExtractUi
+                | AndroidEditorConfiguration.ImeFlagNoFullscreen
+                | AndroidEditorConfiguration.ImeActionNone;
+            return new AndroidEditorConfiguration(
+                InputTypeFlags: AndroidEditorConfiguration.TypeNull,
+                ImeOptionFlags: roOptions,
+                ImeActionCode: AndroidEditorConfiguration.ImeActionNone,
+                NoPersonalizedLearning: false,
+                IsMultiline: false);
+        }
+
+        var noPersonalizedLearning = false;
+        var isMultiline = false;
+        int inputType;
+
+        switch (options.KeyboardType)
+        {
+            case TextInputKeyboardType.Number:
+                inputType = AndroidEditorConfiguration.TypeClassNumber;
+                break;
+
+            case TextInputKeyboardType.Decimal:
+                inputType = AndroidEditorConfiguration.TypeClassNumber
+                    | AndroidEditorConfiguration.TypeNumberFlagDecimal
+                    | AndroidEditorConfiguration.TypeNumberFlagSigned;
+                break;
+
+            case TextInputKeyboardType.Phone:
+                inputType = AndroidEditorConfiguration.TypeClassPhone;
+                break;
+
+            case TextInputKeyboardType.Email:
+                inputType = AndroidEditorConfiguration.TypeClassText
+                    | AndroidEditorConfiguration.TypeTextVariationEmailAddress
+                    | AndroidEditorConfiguration.TypeTextFlagNoSuggestions;
+                break;
+
+            case TextInputKeyboardType.Url:
+                inputType = AndroidEditorConfiguration.TypeClassText
+                    | AndroidEditorConfiguration.TypeTextVariationUri
+                    | AndroidEditorConfiguration.TypeTextFlagNoSuggestions;
+                break;
+
+            case TextInputKeyboardType.Password:
+                inputType = AndroidEditorConfiguration.TypeClassText
+                    | AndroidEditorConfiguration.TypeTextVariationPassword
+                    | AndroidEditorConfiguration.TypeTextFlagNoSuggestions;
+                noPersonalizedLearning = true;
+                break;
+
+            case TextInputKeyboardType.VisiblePassword:
+                inputType = AndroidEditorConfiguration.TypeClassText
+                    | AndroidEditorConfiguration.TypeTextVariationVisiblePassword
+                    | AndroidEditorConfiguration.TypeTextFlagNoSuggestions;
+                noPersonalizedLearning = true;
+                break;
+
+            case TextInputKeyboardType.Multiline:
+                inputType = AndroidEditorConfiguration.TypeClassText
+                    | AndroidEditorConfiguration.TypeTextFlagMultiLine;
+                isMultiline = true;
+                if (options.AutoCapitalize)
+                {
+                    inputType |= AndroidEditorConfiguration.TypeTextFlagCapSentences;
+                }
+                if (options.AutoCorrect)
+                {
+                    inputType |= AndroidEditorConfiguration.TypeTextFlagAutoCorrect;
+                }
+                else
+                {
+                    inputType |= AndroidEditorConfiguration.TypeTextFlagNoSuggestions;
+                }
+                break;
+
+            case TextInputKeyboardType.Search:
+            case TextInputKeyboardType.Text:
+            case TextInputKeyboardType.Default:
+            default:
+                inputType = AndroidEditorConfiguration.TypeClassText | AndroidEditorConfiguration.TypeTextVariationNormal;
+                if (options.AutoCapitalize)
+                {
+                    inputType |= AndroidEditorConfiguration.TypeTextFlagCapSentences;
+                }
+                if (options.AutoCorrect)
+                {
+                    inputType |= AndroidEditorConfiguration.TypeTextFlagAutoCorrect;
+                }
+                else
+                {
+                    inputType |= AndroidEditorConfiguration.TypeTextFlagNoSuggestions;
+                }
+                break;
+        }
+
+        var effectiveAction = options.EffectiveAction;
+        var imeAction = effectiveAction switch
+        {
+            TextInputActionKind.Go => AndroidEditorConfiguration.ImeActionGo,
+            TextInputActionKind.Search => AndroidEditorConfiguration.ImeActionSearch,
+            TextInputActionKind.Send => AndroidEditorConfiguration.ImeActionSend,
+            TextInputActionKind.Next => AndroidEditorConfiguration.ImeActionNext,
+            TextInputActionKind.NewLine => AndroidEditorConfiguration.ImeActionNone,
+            _ => AndroidEditorConfiguration.ImeActionDone
+        };
+
+        var imeOptions = AndroidEditorConfiguration.ImeFlagNoExtractUi
+            | AndroidEditorConfiguration.ImeFlagNoFullscreen
+            | imeAction;
+        if (noPersonalizedLearning)
+        {
+            imeOptions |= AndroidEditorConfiguration.ImeFlagNoPersonalizedLearning;
+        }
+        if (isMultiline && effectiveAction == TextInputActionKind.NewLine)
+        {
+            imeOptions |= AndroidEditorConfiguration.ImeFlagNoEnterAction;
+        }
+
+        return new AndroidEditorConfiguration(
+            InputTypeFlags: inputType,
+            ImeOptionFlags: imeOptions,
+            ImeActionCode: imeAction,
+            NoPersonalizedLearning: noPersonalizedLearning,
+            IsMultiline: isMultiline);
+    }
+
+    /// <summary>Returns the resolved <see cref="AndroidEditorConfiguration"/> for <see cref="ActiveOptions"/>.</summary>
+    public AndroidEditorConfiguration GetActiveEditorConfiguration()
+        => ResolveEditorConfiguration(ActiveOptions);
+
     /// <inheritdoc />
     public void BeginTextInput(LayoutRect caretRect)
+        => BeginTextInput(caretRect, string.Empty, 0, TextInputOptions.Default);
+
+    /// <summary>Begins a text input session with explicit <paramref name="options"/>.</summary>
+    public void BeginTextInput(LayoutRect caretRect, TextInputOptions options)
+        => BeginTextInput(caretRect, string.Empty, 0, options);
+
+    /// <summary>Begins a text input session with initial surrounding text and default <see cref="TextInputOptions"/>.</summary>
+    public void BeginTextInput(LayoutRect caretRect, string initialText, int caretIndex)
+        => BeginTextInput(caretRect, initialText, caretIndex, TextInputOptions.Default);
+
+    /// <inheritdoc />
+    public void BeginTextInput(
+        LayoutRect caretRect,
+        string initialText = "",
+        int caretIndex = 0,
+        TextInputOptions options = default)
     {
         if (_disposed)
         {
             return;
         }
 
-        IsTextInputActive = true;
+        var safeText = initialText ?? string.Empty;
+        var clampedCaret = Math.Clamp(caretIndex, 0, safeText.Length);
+        var optionsChanged = IsTextInputActive && ActiveOptions != options;
+
+        InitialText = safeText;
+        SelectionStart = clampedCaret;
+        SelectionEnd = clampedCaret;
+        ActiveOptions = options;
         CaretRect = caretRect;
+
+        if (options.IsReadOnly)
+        {
+            if (IsComposing)
+            {
+                CancelComposition();
+            }
+            IsTextInputActive = false;
+            if (IsKeyboardVisible)
+            {
+                HideKeyboard();
+            }
+            return;
+        }
+
+        IsTextInputActive = true;
         _platformAdapter?.UpdateCursorAnchor(caretRect);
+        if (optionsChanged)
+        {
+            RestartInputRequestCount++;
+            _platformAdapter?.RestartInput();
+        }
         ShowKeyboard();
+    }
+
+    /// <inheritdoc />
+    public void UpdateOptions(TextInputOptions options)
+    {
+        if (_disposed || ActiveOptions == options)
+        {
+            return;
+        }
+
+        ActiveOptions = options;
+        if (!IsTextInputActive)
+        {
+            return;
+        }
+
+        if (options.IsReadOnly)
+        {
+            EndTextInput();
+            return;
+        }
+
+        RestartInputRequestCount++;
+        _platformAdapter?.RestartInput();
     }
 
     /// <inheritdoc />

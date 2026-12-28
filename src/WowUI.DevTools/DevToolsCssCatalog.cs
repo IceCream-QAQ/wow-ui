@@ -103,6 +103,7 @@ internal static class DevToolsCssCatalog
         new("border-radius", "border-radius", DevToolsPropertyGroupKind.Appearance, DevToolsCssControlKind.NumberUnit, DefaultUnit: "px"),
         new("opacity", "opacity", DevToolsPropertyGroupKind.Appearance, DevToolsCssControlKind.NumberUnit),
         new("box-shadow", "box-shadow", DevToolsPropertyGroupKind.Appearance, DevToolsCssControlKind.Text),
+        new("backdrop-filter", "backdrop-filter", DevToolsPropertyGroupKind.Appearance, DevToolsCssControlKind.Text),
 
         // Typography
         new("font-size", "font-size", DevToolsPropertyGroupKind.Typography, DevToolsCssControlKind.NumberUnit, DefaultUnit: "px", IsInheritedByDefault: true),
@@ -242,6 +243,7 @@ internal static class DevToolsCssCatalog
             "border-radius" => FormatPx(cs.BorderRadius),
             "opacity" => cs.Opacity.ToString("0.##", CultureInfo.InvariantCulture),
             "box-shadow" => cs.BoxShadow ?? "none",
+            "backdrop-filter" => ruleFallback ?? "none",
             "font-size" => FormatPx(cs.FontSize),
             "font-weight" => cs.FontWeight.ToString(CultureInfo.InvariantCulture),
             "line-height" => cs.LineHeight.ToString("0.##", CultureInfo.InvariantCulture),
@@ -383,6 +385,15 @@ internal static class DevToolsCssCatalog
             TryAdd("12px");
             TryAdd("16px");
             TryAdd("24px");
+            return;
+        }
+
+        if (canonical == "backdrop-filter")
+        {
+            TryAdd("none");
+            TryAdd("blur(8px)");
+            TryAdd("blur(16px)");
+            TryAdd("blur(24px)");
             return;
         }
 

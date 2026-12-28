@@ -33,6 +33,9 @@ public sealed class AndroidSurfaceHostOptions
     /// <summary>Initial safe-area insets (status bar / cutout / gesture navigation bar).</summary>
     public SafeAreaInsets InitialSafeArea { get; init; } = new(Top: 28f, Right: 0f, Bottom: 24f, Left: 0f);
 
+    /// <summary>Initial foldable display posture and system font scale factor (defaults to flat <c>1.0x</c>).</summary>
+    public MobileDisplayPosture InitialDisplayPosture { get; init; } = MobileDisplayPosture.Default;
+
     /// <summary>Preferred display refresh rate in Hz for <see cref="AndroidChoreographerPacer"/>.</summary>
     public float RefreshRateHz { get; init; } = 60f;
 
@@ -373,6 +376,7 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         }
 
         _baseSafeArea = _options.InitialSafeArea;
+        DisplayPosture = NormalizeDisplayPosture(_options.InitialDisplayPosture);
         var density = MathF.Max(0.5f, _options.InitialDensity);
         PhysicalWidth = Math.Max(1, (int)MathF.Round(_options.InitialLogicalWidth * density));
         PhysicalHeight = Math.Max(1, (int)MathF.Round(_options.InitialLogicalHeight * density));
@@ -470,6 +474,12 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
     /// <inheritdoc />
     public MobileOrientation Orientation { get; private set; }
 
+    /// <summary>Latest foldable display posture and OS accessibility font scale reported on this Android host.</summary>
+    public MobileDisplayPosture DisplayPosture { get; private set; } = MobileDisplayPosture.Default;
+
+    /// <summary>Latest OS accessibility font scale reported on this Android host (defaults to <c>1.0</c>).</summary>
+    public float FontScale => DisplayPosture.FontScale;
+
     /// <inheritdoc />
     public WindowMetrics CurrentMetrics { get; private set; }
 
@@ -481,6 +491,9 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
 
     /// <inheritdoc />
     public event Action<SafeAreaInsets>? SafeAreaChanged;
+
+    /// <summary>Raised whenever foldable posture, hinge bounds, or OS accessibility <see cref="FontScale"/> changes.</summary>
+    public event Action<MobileDisplayPosture>? DisplayPostureChanged;
 
     /// <summary>Raised when the initial surface becomes active.</summary>
     public event Action? SurfaceCreated;
@@ -717,6 +730,35 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         Orientation = orientation;
+    }
+
+    /// <summary>Updates foldable display posture, crease bounds, and OS accessibility font scale.</summary>
+    public void SetDisplayPosture(MobileDisplayPosture posture)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var normalized = NormalizeDisplayPosture(posture);
+        if (DisplayPosture == normalized)
+        {
+            return;
+        }
+
+        DisplayPosture = normalized;
+        DisplayPostureChanged?.Invoke(normalized);
+    }
+
+    /// <summary>Updates the OS accessibility font scale while preserving current foldable posture metadata.</summary>
+    public void SetFontScale(float fontScale)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        SetDisplayPosture(DisplayPosture with { FontScale = fontScale });
+    }
+
+    private static MobileDisplayPosture NormalizeDisplayPosture(MobileDisplayPosture posture)
+    {
+        var scale = float.IsFinite(posture.FontScale) && posture.FontScale > 0f
+            ? posture.FontScale
+            : 1f;
+        return posture with { FontScale = scale };
     }
 
     /// <summary>Requests a frame via <see cref="Choreographer"/> and raises <see cref="RedrawRequested"/>.</summary>

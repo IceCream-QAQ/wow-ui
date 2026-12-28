@@ -33,6 +33,7 @@ public sealed class WowUiIosMetalView : UIView, IUIKeyInput, IIosTextInputRespon
     private IosTouchBatchHandler? _onTouches;
     private Action? _onInputDelivered;
     private Func<bool>? _onBackSwipe;
+    private Action<TouchPhase, float>? _onBackSwipeProgress;
     private CGRect _caretRect;
     private int _nextPointerId = 1;
     private bool _disposed;
@@ -46,7 +47,8 @@ public sealed class WowUiIosMetalView : UIView, IUIKeyInput, IIosTextInputRespon
         IosTouchBatchHandler? onTouches = null,
         Action? onInputDelivered = null,
         Func<bool>? onBackSwipe = null,
-        IosAccessibilityBridge? accessibilityBridge = null)
+        IosAccessibilityBridge? accessibilityBridge = null,
+        Action<TouchPhase, float>? onBackSwipeProgress = null)
     {
         ArgumentNullException.ThrowIfNull(imeBridge);
 
@@ -55,6 +57,7 @@ public sealed class WowUiIosMetalView : UIView, IUIKeyInput, IIosTextInputRespon
         _onTouches = onTouches;
         _onInputDelivered = onInputDelivered;
         _onBackSwipe = onBackSwipe;
+        _onBackSwipeProgress = onBackSwipeProgress;
 
         MultipleTouchEnabled = true;
         UserInteractionEnabled = true;
@@ -97,10 +100,51 @@ public sealed class WowUiIosMetalView : UIView, IUIKeyInput, IIosTextInputRespon
     }
 
     /// <inheritdoc />
-    public override bool CanBecomeFirstResponder => !_disposed;
+    public override bool CanBecomeFirstResponder => !_disposed && !_imeBridge.ActiveOptions.IsReadOnly;
 
     /// <inheritdoc />
     public bool HasText => true;
+
+    /// <summary>UIKit <c>UITextInputTraits.keyboardType</c> dynamically mapped from <see cref="IosImeBridge.ActiveOptions"/>.</summary>
+    [Export("keyboardType")]
+    public UIKeyboardType KeyboardType
+    {
+        get => (UIKeyboardType)IosImeBridge.ResolveTextInputTraits(_imeBridge.ActiveOptions).KeyboardType;
+        set { }
+    }
+
+    /// <summary>UIKit <c>UITextInputTraits.returnKeyType</c> dynamically mapped from <see cref="IosImeBridge.ActiveOptions"/>.</summary>
+    [Export("returnKeyType")]
+    public UIReturnKeyType ReturnKeyType
+    {
+        get => (UIReturnKeyType)IosImeBridge.ResolveTextInputTraits(_imeBridge.ActiveOptions).ReturnKeyType;
+        set { }
+    }
+
+    /// <summary>UIKit <c>UITextInputTraits.secureTextEntry</c> enabled when <see cref="TextInputKeyboardType.Password"/> is active.</summary>
+    public bool SecureTextEntry
+    {
+        [Export("isSecureTextEntry")]
+        get => IosImeBridge.ResolveTextInputTraits(_imeBridge.ActiveOptions).SecureTextEntry;
+        [Export("setSecureTextEntry:")]
+        set { }
+    }
+
+    /// <summary>UIKit <c>UITextInputTraits.autocapitalizationType</c> dynamically mapped from <see cref="IosImeBridge.ActiveOptions"/>.</summary>
+    [Export("autocapitalizationType")]
+    public UITextAutocapitalizationType AutocapitalizationType
+    {
+        get => (UITextAutocapitalizationType)IosImeBridge.ResolveTextInputTraits(_imeBridge.ActiveOptions).AutocapitalizationType;
+        set { }
+    }
+
+    /// <summary>UIKit <c>UITextInputTraits.autocorrectionType</c> dynamically mapped from <see cref="IosImeBridge.ActiveOptions"/>.</summary>
+    [Export("autocorrectionType")]
+    public UITextAutocorrectionType AutocorrectionType
+    {
+        get => (UITextAutocorrectionType)IosImeBridge.ResolveTextInputTraits(_imeBridge.ActiveOptions).AutocorrectionType;
+        set { }
+    }
 
     /// <summary>Sets or replaces the batched touch callback.</summary>
     public void SetTouchHandler(IosTouchBatchHandler? handler) => _onTouches = handler;
@@ -110,6 +154,9 @@ public sealed class WowUiIosMetalView : UIView, IUIKeyInput, IIosTextInputRespon
 
     /// <summary>Sets or replaces the left-edge swipe-back callback.</summary>
     public void SetBackSwipeHandler(Func<bool>? handler) => _onBackSwipe = handler;
+
+    /// <summary>Sets or replaces the interactive left-edge swipe-back progress callback (<c>0..1</c>).</summary>
+    public void SetBackSwipeProgressHandler(Action<TouchPhase, float>? handler) => _onBackSwipeProgress = handler;
 
     /// <summary>Clears all active <c>UITouch</c>-to-pointer-ID mappings.</summary>
     public void ResetPointerTracking() => _pointerIds.Clear();
@@ -300,6 +347,22 @@ public sealed class WowUiIosMetalView : UIView, IUIKeyInput, IIosTextInputRespon
     void IIosTextInputResponderAdapter.NotifyCaretRectChanged(IosCgRect caretRect)
         => UpdateCaretRect(caretRect);
 
+    void IIosTextInputResponderAdapter.ReloadInputViews()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        InvokeOnMainThread(() =>
+        {
+            if (!_disposed && IsFirstResponder)
+            {
+                base.ReloadInputViews();
+            }
+        });
+    }
+
     private void ForwardTouches(NSSet touches, TouchPhase phase)
     {
         if (_disposed || touches is null || touches.Count == 0)
@@ -387,21 +450,66 @@ public sealed class WowUiIosMetalView : UIView, IUIKeyInput, IIosTextInputRespon
 
     private void OnBackSwipeGesture()
     {
-        if (_disposed || _backSwipeRecognizer.State != UIGestureRecognizerState.Ended)
+        if (_disposed)
         {
             return;
         }
 
         var translation = _backSwipeRecognizer.TranslationInView(this);
         var velocity = _backSwipeRecognizer.VelocityInView(this);
-        if (translation.X < 48 && velocity.X < 300)
-        {
-            return;
-        }
+        var width = MathF.Max(1f, (float)Bounds.Width);
+        var progress = Math.Clamp((float)translation.X / width, 0f, 1f);
 
-        if (_onBackSwipe?.Invoke() == true)
+        switch (_backSwipeRecognizer.State)
         {
-            _onInputDelivered?.Invoke();
+            case UIGestureRecognizerState.Began:
+                if (_onBackSwipeProgress is not null)
+                {
+                    _onBackSwipeProgress(TouchPhase.Began, progress);
+                    _onInputDelivered?.Invoke();
+                }
+                return;
+
+            case UIGestureRecognizerState.Changed:
+                if (_onBackSwipeProgress is not null)
+                {
+                    _onBackSwipeProgress(TouchPhase.Moved, progress);
+                    _onInputDelivered?.Invoke();
+                }
+                return;
+
+            case UIGestureRecognizerState.Cancelled:
+            case UIGestureRecognizerState.Failed:
+                if (_onBackSwipeProgress is not null)
+                {
+                    _onBackSwipeProgress(TouchPhase.Cancelled, 0f);
+                    _onInputDelivered?.Invoke();
+                }
+                return;
+
+            case UIGestureRecognizerState.Ended:
+                if (translation.X < 48 && velocity.X < 300)
+                {
+                    if (_onBackSwipeProgress is not null)
+                    {
+                        _onBackSwipeProgress(TouchPhase.Cancelled, progress);
+                        _onInputDelivered?.Invoke();
+                    }
+                    return;
+                }
+
+                if (_onBackSwipeProgress is not null)
+                {
+                    _onBackSwipeProgress(TouchPhase.Ended, progress);
+                    _onInputDelivered?.Invoke();
+                    return;
+                }
+
+                if (_onBackSwipe?.Invoke() == true)
+                {
+                    _onInputDelivered?.Invoke();
+                }
+                return;
         }
     }
 
@@ -534,6 +642,7 @@ public sealed class WowUiIosMetalView : UIView, IUIKeyInput, IIosTextInputRespon
                 _onTouches = null;
                 _onInputDelivered = null;
                 _onBackSwipe = null;
+                _onBackSwipeProgress = null;
             }
         }
 

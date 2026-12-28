@@ -593,6 +593,9 @@ public struct ComputedStyle
     /// <summary>Optional per-corner <c>border-radius</c> overrides.</summary>
     public CornerRadii CornerRadii;
 
+    /// <summary>Non-inherited CSS <c>backdrop-filter: blur(&lt;px&gt;)</c> radius in logical pixels (<c>0</c> = <c>none</c>).</summary>
+    public float BackdropBlurRadius;
+
     /// <summary>Optional exact composed 2×2 linear transform matrix when non-commutative transform functions are combined.</summary>
     public bool HasTransformMatrix;
     public float TransformM11;
@@ -2766,6 +2769,22 @@ internal sealed class ArenaStyleState
             if (cr.HasAnyOverride) { radii = cr; return true; }
         }
         radii = default;
+        return false;
+    }
+
+    public bool TryGetComputedBackdropBlur(NodeId node, out float blurRadiusPx)
+    {
+        var idx = node.Index;
+        if (idx < _generations.Length && _generations[idx] == node.Generation && _hasComputed[idx])
+        {
+            var blur = _computed[idx].BackdropBlurRadius;
+            if (blur > 0.05f)
+            {
+                blurRadiusPx = blur;
+                return true;
+            }
+        }
+        blurRadiusPx = 0f;
         return false;
     }
 

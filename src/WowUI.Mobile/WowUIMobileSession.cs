@@ -26,9 +26,27 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     private const float FlingDecayRatePerSec = 3.2f;
     private const float MaxOverscrollPx = 72f;
     private const float OverscrollSpringDecayPerSec = 14.0f;
+    private const float BaseRootFontSizePx = 16f;
+
+    private static readonly LinearGradientBrush s_topScrimBrush = LinearGradientBrush.FromPoints(
+        0.5f,
+        0f,
+        0.5f,
+        1f,
+        [
+            new GradientStop(0f, new ColorRgba(0, 0, 0, 66)),
+            new GradientStop(1f, new ColorRgba(0, 0, 0, 0))
+        ]);
 
     private readonly record struct SystemBarsOverrideEntry(int Handle, MobileSystemBarsStyle Style);
-    private readonly record struct CachedEdgeGradient(string Css, LinearGradientBrush? HorizontalBrush, uint TopPacked, uint BottomPacked);
+    private readonly record struct CachedEdgeGradient(
+        string Css,
+        LinearGradientBrush? HorizontalBrush,
+        LinearGradientBrush? VerticalBrush,
+        uint TopPacked,
+        uint BottomPacked,
+        uint LeftPacked,
+        uint RightPacked);
 
     private readonly WowUIMobileOptions _options;
     private readonly IWowUIDesignSystem[] _designSystems;
@@ -37,6 +55,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     private readonly List<CachedEdgeGradient> _edgeGradientCache = [];
     private readonly IDisposable _fileDialogAmbientHandle;
     private readonly IDisposable _inputServicesAmbientHandle;
+    private readonly IDisposable _caretMeasurerAmbientHandle;
     private readonly IDisposable _hapticsAmbientHandle;
     private readonly IDisposable _systemBarsAmbientHandle;
     private readonly StyleSheetCache _defaultStyleCache = new();
@@ -47,6 +66,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     private MobileSystemBarsStyle _baseSystemBarsStyle;
     private bool _hasResolvedSystemBars;
     private int _nextSystemBarsOverrideHandle;
+    private NodeId _activeTouchDownTarget = NodeId.None;
     private NodeId _lastScrolledNode = NodeId.None;
     private NodeId _flingNode = NodeId.None;
     private float _flingVelocityX;
@@ -54,6 +74,13 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     private NodeId _overscrollNode = NodeId.None;
     private float _lastContentWidth;
     private float _lastContentHeight;
+    private float _currentEffectiveKeyboardHeight;
+    private float _keyboardAnimStartHeight;
+    private float _keyboardAnimTargetHeight;
+    private float _keyboardAnimDurationMs;
+    private float _keyboardAnimElapsedMs;
+    private bool _isKeyboardAnimating;
+    private bool _pendingEnsureFocusedVisible;
     private bool _lastIsDarkTheme;
     private bool _lastCanHandleBack;
     private bool _ownsRootComponent;
@@ -92,6 +119,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
             clipboard: platform.Clipboard,
             imeBridge: platform.ImeBridge,
             textMeasurer: Layout.TextMeasurer);
+        _caretMeasurerAmbientHandle = TextCaretMeasurerAmbient.Register(Arena, Backend.CaretMeasurer);
         _hapticsAmbientHandle = MobileHapticsAmbient.Register(Arena, platform.Haptics);
         _systemBarsAmbientHandle = MobileSystemBarsAmbient.Register(Arena, this);
         var animations = new AnimationController();
@@ -116,16 +144,28 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
             }
         };
         Context.BackNavigationStateChanged += NotifyBackStateChanged;
-        Pipeline.AnimationActivePredicate = () => IsFlingActive || IsOverscrollRebounding;
+        Context.Focus.FocusChanged += OnFocusChanged;
+        Pipeline.AnimationActivePredicate = () => IsFlingActive || IsOverscrollRebounding || _isKeyboardAnimating;
         Pipeline.FrameActivePredicate = () => Context.HasActiveFrameDrivers;
 
         var metrics = platform.CurrentMetrics;
+        var initialPosture = platform.DisplayPosture;
+        var initialClampedFontScale = ResolveEffectiveFontScale(initialPosture.FontScale);
+        EffectiveFontScale = initialClampedFontScale;
+        var initialEffectivePosture = initialPosture with { FontScale = initialClampedFontScale };
+        _currentEffectiveKeyboardHeight = MathF.Max(0f, metrics.SafeArea.KeyboardHeight);
+        _keyboardAnimTargetHeight = _currentEffectiveKeyboardHeight;
+
         SafeAreaSignal = new Signal<SafeAreaInsets>(metrics.SafeArea);
         IsKeyboardVisibleSignal = new Signal<bool>(metrics.SafeArea.KeyboardHeight > 0.5f);
+        DisplayPostureSignal = new Signal<MobileDisplayPosture>(initialEffectivePosture);
+        FontScaleSignal = new Signal<float>(initialClampedFontScale);
         var initialW = metrics.LogicalWidth > 0f ? metrics.LogicalWidth : 393f;
         var initialH = metrics.LogicalHeight > 0f ? metrics.LogicalHeight : 852f;
         Context.SetViewport(initialW, initialH, metrics.ScaleFactor);
         Context.SetSafeArea(metrics.SafeArea);
+        Context.SetDisplayPosture(initialEffectivePosture);
+        ApplyEffectiveRootFontScale(initialClampedFontScale, resolveTree: false);
         SyncSafeAreaViewport(metrics, resolveSubtree: false);
 
         foreach (var designSystem in _designSystems)
@@ -167,6 +207,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         }
 
         platform.SafeAreaChanged += OnSafeAreaChanged;
+        platform.DisplayPostureChanged += OnPlatformDisplayPostureChanged;
         platform.SurfaceStateChanged += OnSurfaceStateChanged;
 
         DeveloperTools = services.GetService(typeof(IWowUIMobileDeveloperToolsRuntime)) is IWowUIMobileDeveloperToolsRuntime devToolsRuntime
@@ -218,6 +259,12 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     /// <summary>Raised whenever an incoming Deep Link, App Link, or Universal Link URI is handled.</summary>
     public event Action<string>? DeepLinkHandled;
 
+    /// <summary>Raised whenever foldable display posture or clamped OS accessibility font scale changes.</summary>
+    public event Action<MobileDisplayPosture>? DisplayPostureUpdated;
+
+    /// <summary>Raised whenever the clamped effective accessibility <see cref="EffectiveFontScale"/> changes.</summary>
+    public event Action<float>? FontScaleUpdated;
+
     /// <summary>Optional application-level deep-link handler invoked before decoupled context handlers (such as <c>WowUI.Router</c>).</summary>
     public Func<string, bool>? OnDeepLinkRequested { get; set; }
 
@@ -242,10 +289,23 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     /// <summary>True while an edge overscroll rubber-band offset is springing back toward zero.</summary>
     public bool IsOverscrollRebounding { get; private set; }
 
-    /// <summary>True while fling momentum, overscroll spring-back, animations/transitions, auto-fading scrollbars, or frame drivers require continuous VSync frames.</summary>
+    /// <summary>True while the optional smooth virtual-keyboard height interpolator is actively animating.</summary>
+    public bool IsKeyboardAnimating => !_disposed && _isKeyboardAnimating;
+
+    /// <summary>Current effective virtual-keyboard bottom inset applied to root padding (matches <c>SafeArea.KeyboardHeight</c> when idle).</summary>
+    public float EffectiveKeyboardHeight => _currentEffectiveKeyboardHeight;
+
+    /// <summary>True while an interactive predictive-back swipe gesture preview is active on <see cref="Context"/>.</summary>
+    public bool IsInteractiveBackActive => !_disposed && Context.IsInteractiveBackActive;
+
+    /// <summary>Current normalized progress (<c>0..1</c>) of an active interactive predictive-back preview.</summary>
+    public float InteractiveBackProgress => _disposed ? 0f : Context.InteractiveBackProgress;
+
+    /// <summary>True while fling momentum, overscroll spring-back, keyboard interpolation, animations/transitions, auto-fading scrollbars, or frame drivers require continuous VSync frames.</summary>
     public bool NeedsContinuousFrames => !_disposed
         && (IsFlingActive
             || IsOverscrollRebounding
+            || _isKeyboardAnimating
             || Pipeline.HasActiveAnimations
             || Pipeline.HasActiveScrollIndicator
             || Context.HasActiveFrameDrivers);
@@ -255,6 +315,42 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     /// or <see langword="null"/> when no blinking caret is active.
     /// </summary>
     public double? NextCaretBlinkDelayMs => _disposed ? null : Pipeline.GetNextCaretBlinkDelayMs();
+
+    /// <summary>
+    /// Remaining delay in milliseconds until an active stationary single-finger touch reaches the 500ms long-press threshold,
+    /// or <see langword="null"/> when no pending tap is eligible for long-press promotion.
+    /// </summary>
+    public double? NextLongPressDelayMs => _disposed ? null : TouchRouter.NextLongPressCheckDelayMs;
+
+    /// <summary>
+    /// Checks whether an active stationary touch has reached <see cref="TouchInputRouter.LongPressDelayMs"/>,
+    /// dispatching <see cref="EventKind.ContextMenu"/> (e.g. opening <see cref="MobileTouchSelectionController"/>) when due.
+    /// </summary>
+    public bool CheckPendingLongPress(double? timestampMs = null)
+    {
+        if (_disposed)
+        {
+            return false;
+        }
+
+        bool fired;
+        using (Scheduler.EnterScope())
+        {
+            fired = TouchRouter.CheckPendingLongPress(timestampMs);
+            if (fired)
+            {
+                StyleResolver.ResolveDirtyTree(Arena, Context.Root);
+            }
+        }
+
+        if (fired)
+        {
+            NotifyBackStateChanged();
+            RequestRender();
+        }
+
+        return fired;
+    }
 
     /// <summary>Reactive signal carrying the latest hardware safe-area and virtual-keyboard insets.</summary>
     public Signal<SafeAreaInsets> SafeAreaSignal { get; }
@@ -267,6 +363,18 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
 
     /// <summary>True while the virtual soft keyboard is visible.</summary>
     public bool IsKeyboardVisible => ReadSignalSafe(IsKeyboardVisibleSignal);
+
+    /// <summary>Reactive signal carrying the latest foldable display posture and clamped accessibility font scale.</summary>
+    public Signal<MobileDisplayPosture> DisplayPostureSignal { get; }
+
+    /// <summary>Latest foldable display posture and clamped accessibility font scale.</summary>
+    public MobileDisplayPosture DisplayPosture => ReadSignalSafe(DisplayPostureSignal);
+
+    /// <summary>Reactive signal carrying the effective clamped OS accessibility font scale factor.</summary>
+    public Signal<float> FontScaleSignal { get; }
+
+    /// <summary>Effective clamped OS accessibility font scale factor (<c>1.0</c> when unscaled or <see cref="WowUIMobileOptions.EnableSystemFontScale"/> is disabled).</summary>
+    public float EffectiveFontScale { get; private set; } = 1f;
 
     /// <summary>True when the active design-system theme uses a dark palette.</summary>
     public bool IsDarkTheme => Context.ActiveTheme?.Alias.Map.IsDark ?? false;
@@ -475,13 +583,17 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         }
 
         Pipeline.ClearColorRgba = Context.ClearColorRgba;
+        var rootFontPx = BaseRootFontSizePx * EffectiveFontScale;
+        var rootStyle = StyleResolver.GetInlineStyle(Arena, Context.Root) ?? new StyleDeclaration();
+        rootStyle.FontSize = rootFontPx;
         if (Context.Direction is { } dir)
         {
-            var rootStyle = StyleResolver.GetInlineStyle(Arena, Context.Root) ?? new StyleDeclaration();
             rootStyle.Direction = dir;
-            StyleResolver.SetInlineStyle(Arena, Context.Root, rootStyle);
         }
-        ApplySafeAreaPadding(Platform.CurrentMetrics.SafeArea);
+        StyleResolver.SetInlineStyle(Arena, Context.Root, rootStyle);
+        StyleResolver.SetRootFontSize(Arena, rootFontPx);
+        Arena.GetVisualStyle(Context.Root).FontSize = rootFontPx;
+        ApplySafeAreaPadding(Platform.CurrentMetrics.SafeArea with { KeyboardHeight = _currentEffectiveKeyboardHeight });
         StyleResolver.ResolveTree(Arena, Context.Root);
         if (Arena.IsAlive(Context.Overlays.OverlayLayerRoot))
         {
@@ -508,6 +620,10 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         TouchRouter.ProcessTouch(in touch, timestampMs);
+        if (TouchRouter.ActiveTouchCount == 0)
+        {
+            _activeTouchDownTarget = NodeId.None;
+        }
         StartOverscrollReboundIfReleased();
         NotifyBackStateChanged();
         RequestRender();
@@ -518,6 +634,10 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         TouchRouter.ProcessTouches(touches, timestampMs);
+        if (TouchRouter.ActiveTouchCount == 0)
+        {
+            _activeTouchDownTarget = NodeId.None;
+        }
         StartOverscrollReboundIfReleased();
         NotifyBackStateChanged();
         RequestRender();
@@ -581,6 +701,14 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
             return false;
         }
 
+        if (Context.IsInteractiveBackActive)
+        {
+            using (Scheduler.EnterScope())
+            {
+                Context.CancelInteractiveBack();
+            }
+        }
+
         var handled = false;
         using (Scheduler.EnterScope())
         {
@@ -607,6 +735,242 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
             RequestRender();
         }
         return handled;
+    }
+
+    /// <summary>
+    /// Begins an interactive predictive-back swipe preview (Android 14+ <c>IOnBackAnimationCallback.OnBackStarted</c>
+    /// or iOS interactive left-edge pan). When an overlay or custom <see cref="OnBackRequested"/> takes precedence,
+    /// defers route parallax preview so <see cref="CommitInteractiveBack"/> dismisses the overlay cleanly.
+    /// </summary>
+    public bool BeginInteractiveBack(bool fromRightEdge = false)
+    {
+        if (_disposed || !CanHandleBack)
+        {
+            return false;
+        }
+
+        CancelFlingMomentum();
+        ClearOverscrollImmediate();
+
+        if (Context.Overlays.HasOpenOverlays || (CanHandleAppBack?.Invoke() ?? false))
+        {
+            return true;
+        }
+
+        bool started;
+        using (Scheduler.EnterScope())
+        {
+            started = Context.BeginInteractiveBack(fromRightEdge);
+        }
+
+        if (started)
+        {
+            RequestRender();
+        }
+
+        return started;
+    }
+
+    /// <summary>Updates the normalized <c>[0..1]</c> swipe progress of an active interactive predictive-back gesture.</summary>
+    public void UpdateInteractiveBack(float progress01)
+    {
+        if (_disposed || !Context.IsInteractiveBackActive)
+        {
+            return;
+        }
+
+        using (Scheduler.EnterScope())
+        {
+            Context.UpdateInteractiveBack(progress01);
+        }
+
+        RequestRender();
+    }
+
+    /// <summary>Commits an active interactive predictive-back gesture, popping the active route or overlay immediately.</summary>
+    public bool CommitInteractiveBack()
+    {
+        if (_disposed)
+        {
+            return false;
+        }
+
+        if (Context.IsInteractiveBackActive)
+        {
+            bool handled;
+            using (Scheduler.EnterScope())
+            {
+                handled = Context.CommitInteractiveBack();
+                if (handled)
+                {
+                    StyleResolver.ResolveDirtyTree(Arena, Context.Root);
+                }
+            }
+
+            NotifyBackStateChanged();
+            if (handled)
+            {
+                RequestRender();
+            }
+
+            return handled;
+        }
+
+        return HandleBackNavigation();
+    }
+
+    /// <summary>Cancels an active interactive predictive-back gesture, smoothly rebounding the route view back to rest.</summary>
+    public void CancelInteractiveBack()
+    {
+        if (_disposed || !Context.IsInteractiveBackActive)
+        {
+            return;
+        }
+
+        using (Scheduler.EnterScope())
+        {
+            Context.CancelInteractiveBack();
+        }
+
+        RequestRender();
+    }
+
+    /// <summary>
+    /// Smoothly interpolates <see cref="EffectiveKeyboardHeight"/> toward <paramref name="targetKeyboardHeight"/> over
+    /// <paramref name="durationMs"/> milliseconds across VSync frames, lifting root safe-area padding and scrolling any
+    /// occluded focused input into view smoothly.
+    /// </summary>
+    public void AnimateKeyboardHeight(float targetKeyboardHeight, float durationMs = 220f)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var target = float.IsFinite(targetKeyboardHeight) ? MathF.Max(0f, targetKeyboardHeight) : 0f;
+        if (target > _currentEffectiveKeyboardHeight + 0.25f && target > 0.5f)
+        {
+            _pendingEnsureFocusedVisible = true;
+        }
+
+        if (!float.IsFinite(durationMs) || durationMs <= 1f || MathF.Abs(target - _currentEffectiveKeyboardHeight) <= 0.5f)
+        {
+            _isKeyboardAnimating = false;
+            _currentEffectiveKeyboardHeight = target;
+            _keyboardAnimTargetHeight = target;
+            var saNow = Platform.CurrentMetrics.SafeArea with { KeyboardHeight = target };
+            ApplySafeAreaPadding(saNow);
+            SyncSafeAreaViewport(Platform.CurrentMetrics with { SafeArea = saNow }, resolveSubtree: true);
+            RequestRender();
+            return;
+        }
+
+        _keyboardAnimStartHeight = _currentEffectiveKeyboardHeight;
+        _keyboardAnimTargetHeight = target;
+        _keyboardAnimDurationMs = durationMs;
+        _keyboardAnimElapsedMs = 0f;
+        _isKeyboardAnimating = true;
+        RequestRender();
+    }
+
+    /// <summary>
+    /// Ensures the currently focused input node remains comfortably visible above an open virtual soft keyboard
+    /// (<c>&lt;= viewportHeight - safeBottom - keyboardHeight - comfortMarginDp</c>) by walking upward and increasing
+    /// <c>ScrollY</c> on scrollable ancestor containers. Returns <see langword="true"/> if any container scrolled.
+    /// </summary>
+    public bool EnsureFocusedInputVisible(float comfortMarginDp = 16f)
+    {
+        if (_disposed)
+        {
+            return false;
+        }
+
+        var focused = Context.Focus.FocusedNode;
+        if (focused.IsNone || !Arena.IsAlive(focused))
+        {
+            return false;
+        }
+
+        var metrics = Platform.CurrentMetrics;
+        var viewportH = metrics.LogicalHeight > 0f ? metrics.LogicalHeight : Context.ViewportHeight;
+        if (viewportH <= 0f)
+        {
+            return false;
+        }
+
+        var sa = metrics.SafeArea;
+        var keyboardH = MathF.Max(_currentEffectiveKeyboardHeight, MathF.Max(0f, sa.KeyboardHeight));
+        if (keyboardH <= 0.5f)
+        {
+            return false;
+        }
+
+        var safeBottom = MathF.Max(0f, sa.Bottom);
+        var safeTop = MathF.Max(0f, sa.Top);
+        var margin = float.IsFinite(comfortMarginDp) ? MathF.Max(0f, comfortMarginDp) : 16f;
+        var visibleBottomLimit = viewportH - safeBottom - keyboardH - margin;
+        if (visibleBottomLimit <= safeTop + 16f)
+        {
+            return false;
+        }
+
+        var screenBox = ComputeScreenBorderBox(focused);
+        if (screenBox.Height <= 0f)
+        {
+            return false;
+        }
+
+        var overflowBottom = screenBox.Bottom - visibleBottomLimit;
+        if (overflowBottom <= 0.5f)
+        {
+            return false;
+        }
+
+        var maxUpwardShift = MathF.Max(0f, screenBox.Y - (safeTop + 8f));
+        var neededScrollDy = maxUpwardShift > 0f ? MathF.Min(overflowBottom, maxUpwardShift) : overflowBottom;
+        if (neededScrollDy <= 0.5f)
+        {
+            return false;
+        }
+
+        var anyScrolled = false;
+        var cur = Arena.GetTopology(focused).Parent;
+        while (!cur.IsNone && Arena.IsAlive(cur) && neededScrollDy > 0.25f)
+        {
+            var ext = LayoutStyleTable.GetStyle(Arena, cur);
+            if (ext.IsScrollableY)
+            {
+                var beforeY = LayoutStyleTable.GetScrollState(Arena, cur).ScrollOffsetY;
+                if (LayoutStyleTable.ScrollBy(Arena, cur, 0f, neededScrollDy))
+                {
+                    var afterY = LayoutStyleTable.GetScrollState(Arena, cur).ScrollOffsetY;
+                    var consumed = afterY - beforeY;
+                    if (consumed > 0.01f)
+                    {
+                        neededScrollDy = MathF.Max(0f, neededScrollDy - consumed);
+                        anyScrolled = true;
+                        if (Pipeline.EnableAutoFadingScrollbars)
+                        {
+                            Pipeline.NotifyScrollActivity(cur);
+                        }
+                    }
+                }
+            }
+
+            cur = Arena.GetTopology(cur).Parent;
+        }
+
+        if (anyScrolled)
+        {
+            if (Platform.ImeBridge.IsTextInputActive)
+            {
+                Platform.ImeBridge.UpdateCaretRect(ComputeScreenBorderBox(focused));
+            }
+
+            Pipeline.RequestFrame();
+        }
+
+        return anyScrolled;
     }
 
     /// <summary>
@@ -689,12 +1053,13 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         Context.AdvanceFrameDrivers(driverDeltaMs);
 
         Context.SetViewport(metrics.LogicalWidth, metrics.LogicalHeight, metrics.ScaleFactor);
-        SyncSafeAreaViewport(metrics, resolveSubtree: true);
         if (driverDeltaMs > 0.0)
         {
+            AdvanceKeyboardSmoothing(driverDeltaMs);
             AdvanceFlingMomentum(driverDeltaMs);
             AdvanceOverscrollRebound(driverDeltaMs);
         }
+        SyncSafeAreaViewport(metrics with { SafeArea = metrics.SafeArea with { KeyboardHeight = _currentEffectiveKeyboardHeight } }, resolveSubtree: true);
 
         if (forceRender)
         {
@@ -726,13 +1091,16 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         _disposed = true;
         CancelFlingMomentum();
         ClearOverscrollImmediate();
+        _activeTouchDownTarget = NodeId.None;
         _lastScrolledNode = NodeId.None;
 
         DeveloperTools.Dispose();
         Scheduler.FrameWorkEnqueued -= RequestRender;
         Context.BackNavigationStateChanged -= NotifyBackStateChanged;
+        Context.Focus.FocusChanged -= OnFocusChanged;
         TouchRouter.ScrollImpulseGenerated -= OnTouchScrollImpulse;
         Platform.SafeAreaChanged -= OnSafeAreaChanged;
+        Platform.DisplayPostureChanged -= OnPlatformDisplayPostureChanged;
         Platform.SurfaceStateChanged -= OnSurfaceStateChanged;
         Platform.ImeBridge.CompositionUpdated -= OnImeCompositionUpdated;
         Platform.ImeBridge.CompositionCommitted -= OnImeCompositionCommitted;
@@ -774,6 +1142,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         _edgeGradientCache.Clear();
         _systemBarsAmbientHandle.Dispose();
         _hapticsAmbientHandle.Dispose();
+        _caretMeasurerAmbientHandle.Dispose();
         _inputServicesAmbientHandle.Dispose();
         _fileDialogAmbientHandle.Dispose();
         Backend.Dispose();
@@ -797,9 +1166,19 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         _lastScrolledNode = NodeId.None;
 
         var hit = evt.Target;
+        _activeTouchDownTarget = hit;
         if (hit.IsNone || !Arena.IsAlive(hit))
         {
             return;
+        }
+
+        // Allow active mobile touch selection popups / light-dismiss overlays to handle outside taps cleanly
+        // unless the tap landed directly inside an overlay subtree itself.
+        if (Context.Overlays.HasOpenOverlays
+            && !IsInsideOverlaySubtree(hit)
+            && Context.Overlays.HandlePointerDown(evt.PointerX, evt.PointerY))
+        {
+            Pipeline.RequestFrame();
         }
 
         var focusTarget = FindNearestFocusable(hit);
@@ -811,7 +1190,18 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         if (!focusTarget.IsNone && Arena.GetTag(focusTarget) == ElementTag.Input)
         {
             _ = Context.Focus.Focus(focusTarget, FocusOrigin.PointerInput);
-            Platform.ImeBridge.BeginTextInput(Arena.GetBoxModel(focusTarget).BorderBox);
+            var inputOptions = NodeTextInputOptionsTable.ResolveOrDefault(Arena, focusTarget);
+            var currentText = Arena.GetText(focusTarget) ?? string.Empty;
+            var caretIdx = TextInputStateTable.TryGetFor(Arena) is { } st
+                && st.TryGet(Arena, focusTarget, out var nodeState)
+                && nodeState.CaretIndex >= 0
+                ? Math.Clamp(nodeState.CaretIndex, 0, currentText.Length)
+                : currentText.Length;
+            Platform.ImeBridge.BeginTextInput(ComputeScreenBorderBox(focusTarget), currentText, caretIdx, inputOptions);
+            if (_currentEffectiveKeyboardHeight > 0.5f || Platform.CurrentMetrics.SafeArea.KeyboardHeight > 0.5f)
+            {
+                _pendingEnsureFocusedVisible = true;
+            }
             Pipeline.RequestFrame();
             return;
         }
@@ -952,6 +1342,27 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         return NodeId.None;
     }
 
+    private bool IsInsideOverlaySubtree(NodeId node)
+    {
+        var overlayRoot = Context.Overlays.OverlayLayerRoot;
+        if (overlayRoot.IsNone || !Arena.IsAlive(overlayRoot))
+        {
+            return false;
+        }
+
+        var cur = node;
+        while (!cur.IsNone && Arena.IsAlive(cur))
+        {
+            if (cur == overlayRoot)
+            {
+                return true;
+            }
+            cur = Arena.GetTopology(cur).Parent;
+        }
+
+        return false;
+    }
+
     private bool IsSiblingWithinSameInputWrapper(NodeId focusedInput, NodeId hit)
     {
         var inputParent = Arena.GetTopology(focusedInput).Parent;
@@ -972,6 +1383,61 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         return false;
     }
 
+    private void OnFocusChanged(NodeId previous, NodeId next, FocusOrigin origin)
+    {
+        _ = previous;
+        _ = origin;
+        if (_disposed || next.IsNone || !Arena.IsAlive(next))
+        {
+            return;
+        }
+
+        if (_currentEffectiveKeyboardHeight > 0.5f || Platform.CurrentMetrics.SafeArea.KeyboardHeight > 0.5f)
+        {
+            _pendingEnsureFocusedVisible = true;
+            RequestRender();
+        }
+    }
+
+    private LayoutRect ComputeScreenBorderBox(NodeId node)
+    {
+        if (node.IsNone || !Arena.IsAlive(node))
+        {
+            return default;
+        }
+
+        LayoutStyleTable.TryGetTable(Arena, out var layoutExtTable);
+        var box = Arena.GetBoxModel(node).BorderBox;
+        ref var selfVisual = ref Arena.GetVisualStyle(node);
+        var x = box.X + selfVisual.TranslateX;
+        var y = box.Y + selfVisual.TranslateY;
+        var isFixed = layoutExtTable is not null && layoutExtTable.Get(Arena, node).Position == PositionType.Fixed;
+
+        var anc = Arena.GetTopology(node).Parent;
+        while (!anc.IsNone && Arena.IsAlive(anc))
+        {
+            ref var ancVisual = ref Arena.GetVisualStyle(anc);
+            x += ancVisual.TranslateX;
+            y += ancVisual.TranslateY;
+
+            if (!isFixed
+                && layoutExtTable is not null
+                && layoutExtTable.TryGetOverflowAndScroll(anc, out _, out _, out var sx, out var sy, out var ancPos))
+            {
+                x -= sx;
+                y -= sy;
+                if (ancPos == PositionType.Fixed)
+                {
+                    isFixed = true;
+                }
+            }
+
+            anc = Arena.GetTopology(anc).Parent;
+        }
+
+        return new LayoutRect(x, y, box.Width, box.Height);
+    }
+
     private void OnRootTouchScroll(RoutedEvent evt)
     {
         if (_disposed || evt.IsDefaultPrevented)
@@ -981,90 +1447,134 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
 
         // Touch pan deltas use screen-space pointer movement (dragging finger upward yields DeltaY < 0,
         // which should advance scrollOffset downward by -DeltaY).
-        var scrollDeltaX = -evt.DeltaX;
-        var scrollDeltaY = -evt.DeltaY;
-        if (MathF.Abs(scrollDeltaX) <= 0.0001f && MathF.Abs(scrollDeltaY) <= 0.0001f)
+        var remainingDx = -evt.DeltaX;
+        var remainingDy = -evt.DeltaY;
+        if (MathF.Abs(remainingDx) <= 0.0001f && MathF.Abs(remainingDy) <= 0.0001f)
         {
             return;
         }
 
-        var cur = evt.Target;
-        while (!cur.IsNone && Arena.IsAlive(cur))
+        // 1. Unwind active rubber-band stretch back toward zero first when finger reverses direction.
+        if (_options.EnableOverscrollBounce
+            && !_overscrollNode.IsNone
+            && Arena.IsAlive(_overscrollNode)
+            && MathF.Abs(ActiveOverscrollOffsetY) > 0.01f
+            && MathF.Abs(remainingDy) > 0.0001f)
+        {
+            var pullsBackTowardZero = (ActiveOverscrollOffsetY > 0f && remainingDy > 0f)
+                || (ActiveOverscrollOffsetY < 0f && remainingDy < 0f);
+            if (pullsBackTowardZero)
+            {
+                var nextOverscroll = ActiveOverscrollOffsetY - remainingDy;
+                var crossedZero = (ActiveOverscrollOffsetY > 0f && nextOverscroll <= 0f)
+                    || (ActiveOverscrollOffsetY < 0f && nextOverscroll >= 0f);
+                if (!crossedZero)
+                {
+                    ActiveOverscrollOffsetY = nextOverscroll;
+                    IsOverscrollRebounding = false;
+                    Pipeline.SetScrollOverscrollOffset(_overscrollNode, 0f, ActiveOverscrollOffsetY);
+                    evt.PreventDefault();
+                    return;
+                }
+
+                remainingDy = -nextOverscroll;
+                ClearOverscrollImmediate();
+            }
+        }
+
+        // 2. Nested Scroll Handoff: consume scroll delta from innermost scrollable container outward along
+        //    the ancestor chain whenever an inner scroll container hits its top/bottom/left/right boundary.
+        //    Lock onto the touch-down origin subtree for the lifetime of an active touch gesture so dragging
+        //    a finger past an inner scroll box's top/bottom border continues scrolling smoothly like native OS views.
+        var anyScrolled = false;
+        var outermostBoundaryYNode = NodeId.None;
+        var cur = TouchRouter.ActiveTouchCount > 0 && !_activeTouchDownTarget.IsNone && Arena.IsAlive(_activeTouchDownTarget)
+            ? _activeTouchDownTarget
+            : evt.Target;
+
+        while (!cur.IsNone
+               && Arena.IsAlive(cur)
+               && (MathF.Abs(remainingDx) > 0.0001f || MathF.Abs(remainingDy) > 0.0001f))
         {
             var ext = LayoutStyleTable.GetStyle(Arena, cur);
             if (ext.IsScrollContainer)
             {
-                var applyDx = ext.IsScrollableX ? scrollDeltaX : 0f;
-                var applyDy = ext.IsScrollableY ? scrollDeltaY : 0f;
+                var tryDx = ext.IsScrollableX ? remainingDx : 0f;
+                var tryDy = ext.IsScrollableY ? remainingDy : 0f;
 
-                // Unwind active rubber-band stretch back toward zero before scrolling content.
-                if (_options.EnableOverscrollBounce
-                    && _overscrollNode == cur
-                    && MathF.Abs(ActiveOverscrollOffsetY) > 0.01f
-                    && MathF.Abs(applyDy) > 0.0001f)
+                if (MathF.Abs(tryDx) > 0.0001f || MathF.Abs(tryDy) > 0.0001f)
                 {
-                    var pullsBackTowardZero = (ActiveOverscrollOffsetY > 0f && applyDy > 0f)
-                        || (ActiveOverscrollOffsetY < 0f && applyDy < 0f);
-                    if (pullsBackTowardZero)
+                    var beforeState = LayoutStyleTable.GetScrollState(Arena, cur);
+                    if (LayoutStyleTable.ScrollBy(Arena, cur, tryDx, tryDy))
                     {
-                        var remaining = ActiveOverscrollOffsetY - applyDy;
-                        var crossedZero = (ActiveOverscrollOffsetY > 0f && remaining <= 0f)
-                            || (ActiveOverscrollOffsetY < 0f && remaining >= 0f);
-                        if (!crossedZero)
+                        var afterState = LayoutStyleTable.GetScrollState(Arena, cur);
+                        if (ext.IsScrollableX)
                         {
-                            ActiveOverscrollOffsetY = remaining;
-                            IsOverscrollRebounding = false;
-                            Pipeline.SetScrollOverscrollOffset(cur, 0f, ActiveOverscrollOffsetY);
-                            evt.PreventDefault();
-                            return;
+                            remainingDx -= afterState.ScrollOffsetX - beforeState.ScrollOffsetX;
+                        }
+                        if (ext.IsScrollableY)
+                        {
+                            remainingDy -= afterState.ScrollOffsetY - beforeState.ScrollOffsetY;
                         }
 
-                        applyDy = -remaining;
-                        ClearOverscrollImmediate();
-                    }
-                }
-
-                if ((applyDx != 0f || applyDy != 0f)
-                    && LayoutStyleTable.ScrollBy(Arena, cur, applyDx, applyDy))
-                {
-                    _lastScrolledNode = cur;
-                    if (Pipeline.EnableAutoFadingScrollbars)
-                    {
-                        Pipeline.NotifyScrollActivity(cur);
-                    }
-                    evt.PreventDefault();
-                    Pipeline.RequestFrame();
-                    return;
-                }
-
-                // Rubber-band edge overscroll when clamped at top or bottom of a scrollable container.
-                if (_options.EnableOverscrollBounce && ext.IsScrollableY && MathF.Abs(applyDy) > 0.0001f)
-                {
-                    var state = LayoutStyleTable.GetScrollState(Arena, cur);
-                    if (state.MaxScrollY > 1f)
-                    {
-                        var atTopPullDown = state.ScrollOffsetY <= 0.5f && applyDy < 0f;
-                        var atBottomPullUp = state.ScrollOffsetY >= state.MaxScrollY - 0.5f && applyDy > 0f;
-                        if (atTopPullDown || atBottomPullUp)
+                        anyScrolled = true;
+                        _lastScrolledNode = cur;
+                        if (Pipeline.EnableAutoFadingScrollbars)
                         {
-                            var normalized = MathF.Min(1f, MathF.Abs(ActiveOverscrollOffsetY) / MaxOverscrollPx);
-                            var resistance = 0.38f * (1f - (normalized * 0.72f));
-                            _overscrollNode = cur;
-                            ActiveOverscrollOffsetY = Math.Clamp(ActiveOverscrollOffsetY - (applyDy * resistance), -MaxOverscrollPx, MaxOverscrollPx);
-                            IsOverscrollRebounding = false;
-                            Pipeline.SetScrollOverscrollOffset(cur, 0f, ActiveOverscrollOffsetY);
-                            if (Pipeline.EnableAutoFadingScrollbars)
+                            Pipeline.NotifyScrollActivity(cur);
+                        }
+                    }
+
+                    if (ext.IsScrollableY && MathF.Abs(remainingDy) > 0.0001f)
+                    {
+                        var nowState = LayoutStyleTable.GetScrollState(Arena, cur);
+                        if (nowState.MaxScrollY > 1f)
+                        {
+                            var atTopPullDown = nowState.ScrollOffsetY <= 0.5f && remainingDy < 0f;
+                            var atBottomPullUp = nowState.ScrollOffsetY >= nowState.MaxScrollY - 0.5f && remainingDy > 0f;
+                            if (atTopPullDown || atBottomPullUp)
                             {
-                                Pipeline.NotifyScrollActivity(cur);
+                                outermostBoundaryYNode = cur;
                             }
-                            evt.PreventDefault();
-                            return;
                         }
                     }
                 }
             }
 
             cur = Arena.GetTopology(cur).Parent;
+        }
+
+        if (anyScrolled)
+        {
+            MobileTouchSelectionController.TryGetActiveForArena(Arena)?.RefreshLayout();
+            evt.PreventDefault();
+            Pipeline.RequestFrame();
+        }
+
+        // 3. Only after ALL scrollable ancestors have reached their boundary, engage edge rubber-band overscroll.
+        if (!anyScrolled
+            && _options.EnableOverscrollBounce
+            && !outermostBoundaryYNode.IsNone
+            && MathF.Abs(remainingDy) > 0.0001f)
+        {
+            if (!_overscrollNode.IsNone && _overscrollNode != outermostBoundaryYNode)
+            {
+                Pipeline.ClearScrollOverscrollOffset();
+                ActiveOverscrollOffsetY = 0f;
+            }
+
+            var normalized = MathF.Min(1f, MathF.Abs(ActiveOverscrollOffsetY) / MaxOverscrollPx);
+            var resistance = 0.38f * (1f - (normalized * 0.72f));
+            _overscrollNode = outermostBoundaryYNode;
+            ActiveOverscrollOffsetY = Math.Clamp(ActiveOverscrollOffsetY - (remainingDy * resistance), -MaxOverscrollPx, MaxOverscrollPx);
+            IsOverscrollRebounding = false;
+            Pipeline.SetScrollOverscrollOffset(_overscrollNode, 0f, ActiveOverscrollOffsetY);
+            if (Pipeline.EnableAutoFadingScrollbars)
+            {
+                Pipeline.NotifyScrollActivity(_overscrollNode);
+            }
+            evt.PreventDefault();
+            Pipeline.RequestFrame();
         }
     }
 
@@ -1159,22 +1669,48 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
             ? Math.Clamp((float)(deltaMs / 1000.0), 0.001f, 0.05f)
             : 0.016f;
         var decay = MathF.Exp(-FlingDecayRatePerSec * dt);
-        var dx = _flingVelocityX * dt;
-        var dy = _flingVelocityY * dt;
+        var remDx = _flingVelocityX * dt;
+        var remDy = _flingVelocityY * dt;
         _flingVelocityX *= decay;
         _flingVelocityY *= decay;
 
-        var moved = LayoutStyleTable.ScrollBy(Arena, _flingNode, dx, dy);
-        if (moved)
+        var anyMoved = false;
+        var cur = _flingNode;
+        var activeTarget = _flingNode;
+        while (!cur.IsNone
+               && Arena.IsAlive(cur)
+               && (MathF.Abs(remDx) > 0.0001f || MathF.Abs(remDy) > 0.0001f))
         {
-            if (Pipeline.EnableAutoFadingScrollbars)
+            var ext = LayoutStyleTable.GetStyle(Arena, cur);
+            if (ext.IsScrollContainer)
             {
-                Pipeline.NotifyScrollActivity(_flingNode);
+                var before = LayoutStyleTable.GetScrollState(Arena, cur);
+                var tryDx = ext.IsScrollableX ? remDx : 0f;
+                var tryDy = ext.IsScrollableY ? remDy : 0f;
+                if ((MathF.Abs(tryDx) > 0.0001f || MathF.Abs(tryDy) > 0.0001f)
+                    && LayoutStyleTable.ScrollBy(Arena, cur, tryDx, tryDy))
+                {
+                    var after = LayoutStyleTable.GetScrollState(Arena, cur);
+                    if (ext.IsScrollableX) remDx -= after.ScrollOffsetX - before.ScrollOffsetX;
+                    if (ext.IsScrollableY) remDy -= after.ScrollOffsetY - before.ScrollOffsetY;
+                    anyMoved = true;
+                    activeTarget = cur;
+                    if (Pipeline.EnableAutoFadingScrollbars)
+                    {
+                        Pipeline.NotifyScrollActivity(cur);
+                    }
+                }
             }
+            cur = Arena.GetTopology(cur).Parent;
+        }
+
+        _flingNode = activeTarget;
+        if (anyMoved)
+        {
             Pipeline.RequestFrame();
         }
 
-        if (!moved || float.Hypot(_flingVelocityX, _flingVelocityY) < MinContinueFlingSpeedPxPerSec)
+        if (!anyMoved || float.Hypot(_flingVelocityX, _flingVelocityY) < MinContinueFlingSpeedPxPerSec)
         {
             CancelFlingMomentum();
         }
@@ -1226,19 +1762,141 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         Pipeline.SetScrollOverscrollOffset(_overscrollNode, 0f, ActiveOverscrollOffsetY);
     }
 
+    private void AdvanceKeyboardSmoothing(double deltaMs)
+    {
+        if (!_isKeyboardAnimating)
+        {
+            return;
+        }
+
+        var dt = double.IsFinite(deltaMs) ? Math.Clamp((float)deltaMs, 1f, 50f) : 16f;
+        _keyboardAnimElapsedMs += dt;
+        var rawT = _keyboardAnimDurationMs > 0f
+            ? Math.Clamp(_keyboardAnimElapsedMs / _keyboardAnimDurationMs, 0f, 1f)
+            : 1f;
+        var easedT = CssEasing.MotionEaseOut.Evaluate(rawT);
+        var nextKb = _keyboardAnimStartHeight + ((_keyboardAnimTargetHeight - _keyboardAnimStartHeight) * easedT);
+        if (rawT >= 1f || MathF.Abs(nextKb - _keyboardAnimTargetHeight) <= 0.25f)
+        {
+            nextKb = _keyboardAnimTargetHeight;
+            _isKeyboardAnimating = false;
+        }
+
+        if (nextKb > _currentEffectiveKeyboardHeight + 0.1f && nextKb > 0.5f)
+        {
+            _pendingEnsureFocusedVisible = true;
+        }
+
+        _currentEffectiveKeyboardHeight = nextKb;
+        ApplySafeAreaPadding(Platform.CurrentMetrics.SafeArea with { KeyboardHeight = nextKb });
+        Pipeline.RequestFrame();
+    }
+
     private void OnSafeAreaChanged(SafeAreaInsets safeArea)
     {
         if (_disposed) return;
+        var targetKeyboard = MathF.Max(0f, safeArea.KeyboardHeight);
+        if (targetKeyboard > _currentEffectiveKeyboardHeight + 0.25f && targetKeyboard > 0.5f)
+        {
+            _pendingEnsureFocusedVisible = true;
+        }
+
         using (Scheduler.EnterScope())
         {
             SafeAreaSignal.Value = safeArea;
-            IsKeyboardVisibleSignal.Value = safeArea.KeyboardHeight > 0.5f;
+            IsKeyboardVisibleSignal.Value = targetKeyboard > 0.5f;
             Context.SetSafeArea(safeArea);
         }
-        ApplySafeAreaPadding(safeArea);
-        SyncSafeAreaViewport(Platform.CurrentMetrics, resolveSubtree: true);
+
+        if (_options.EnableKeyboardHeightSmoothing
+            && _options.KeyboardSmoothingDurationMs > 1f
+            && MathF.Abs(targetKeyboard - _currentEffectiveKeyboardHeight) > 0.5f)
+        {
+            _keyboardAnimStartHeight = _currentEffectiveKeyboardHeight;
+            _keyboardAnimTargetHeight = targetKeyboard;
+            _keyboardAnimDurationMs = _options.KeyboardSmoothingDurationMs;
+            _keyboardAnimElapsedMs = 0f;
+            _isKeyboardAnimating = true;
+        }
+        else
+        {
+            _isKeyboardAnimating = false;
+            _currentEffectiveKeyboardHeight = targetKeyboard;
+            _keyboardAnimTargetHeight = targetKeyboard;
+        }
+
+        var effectiveSafeArea = safeArea with { KeyboardHeight = _currentEffectiveKeyboardHeight };
+        ApplySafeAreaPadding(effectiveSafeArea);
+        SyncSafeAreaViewport(Platform.CurrentMetrics with { SafeArea = effectiveSafeArea }, resolveSubtree: true);
+        MobileTouchSelectionController.TryGetActiveForArena(Arena)?.RefreshLayout();
         SafeAreaUpdated?.Invoke(safeArea);
         RequestRender();
+    }
+
+    private void OnPlatformDisplayPostureChanged(MobileDisplayPosture rawPosture)
+    {
+        if (_disposed) return;
+
+        var clampedScale = ResolveEffectiveFontScale(rawPosture.FontScale);
+        var effectivePosture = rawPosture with { FontScale = clampedScale };
+        var scaleChanged = MathF.Abs(EffectiveFontScale - clampedScale) > 0.001f;
+        EffectiveFontScale = clampedScale;
+
+        using (Scheduler.EnterScope())
+        {
+            DisplayPostureSignal.Value = effectivePosture;
+            if (scaleChanged)
+            {
+                FontScaleSignal.Value = clampedScale;
+            }
+            Context.SetDisplayPosture(effectivePosture);
+        }
+
+        if (scaleChanged)
+        {
+            ApplyEffectiveRootFontScale(clampedScale, resolveTree: true);
+            FontScaleUpdated?.Invoke(clampedScale);
+        }
+
+        DisplayPostureUpdated?.Invoke(effectivePosture);
+        RequestRender();
+    }
+
+    private float ResolveEffectiveFontScale(float rawFontScale)
+    {
+        if (!_options.EnableSystemFontScale)
+        {
+            return 1f;
+        }
+
+        var raw = float.IsFinite(rawFontScale) && rawFontScale > 0f ? rawFontScale : 1f;
+        var maxScale = float.IsFinite(_options.MaxFontScale) && _options.MaxFontScale >= 0.5f
+            ? _options.MaxFontScale
+            : 1.35f;
+        return Math.Clamp(raw, 0.5f, maxScale);
+    }
+
+    private void ApplyEffectiveRootFontScale(float clampedScale, bool resolveTree)
+    {
+        var rootFontSizePx = BaseRootFontSizePx * clampedScale;
+        StyleResolver.SetRootFontSize(Arena, rootFontSizePx);
+        Arena.GetVisualStyle(Context.Root).FontSize = rootFontSizePx;
+
+        var rootStyle = StyleResolver.GetInlineStyle(Arena, Context.Root) ?? new StyleDeclaration();
+        rootStyle.FontSize = rootFontSizePx;
+        StyleResolver.SetInlineStyle(Arena, Context.Root, rootStyle);
+
+        if (resolveTree)
+        {
+            ApplySafeAreaPadding(Platform.CurrentMetrics.SafeArea with { KeyboardHeight = _currentEffectiveKeyboardHeight });
+            StyleResolver.ResolveTree(Arena, Context.Root);
+            if (Arena.IsAlive(Context.Overlays.OverlayLayerRoot))
+            {
+                StyleResolver.ResolveTree(Arena, Context.Overlays.OverlayLayerRoot);
+            }
+            Arena.MarkDirty(Context.Root, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
+            Pipeline.RequestFrame();
+        }
     }
 
     private void OnSurfaceStateChanged(SurfaceState state)
@@ -1250,6 +1908,8 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
 
         if (state == SurfaceState.Lost)
         {
+            _activeTouchDownTarget = NodeId.None;
+            MobileTouchSelectionController.TryGetActiveForArena(Arena)?.Hide();
             CancelFlingMomentum();
             ClearOverscrollImmediate();
         }
@@ -1322,20 +1982,39 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         top = style.TopMode == MobileSystemBarColorMode.Immersive
             ? 0f
             : MathF.Max(0f, safeArea.Top);
-        right = MathF.Max(0f, safeArea.Right);
+        right = style.RightMode == MobileSystemBarColorMode.Immersive
+            ? 0f
+            : MathF.Max(0f, safeArea.Right);
         // Even in bottom Immersive mode, lift root above an open soft keyboard while letting content flow behind the hardware gesture bar.
         bottom = style.BottomMode == MobileSystemBarColorMode.Immersive
             ? MathF.Max(0f, safeArea.KeyboardHeight)
             : MathF.Max(0f, safeArea.Bottom + safeArea.KeyboardHeight);
-        left = MathF.Max(0f, safeArea.Left);
+        left = style.LeftMode == MobileSystemBarColorMode.Immersive
+            ? 0f
+            : MathF.Max(0f, safeArea.Left);
     }
 
     private void OnEffectiveSystemBarsStyleChanged()
     {
         if (_disposed) return;
         var metrics = Platform.CurrentMetrics;
-        ApplySafeAreaPadding(metrics.SafeArea);
-        SyncSafeAreaViewport(metrics, resolveSubtree: true);
+        var effectiveSa = metrics.SafeArea with { KeyboardHeight = _currentEffectiveKeyboardHeight };
+        ApplySafeAreaPadding(effectiveSa);
+        SyncSafeAreaViewport(metrics with { SafeArea = effectiveSa }, resolveSubtree: true);
+        if (_hasResolvedSystemBars)
+        {
+            var style = EffectiveSystemBars;
+            if (ResolvedSystemBars.AutoHideHomeIndicator != style.AutoHideHomeIndicator
+                || ResolvedSystemBars.DeferSystemEdgeGestures != style.DeferSystemEdgeGestures)
+            {
+                var updated = ResolvedSystemBars with
+                {
+                    AutoHideHomeIndicator = style.AutoHideHomeIndicator,
+                    DeferSystemEdgeGestures = style.DeferSystemEdgeGestures
+                };
+                UpdateResolvedSystemBars(in updated);
+            }
+        }
         Arena.MarkDirty(Context.Root, DirtyFlags.Layout | DirtyFlags.Paint);
         RequestRender();
     }
@@ -1350,14 +2029,30 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         var botOpaque = style.BottomMode == MobileSystemBarColorMode.Custom && style.BottomColor.A > 0
             ? ColorRgba.FromPacked(MobileSystemBarLuminance.CompositeOver(style.BottomColor.Packed, baseBg.Packed))
             : baseBg;
+        var leftOpaque = style.LeftMode == MobileSystemBarColorMode.Custom && style.LeftColor.A > 0
+            ? ColorRgba.FromPacked(MobileSystemBarLuminance.CompositeOver(style.LeftColor.Packed, baseBg.Packed))
+            : baseBg;
+        var rightOpaque = style.RightMode == MobileSystemBarColorMode.Custom && style.RightColor.A > 0
+            ? ColorRgba.FromPacked(MobileSystemBarLuminance.CompositeOver(style.RightColor.Packed, baseBg.Packed))
+            : baseBg;
+        var useLightTopIcons = style.TopScrim
+            ? style.StatusBarIcons != MobileSystemBarIconBrightness.Dark
+            : ResolveIconBrightness(style.StatusBarIcons, topOpaque);
 
         var initial = new ResolvedMobileSystemBars(
             EffectiveTopColor: topOpaque,
             DrawTopBackdrop: false,
-            UseLightStatusBarIcons: ResolveIconBrightness(style.StatusBarIcons, topOpaque),
+            UseLightStatusBarIcons: useLightTopIcons,
             EffectiveBottomColor: botOpaque,
             DrawBottomBackdrop: false,
-            UseLightNavigationBarIcons: ResolveIconBrightness(style.NavigationBarIcons, botOpaque));
+            UseLightNavigationBarIcons: ResolveIconBrightness(style.NavigationBarIcons, botOpaque),
+            EffectiveLeftColor: leftOpaque,
+            DrawLeftBackdrop: false,
+            EffectiveRightColor: rightOpaque,
+            DrawRightBackdrop: false,
+            DrawTopScrim: false,
+            AutoHideHomeIndicator: style.AutoHideHomeIndicator,
+            DeferSystemEdgeGestures: style.DeferSystemEdgeGestures);
         UpdateResolvedSystemBars(in initial);
     }
 
@@ -1385,6 +2080,12 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
     {
         if (_disposed) return;
 
+        if (_pendingEnsureFocusedVisible)
+        {
+            _pendingEnsureFocusedVisible = false;
+            _ = EnsureFocusedInputVisible();
+        }
+
         var metrics = Platform.CurrentMetrics;
         var logicalW = metrics.LogicalWidth;
         var logicalH = metrics.LogicalHeight;
@@ -1396,16 +2097,136 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         var sa = metrics.SafeArea;
         var safeTop = MathF.Max(0f, sa.Top);
         var safeBottom = MathF.Max(0f, sa.Bottom);
-        var keyboardOpen = sa.KeyboardHeight > 0.5f;
+        var safeLeft = MathF.Max(0f, sa.Left);
+        var safeRight = MathF.Max(0f, sa.Right);
+        var effectiveKb = MathF.Max(_currentEffectiveKeyboardHeight, MathF.Max(0f, sa.KeyboardHeight));
+        var keyboardOpen = effectiveKb > 0.5f;
         var clearPacked = Context.ClearColorRgba != 0u
             ? Context.ClearColorRgba
             : (IsDarkTheme ? 0xFF141414u : 0xFFFFFFFFu);
 
         var style = EffectiveSystemBars;
         LayoutStyleTable.TryGetTable(Arena, out var layoutExtTable);
-        var minFullWidth = MathF.Max(1f, (logicalW - MathF.Max(0f, sa.Left) - MathF.Max(0f, sa.Right)) * 0.78f);
+        var effectiveLeftPad = _options.ApplySafeAreaPaddingToRoot && style.LeftMode != MobileSystemBarColorMode.Immersive ? safeLeft : 0f;
+        var effectiveRightPad = _options.ApplySafeAreaPaddingToRoot && style.RightMode != MobileSystemBarColorMode.Immersive ? safeRight : 0f;
+        var effectiveTopPad = _options.ApplySafeAreaPaddingToRoot && style.TopMode != MobileSystemBarColorMode.Immersive ? safeTop : 0f;
+        var effectiveBottomPad = _options.ApplySafeAreaPaddingToRoot
+            ? (style.BottomMode == MobileSystemBarColorMode.Immersive ? effectiveKb : safeBottom + effectiveKb)
+            : 0f;
 
-        // 1. Resolve Top Status Bar / Cutout SafeArea Zone
+        var minFullWidth = MathF.Max(1f, (logicalW - effectiveLeftPad - effectiveRightPad) * 0.78f);
+        var minFullHeight = MathF.Max(1f, (logicalH - effectiveTopPad - effectiveBottomPad) * 0.60f);
+
+        // 1. Resolve Landscape Left & Right Cutout / SafeArea Zones first so Top/Bottom headers span cleanly across corners.
+        uint leftEffectivePacked;
+        LinearGradientBrush? leftVerticalGrad = null;
+        var drawLeft = false;
+
+        switch (style.LeftMode)
+        {
+            case MobileSystemBarColorMode.Custom:
+                leftEffectivePacked = MobileSystemBarLuminance.CompositeOver(style.LeftColor.Packed, clearPacked);
+                drawLeft = _options.ApplySafeAreaPaddingToRoot && safeLeft > 0.5f && style.LeftColor.A > 0;
+                if (drawLeft)
+                {
+                    displayList.DrawRect(new LayoutRect(0f, 0f, safeLeft, logicalH), style.LeftColor.Packed);
+                }
+                break;
+
+            case MobileSystemBarColorMode.Immersive:
+                leftEffectivePacked = SampleVerticalEdgeColor(
+                    layoutExtTable,
+                    probeX: MathF.Max(2f, safeLeft * 0.5f),
+                    isLeftEdge: true,
+                    edgeBoundaryX: 0f,
+                    minFullHeight: minFullHeight,
+                    basePacked: clearPacked,
+                    out _);
+                break;
+
+            default:
+                var leftBoundary = _options.ApplySafeAreaPaddingToRoot ? safeLeft : 0f;
+                leftEffectivePacked = SampleVerticalEdgeColor(
+                    layoutExtTable,
+                    probeX: leftBoundary + 2f,
+                    isLeftEdge: true,
+                    edgeBoundaryX: leftBoundary,
+                    minFullHeight: minFullHeight,
+                    basePacked: clearPacked,
+                    out leftVerticalGrad);
+                drawLeft = _options.ApplySafeAreaPaddingToRoot
+                    && safeLeft > 0.5f
+                    && (leftVerticalGrad is not null || leftEffectivePacked != clearPacked);
+                if (drawLeft)
+                {
+                    var leftRect = new LayoutRect(0f, 0f, safeLeft, logicalH);
+                    if (leftVerticalGrad is not null)
+                    {
+                        displayList.DrawGradientRRect(leftRect, 0f, leftVerticalGrad);
+                    }
+                    else
+                    {
+                        displayList.DrawRect(leftRect, leftEffectivePacked);
+                    }
+                }
+                break;
+        }
+
+        uint rightEffectivePacked;
+        LinearGradientBrush? rightVerticalGrad = null;
+        var drawRight = false;
+
+        switch (style.RightMode)
+        {
+            case MobileSystemBarColorMode.Custom:
+                rightEffectivePacked = MobileSystemBarLuminance.CompositeOver(style.RightColor.Packed, clearPacked);
+                drawRight = _options.ApplySafeAreaPaddingToRoot && safeRight > 0.5f && style.RightColor.A > 0;
+                if (drawRight)
+                {
+                    displayList.DrawRect(new LayoutRect(logicalW - safeRight, 0f, safeRight, logicalH), style.RightColor.Packed);
+                }
+                break;
+
+            case MobileSystemBarColorMode.Immersive:
+                rightEffectivePacked = SampleVerticalEdgeColor(
+                    layoutExtTable,
+                    probeX: MathF.Max(0f, logicalW - MathF.Max(2f, safeRight * 0.5f)),
+                    isLeftEdge: false,
+                    edgeBoundaryX: logicalW,
+                    minFullHeight: minFullHeight,
+                    basePacked: clearPacked,
+                    out _);
+                break;
+
+            default:
+                var rightBoundary = _options.ApplySafeAreaPaddingToRoot ? MathF.Max(0f, logicalW - safeRight) : logicalW;
+                rightEffectivePacked = SampleVerticalEdgeColor(
+                    layoutExtTable,
+                    probeX: MathF.Max(0f, rightBoundary - 2f),
+                    isLeftEdge: false,
+                    edgeBoundaryX: rightBoundary,
+                    minFullHeight: minFullHeight,
+                    basePacked: clearPacked,
+                    out rightVerticalGrad);
+                drawRight = _options.ApplySafeAreaPaddingToRoot
+                    && safeRight > 0.5f
+                    && (rightVerticalGrad is not null || rightEffectivePacked != clearPacked);
+                if (drawRight)
+                {
+                    var rightRect = new LayoutRect(logicalW - safeRight, 0f, safeRight, logicalH);
+                    if (rightVerticalGrad is not null)
+                    {
+                        displayList.DrawGradientRRect(rightRect, 0f, rightVerticalGrad);
+                    }
+                    else
+                    {
+                        displayList.DrawRect(rightRect, rightEffectivePacked);
+                    }
+                }
+                break;
+        }
+
+        // 2. Resolve Top Status Bar / Cutout SafeArea Zone + Dual-Zone Gradient Luminance Conflict Scrim
         uint topEffectivePacked;
         LinearGradientBrush? topHorizontalGrad = null;
         var drawTop = false;
@@ -1422,7 +2243,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
                 break;
 
             case MobileSystemBarColorMode.Immersive:
-                // Content flows from Y=0; sample the live backdrop right behind the status bar for automatic icon contrast.
+                // Content flows from Y=0; sample the live backdrop (including horizontal gradients) right behind the status bar.
                 topEffectivePacked = SampleEdgeColor(
                     layoutExtTable,
                     probeY: MathF.Max(2f, safeTop * 0.5f),
@@ -1430,7 +2251,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
                     edgeBoundaryY: 0f,
                     minFullWidth: minFullWidth,
                     basePacked: clearPacked,
-                    out _);
+                    out topHorizontalGrad);
                 break;
 
             default:
@@ -1461,7 +2282,28 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
                 break;
         }
 
-        // 2. Resolve Bottom Navigation / Gesture Indicator SafeArea Zone
+        var hasDualZoneConflict = false;
+        if (topHorizontalGrad is not null)
+        {
+            var leftZonePacked = MobileSystemBarLuminance.CompositeOver(
+                EvaluateLinearGradientAt(topHorizontalGrad, xRatio: 0.15f, yRatio: 0.5f),
+                clearPacked);
+            var rightZonePacked = MobileSystemBarLuminance.CompositeOver(
+                EvaluateLinearGradientAt(topHorizontalGrad, xRatio: 0.85f, yRatio: 0.5f),
+                clearPacked);
+            hasDualZoneConflict = MobileSystemBarLuminance.HasDualZoneContrastConflict(
+                ColorRgba.FromPacked(leftZonePacked),
+                ColorRgba.FromPacked(rightZonePacked));
+        }
+
+        var wantTopScrim = style.TopScrim || (style.AutoTopScrim && hasDualZoneConflict);
+        var drawTopScrim = wantTopScrim && safeTop > 0.5f;
+        if (drawTopScrim)
+        {
+            displayList.DrawGradientRRect(new LayoutRect(0f, 0f, logicalW, safeTop), 0f, s_topScrimBrush);
+        }
+
+        // 3. Resolve Bottom Navigation / Gesture Indicator SafeArea Zone
         uint bottomEffectivePacked;
         LinearGradientBrush? bottomHorizontalGrad = null;
         var drawBottom = false;
@@ -1490,7 +2332,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
 
             default:
                 var bottomBoundary = _options.ApplySafeAreaPaddingToRoot
-                    ? MathF.Max(0f, logicalH - safeBottom - sa.KeyboardHeight)
+                    ? MathF.Max(0f, logicalH - safeBottom - effectiveKb)
                     : logicalH;
                 bottomEffectivePacked = SampleEdgeColor(
                     layoutExtTable,
@@ -1521,13 +2363,26 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
 
         var topRgba = ColorRgba.FromPacked(topEffectivePacked);
         var bottomRgba = ColorRgba.FromPacked(bottomEffectivePacked);
+        var leftRgba = ColorRgba.FromPacked(leftEffectivePacked);
+        var rightRgba = ColorRgba.FromPacked(rightEffectivePacked);
+        var useLightStatusBarIcons = wantTopScrim
+            ? style.StatusBarIcons != MobileSystemBarIconBrightness.Dark
+            : ResolveIconBrightness(style.StatusBarIcons, topRgba);
+
         var resolved = new ResolvedMobileSystemBars(
             EffectiveTopColor: topRgba,
             DrawTopBackdrop: drawTop,
-            UseLightStatusBarIcons: ResolveIconBrightness(style.StatusBarIcons, topRgba),
+            UseLightStatusBarIcons: useLightStatusBarIcons,
             EffectiveBottomColor: bottomRgba,
             DrawBottomBackdrop: drawBottom,
-            UseLightNavigationBarIcons: ResolveIconBrightness(style.NavigationBarIcons, bottomRgba));
+            UseLightNavigationBarIcons: ResolveIconBrightness(style.NavigationBarIcons, bottomRgba),
+            EffectiveLeftColor: leftRgba,
+            DrawLeftBackdrop: drawLeft,
+            EffectiveRightColor: rightRgba,
+            DrawRightBackdrop: drawRight,
+            DrawTopScrim: drawTopScrim,
+            AutoHideHomeIndicator: style.AutoHideHomeIndicator,
+            DeferSystemEdgeGestures: style.DeferSystemEdgeGestures);
 
         UpdateResolvedSystemBars(in resolved);
     }
@@ -1650,7 +2505,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         {
             if (StyleResolver.TryGetComputedBackgroundGradient(Arena, node, out var cssGrad)
                 && !string.IsNullOrEmpty(cssGrad)
-                && TryResolveEdgeGradient(cssGrad, out var horizBrush, out var gradTopPacked, out var gradBottomPacked))
+                && TryResolveEdgeGradient(cssGrad, out var horizBrush, out _, out var gradTopPacked, out var gradBottomPacked, out _, out _))
             {
                 var samplePacked = ScalePackedAlpha(isTopEdge ? gradTopPacked : gradBottomPacked, effectiveOpacity);
                 accumPacked = MobileSystemBarLuminance.CompositeOver(samplePacked, accumPacked);
@@ -1709,11 +2564,200 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         }
     }
 
+    private uint SampleVerticalEdgeColor(
+        LayoutStyleTable? layoutExtTable,
+        float probeX,
+        bool isLeftEdge,
+        float edgeBoundaryX,
+        float minFullHeight,
+        uint basePacked,
+        out LinearGradientBrush? verticalGradient)
+    {
+        var accumPacked = basePacked;
+        LinearGradientBrush? matchedGrad = null;
+        var root = Context.Root;
+        var overlayRoot = Context.Overlays.OverlayLayerRoot;
+
+        if (!root.IsNone && Arena.IsAlive(root))
+        {
+            var child = Arena.GetTopology(root).FirstChild;
+            while (!child.IsNone)
+            {
+                if (child != overlayRoot)
+                {
+                    SampleSubtreeVerticalEdgeColor(
+                        child,
+                        layoutExtTable,
+                        probeX,
+                        isLeftEdge,
+                        edgeBoundaryX,
+                        minFullHeight,
+                        accumScrollX: 0f,
+                        accumScrollY: 0f,
+                        clipLeft: 0f,
+                        clipRight: 1_000_000f,
+                        clipTop: 0f,
+                        clipBottom: 1_000_000f,
+                        parentOpacity: 1f,
+                        ref accumPacked,
+                        ref matchedGrad,
+                        depth: 0);
+                }
+                child = Arena.GetTopology(child).NextSibling;
+            }
+        }
+
+        verticalGradient = matchedGrad;
+        return accumPacked;
+    }
+
+    private void SampleSubtreeVerticalEdgeColor(
+        NodeId node,
+        LayoutStyleTable? layoutExtTable,
+        float probeX,
+        bool isLeftEdge,
+        float edgeBoundaryX,
+        float minFullHeight,
+        float accumScrollX,
+        float accumScrollY,
+        float clipLeft,
+        float clipRight,
+        float clipTop,
+        float clipBottom,
+        float parentOpacity,
+        ref uint accumPacked,
+        ref LinearGradientBrush? matchedVerticalGrad,
+        int depth)
+    {
+        if (depth > 24 || node.IsNone || !Arena.IsAlive(node))
+        {
+            return;
+        }
+
+        if (layoutExtTable is not null && layoutExtTable.IsDisplayNone(node))
+        {
+            return;
+        }
+
+        if (StyleResolver.IsVisibilityHidden(Arena, node))
+        {
+            return;
+        }
+
+        ref var visual = ref Arena.GetVisualStyle(node);
+        if (visual.Opacity <= 0.02f)
+        {
+            return;
+        }
+
+        var nodeTargetOpacity = MathF.Max(visual.Opacity, Math.Clamp(StyleResolver.GetComputedStyle(Arena, node).Opacity, 0f, 1f));
+        var effectiveOpacity = parentOpacity * nodeTargetOpacity;
+        if (effectiveOpacity <= 0.02f)
+        {
+            return;
+        }
+
+        ref var box = ref Arena.GetBoxModel(node);
+        var isFixed = layoutExtTable is not null && layoutExtTable.Get(Arena, node).Position == PositionType.Fixed;
+        var scrollX = isFixed ? 0f : accumScrollX;
+        var scrollY = isFixed ? 0f : accumScrollY;
+
+        var screenX = box.BorderBox.X - scrollX + visual.TranslateX;
+        var screenY = box.BorderBox.Y - scrollY + visual.TranslateY;
+        var screenW = box.BorderBox.Width;
+        var screenH = box.BorderBox.Height;
+        if (screenW <= 0f || screenH <= 0f)
+        {
+            return;
+        }
+
+        var visibleLeft = MathF.Max(clipLeft, screenX);
+        var visibleRight = MathF.Min(clipRight, screenX + screenW);
+        var visibleTop = MathF.Max(clipTop, screenY);
+        var visibleBottom = MathF.Min(clipBottom, screenY + screenH);
+        var visibleHeight = visibleBottom - visibleTop;
+
+        var touchesVerticalEdge = isLeftEdge
+            ? (visibleLeft <= MathF.Max(probeX, edgeBoundaryX + 3f) && visibleRight >= probeX)
+            : (visibleRight >= MathF.Min(probeX, edgeBoundaryX - 3f) && visibleLeft <= probeX);
+
+        if (touchesVerticalEdge && visibleHeight >= minFullHeight)
+        {
+            if (StyleResolver.TryGetComputedBackgroundGradient(Arena, node, out var cssGrad)
+                && !string.IsNullOrEmpty(cssGrad)
+                && TryResolveEdgeGradient(cssGrad, out _, out var vertBrush, out _, out _, out var gradLeftPacked, out var gradRightPacked))
+            {
+                var samplePacked = ScalePackedAlpha(isLeftEdge ? gradLeftPacked : gradRightPacked, effectiveOpacity);
+                accumPacked = MobileSystemBarLuminance.CompositeOver(samplePacked, accumPacked);
+                matchedVerticalGrad = effectiveOpacity >= 0.98f ? vertBrush : null;
+            }
+            else if ((visual.BackgroundRgba >> 24) != 0u)
+            {
+                var bgPacked = ScalePackedAlpha(visual.BackgroundRgba, effectiveOpacity);
+                accumPacked = MobileSystemBarLuminance.CompositeOver(bgPacked, accumPacked);
+                if ((bgPacked >> 24) >= 240u)
+                {
+                    matchedVerticalGrad = null;
+                }
+            }
+        }
+
+        var nextClipLeft = clipLeft;
+        var nextClipRight = clipRight;
+        var nextClipTop = clipTop;
+        var nextClipBottom = clipBottom;
+        var nextScrollX = scrollX;
+        var nextScrollY = scrollY;
+
+        if (layoutExtTable is not null
+            && layoutExtTable.TryGetOverflowAndScroll(node, out var ovX, out var ovY, out var nodeScrollX, out var nodeScrollY, out _)
+            && (ovX != OverflowMode.Visible || ovY != OverflowMode.Visible))
+        {
+            nextClipLeft = MathF.Max(clipLeft, screenX + box.Border.Left);
+            nextClipRight = MathF.Min(clipRight, screenX + screenW - box.Border.Right);
+            nextClipTop = MathF.Max(clipTop, screenY + box.Border.Top);
+            nextClipBottom = MathF.Min(clipBottom, screenY + screenH - box.Border.Bottom);
+            if (probeX < nextClipLeft - 2f || probeX > nextClipRight + 2f || nextClipBottom <= nextClipTop)
+            {
+                return;
+            }
+
+            nextScrollX += nodeScrollX;
+            nextScrollY += nodeScrollY;
+        }
+
+        var child = Arena.GetTopology(node).FirstChild;
+        while (!child.IsNone)
+        {
+            SampleSubtreeVerticalEdgeColor(
+                child,
+                layoutExtTable,
+                probeX,
+                isLeftEdge,
+                edgeBoundaryX,
+                minFullHeight,
+                nextScrollX,
+                nextScrollY,
+                nextClipLeft,
+                nextClipRight,
+                nextClipTop,
+                nextClipBottom,
+                effectiveOpacity,
+                ref accumPacked,
+                ref matchedVerticalGrad,
+                depth + 1);
+            child = Arena.GetTopology(child).NextSibling;
+        }
+    }
+
     private bool TryResolveEdgeGradient(
         string cssGradient,
         out LinearGradientBrush? horizontalBrush,
+        out LinearGradientBrush? verticalBrush,
         out uint topPacked,
-        out uint bottomPacked)
+        out uint bottomPacked,
+        out uint leftPacked,
+        out uint rightPacked)
     {
         for (var i = 0; i < _edgeGradientCache.Count; i++)
         {
@@ -1721,15 +2765,21 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
             if (string.Equals(entry.Css, cssGradient, StringComparison.Ordinal))
             {
                 horizontalBrush = entry.HorizontalBrush;
+                verticalBrush = entry.VerticalBrush;
                 topPacked = entry.TopPacked;
                 bottomPacked = entry.BottomPacked;
-                return topPacked != 0u || bottomPacked != 0u;
+                leftPacked = entry.LeftPacked;
+                rightPacked = entry.RightPacked;
+                return topPacked != 0u || bottomPacked != 0u || leftPacked != 0u || rightPacked != 0u;
             }
         }
 
         horizontalBrush = null;
+        verticalBrush = null;
         topPacked = 0u;
         bottomPacked = 0u;
+        leftPacked = 0u;
+        rightPacked = 0u;
 
         if (CssGradientParser.TryParse(cssGradient, out var parsed) && parsed is not null)
         {
@@ -1738,28 +2788,28 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
             {
                 if (parsed is LinearGradientBrush lg)
                 {
-                    if (MathF.Abs(lg.StartY - lg.EndY) <= 0.05f)
+                    lg.ResolvePoints(new LayoutRect(0f, 0f, 1f, 1f), out var sx, out var sy, out var ex, out var ey);
+                    if (MathF.Abs(sy - ey) <= 0.05f)
                     {
                         horizontalBrush = (LinearGradientBrush)lg.CreateImmutableSnapshot();
-                        var midStop = stops[stops.Length / 2].ColorRgba;
-                        topPacked = midStop;
-                        bottomPacked = midStop;
                     }
-                    else if (lg.StartY <= lg.EndY)
+                    if (MathF.Abs(sx - ex) <= 0.05f)
                     {
-                        topPacked = stops[0].ColorRgba;
-                        bottomPacked = stops[^1].ColorRgba;
+                        verticalBrush = (LinearGradientBrush)lg.CreateImmutableSnapshot();
                     }
-                    else
-                    {
-                        topPacked = stops[^1].ColorRgba;
-                        bottomPacked = stops[0].ColorRgba;
-                    }
+
+                    topPacked = EvaluateLinearGradientAt(lg, 0.5f, 0f);
+                    bottomPacked = EvaluateLinearGradientAt(lg, 0.5f, 1f);
+                    leftPacked = EvaluateLinearGradientAt(lg, 0f, 0.5f);
+                    rightPacked = EvaluateLinearGradientAt(lg, 1f, 0.5f);
                 }
                 else
                 {
-                    topPacked = stops[^1].ColorRgba;
-                    bottomPacked = stops[^1].ColorRgba;
+                    var outer = stops[^1].ColorRgba;
+                    topPacked = outer;
+                    bottomPacked = outer;
+                    leftPacked = outer;
+                    rightPacked = outer;
                 }
             }
         }
@@ -1768,8 +2818,52 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         {
             _edgeGradientCache.Clear();
         }
-        _edgeGradientCache.Add(new CachedEdgeGradient(cssGradient, horizontalBrush, topPacked, bottomPacked));
-        return topPacked != 0u || bottomPacked != 0u;
+        _edgeGradientCache.Add(new CachedEdgeGradient(cssGradient, horizontalBrush, verticalBrush, topPacked, bottomPacked, leftPacked, rightPacked));
+        return topPacked != 0u || bottomPacked != 0u || leftPacked != 0u || rightPacked != 0u;
+    }
+
+    private static uint EvaluateLinearGradientAt(LinearGradientBrush brush, float xRatio, float yRatio)
+    {
+        var stops = brush.StopsSpan;
+        if (stops.IsEmpty)
+        {
+            return 0u;
+        }
+        if (stops.Length == 1)
+        {
+            return stops[0].ColorRgba;
+        }
+
+        brush.ResolvePoints(new LayoutRect(0f, 0f, 1f, 1f), out var sx, out var sy, out var ex, out var ey);
+        var dx = ex - sx;
+        var dy = ey - sy;
+        var lenSq = (dx * dx) + (dy * dy);
+        var t = lenSq > 1e-6f
+            ? Math.Clamp((((xRatio - sx) * dx) + ((yRatio - sy) * dy)) / lenSq, 0f, 1f)
+            : 0.5f;
+
+        if (t <= stops[0].Offset)
+        {
+            return stops[0].ColorRgba;
+        }
+
+        for (var i = 1; i < stops.Length; i++)
+        {
+            var prev = stops[i - 1];
+            var curr = stops[i];
+            if (t <= curr.Offset)
+            {
+                var span = curr.Offset - prev.Offset;
+                if (span <= 1e-5f)
+                {
+                    return curr.ColorRgba;
+                }
+                var localT = (t - prev.Offset) / span;
+                return MobileSystemBarLuminance.LerpPacked(prev.ColorRgba, curr.ColorRgba, localT);
+            }
+        }
+
+        return stops[^1].ColorRgba;
     }
 
     private static uint ScalePackedAlpha(uint packed, float opacity)

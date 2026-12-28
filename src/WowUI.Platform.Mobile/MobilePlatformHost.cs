@@ -135,6 +135,7 @@ public sealed class MobilePlatformHost : IPlatformHost, ISurfaceLifecycleHost
             IosHost.SurfaceDestroyed += () => SurfaceDestroyed?.Invoke();
             IosHost.SurfaceCreated += () => SurfaceRecreated?.Invoke();
             IosHost.SurfaceRecreated += () => SurfaceRecreated?.Invoke();
+            IosHost.DisplayPostureChanged += posture => DisplayPostureChanged?.Invoke(posture);
         }
         else
         {
@@ -158,6 +159,7 @@ public sealed class MobilePlatformHost : IPlatformHost, ISurfaceLifecycleHost
             AndroidHost.SurfaceDestroyed += () => SurfaceDestroyed?.Invoke();
             AndroidHost.SurfaceCreated += () => SurfaceRecreated?.Invoke();
             AndroidHost.SurfaceRecreated += () => SurfaceRecreated?.Invoke();
+            AndroidHost.DisplayPostureChanged += posture => DisplayPostureChanged?.Invoke(posture);
         }
 
         _lifecycleHost.SurfaceStateChanged += state => SurfaceStateChanged?.Invoke(state);
@@ -188,6 +190,7 @@ public sealed class MobilePlatformHost : IPlatformHost, ISurfaceLifecycleHost
         androidHost.SurfaceStateChanged += state => SurfaceStateChanged?.Invoke(state);
         androidHost.AppLifecycleChanged += state => AppLifecycleChanged?.Invoke(state);
         androidHost.SafeAreaChanged += insets => SafeAreaChanged?.Invoke(insets);
+        androidHost.DisplayPostureChanged += posture => DisplayPostureChanged?.Invoke(posture);
     }
 
     public MobilePlatformHost(IosSurfaceHost iosHost)
@@ -213,6 +216,7 @@ public sealed class MobilePlatformHost : IPlatformHost, ISurfaceLifecycleHost
         iosHost.SurfaceStateChanged += state => SurfaceStateChanged?.Invoke(state);
         iosHost.AppLifecycleChanged += state => AppLifecycleChanged?.Invoke(state);
         iosHost.SafeAreaChanged += insets => SafeAreaChanged?.Invoke(insets);
+        iosHost.DisplayPostureChanged += posture => DisplayPostureChanged?.Invoke(posture);
     }
 
     /// <inheritdoc />
@@ -272,6 +276,13 @@ public sealed class MobilePlatformHost : IPlatformHost, ISurfaceLifecycleHost
     /// <inheritdoc />
     public MobileOrientation Orientation => _lifecycleHost.Orientation;
 
+    /// <summary>Latest foldable display posture, crease bounds, and OS accessibility font scale reported by the underlying host.</summary>
+    public MobileDisplayPosture DisplayPosture
+        => AndroidHost?.DisplayPosture ?? IosHost?.DisplayPosture ?? MobileDisplayPosture.Default;
+
+    /// <summary>Latest OS accessibility font scale reported by the underlying host (defaults to <c>1.0</c>).</summary>
+    public float FontScale => DisplayPosture.FontScale;
+
     /// <inheritdoc />
     public WindowMetrics CurrentMetrics => _lifecycleHost.CurrentMetrics;
 
@@ -289,6 +300,9 @@ public sealed class MobilePlatformHost : IPlatformHost, ISurfaceLifecycleHost
 
     /// <inheritdoc />
     public event Action<SafeAreaInsets>? SafeAreaChanged;
+
+    /// <summary>Raised whenever foldable display posture, hinge crease bounds, or OS accessibility <see cref="FontScale"/> changes.</summary>
+    public event Action<MobileDisplayPosture>? DisplayPostureChanged;
 
     /// <summary>Links a <see cref="TouchInputRouter"/> to the underlying host for automatic cancellation on surface loss.</summary>
     public void AttachTouchRouter(TouchInputRouter? router)
@@ -347,6 +361,26 @@ public sealed class MobilePlatformHost : IPlatformHost, ISurfaceLifecycleHost
     /// <inheritdoc />
     public void OnSafeAreaChanged(SafeAreaInsets safeArea)
         => _lifecycleHost.OnSafeAreaChanged(safeArea);
+
+    /// <summary>Updates foldable display posture, crease bounds, and OS accessibility font scale on the underlying mobile host.</summary>
+    public void SetDisplayPosture(MobileDisplayPosture posture)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        AndroidHost?.SetDisplayPosture(posture);
+        IosHost?.SetDisplayPosture(posture);
+    }
+
+    /// <summary>Notifies the host of an updated <see cref="MobileDisplayPosture"/> snapshot.</summary>
+    public void OnDisplayPostureChanged(MobileDisplayPosture posture)
+        => SetDisplayPosture(posture);
+
+    /// <summary>Updates OS accessibility font scale on the underlying mobile host while preserving current foldable posture.</summary>
+    public void SetFontScale(float fontScale)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        AndroidHost?.SetFontScale(fontScale);
+        IosHost?.SetFontScale(fontScale);
+    }
 
     /// <summary>Backward-compatible convenience helper triggering Android surface loss.</summary>
     public void NotifyAndroidSurfaceLost()

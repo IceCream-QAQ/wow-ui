@@ -449,6 +449,11 @@ internal static class CssVariableResolver
             case "box-shadow":
                 if (TryParseBoxShadowSimple(v, out var bsh)) target.BoxShadow = bsh;
                 break;
+            case "backdrop-filter":
+            case "-webkit-backdrop-filter":
+                if (CssBackdropFilterParser.TryParseBlurPx(v.AsSpan(), target.FontSize > 0f ? target.FontSize : parentFontSize, rootFontSize, viewportWidth, viewportHeight, out var bfBlur))
+                    target.BackdropBlurRadius = bfBlur;
+                break;
             case "visibility":
                 if (v.Equals("hidden", StringComparison.OrdinalIgnoreCase) || v.Equals("collapse", StringComparison.OrdinalIgnoreCase))
                 { target.Visibility = CssVisibility.Hidden; explicitInherited |= InheritedPropertyFlags.Visibility; }

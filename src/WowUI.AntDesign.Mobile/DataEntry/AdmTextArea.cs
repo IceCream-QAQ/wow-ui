@@ -1,6 +1,7 @@
 using System.Globalization;
 using WowUI.Controls;
 using WowUI.Core;
+using WowUI.Platform.Abstractions;
 using WowUI.Reactive;
 using WowUI.Style;
 
@@ -35,11 +36,55 @@ public sealed class AdmTextArea : AdmComponentBase
     private bool _disabled;
     private Signal<bool>? _disabledSig;
 
+    private TextInputKeyboardType _keyboardType = TextInputKeyboardType.Multiline;
+    private Signal<TextInputKeyboardType>? _keyboardTypeSig;
+
+    private TextInputActionKind _imeAction = TextInputActionKind.NewLine;
+    private Signal<TextInputActionKind>? _imeActionSig;
+
+    private bool _syncingModel;
+
     /// <inheritdoc />
     public override ComponentStyleKey StyleKey => ComponentKey;
 
     /// <summary>Underlying multiline <see cref="TextEditModel"/>.</summary>
     public TextEditModel EditModel { get; } = new(isMultiline: true);
+
+    /// <summary>Underlying <c>&lt;input&gt;</c> node handle when mounted.</summary>
+    public NodeId InputNode { get; private set; } = NodeId.None;
+
+    /// <summary>Mobile touch selection and floating edit menu controller attached to <see cref="InputNode"/> while mounted.</summary>
+    public MobileTouchSelectionController? SelectionController { get; private set; }
+
+    /// <summary>Soft-keyboard type published to <see cref="NodeTextInputOptionsTable"/> (defaults to <see cref="TextInputKeyboardType.Multiline"/>).</summary>
+    public TextInputKeyboardType KeyboardType
+    {
+        get => _keyboardTypeSig is not null ? _keyboardTypeSig.Value : _keyboardType;
+        set
+        {
+            if (_keyboardTypeSig is not null) _keyboardTypeSig.Value = value;
+            _keyboardType = value;
+        }
+    }
+
+    /// <summary>Soft-keyboard return action published to <see cref="NodeTextInputOptionsTable"/> (defaults to <see cref="TextInputActionKind.NewLine"/>).</summary>
+    public TextInputActionKind ImeAction
+    {
+        get => _imeActionSig is not null ? _imeActionSig.Value : _imeAction;
+        set
+        {
+            if (_imeActionSig is not null) _imeActionSig.Value = value;
+            _imeAction = value;
+        }
+    }
+
+    /// <summary>Resolved <see cref="TextInputOptions"/> published to <see cref="NodeTextInputOptionsTable"/> for <see cref="InputNode"/>.</summary>
+    public TextInputOptions EffectiveTextInputOptions => new(
+        KeyboardType: KeyboardType,
+        Action: ImeAction,
+        AutoCapitalize: true,
+        AutoCorrect: true,
+        IsReadOnly: ReadOnly || Disabled);
 
     /// <summary>Current multiline text value.</summary>
     public string Value
@@ -47,11 +92,19 @@ public sealed class AdmTextArea : AdmComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            EditModel.MaxLength = MaxLength;
-            EditModel.SetText(value ?? string.Empty);
-            var normalized = EditModel.Text;
-            if (_valueSig is not null) _valueSig.Value = normalized;
-            _value = normalized;
+            _syncingModel = true;
+            try
+            {
+                EditModel.MaxLength = MaxLength;
+                EditModel.SetText(value ?? string.Empty);
+                var normalized = EditModel.Text;
+                if (_valueSig is not null) _valueSig.Value = normalized;
+                _value = normalized;
+            }
+            finally
+            {
+                _syncingModel = false;
+            }
         }
     }
 
@@ -190,6 +243,8 @@ public sealed class AdmTextArea : AdmComponentBase
         _showCountSig = new Signal<bool>(_showCount, scheduler);
         _readOnlySig = new Signal<bool>(_readOnly, scheduler);
         _disabledSig = new Signal<bool>(_disabled, scheduler);
+        _keyboardTypeSig = new Signal<TextInputKeyboardType>(_keyboardType, scheduler);
+        _imeActionSig = new Signal<TextInputActionKind>(_imeAction, scheduler);
 
         var root = Ui.Div("adm-text-area")
             .ClassWhen("adm-text-area-disabled", () => Disabled)
@@ -199,7 +254,17 @@ public sealed class AdmTextArea : AdmComponentBase
                 b.Input(() => Value, SetText)
                  .Class("adm-text-area-element")
                  .StateWhen(ElementStateFlags.Disabled, () => Disabled)
-                 .StyleWhen(s => s.Height(Math.Max(1, Rows) * 26f));
+                 .StyleWhen(s => s.Height(Math.Max(1, Rows) * 26f))
+                 .Ref(id => InputNode = id)
+                 .On(EventKind.KeyDown, evt =>
+                 {
+                     if (Disabled || ReadOnly) return;
+                     if ((VirtualKey)evt.KeyCode == VirtualKey.Enter)
+                     {
+                         _ = EditModel.InsertText("\n");
+                         evt.PreventDefault();
+                     }
+                 });
 
                 b.If(
                     () => string.IsNullOrEmpty(Value) && !string.IsNullOrEmpty(Placeholder),
@@ -219,6 +284,86 @@ public sealed class AdmTextArea : AdmComponentBase
     }
 
     /// <inheritdoc />
+    protected override void OnRootMounted(NodeArena arena, NodeId rootNode, ref DisposableBag disposables)
+    {
+        var node = InputNode;
+        if (node.IsNone || !arena.IsAlive(node))
+        {
+            return;
+        }
+
+        var mountScheduler = ReactiveScheduler.Current;
+
+        void SyncOptions()
+        {
+            if (!arena.IsAlive(node)) return;
+            var opts = EffectiveTextInputOptions;
+            NodeTextInputOptionsTable.SetOptions(arena, node, in opts);
+            if ((arena.GetState(node) & ElementStateFlags.Focus) != 0)
+            {
+                InputServicesAmbient.TryGetImeBridge(arena)?.UpdateOptions(opts);
+            }
+        }
+
+        SyncOptions();
+        disposables.Add(new ReactiveEffect(SyncOptions, mountScheduler));
+
+        void OnModelTextChanged()
+        {
+            if (_syncingModel) return;
+            var next = EditModel.Text;
+            var prev = _value;
+            _value = next;
+            if (_valueSig is not null) _valueSig.Value = next;
+            if (arena.IsAlive(node))
+            {
+                arena.SetText(node, next);
+            }
+            if (!string.Equals(prev, next, StringComparison.Ordinal))
+            {
+                OnChange?.Invoke(next);
+            }
+        }
+
+        void OnModelSelectionChanged()
+        {
+            if (!arena.IsAlive(node)) return;
+            TextInputStateTable.For(arena).UpdateCaretAndSelection(
+                arena,
+                node,
+                EditModel.CaretIndex,
+                EditModel.SelectionStart,
+                EditModel.SelectionEnd,
+                isShowingPlaceholder: false,
+                isReadOnly: ReadOnly || Disabled,
+                hideCaret: Disabled);
+        }
+
+        EditModel.TextChanged += OnModelTextChanged;
+        EditModel.SelectionChanged += OnModelSelectionChanged;
+
+        var selectionCtrl = new MobileTouchSelectionController(arena, node, EditModel, triggerRootNode: rootNode);
+        SelectionController = selectionCtrl;
+
+        disposables.Add(new ActionDisposable(() =>
+        {
+            EditModel.TextChanged -= OnModelTextChanged;
+            EditModel.SelectionChanged -= OnModelSelectionChanged;
+            selectionCtrl.Dispose();
+            if (ReferenceEquals(SelectionController, selectionCtrl))
+            {
+                SelectionController = null;
+            }
+            NodeTextInputOptionsTable.ClearOptions(arena, node);
+            TextInputStateTable.TryGetFor(arena)?.Clear(arena, node);
+            if (InputNode == node)
+            {
+                InputNode = NodeId.None;
+            }
+        }));
+    }
+
+    /// <inheritdoc />
     protected override void OnUnmounting()
     {
         base.OnUnmounting();
@@ -229,5 +374,9 @@ public sealed class AdmTextArea : AdmComponentBase
         _showCountSig = null;
         _readOnlySig = null;
         _disabledSig = null;
+        _keyboardTypeSig = null;
+        _imeActionSig = null;
+        SelectionController = null;
+        InputNode = NodeId.None;
     }
 }

@@ -20,11 +20,19 @@ public enum TouchPanAxisLock : byte
     Vertical = 2
 }
 
+/// <summary>Payload emitted by <see cref="TouchInputRouter.LongPressDetected"/> when a single touch holds stationary for <see cref="TouchInputRouter.LongPressDelayMs"/>.</summary>
+public readonly record struct TouchLongPressEvent(
+    int PointerId,
+    NodeId Target,
+    float LogicalX,
+    float LogicalY,
+    double DurationMs);
+
 /// <summary>
 /// Translates single- and multi-touch <see cref="TouchPoint"/> streams from Android (<c>MotionEvent</c>)
-/// and iOS (<c>UITouch</c>) into WowUI <see cref="NodeArena"/> pointer/click/scroll routed events,
-/// <see cref="MouseWheelEvent"/> / <see cref="TouchScrollImpulse"/> pan velocity impulses,
-/// and two-finger <see cref="PinchGestureDelta"/> zoom gestures.
+/// and iOS (<c>UITouch</c>) into WowUI <see cref="NodeArena"/> pointer/click/contextmenu/scroll routed events,
+/// <see cref="MouseWheelEvent"/> / <see cref="TouchScrollImpulse"/> pan velocity impulses (via 8-sample <see cref="TouchVelocityTracker"/>),
+/// <c>500ms</c> long-press recognition, and two-finger <see cref="PinchGestureDelta"/> zoom gestures.
 /// Uses preallocated pointer slots and a reusable <see cref="RoutedEvent"/> to stay zero-allocation on hot paths.
 /// </summary>
 public sealed class TouchInputRouter
@@ -45,7 +53,11 @@ public sealed class TouchInputRouter
         public double LastTimeMs;
         public NodeId DownTarget;
         public bool ExceededTapSlop;
+        public bool LongPressTriggered;
+        public bool SuppressLongPress;
+        public bool PanSuppressedByCapture;
         public TouchPanAxisLock LockedAxis;
+        public TouchVelocityTracker VelocityTracker;
     }
 
     private readonly NodeArena _arena;
@@ -77,6 +89,9 @@ public sealed class TouchInputRouter
     /// <summary>Movement threshold (in logical pixels) before a touch transitions from tap to pan drag.</summary>
     public float TouchSlopLogicalPx { get; set; } = 8f;
 
+    /// <summary>Hold duration (ms) within <see cref="TouchSlopLogicalPx"/> required to recognize a long-press (<c>500ms</c> default).</summary>
+    public double LongPressDelayMs { get; set; } = 500.0;
+
     /// <summary>Maximum elapsed time (ms) between consecutive taps to emit <see cref="EventKind.DoubleClick"/>.</summary>
     public double DoubleTapMaxIntervalMs { get; set; } = 300.0;
 
@@ -104,6 +119,18 @@ public sealed class TouchInputRouter
     /// <summary>Total number of touch cancellations (individual or bulk via <see cref="CancelAllActiveTouches"/>).</summary>
     public int CancelledTouchCount { get; private set; }
 
+    /// <summary>
+    /// True while a single finger is pressed within <see cref="TouchSlopLogicalPx"/> and awaiting
+    /// <see cref="LongPressDelayMs"/> without having entered <see cref="TouchGestureState.Panning"/> or <see cref="TouchGestureState.Pinching"/>.
+    /// </summary>
+    public bool HasPendingLongPress => TryGetPendingLongPressSlot(out _);
+
+    /// <summary>
+    /// Remaining delay in milliseconds until <see cref="CheckPendingLongPress"/> should fire for the active stationary touch,
+    /// or <see langword="null"/> when no long-press candidate is pending (zero background polling required).
+    /// </summary>
+    public double? NextLongPressCheckDelayMs => GetNextLongPressCheckDelayMs();
+
     /// <summary>Raised whenever pan movement generates a normalized <see cref="MouseWheelEvent"/> scroll delta.</summary>
     public event Action<MouseWheelEvent>? ScrollWheelGenerated;
 
@@ -113,8 +140,51 @@ public sealed class TouchInputRouter
     /// <summary>Raised whenever two-finger pinch distance changes.</summary>
     public event Action<PinchGestureDelta>? PinchZoomChanged;
 
+    /// <summary>Raised whenever a single-finger stationary press reaches <see cref="LongPressDelayMs"/>.</summary>
+    public event Action<TouchLongPressEvent>? LongPressDetected;
+
     /// <summary>Raised whenever an active touch or gesture is cancelled (e.g. OS cancel or <c>SurfaceDestroyed</c>).</summary>
     public event Action? GestureCancelled;
+
+    /// <summary>
+    /// Computes the remaining delay in milliseconds until the pending long-press threshold is reached at
+    /// <paramref name="timestampMs"/> (or the router's <see cref="TimeProvider"/> when omitted), returning <see langword="null"/> when idle.
+    /// </summary>
+    public double? GetNextLongPressCheckDelayMs(double? timestampMs = null)
+    {
+        if (!TryGetPendingLongPressSlot(out var slotIdx))
+        {
+            return null;
+        }
+
+        var nowMs = timestampMs ?? GetNowMs();
+        var elapsed = nowMs - _slots[slotIdx].StartTimeMs;
+        return Math.Max(0.0, LongPressDelayMs - elapsed);
+    }
+
+    /// <summary>
+    /// Checks whether an active stationary single-finger touch has reached <see cref="LongPressDelayMs"/> without
+    /// background thread polling. When triggered, dispatches <see cref="EventKind.ContextMenu"/>, raises
+    /// <see cref="LongPressDetected"/>, and marks the contact so releasing the finger will not emit a synthetic <see cref="EventKind.Click"/>.
+    /// </summary>
+    public bool CheckPendingLongPress(double? timestampMs = null)
+    {
+        if (!TryGetPendingLongPressSlot(out var slotIdx))
+        {
+            return false;
+        }
+
+        var nowMs = timestampMs ?? GetNowMs();
+        ref var slot = ref _slots[slotIdx];
+        var elapsed = nowMs - slot.StartTimeMs;
+        if (elapsed < LongPressDelayMs)
+        {
+            return false;
+        }
+
+        TriggerLongPress(ref slot, elapsed);
+        return true;
+    }
 
     /// <summary>Processes a batch of touch samples sharing the same frame timestamp.</summary>
     public void ProcessTouches(ReadOnlySpan<TouchPoint> touches, double? timestampMs = null)
@@ -201,6 +271,16 @@ public sealed class TouchInputRouter
         }
 
         var hit = HitTestOrRoot(touch.LogicalX, touch.LogicalY);
+        var tracker = default(TouchVelocityTracker);
+        tracker.AddSample(touch.LogicalX, touch.LogicalY, nowMs);
+
+        var downPrevented = false;
+        if (!hit.IsNone && _arena.IsAlive(hit))
+        {
+            _arena.SetStateFlag(hit, ElementStateFlags.Active, true);
+            downPrevented = DispatchPointerEvent(EventKind.PointerDown, hit, touch.PointerId, touch.LogicalX, touch.LogicalY, clickCount: 1);
+        }
+
         _slots[slotIdx] = new ActiveTouchSlot
         {
             Occupied = true,
@@ -215,14 +295,12 @@ public sealed class TouchInputRouter
             LastTimeMs = nowMs,
             DownTarget = hit,
             ExceededTapSlop = false,
-            LockedAxis = TouchPanAxisLock.None
+            LongPressTriggered = false,
+            SuppressLongPress = downPrevented,
+            PanSuppressedByCapture = false,
+            LockedAxis = TouchPanAxisLock.None,
+            VelocityTracker = tracker
         };
-
-        if (!hit.IsNone && _arena.IsAlive(hit))
-        {
-            _arena.SetStateFlag(hit, ElementStateFlags.Active, true);
-            DispatchPointerEvent(EventKind.PointerDown, hit, touch.PointerId, touch.LogicalX, touch.LogicalY, clickCount: 1);
-        }
 
         if (ActiveTouchCount == 1)
         {
@@ -250,10 +328,9 @@ public sealed class TouchInputRouter
         ref var slot = ref _slots[slotIdx];
         var dx = touch.LogicalX - slot.LastX;
         var dy = touch.LogicalY - slot.LastY;
-        var dtSec = Math.Max(0.001, (nowMs - slot.LastTimeMs) / 1000.0);
 
-        slot.VelocityX = (float)(dx / dtSec);
-        slot.VelocityY = (float)(dy / dtSec);
+        slot.VelocityTracker.AddSample(touch.LogicalX, touch.LogicalY, nowMs);
+        (slot.VelocityX, slot.VelocityY) = slot.VelocityTracker.GetVelocity(nowMs);
         slot.LastX = touch.LogicalX;
         slot.LastY = touch.LogicalY;
         slot.LastTimeMs = nowMs;
@@ -276,19 +353,35 @@ public sealed class TouchInputRouter
                 _arena.SetStateFlag(slot.DownTarget, ElementStateFlags.Active, false);
             }
         }
+        else if (!slot.ExceededTapSlop
+            && !slot.LongPressTriggered
+            && !slot.SuppressLongPress
+            && ActiveTouchCount == 1
+            && GestureState == TouchGestureState.PendingTap
+            && (nowMs - slot.StartTimeMs) >= LongPressDelayMs)
+        {
+            TriggerLongPress(ref slot, nowMs - slot.StartTimeMs);
+        }
 
         var capturedNode = _arena.GetPointerCapture(touch.PointerId);
         var hasPointerCapture = !capturedNode.IsNone && _arena.IsAlive(capturedNode);
         var target = ResolveTarget(touch.PointerId, touch.LogicalX, touch.LogicalY, slot.DownTarget);
         var suppressHoverMoveDuringPan = GestureState == TouchGestureState.Panning && !hasPointerCapture;
+        var movePrevented = false;
         if (!suppressHoverMoveDuringPan && !target.IsNone && _arena.IsAlive(target))
         {
-            DispatchPointerEvent(EventKind.PointerMove, target, touch.PointerId, touch.LogicalX, touch.LogicalY);
+            movePrevented = DispatchPointerEvent(EventKind.PointerMove, target, touch.PointerId, touch.LogicalX, touch.LogicalY);
         }
 
         if (ActiveTouchCount >= 2)
         {
             UpdatePinchGesture();
+            return;
+        }
+
+        if (hasPointerCapture && movePrevented)
+        {
+            slot.PanSuppressedByCapture = true;
             return;
         }
 
@@ -310,6 +403,8 @@ public sealed class TouchInputRouter
         if (slotIdx >= 0)
         {
             _slots[slotIdx].LastTimeMs = nowMs;
+            _slots[slotIdx].VelocityTracker.NotifyStationary(nowMs);
+            _ = CheckPendingLongPress(nowMs);
         }
     }
 
@@ -321,7 +416,28 @@ public sealed class TouchInputRouter
             return;
         }
 
-        var slot = _slots[slotIdx];
+        ref var liveSlot = ref _slots[slotIdx];
+        var totalDist = float.Hypot(touch.LogicalX - liveSlot.StartX, touch.LogicalY - liveSlot.StartY);
+        if (!liveSlot.ExceededTapSlop
+            && !liveSlot.LongPressTriggered
+            && !liveSlot.SuppressLongPress
+            && totalDist < TouchSlopLogicalPx
+            && ActiveTouchCount == 1
+            && GestureState == TouchGestureState.PendingTap
+            && (nowMs - liveSlot.StartTimeMs) >= LongPressDelayMs)
+        {
+            liveSlot.LastX = touch.LogicalX;
+            liveSlot.LastY = touch.LogicalY;
+            liveSlot.LastTimeMs = nowMs;
+            TriggerLongPress(ref liveSlot, nowMs - liveSlot.StartTimeMs);
+        }
+
+        if (float.Hypot(touch.LogicalX - liveSlot.LastX, touch.LogicalY - liveSlot.LastY) > 0.25f)
+        {
+            liveSlot.VelocityTracker.AddSample(touch.LogicalX, touch.LogicalY, nowMs);
+        }
+
+        var slot = liveSlot;
         _slots[slotIdx] = default;
         ActiveTouchCount = Math.Max(0, ActiveTouchCount - 1);
 
@@ -334,13 +450,13 @@ public sealed class TouchInputRouter
         var upTarget = ResolveTarget(touch.PointerId, touch.LogicalX, touch.LogicalY, slot.DownTarget);
         if (!upTarget.IsNone && _arena.IsAlive(upTarget))
         {
-            DispatchPointerEvent(EventKind.PointerUp, upTarget, touch.PointerId, touch.LogicalX, touch.LogicalY);
+            _ = DispatchPointerEvent(EventKind.PointerUp, upTarget, touch.PointerId, touch.LogicalX, touch.LogicalY);
         }
 
         var wasPinching = GestureState == TouchGestureState.Pinching;
         var wasPanning = GestureState == TouchGestureState.Panning;
 
-        if (!slot.ExceededTapSlop && !wasPinching && !wasPanning)
+        if (!slot.ExceededTapSlop && !slot.LongPressTriggered && !wasPinching && !wasPanning)
         {
             var clickTarget = !upHit.IsNone && _arena.IsAlive(upHit) ? upHit : slot.DownTarget;
             if (!clickTarget.IsNone && _arena.IsAlive(clickTarget))
@@ -349,11 +465,11 @@ public sealed class TouchInputRouter
                     && (nowMs - _lastTapTimeMs) <= DoubleTapMaxIntervalMs
                     && float.Hypot(touch.LogicalX - _lastTapX, touch.LogicalY - _lastTapY) <= DoubleTapMaxDistancePx;
 
-                DispatchPointerEvent(EventKind.Click, clickTarget, touch.PointerId, touch.LogicalX, touch.LogicalY, clickCount: isDoubleTap ? 2 : 1);
+                _ = DispatchPointerEvent(EventKind.Click, clickTarget, touch.PointerId, touch.LogicalX, touch.LogicalY, clickCount: isDoubleTap ? 2 : 1);
 
                 if (isDoubleTap)
                 {
-                    DispatchPointerEvent(EventKind.DoubleClick, clickTarget, touch.PointerId, touch.LogicalX, touch.LogicalY, clickCount: 2);
+                    _ = DispatchPointerEvent(EventKind.DoubleClick, clickTarget, touch.PointerId, touch.LogicalX, touch.LogicalY, clickCount: 2);
                     _lastTapTarget = NodeId.None;
                     _lastTapTimeMs = double.NegativeInfinity;
                 }
@@ -366,10 +482,11 @@ public sealed class TouchInputRouter
                 }
             }
         }
-        else if (wasPanning && ActiveTouchCount == 0)
+        else if (wasPanning && ActiveTouchCount == 0 && !slot.PanSuppressedByCapture)
         {
-            var flingVelX = EnablePanAxisLock && slot.LockedAxis == TouchPanAxisLock.Vertical ? 0f : slot.VelocityX;
-            var flingVelY = EnablePanAxisLock && slot.LockedAxis == TouchPanAxisLock.Horizontal ? 0f : slot.VelocityY;
+            var (trackedVelX, trackedVelY) = slot.VelocityTracker.GetVelocity(nowMs);
+            var flingVelX = EnablePanAxisLock && slot.LockedAxis == TouchPanAxisLock.Vertical ? 0f : trackedVelX;
+            var flingVelY = EnablePanAxisLock && slot.LockedAxis == TouchPanAxisLock.Horizontal ? 0f : trackedVelY;
             var speed = float.Hypot(flingVelX, flingVelY);
             if (speed >= MinFlingVelocityPxPerSec)
             {
@@ -563,7 +680,7 @@ public sealed class TouchInputRouter
 
         if (!target.IsNone && _arena.IsAlive(target))
         {
-            DispatchPointerEvent(EventKind.PointerCancel, target, slot.PointerId, x, y);
+            _ = DispatchPointerEvent(EventKind.PointerCancel, target, slot.PointerId, x, y);
         }
 
         if (!captured.IsNone && _arena.IsAlive(captured))
@@ -572,7 +689,58 @@ public sealed class TouchInputRouter
         }
     }
 
-    private void DispatchPointerEvent(EventKind kind, NodeId target, int pointerId, float x, float y, int clickCount = 0)
+    private void TriggerLongPress(ref ActiveTouchSlot slot, double elapsedMs)
+    {
+        slot.LongPressTriggered = true;
+        ClearActiveFlag(slot.DownTarget);
+
+        var hit = HitTestOrRoot(slot.LastX, slot.LastY);
+        var target = !hit.IsNone && _arena.IsAlive(hit) ? hit : slot.DownTarget;
+
+        _lastTapTarget = NodeId.None;
+        _lastTapTimeMs = double.NegativeInfinity;
+
+        if (!target.IsNone && _arena.IsAlive(target))
+        {
+            _ = DispatchPointerEvent(EventKind.ContextMenu, target, slot.PointerId, slot.LastX, slot.LastY, clickCount: 1);
+        }
+
+        LongPressDetected?.Invoke(new TouchLongPressEvent(
+            slot.PointerId,
+            target,
+            slot.LastX,
+            slot.LastY,
+            elapsedMs));
+    }
+
+    private bool TryGetPendingLongPressSlot(out int slotIdx)
+    {
+        slotIdx = -1;
+        if (ActiveTouchCount != 1 || GestureState != TouchGestureState.PendingTap)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            if (!_slots[i].Occupied)
+            {
+                continue;
+            }
+
+            if (_slots[i].ExceededTapSlop || _slots[i].LongPressTriggered || _slots[i].SuppressLongPress)
+            {
+                return false;
+            }
+
+            slotIdx = i;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool DispatchPointerEvent(EventKind kind, NodeId target, int pointerId, float x, float y, int clickCount = 0)
     {
         _reusableEvent.Reset(kind, target, bubbles: true, cancelable: kind != EventKind.PointerCancel);
         _reusableEvent.PointerId = pointerId;
@@ -580,6 +748,7 @@ public sealed class TouchInputRouter
         _reusableEvent.PointerY = y;
         _reusableEvent.ClickCount = clickCount;
         _ = _arena.DispatchEvent(_reusableEvent);
+        return _reusableEvent.IsDefaultPrevented;
     }
 
     private NodeId ResolveTarget(int pointerId, float x, float y, NodeId fallback)

@@ -5,11 +5,13 @@ using Android.Content;
 using Android.Content.PM;
 using Android.Content.Res;
 using Android.Graphics;
+using Android.Hardware;
 using Android.OS;
 using Android.Runtime;
 using Android.Util;
 using Android.Views;
 using Android.Window;
+using WowUI.Core;
 using WowUI.Platform.Abstractions;
 using WowUI.Platform.Mobile;
 using WowUI.Platform.Mobile.Android;
@@ -44,15 +46,25 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         | ConfigChanges.Keyboard
         | ConfigChanges.KeyboardHidden
         | ConfigChanges.Density
-        | ConfigChanges.UiMode;
+        | ConfigChanges.UiMode
+        | ConfigChanges.FontScale;
 
     private readonly Action _coalescedRenderAction;
     private readonly Action<long> _vsyncCallback;
     private Handler? _mainHandler;
     private global::Java.Lang.Runnable? _caretBlinkRunnable;
+    private global::Java.Lang.Runnable? _longPressRunnable;
     private DeferredNotificationCenter? _deferredNotifications;
     private IMobileDeviceFeatureService? _ownedDeviceService;
-    private PredictiveBackCallback? _backInvokedCallback;
+    private ImeInsetsAnimationCallback? _insetsAnimationCallback;
+    private global::Java.Lang.Object? _backCallbackOwner;
+    private IOnBackInvokedCallback? _backInvokedCallback;
+    private SensorManager? _sensorManager;
+    private Sensor? _hingeSensor;
+    private HingeAngleSensorListener? _hingeSensorListener;
+    private float _lastHingeAngleDegrees = 180f;
+    private bool _hasHingeAngle;
+    private bool _hingeListenerRegistered;
     private bool _backCallbackRegistered;
     private SafeAreaInsets _lastReportedInsets;
     private bool _hasReportedInsets;
@@ -316,6 +328,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         _destroying = false;
         _mainHandler = Looper.MainLooper is { } mainLooper ? new Handler(mainLooper) : null;
         _caretBlinkRunnable = new global::Java.Lang.Runnable(ExecuteCaretBlink);
+        _longPressRunnable = new global::Java.Lang.Runnable(ExecuteLongPressCheck);
 
         ConfigureEdgeToEdgeWindow();
 
@@ -388,11 +401,18 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             accessibilityBridge: AndroidHost.AccessibilityBridge);
         SurfaceView.Holder?.AddCallback(this);
         SurfaceView.SetOnApplyWindowInsetsListener(this);
+        if (OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            _insetsAnimationCallback = new ImeInsetsAnimationCallback(this);
+            SurfaceView.SetWindowInsetsAnimationCallback(_insetsAnimationCallback);
+            InitializeFoldableHingeProbeIfSupported();
+        }
         SetContentView(SurfaceView);
 
-        // Apply system-bar icon contrast after SetContentView so Window.DecorView is guaranteed to exist.
+        // Apply system-bar icon contrast, orientation, and accessibility font scale after SetContentView.
         SyncSystemBarsAppearance(Session.ResolvedSystemBars);
         SyncOrientationFromConfig(Resources?.Configuration);
+        SyncDisplayPostureAndFontScale(Resources?.Configuration);
         SyncBackCallbackRegistration(Session.CanHandleBack);
         Window?.DecorView?.RequestApplyInsets();
 
@@ -411,6 +431,8 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     {
         base.OnResume();
         PlatformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Resumed);
+        RegisterHingeSensorListenerIfNeeded();
+        SyncDisplayPostureAndFontScale(Resources?.Configuration);
         if (Window?.DecorView?.RootWindowInsets is { } rootInsets)
         {
             _ = ApplyWindowInsetsCore(rootInsets);
@@ -430,6 +452,8 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     protected override void OnPause()
     {
         CancelCaretBlink();
+        CancelLongPressCheck();
+        UnregisterHingeSensorListenerIfNeeded();
         _lastVsyncNanos = 0;
         Volatile.Write(ref _touchMoveVsyncPending, 0);
         Session?.Backend.Flush();
@@ -449,13 +473,22 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     {
         _destroying = true;
         CancelCaretBlink();
+        CancelLongPressCheck();
         _mainHandler?.Dispose();
         _mainHandler = null;
         _caretBlinkRunnable?.Dispose();
         _caretBlinkRunnable = null;
+        _longPressRunnable?.Dispose();
+        _longPressRunnable = null;
         SyncBackCallbackRegistration(canHandleBack: false);
-        _backInvokedCallback?.Dispose();
         _backInvokedCallback = null;
+        _backCallbackOwner?.Dispose();
+        _backCallbackOwner = null;
+        UnregisterHingeSensorListenerIfNeeded();
+        _hingeSensorListener?.Dispose();
+        _hingeSensorListener = null;
+        _hingeSensor = null;
+        _sensorManager = null;
 
         if (Session is { } session)
         {
@@ -480,9 +513,15 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         {
             surfaceView.Holder?.RemoveCallback(this);
             surfaceView.SetOnApplyWindowInsetsListener(null);
+            if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                surfaceView.SetWindowInsetsAnimationCallback(null);
+            }
             surfaceView.Dispose();
             SurfaceView = null;
         }
+        _insetsAnimationCallback?.Dispose();
+        _insetsAnimationCallback = null;
 
         IsSurfaceAttached = false;
         _lastVsyncNanos = 0;
@@ -505,6 +544,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         DisplayDensity = MathF.Max(1f, Resources?.DisplayMetrics?.Density ?? DisplayDensity);
         SurfaceView?.UpdateDensity(DisplayDensity);
         SyncOrientationFromConfig(newConfig);
+        SyncDisplayPostureAndFontScale(newConfig);
         if (Session is not null)
         {
             SyncSystemBarsAppearance(Session.ResolvedSystemBars);
@@ -806,6 +846,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             RenderAndFlush(action == MotionEventActions.Up ? "TouchUp" : "Touch", forceRender: true);
         }
 
+        ScheduleLongPressCheckIfNeeded();
         EnsureContinuousVsyncIfNeeded();
         return true;
     }
@@ -939,6 +980,53 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         }
 
         RenderAndFlushWithDelta("CaretBlink", forceRender: false, deltaMs: -1.0, waitForGpuFlush: true);
+    }
+
+    private void ScheduleLongPressCheckIfNeeded()
+    {
+        var handler = _mainHandler;
+        var runnable = _longPressRunnable;
+        if (handler is null || runnable is null)
+        {
+            return;
+        }
+
+        handler.RemoveCallbacks(runnable);
+        if (_destroying || !IsSurfaceAttached || Session is null)
+        {
+            return;
+        }
+
+        var delayMs = Session.NextLongPressDelayMs;
+        if (delayMs is null)
+        {
+            return;
+        }
+
+        var clampedMs = Math.Clamp((long)Math.Ceiling(delayMs.Value), 16L, 2000L);
+        _ = handler.PostDelayed(runnable, clampedMs);
+    }
+
+    private void CancelLongPressCheck()
+    {
+        if (_mainHandler is { } handler && _longPressRunnable is { } runnable)
+        {
+            handler.RemoveCallbacks(runnable);
+        }
+    }
+
+    private void ExecuteLongPressCheck()
+    {
+        if (_destroying || !IsSurfaceAttached || Session is null)
+        {
+            return;
+        }
+
+        if (Session.CheckPendingLongPress())
+        {
+            SyncBackCallbackRegistration(Session.CanHandleBack);
+            RenderAndFlush("LongPress", forceRender: true);
+        }
     }
 
     private bool ScheduleVsyncFrameIfAvailable()
@@ -1208,6 +1296,138 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         AndroidHost.SetOrientation(orientation);
     }
 
+    /// <summary>
+    /// Resolves foldable posture and crease bounds for the current configuration and hinge sensor state.
+    /// Subclasses integrating Jetpack WindowManager <c>FoldingFeature</c> can override this method to report exact pixel hinge bounds.
+    /// </summary>
+    protected virtual MobileDisplayPosture ResolveDisplayPosture(Configuration? config, float fontScale)
+    {
+        var postureKind = MobilePostureKind.Flat;
+        var foldOrientation = MobileFoldOrientation.None;
+        LayoutRect foldBounds = default;
+
+        if (_hasHingeAngle && _lastHingeAngleDegrees is >= 30f and <= 155f)
+        {
+            var metrics = PlatformHost?.CurrentMetrics ?? default;
+            var logicalW = metrics.LogicalWidth > 0f ? metrics.LogicalWidth : (config?.ScreenWidthDp ?? 0);
+            var logicalH = metrics.LogicalHeight > 0f ? metrics.LogicalHeight : (config?.ScreenHeightDp ?? 0);
+            if (logicalW >= logicalH)
+            {
+                postureKind = MobilePostureKind.HalfOpenedBook;
+                foldOrientation = MobileFoldOrientation.Vertical;
+                foldBounds = new LayoutRect(logicalW * 0.5f, 0f, 0f, MathF.Max(0f, logicalH));
+            }
+            else
+            {
+                postureKind = MobilePostureKind.HalfOpenedTabletop;
+                foldOrientation = MobileFoldOrientation.Horizontal;
+                foldBounds = new LayoutRect(0f, logicalH * 0.5f, MathF.Max(0f, logicalW), 0f);
+            }
+        }
+
+        return new MobileDisplayPosture(postureKind, foldOrientation, foldBounds, fontScale);
+    }
+
+    private void SyncDisplayPostureAndFontScale(Configuration? config)
+    {
+        if (_destroying || PlatformHost is null)
+        {
+            return;
+        }
+
+        var rawFontScale = config is { FontScale: > 0f } && float.IsFinite(config.FontScale)
+            ? config.FontScale
+            : 1f;
+        var posture = ResolveDisplayPosture(config, rawFontScale);
+        PlatformHost.SetDisplayPosture(posture);
+    }
+
+    private void InitializeFoldableHingeProbeIfSupported()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(30))
+        {
+            return;
+        }
+
+        try
+        {
+            if (PackageManager?.HasSystemFeature(PackageManager.FeatureSensorHingeAngle) != true)
+            {
+                return;
+            }
+
+            _sensorManager = GetSystemService(SensorService) as SensorManager;
+            _hingeSensor = _sensorManager?.GetDefaultSensor(SensorType.HingeAngle);
+            if (_hingeSensor is not null)
+            {
+                _hingeSensorListener = new HingeAngleSensorListener(this);
+            }
+        }
+        catch
+        {
+            // Device does not expose hinge-angle sensor service; keep flat slab posture.
+        }
+    }
+
+    private void RegisterHingeSensorListenerIfNeeded()
+    {
+        if (_hingeListenerRegistered || _sensorManager is null || _hingeSensor is null || _hingeSensorListener is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _hingeListenerRegistered = _sensorManager.RegisterListener(_hingeSensorListener, _hingeSensor, SensorDelay.Ui);
+        }
+        catch
+        {
+            _hingeListenerRegistered = false;
+        }
+    }
+
+    private void UnregisterHingeSensorListenerIfNeeded()
+    {
+        if (!_hingeListenerRegistered || _sensorManager is null || _hingeSensorListener is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _sensorManager.UnregisterListener(_hingeSensorListener);
+        }
+        catch
+        {
+            // Ignore benign teardown race.
+        }
+        finally
+        {
+            _hingeListenerRegistered = false;
+        }
+    }
+
+    private void OnHingeAngleChanged(float hingeDegrees)
+    {
+        if (_destroying || !float.IsFinite(hingeDegrees))
+        {
+            return;
+        }
+
+        if (_hasHingeAngle && MathF.Abs(_lastHingeAngleDegrees - hingeDegrees) < 2f)
+        {
+            return;
+        }
+
+        _hasHingeAngle = true;
+        _lastHingeAngleDegrees = hingeDegrees;
+        SyncDisplayPostureAndFontScale(Resources?.Configuration);
+        if (IsSurfaceAttached)
+        {
+            ScheduleCoalescedRender("HingePostureChanged", forceRender: false);
+        }
+    }
+
     private void SyncBackCallbackRegistration(bool canHandleBack)
     {
         if (!OperatingSystem.IsAndroidVersionAtLeast(33))
@@ -1225,7 +1445,21 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         {
             if (!_backCallbackRegistered)
             {
-                _backInvokedCallback ??= new PredictiveBackCallback(this);
+                if (_backInvokedCallback is null)
+                {
+                    if (OperatingSystem.IsAndroidVersionAtLeast(34))
+                    {
+                        var animCb = new PredictiveBackAnimationCallback(this);
+                        _backCallbackOwner = animCb;
+                        _backInvokedCallback = animCb;
+                    }
+                    else
+                    {
+                        var discreteCb = new PredictiveBackCallback(this);
+                        _backCallbackOwner = discreteCb;
+                        _backInvokedCallback = discreteCb;
+                    }
+                }
                 dispatcher.RegisterOnBackInvokedCallback(IOnBackInvokedDispatcher.PriorityDefault, _backInvokedCallback);
                 _backCallbackRegistered = true;
             }
@@ -1247,6 +1481,176 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         MotionEventActions.Cancel => TouchPhase.Cancelled,
         _ => TouchPhase.Stationary
     };
+
+    [System.Runtime.Versioning.SupportedOSPlatform("android30.0")]
+    private sealed class ImeInsetsAnimationCallback(WowUiAndroidActivity activity)
+        : WindowInsetsAnimation.Callback((int)WindowInsetsAnimationDispatchMode.Stop)
+    {
+        public override WindowInsets OnProgress(
+            WindowInsets insets,
+            IList<WindowInsetsAnimation> runningAnimations)
+        {
+            _ = runningAnimations;
+            if (!activity._destroying && activity.ApplyWindowInsetsCore(insets) && activity.IsSurfaceAttached)
+            {
+                Interlocked.Exchange(ref activity._touchMoveVsyncPending, 1);
+                if (!activity.ScheduleVsyncFrameIfAvailable())
+                {
+                    Interlocked.Exchange(ref activity._touchMoveVsyncPending, 0);
+                    activity.ScheduleCoalescedRender("ImeInsetsProgress", forceRender: false);
+                }
+            }
+
+            return insets;
+        }
+
+        public override void OnEnd(WindowInsetsAnimation animation)
+        {
+            base.OnEnd(animation);
+            if (!activity._destroying)
+            {
+                if (activity.Window?.DecorView?.RootWindowInsets is { } rootInsets)
+                {
+                    _ = activity.ApplyWindowInsetsCore(rootInsets);
+                }
+
+                if (activity.IsSurfaceAttached)
+                {
+                    activity.RenderAndFlush("ImeInsetsEnd", forceRender: true);
+                }
+            }
+        }
+    }
+
+    private sealed class HingeAngleSensorListener(WowUiAndroidActivity activity)
+        : global::Java.Lang.Object, ISensorEventListener
+    {
+        public void OnAccuracyChanged(Sensor? sensor, [GeneratedEnum] SensorStatus accuracy)
+        {
+        }
+
+        public void OnSensorChanged(SensorEvent? e)
+        {
+            if (e?.Values is { Count: > 0 } values)
+            {
+                activity.OnHingeAngleChanged(values[0]);
+            }
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("android34.0")]
+    private sealed class PredictiveBackAnimationCallback(WowUiAndroidActivity activity)
+        : global::Java.Lang.Object, IOnBackAnimationCallback
+    {
+        public void OnBackStarted(BackEvent backEvent)
+        {
+            if (activity._destroying || activity.Session is not { } session)
+            {
+                return;
+            }
+
+            var fromRightEdge = backEvent.SwipeEdge == BackEventEdge.Right;
+            activity._suppressCoalescedSchedule = true;
+            try
+            {
+                _ = session.BeginInteractiveBack(fromRightEdge);
+                if (backEvent.Progress > 0f)
+                {
+                    session.UpdateInteractiveBack(backEvent.Progress);
+                }
+            }
+            finally
+            {
+                activity._suppressCoalescedSchedule = false;
+            }
+
+            if (activity.IsSurfaceAttached)
+            {
+                Interlocked.Exchange(ref activity._touchMoveVsyncPending, 1);
+                if (!activity.ScheduleVsyncFrameIfAvailable())
+                {
+                    Interlocked.Exchange(ref activity._touchMoveVsyncPending, 0);
+                    activity.ScheduleCoalescedRender("BackStarted", forceRender: false);
+                }
+            }
+        }
+
+        public void OnBackProgressed(BackEvent backEvent)
+        {
+            if (activity._destroying || activity.Session is not { } session)
+            {
+                return;
+            }
+
+            activity._suppressCoalescedSchedule = true;
+            try
+            {
+                session.UpdateInteractiveBack(backEvent.Progress);
+            }
+            finally
+            {
+                activity._suppressCoalescedSchedule = false;
+            }
+
+            if (activity.IsSurfaceAttached)
+            {
+                Interlocked.Exchange(ref activity._touchMoveVsyncPending, 1);
+                if (!activity.ScheduleVsyncFrameIfAvailable())
+                {
+                    Interlocked.Exchange(ref activity._touchMoveVsyncPending, 0);
+                    activity.ScheduleCoalescedRender("BackProgressed", forceRender: false);
+                }
+            }
+        }
+
+        public void OnBackInvoked()
+        {
+            if (activity._destroying || activity.Session is not { } session)
+            {
+                return;
+            }
+
+            bool handled;
+            activity._suppressCoalescedSchedule = true;
+            try
+            {
+                handled = session.CommitInteractiveBack();
+            }
+            finally
+            {
+                activity._suppressCoalescedSchedule = false;
+            }
+
+            activity.SyncBackCallbackRegistration(session.CanHandleBack);
+            if (handled && activity.IsSurfaceAttached)
+            {
+                activity.RenderAndFlush("BackInvoked", forceRender: true);
+            }
+        }
+
+        public void OnBackCancelled()
+        {
+            if (activity._destroying || activity.Session is not { } session)
+            {
+                return;
+            }
+
+            activity._suppressCoalescedSchedule = true;
+            try
+            {
+                session.CancelInteractiveBack();
+            }
+            finally
+            {
+                activity._suppressCoalescedSchedule = false;
+            }
+
+            if (activity.IsSurfaceAttached)
+            {
+                activity.RenderAndFlush("BackCancelled", forceRender: true);
+            }
+        }
+    }
 
     private sealed class PredictiveBackCallback(WowUiAndroidActivity activity) : Java.Lang.Object, IOnBackInvokedCallback
     {

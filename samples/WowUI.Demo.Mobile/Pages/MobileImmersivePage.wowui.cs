@@ -33,7 +33,7 @@ public partial class MobileImmersivePage : IThemeableComponent
             page.HeaderPreset.Value = "auto";
             page.BottomImmersive.Value = false;
         }
-        else if (normalized is "auto" or "gradient" or "custom" or "light")
+        else if (normalized is "auto" or "gradient" or "conflict" or "custom" or "light")
         {
             page.HeaderPreset.Value = normalized;
             page.BottomImmersive.Value = true;
@@ -68,6 +68,7 @@ public partial class MobileImmersivePage : IThemeableComponent
     private string ActiveModeNoticeText() => HeaderPreset.Value switch
     {
         "gradient" => "当前：零配置 Auto 水平渐变延伸 • 状态栏无缝铺满同款蓝青渐变，图标自动反白",
+        "conflict" => "当前：左深右亮大跨度渐变 (#1E3A8A → #E0F2FE) • 双区采样自动叠加顶部微渐晕护眼罩保白字清晰",
         "custom" => "当前：用户自定义状态栏颜色 (#5B21B6 深紫) • 状态栏图标自动切换纯白",
         "light" => "当前：零配置 Auto 浅白头部 (#FFFFFF) • 状态栏自动填充纯白并将图标切回深色",
         _ => "当前：零配置 Auto 智能取色 (#2B7FF7 品牌蓝) • 自动消除顶部黑条并将状态栏图标反白"

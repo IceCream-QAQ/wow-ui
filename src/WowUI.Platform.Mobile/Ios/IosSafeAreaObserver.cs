@@ -10,11 +10,12 @@ namespace WowUI.Platform.Mobile.Ios;
 /// </summary>
 public sealed class IosSafeAreaObserver
 {
-    public IosSafeAreaObserver(SafeAreaInsets? initialSafeArea = null)
+    public IosSafeAreaObserver(SafeAreaInsets? initialSafeArea = null, MobileDisplayPosture? initialDisplayPosture = null)
     {
         HardwareSafeArea = initialSafeArea ?? DynamicIslandPortrait;
         KeyboardHeight = MathF.Max(0f, HardwareSafeArea.KeyboardHeight);
         CurrentSafeArea = HardwareSafeArea with { KeyboardHeight = KeyboardHeight };
+        CurrentDisplayPosture = NormalizeDisplayPosture(initialDisplayPosture ?? MobileDisplayPosture.Default);
     }
 
     /// <summary>Typical iPhone Dynamic Island portrait safe area (Top=59pt, Bottom=34pt home indicator).</summary>
@@ -41,11 +42,20 @@ public sealed class IosSafeAreaObserver
     /// <summary>Animation duration (in milliseconds) reported by the most recent keyboard notification.</summary>
     public double LastKeyboardAnimationDurationMs { get; private set; }
 
+    /// <summary>Latest display posture and Dynamic Type accessibility font scale reported on iOS.</summary>
+    public MobileDisplayPosture CurrentDisplayPosture { get; private set; } = MobileDisplayPosture.Default;
+
+    /// <summary>Latest Dynamic Type accessibility font scale reported on iOS (defaults to <c>1.0</c>).</summary>
+    public float FontScale => CurrentDisplayPosture.FontScale;
+
     /// <summary>Raised whenever merged hardware + keyboard safe-area insets change.</summary>
     public event Action<SafeAreaInsets>? SafeAreaChanged;
 
     /// <summary>Raised whenever <see cref="KeyboardHeight"/> changes.</summary>
     public event Action<float>? KeyboardInsetChanged;
+
+    /// <summary>Raised whenever <see cref="CurrentDisplayPosture"/> or Dynamic Type <see cref="FontScale"/> changes.</summary>
+    public event Action<MobileDisplayPosture>? DisplayPostureChanged;
 
     /// <summary>Applies updated UIKit <c>UIView.safeAreaInsets</c> (in logical points).</summary>
     public void UpdateHardwareSafeArea(IosUiEdgeInsets edgeInsets)
@@ -123,6 +133,31 @@ public sealed class IosSafeAreaObserver
         var changed = KeyboardHeight > 0.001f;
         KeyboardHeight = 0f;
         PublishMerged(keyboardChanged: changed);
+    }
+
+    /// <summary>Applies updated display posture and Dynamic Type font scale metadata.</summary>
+    public void UpdateDisplayPosture(MobileDisplayPosture posture)
+    {
+        var normalized = NormalizeDisplayPosture(posture);
+        if (CurrentDisplayPosture == normalized)
+        {
+            return;
+        }
+
+        CurrentDisplayPosture = normalized;
+        DisplayPostureChanged?.Invoke(normalized);
+    }
+
+    /// <summary>Applies an updated iOS Dynamic Type font scale factor while preserving posture state.</summary>
+    public void UpdateFontScale(float fontScale)
+        => UpdateDisplayPosture(CurrentDisplayPosture with { FontScale = fontScale });
+
+    private static MobileDisplayPosture NormalizeDisplayPosture(MobileDisplayPosture posture)
+    {
+        var scale = float.IsFinite(posture.FontScale) && posture.FontScale > 0f
+            ? posture.FontScale
+            : 1f;
+        return posture with { FontScale = scale };
     }
 
     private void PublishMerged(bool keyboardChanged)

@@ -95,11 +95,108 @@ public sealed class AdmSystemBars : AdmComponentBase
         set { if (field != value) { field = value; SyncOverride(); } }
     } = MobileSystemBarIconBrightness.Auto;
 
+    /// <summary>Explicit landscape left safe-area mode override (<c>null</c> infers from <see cref="LeftImmersive"/>, <see cref="HorizontalImmersive"/>, and <see cref="LeftColor"/>).</summary>
+    public MobileSystemBarColorMode? LeftMode
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>Optional CSS color string for the landscape left safe-area zone.</summary>
+    public string? LeftColor
+    {
+        get;
+        set { if (!string.Equals(field, value, StringComparison.Ordinal)) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>Optional strongly-typed <see cref="ColorRgba"/> for the landscape left safe-area zone.</summary>
+    public ColorRgba? LeftColorRgba
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>When <see langword="true"/>, removes left root safe-area padding in landscape so content flows edge-to-edge on the left.</summary>
+    public bool LeftImmersive
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>Explicit landscape right safe-area mode override (<c>null</c> infers from <see cref="RightImmersive"/>, <see cref="HorizontalImmersive"/>, and <see cref="RightColor"/>).</summary>
+    public MobileSystemBarColorMode? RightMode
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>Optional CSS color string for the landscape right safe-area zone.</summary>
+    public string? RightColor
+    {
+        get;
+        set { if (!string.Equals(field, value, StringComparison.Ordinal)) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>Optional strongly-typed <see cref="ColorRgba"/> for the landscape right safe-area zone.</summary>
+    public ColorRgba? RightColorRgba
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>When <see langword="true"/>, removes right root safe-area padding in landscape so content flows edge-to-edge on the right.</summary>
+    public bool RightImmersive
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>Convenience shorthand enabling full-bleed penetration across both landscape <c>Left</c> and <c>Right</c> safe areas simultaneously.</summary>
+    public bool HorizontalImmersive
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>
+    /// When <see langword="true"/> (default), automatically overlays a soft top status-bar gradient scrim
+    /// (<c>rgba(0,0,0,0.26) -&gt; transparent</c>) and switches to white status-bar icons whenever a horizontal top
+    /// gradient straddles light and dark luminance across left (<c>15%</c>) and right (<c>85%</c>) zones.
+    /// </summary>
+    public bool AutoTopScrim
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    } = true;
+
+    /// <summary>When <see langword="true"/>, unconditionally draws the protective top status-bar scrim and uses white status-bar icons.</summary>
+    public bool TopScrim
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>iOS-specific policy requesting <c>UIViewController.PrefersHomeIndicatorAutoHidden</c> (for video players, games, or readers).</summary>
+    public bool AutoHideHomeIndicator
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
+    /// <summary>iOS-specific policy requesting <c>UIViewController.PreferredScreenEdgesDeferringSystemGestures = UIRectEdge.All</c>.</summary>
+    public bool DeferSystemEdgeGestures
+    {
+        get;
+        set { if (field != value) { field = value; SyncOverride(); } }
+    }
+
     /// <summary>Computes the effective <see cref="MobileSystemBarsStyle"/> represented by the current component properties.</summary>
     public MobileSystemBarsStyle ResolveStyle()
     {
         ResolveEdge(TopMode, TopImmersive, TopColorRgba, TopColor, out var effTopMode, out var effTopColor);
         ResolveEdge(BottomMode, BottomImmersive, BottomColorRgba, BottomColor, out var effBottomMode, out var effBottomColor);
+        ResolveEdge(LeftMode, LeftImmersive || HorizontalImmersive, LeftColorRgba, LeftColor, out var effLeftMode, out var effLeftColor);
+        ResolveEdge(RightMode, RightImmersive || HorizontalImmersive, RightColorRgba, RightColor, out var effRightMode, out var effRightColor);
 
         return new MobileSystemBarsStyle(
             TopMode: effTopMode,
@@ -107,7 +204,15 @@ public sealed class AdmSystemBars : AdmComponentBase
             StatusBarIcons: StatusBarIcons,
             BottomMode: effBottomMode,
             BottomColor: effBottomColor,
-            NavigationBarIcons: NavigationBarIcons);
+            NavigationBarIcons: NavigationBarIcons,
+            LeftMode: effLeftMode,
+            LeftColor: effLeftColor,
+            RightMode: effRightMode,
+            RightColor: effRightColor,
+            AutoTopScrim: AutoTopScrim,
+            TopScrim: TopScrim,
+            AutoHideHomeIndicator: AutoHideHomeIndicator,
+            DeferSystemEdgeGestures: DeferSystemEdgeGestures);
     }
 
     /// <inheritdoc />

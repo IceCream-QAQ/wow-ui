@@ -65,6 +65,9 @@ public interface IImeBridge
     /// <summary>Most recently reported logical caret rectangle in window client coordinates.</summary>
     LayoutRect CaretRect { get; }
 
+    /// <summary>Soft-keyboard and IME configuration active for the current text input session.</summary>
+    TextInputOptions ActiveOptions => default;
+
     /// <summary>Raised when the platform IME begins a composition session.</summary>
     event Action? CompositionStarted;
 
@@ -78,6 +81,21 @@ public interface IImeBridge
     event Action? CompositionEnded;
 
     void BeginTextInput(LayoutRect caretRect);
+
+    /// <summary>
+    /// Begins or updates an IME text input session with initial surrounding text, caret index, and
+    /// <see cref="TextInputOptions"/> (keyboard layout, return action, auto-capitalize/correct, password privacy).
+    /// </summary>
+    void BeginTextInput(
+        LayoutRect caretRect,
+        string initialText = "",
+        int caretIndex = 0,
+        TextInputOptions options = default)
+        => BeginTextInput(caretRect);
+
+    /// <summary>Updates <see cref="ActiveOptions"/> for an already-active text input session when options change dynamically.</summary>
+    void UpdateOptions(TextInputOptions options) { }
+
     void EndTextInput();
     void UpdateCaretRect(LayoutRect caretRect);
 }
@@ -88,8 +106,11 @@ public sealed class InMemoryImeBridge : IImeBridge
     public bool IsTextInputActive { get; private set; }
     public bool IsComposing { get; private set; }
     public LayoutRect CaretRect { get; private set; }
+    public TextInputOptions ActiveOptions { get; private set; } = TextInputOptions.Default;
+    public string InitialText { get; private set; } = string.Empty;
+    public int CaretIndex { get; private set; }
 
-    /// <summary>Number of times <see cref="UpdateCaretRect"/> or <see cref="BeginTextInput"/> positioned the IME caret.</summary>
+    /// <summary>Number of times <see cref="UpdateCaretRect"/> or <see cref="BeginTextInput(LayoutRect)"/> positioned the IME caret.</summary>
     public int CaretRectUpdateCount { get; private set; }
 
     public event Action? CompositionStarted;
@@ -98,10 +119,35 @@ public sealed class InMemoryImeBridge : IImeBridge
     public event Action? CompositionEnded;
 
     public void BeginTextInput(LayoutRect caretRect)
+        => BeginTextInput(caretRect, string.Empty, 0, TextInputOptions.Default);
+
+    public void BeginTextInput(
+        LayoutRect caretRect,
+        string initialText = "",
+        int caretIndex = 0,
+        TextInputOptions options = default)
     {
-        IsTextInputActive = true;
+        InitialText = initialText ?? string.Empty;
+        CaretIndex = Math.Clamp(caretIndex, 0, InitialText.Length);
+        ActiveOptions = options;
         CaretRect = caretRect;
         CaretRectUpdateCount++;
+        if (options.IsReadOnly)
+        {
+            IsTextInputActive = false;
+            return;
+        }
+
+        IsTextInputActive = true;
+    }
+
+    public void UpdateOptions(TextInputOptions options)
+    {
+        ActiveOptions = options;
+        if (options.IsReadOnly && IsTextInputActive)
+        {
+            EndTextInput();
+        }
     }
 
     public void EndTextInput()

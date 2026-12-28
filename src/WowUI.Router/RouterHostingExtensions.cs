@@ -103,11 +103,14 @@ public sealed class RouterDesignSystem : IWowUIDesignSystem
         var state = new BackAttachmentState(context);
         var afterEachScope = Router.AddAfterEach(_ => context.NotifyBackNavigationStateChanged());
         var canGoBackSignal = Router.CanGoBack as Signal<bool>;
+        Func<bool> canHandleBack = canGoBackSignal is not null
+            ? () => canGoBackSignal.Peek()
+            : () => Router.History.CanGoBack;
         var backHandlerScope = context.RegisterBackNavigationHandler(
-            canHandleBack: canGoBackSignal is not null
-                ? () => canGoBackSignal.Peek()
-                : () => Router.History.CanGoBack,
+            canHandleBack: canHandleBack,
             handleBack: () => HandleContextBack(state));
+        var interactiveBackScope = context.RegisterInteractiveBackNavigationHandler(
+            new RouterInteractiveBackHandler(this, state, canHandleBack));
         var deepLinkScope = context.RegisterDeepLinkHandler(rawUri => HandleContextDeepLink(rawUri, state));
         var previousRouteProvider = context.CurrentRoutePathProvider;
         var currentLocSignal = Router.CurrentLocation as Signal<RouteLocation>;
@@ -125,6 +128,7 @@ public sealed class RouterDesignSystem : IWowUIDesignSystem
             }
             afterEachScope.Dispose();
             deepLinkScope.Dispose();
+            interactiveBackScope.Dispose();
             backHandlerScope.Dispose();
             subtreeScope.Dispose();
             mountScope.Dispose();
@@ -256,6 +260,122 @@ public sealed class RouterDesignSystem : IWowUIDesignSystem
     {
         public WowUIContext Context { get; } = context;
         public bool Detached;
+    }
+
+    private sealed class RouterInteractiveBackHandler(
+        RouterDesignSystem owner,
+        BackAttachmentState state,
+        Func<bool> canHandleBack) : IInteractiveBackNavigationHandler
+    {
+        private RouterOutlet? _activeOutlet;
+
+        public bool CanHandleInteractiveBack()
+            => !Volatile.Read(ref state.Detached) && canHandleBack();
+
+        public bool BeginInteractiveBack(bool fromRightEdge = false)
+        {
+            if (!CanHandleInteractiveBack())
+            {
+                return false;
+            }
+
+            _activeOutlet = RouterOutlet.ResolveInteractiveBackOutlet(owner.Router);
+            if (_activeOutlet is not null && !_activeOutlet.BeginInteractiveBackPreview(fromRightEdge))
+            {
+                _activeOutlet = null;
+            }
+
+            return true;
+        }
+
+        public void UpdateInteractiveBack(float progress01)
+        {
+            if (Volatile.Read(ref state.Detached))
+            {
+                return;
+            }
+
+            _activeOutlet?.UpdateInteractiveBackPreview(progress01);
+        }
+
+        public bool CommitInteractiveBack()
+        {
+            var outlet = _activeOutlet;
+            _activeOutlet = null;
+            if (Volatile.Read(ref state.Detached))
+            {
+                outlet?.CancelInteractiveBackPreview();
+                return false;
+            }
+
+            outlet?.PrepareInteractiveBackCommit();
+            var backTask = owner.Router.BackAsync();
+            if (backTask.IsCompleted)
+            {
+                var result = backTask.GetAwaiter().GetResult();
+                if (!result.IsSuccess)
+                {
+                    outlet?.RevertInteractiveBackCommitOnGuardCancel();
+                }
+                return result.Status is NavigationStatus.Succeeded or NavigationStatus.Cancelled;
+            }
+
+            ObserveAsyncCommit(backTask.AsTask(), outlet, state);
+            return true;
+        }
+
+        public void CancelInteractiveBack()
+        {
+            var outlet = _activeOutlet;
+            _activeOutlet = null;
+            outlet?.CancelInteractiveBackPreview();
+        }
+
+        private static void ObserveAsyncCommit(Task<NavigationResult> pendingTask, RouterOutlet? outlet, BackAttachmentState attachment)
+        {
+            _ = pendingTask.ContinueWith(
+                static (completed, rawState) =>
+                {
+                    _ = completed.Exception;
+                    var (targetOutlet, backState) = ((RouterOutlet?, BackAttachmentState))rawState!;
+                    if (Volatile.Read(ref backState.Detached))
+                    {
+                        return;
+                    }
+
+                    var failedOrCancelled = !completed.IsCompletedSuccessfully || !completed.Result.IsSuccess;
+                    var ctx = backState.Context;
+                    if (ctx.Scheduler.CheckAccess())
+                    {
+                        if (failedOrCancelled)
+                        {
+                            targetOutlet?.RevertInteractiveBackCommitOnGuardCancel();
+                        }
+                        ctx.NotifyBackNavigationStateChanged();
+                        ctx.RequestFrame();
+                    }
+                    else
+                    {
+                        ctx.Scheduler.PostToFrame(() =>
+                        {
+                            if (!Volatile.Read(ref backState.Detached))
+                            {
+                                if (failedOrCancelled)
+                                {
+                                    targetOutlet?.RevertInteractiveBackCommitOnGuardCancel();
+                                }
+                                ctx.NotifyBackNavigationStateChanged();
+                                ctx.RequestFrame();
+                            }
+                        });
+                        ctx.RequestFrame();
+                    }
+                },
+                (outlet, attachment),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
     }
 }
 

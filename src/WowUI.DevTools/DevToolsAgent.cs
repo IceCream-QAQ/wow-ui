@@ -1535,6 +1535,7 @@ public sealed partial class DevToolsAgent(
     private const uint PropBoxShadow = 1u << 23;
     private const uint PropTransition = 1u << 24;
     private const uint PropAnimation = 1u << 25;
+    private const uint PropBackdropFilter = 1u << 26;
 
     private static readonly string[] LogicalPropertyNames =
     [
@@ -1563,7 +1564,8 @@ public sealed partial class DevToolsAgent(
         "rotate",
         "box-shadow",
         "transition",
-        "animation"
+        "animation",
+        "backdrop-filter"
     ];
 
     private StyleRuleMatchDto[]? CollectMatchedRuleDtos(NodeId node)
@@ -1636,6 +1638,7 @@ public sealed partial class DevToolsAgent(
         if (decl.BoxShadow.HasValue) mask |= PropBoxShadow;
         if (decl.Transitions is not null) mask |= PropTransition;
         if (decl.Animation.HasValue) mask |= PropAnimation;
+        if (decl.BackdropBlurRadius.HasValue) mask |= PropBackdropFilter;
         return mask;
     }
 
@@ -1721,6 +1724,12 @@ public sealed partial class DevToolsAgent(
             list.Add(FormattableString.Invariant($"rotate: {decl.RotationDeg.Value:0.##}deg"));
         if (decl.BoxShadow.HasValue)
             list.Add($"box-shadow: {decl.BoxShadow.Value.ToCss()}");
+        if (decl.BackdropBlurRadius.HasValue)
+        {
+            list.Add(decl.BackdropBlurRadius.Value > 0.05f
+                ? FormattableString.Invariant($"backdrop-filter: blur({decl.BackdropBlurRadius.Value:0.##}px)")
+                : "backdrop-filter: none");
+        }
         if (decl.Transitions is { } transitions)
             list.Add($"transition: {FormatTransitions(transitions)}");
         if (decl.Animation.HasValue)

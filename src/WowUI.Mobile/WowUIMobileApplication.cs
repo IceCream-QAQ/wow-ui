@@ -33,15 +33,62 @@ internal static partial class WowUIMobileFeatureSwitches
 /// </summary>
 public sealed class WowUIMobileApplication : IDisposable
 {
+    /// <summary>Default persistent L2 image disk cache byte budget on mobile platforms (128 MiB).</summary>
+    public const long DefaultImageDiskCacheMaxBytes = ImageDiskCache.DefaultMaxBytes;
+
+    /// <summary>Default application cache subdirectory name for persistent mobile image caching.</summary>
+    public const string DefaultImageDiskCacheFolderName = "wowui-image-cache";
+
     private readonly IHost _host;
     private readonly WowUIMobileServices _mobileServices;
+    private ImageDiskCache? _imageDiskCache;
     private bool _disposed;
 
-    internal WowUIMobileApplication(IHost host, WowUIMobileOptions options)
+    internal WowUIMobileApplication(IHost host, WowUIMobileOptions options, ImageDiskCache? imageDiskCache = null)
     {
         _host = host;
         Options = options;
+        _imageDiskCache = imageDiskCache ?? EnsureDefaultImageDiskCache();
         _mobileServices = (WowUIMobileServices)host.Services.GetRequiredService<IWowUIMobileServices>();
+    }
+
+    /// <summary>Returns the canonical default mobile L2 image disk cache directory (<c>Path.Combine(Path.GetTempPath(), "wowui-image-cache")</c>).</summary>
+    public static string GetDefaultImageDiskCacheDirectory()
+        => Path.Combine(Path.GetTempPath(), DefaultImageDiskCacheFolderName);
+
+    /// <summary>
+    /// Explicitly configures and publishes <see cref="AsyncImageLoader.DefaultDiskCache"/> for mobile sessions
+    /// (defaults to <see cref="GetDefaultImageDiskCacheDirectory"/> with a 128 MiB LRU budget).
+    /// </summary>
+    public static ImageDiskCache ConfigureImageDiskCache(
+        string? directoryPath = null,
+        long maxBytes = DefaultImageDiskCacheMaxBytes)
+    {
+        var effectivePath = string.IsNullOrWhiteSpace(directoryPath)
+            ? GetDefaultImageDiskCacheDirectory()
+            : directoryPath;
+        return AsyncImageLoader.ConfigureDefaultDiskCache(effectivePath, maxBytes);
+    }
+
+    /// <summary>
+    /// Ensures <see cref="AsyncImageLoader.DefaultDiskCache"/> is enabled automatically on real mobile runtimes
+    /// (<see cref="OperatingSystem.IsAndroid"/> or <see cref="OperatingSystem.IsIOS"/>) when not yet configured,
+    /// while leaving desktop headless test hosts untouched unless <paramref name="forceEnable"/> is <see langword="true"/>.
+    /// </summary>
+    public static ImageDiskCache? EnsureDefaultImageDiskCache(bool forceEnable = false)
+    {
+        var existing = AsyncImageLoader.DefaultDiskCache;
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        if (forceEnable || OperatingSystem.IsAndroid() || OperatingSystem.IsIOS())
+        {
+            return ConfigureImageDiskCache();
+        }
+
+        return null;
     }
 
     /// <summary>Creates a lightweight, sandbox-safe mobile host builder compatible with Android, iOS, and headless net11.0 tests.</summary>
@@ -56,6 +103,29 @@ public sealed class WowUIMobileApplication : IDisposable
 
     /// <summary>Effective mobile host options.</summary>
     public WowUIMobileOptions Options { get; }
+
+    /// <summary>
+    /// Active application-scoped L2 <see cref="ImageDiskCache"/> attached to sessions created by this application,
+    /// or <see cref="AsyncImageLoader.DefaultDiskCache"/> when configured globally.
+    /// </summary>
+    public ImageDiskCache? ImageDiskCache => _imageDiskCache ?? AsyncImageLoader.DefaultDiskCache;
+
+    /// <summary>
+    /// Explicitly enables or replaces an application-scoped L2 <see cref="ImageDiskCache"/> for sessions created by
+    /// this <see cref="WowUIMobileApplication"/> without mutating global <see cref="AsyncImageLoader.DefaultDiskCache"/>.
+    /// </summary>
+    public ImageDiskCache EnableImageDiskCache(
+        string? directoryPath = null,
+        long maxBytes = DefaultImageDiskCacheMaxBytes)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var effectivePath = string.IsNullOrWhiteSpace(directoryPath)
+            ? GetDefaultImageDiskCacheDirectory()
+            : directoryPath;
+        var cache = new ImageDiskCache(effectivePath, maxBytes);
+        _imageDiskCache = cache;
+        return cache;
+    }
 
     /// <summary>Creates a mobile UI session and mounts <typeparamref name="TRoot"/> via dependency injection.</summary>
     public WowUIMobileSession CreateSession<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TRoot>()
@@ -101,6 +171,7 @@ public sealed class WowUIMobileApplication : IDisposable
     private WowUIMobileSession CreateSessionCore(Action<WowUIMobileSession, IServiceProvider>? mount)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        var effectiveDiskCache = _imageDiskCache ?? EnsureDefaultImageDiskCache();
         var platform = Options.ExistingPlatformHost ?? CreateDefaultPlatformHost();
         var ownsPlatform = Options.ExistingPlatformHost is null || Options.OwnsPlatformHost;
         WowUIMobileSession? session = null;
@@ -112,6 +183,10 @@ public sealed class WowUIMobileApplication : IDisposable
                 _host.Services,
                 Options,
                 _host.Services.GetServices<IWowUIDesignSystem>());
+            if (effectiveDiskCache is not null)
+            {
+                session.Pipeline.ImageLoader.DiskCache = effectiveDiskCache;
+            }
             _mobileServices.Attach(session);
             mount?.Invoke(session, _host.Services);
 
@@ -192,6 +267,7 @@ public sealed class WowUIMobileApplication : IDisposable
 public sealed class WowUIMobileApplicationBuilder : IWowUIBuilder, IHostApplicationBuilder
 {
     private readonly HostApplicationBuilder _inner;
+    private ImageDiskCache? _imageDiskCache;
     private bool _built;
 
     internal WowUIMobileApplicationBuilder(string[] args)
@@ -241,6 +317,29 @@ public sealed class WowUIMobileApplicationBuilder : IWowUIBuilder, IHostApplicat
         return this;
     }
 
+    /// <summary>
+    /// Explicitly enables an application-scoped persistent L2 <see cref="ImageDiskCache"/> for sessions created by
+    /// this mobile application without mutating global <see cref="AsyncImageLoader.DefaultDiskCache"/>.
+    /// </summary>
+    public WowUIMobileApplicationBuilder UseImageDiskCache(
+        string? directoryPath = null,
+        long maxBytes = WowUIMobileApplication.DefaultImageDiskCacheMaxBytes)
+    {
+        var effectivePath = string.IsNullOrWhiteSpace(directoryPath)
+            ? WowUIMobileApplication.GetDefaultImageDiskCacheDirectory()
+            : directoryPath;
+        return UseImageDiskCache(new ImageDiskCache(effectivePath, maxBytes));
+    }
+
+    /// <summary>Attaches a pre-configured <see cref="ImageDiskCache"/> instance to this mobile application.</summary>
+    public WowUIMobileApplicationBuilder UseImageDiskCache(ImageDiskCache diskCache)
+    {
+        ArgumentNullException.ThrowIfNull(diskCache);
+        _imageDiskCache = diskCache;
+        Services.Replace(ServiceDescriptor.Singleton(diskCache));
+        return this;
+    }
+
     public void ConfigureContainer<TContainerBuilder>(
         IServiceProviderFactory<TContainerBuilder> factory,
         Action<TContainerBuilder>? configure = null)
@@ -252,6 +351,6 @@ public sealed class WowUIMobileApplicationBuilder : IWowUIBuilder, IHostApplicat
     {
         if (_built) throw new InvalidOperationException("Build() can only be called once.");
         _built = true;
-        return new WowUIMobileApplication(_inner.Build(), Mobile);
+        return new WowUIMobileApplication(_inner.Build(), Mobile, _imageDiskCache);
     }
 }

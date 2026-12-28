@@ -49,7 +49,8 @@ public enum MobileSystemBarIconBrightness : byte
 }
 
 /// <summary>
-/// Declarative cross-platform appearance policy for Android and iOS top status-bar and bottom navigation/home-indicator zones.
+/// Declarative cross-platform appearance policy for Android and iOS top status-bar, bottom navigation/home-indicator,
+/// and landscape left/right cutout safe-area zones.
 /// </summary>
 public readonly record struct MobileSystemBarsStyle(
     MobileSystemBarColorMode TopMode = MobileSystemBarColorMode.Auto,
@@ -57,8 +58,22 @@ public readonly record struct MobileSystemBarsStyle(
     MobileSystemBarIconBrightness StatusBarIcons = MobileSystemBarIconBrightness.Auto,
     MobileSystemBarColorMode BottomMode = MobileSystemBarColorMode.Auto,
     ColorRgba BottomColor = default,
-    MobileSystemBarIconBrightness NavigationBarIcons = MobileSystemBarIconBrightness.Auto)
+    MobileSystemBarIconBrightness NavigationBarIcons = MobileSystemBarIconBrightness.Auto,
+    MobileSystemBarColorMode LeftMode = MobileSystemBarColorMode.Auto,
+    ColorRgba LeftColor = default,
+    MobileSystemBarColorMode RightMode = MobileSystemBarColorMode.Auto,
+    ColorRgba RightColor = default,
+    bool AutoTopScrim = true,
+    bool TopScrim = false,
+    bool AutoHideHomeIndicator = false,
+    bool DeferSystemEdgeGestures = false)
 {
+    /// <summary>Initializes the default zero-configuration smart system-bar policy (<c>AutoTopScrim = true</c>).</summary>
+    public MobileSystemBarsStyle()
+        : this(MobileSystemBarColorMode.Auto)
+    {
+    }
+
     /// <summary>Zero-configuration smart automatic edge-sampling and luminance-contrast policy (default).</summary>
     public static MobileSystemBarsStyle Auto => new();
 
@@ -107,10 +122,50 @@ public readonly record struct MobileSystemBarsStyle(
     public MobileSystemBarsStyle WithImmersiveBottom(
         MobileSystemBarIconBrightness icons = MobileSystemBarIconBrightness.Auto)
         => this with { BottomMode = MobileSystemBarColorMode.Immersive, BottomColor = default, NavigationBarIcons = icons };
+
+    /// <summary>Returns a copy with an explicit custom landscape left safe-area color.</summary>
+    public MobileSystemBarsStyle WithLeftColor(ColorRgba color)
+        => this with { LeftMode = MobileSystemBarColorMode.Custom, LeftColor = color };
+
+    /// <summary>Returns a copy with an explicit custom landscape right safe-area color.</summary>
+    public MobileSystemBarsStyle WithRightColor(ColorRgba color)
+        => this with { RightMode = MobileSystemBarColorMode.Custom, RightColor = color };
+
+    /// <summary>Returns a copy with full-bleed immersive content penetration into the landscape left safe-area zone.</summary>
+    public MobileSystemBarsStyle WithImmersiveLeft()
+        => this with { LeftMode = MobileSystemBarColorMode.Immersive, LeftColor = default };
+
+    /// <summary>Returns a copy with full-bleed immersive content penetration into the landscape right safe-area zone.</summary>
+    public MobileSystemBarsStyle WithImmersiveRight()
+        => this with { RightMode = MobileSystemBarColorMode.Immersive, RightColor = default };
+
+    /// <summary>Returns a copy with full-bleed immersive content penetration across both landscape left and right safe-area zones.</summary>
+    public MobileSystemBarsStyle WithImmersiveHorizontal()
+        => this with
+        {
+            LeftMode = MobileSystemBarColorMode.Immersive,
+            LeftColor = default,
+            RightMode = MobileSystemBarColorMode.Immersive,
+            RightColor = default
+        };
+
+    /// <summary>Returns a copy configuring top status-bar protective scrim behavior.</summary>
+    public MobileSystemBarsStyle WithTopScrim(bool topScrim = true, bool autoTopScrim = true)
+        => this with { TopScrim = topScrim, AutoTopScrim = autoTopScrim };
+
+    /// <summary>Returns a copy configuring iOS Home Indicator auto-hiding and deferred system edge gestures.</summary>
+    public MobileSystemBarsStyle WithIosHomeIndicatorPolicy(
+        bool autoHideHomeIndicator,
+        bool deferSystemEdgeGestures = false)
+        => this with
+        {
+            AutoHideHomeIndicator = autoHideHomeIndicator,
+            DeferSystemEdgeGestures = deferSystemEdgeGestures
+        };
 }
 
 /// <summary>
-/// Effective per-frame resolved system-bar backdrop colors and OS icon contrast flags produced by <c>WowUIMobileSession</c>.
+/// Effective per-frame resolved system-bar backdrop colors, scrim flags, and OS icon/gesture contrast policies produced by <c>WowUIMobileSession</c>.
 /// </summary>
 public readonly record struct ResolvedMobileSystemBars(
     ColorRgba EffectiveTopColor,
@@ -118,7 +173,14 @@ public readonly record struct ResolvedMobileSystemBars(
     bool UseLightStatusBarIcons,
     ColorRgba EffectiveBottomColor,
     bool DrawBottomBackdrop,
-    bool UseLightNavigationBarIcons);
+    bool UseLightNavigationBarIcons,
+    ColorRgba EffectiveLeftColor = default,
+    bool DrawLeftBackdrop = false,
+    ColorRgba EffectiveRightColor = default,
+    bool DrawRightBackdrop = false,
+    bool DrawTopScrim = false,
+    bool AutoHideHomeIndicator = false,
+    bool DeferSystemEdgeGestures = false);
 
 /// <summary>
 /// Pure allocation-free sRGB compositing and WCAG 2.1 relative luminance helpers driving automatic system-bar icon contrast.
@@ -143,6 +205,36 @@ public static class MobileSystemBarLuminance
     /// <summary>Returns <see langword="true"/> when white/light system-bar icons should be used over <paramref name="backgroundColor"/>.</summary>
     public static bool ShouldUseLightIcons(ColorRgba backgroundColor)
         => ComputeRelativeLuminance(backgroundColor) < LightIconsLuminanceThreshold;
+
+    /// <summary>
+    /// Returns <see langword="true"/> when left and right status-bar zones straddle <see cref="LightIconsLuminanceThreshold"/>
+    /// (one zone requiring white icons and the other requiring dark icons), warranting a top protective scrim.
+    /// </summary>
+    public static bool HasDualZoneContrastConflict(ColorRgba leftZoneOpaque, ColorRgba rightZoneOpaque)
+        => ShouldUseLightIcons(leftZoneOpaque) != ShouldUseLightIcons(rightZoneOpaque);
+
+    /// <summary>Linearly interpolates two ARGB-packed colors (<c>0xAARRGGBB</c>) at normalized <paramref name="t"/> in <c>[0..1]</c>.</summary>
+    public static uint LerpPacked(uint startPacked, uint endPacked, float t)
+    {
+        if (t <= 0f) return startPacked;
+        if (t >= 1f) return endPacked;
+
+        var a0 = (startPacked >> 24) & 0xFFu;
+        var r0 = (startPacked >> 16) & 0xFFu;
+        var g0 = (startPacked >> 8) & 0xFFu;
+        var b0 = startPacked & 0xFFu;
+
+        var a1 = (endPacked >> 24) & 0xFFu;
+        var r1 = (endPacked >> 16) & 0xFFu;
+        var g1 = (endPacked >> 8) & 0xFFu;
+        var b1 = endPacked & 0xFFu;
+
+        var outA = (uint)Math.Clamp((int)MathF.Round(a0 + ((a1 - (float)a0) * t)), 0, 255);
+        var outR = (uint)Math.Clamp((int)MathF.Round(r0 + ((r1 - (float)r0) * t)), 0, 255);
+        var outG = (uint)Math.Clamp((int)MathF.Round(g0 + ((g1 - (float)g0) * t)), 0, 255);
+        var outB = (uint)Math.Clamp((int)MathF.Round(b0 + ((b1 - (float)b0) * t)), 0, 255);
+        return (outA << 24) | (outR << 16) | (outG << 8) | outB;
+    }
 
     /// <summary>Alpha-composites ARGB-packed <paramref name="srcPacked"/> (<c>0xAARRGGBB</c>) over <paramref name="dstPacked"/>.</summary>
     public static uint CompositeOver(uint srcPacked, uint dstPacked)

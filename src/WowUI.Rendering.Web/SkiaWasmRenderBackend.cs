@@ -1188,6 +1188,10 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                     DrawBoxShadowCommand(canvas, in cmd);
                     break;
 
+                case DisplayListCommandKind.DrawBackdropBlurRRect:
+                    DrawBackdropBlurRRectCommand(canvas, in cmd);
+                    break;
+
                 case DisplayListCommandKind.DrawLinearGradientRRect:
                     if (cmd.Gradient is LinearGradientBrush linearGrad)
                     {
@@ -1451,6 +1455,73 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         _strokePaint.StrokeCap = SKStrokeCap.Butt;
         _strokePaint.PathEffect = null;
         canvas.DrawLine(x1, y1, x2, y2, _strokePaint);
+    }
+
+    private static void DrawBackdropBlurRRectCommand(SKCanvas canvas, in DisplayListCommand cmd)
+    {
+        if (cmd.BlurRadius <= 0.05f || cmd.Rect.Width <= 0f || cmd.Rect.Height <= 0f)
+        {
+            return;
+        }
+
+        var opacity = Math.Clamp(cmd.Opacity, 0f, 1f);
+        if (opacity <= 0.001f)
+        {
+            return;
+        }
+
+        var sigma = cmd.BlurRadius;
+        using var blurFilter = SKImageFilter.CreateBlur(sigma, sigma, SKShaderTileMode.Clamp);
+        if (blurFilter is null)
+        {
+            return;
+        }
+
+        SKPaint? opacityPaint = null;
+        var saveCount = canvas.Save();
+        try
+        {
+            var bounds = ToSkRect(cmd.Rect);
+            if (cmd.CornerRadii.HasAnyOverride)
+            {
+                using var rr = ToSkCornerRoundRect(cmd.Rect, cmd.Radius, cmd.CornerRadii);
+                canvas.ClipRoundRect(rr, SKClipOperation.Intersect, antialias: true);
+            }
+            else if (cmd.Radius > 0f)
+            {
+                using var rr = ToSkRoundRect(cmd.Rect, cmd.Radius);
+                canvas.ClipRoundRect(rr, SKClipOperation.Intersect, antialias: true);
+            }
+            else
+            {
+                canvas.ClipRect(bounds, SKClipOperation.Intersect, antialias: true);
+            }
+
+            if (opacity < 0.999f)
+            {
+                var alpha = (byte)MathF.Round(opacity * 255f);
+                opacityPaint = new SKPaint
+                {
+                    Color = new SKColor(255, 255, 255, alpha),
+                    IsAntialias = true
+                };
+            }
+
+            var pad = MathF.Ceiling(sigma * 3f);
+            var paddedBounds = new SKRect(bounds.Left - pad, bounds.Top - pad, bounds.Right + pad, bounds.Bottom + pad);
+            var rec = new SKCanvasSaveLayerRec
+            {
+                Bounds = paddedBounds,
+                Backdrop = blurFilter,
+                Paint = opacityPaint
+            };
+            canvas.SaveLayer(rec);
+        }
+        finally
+        {
+            canvas.RestoreToCount(saveCount);
+            opacityPaint?.Dispose();
+        }
     }
 
     private static void DrawBoxShadowCommand(SKCanvas canvas, in DisplayListCommand cmd)

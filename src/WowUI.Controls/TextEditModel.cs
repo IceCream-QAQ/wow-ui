@@ -180,6 +180,91 @@ public sealed class TextEditModel
     /// <summary>Selects the entire text buffer (<c>SelectionAnchor = 0</c>, <c>CaretIndex = Text.Length</c>).</summary>
     public void SelectAll() => UpdateSelection(0, Text.Length);
 
+    /// <summary>
+    /// Computes the grapheme-cluster-aligned <c>(Start, End)</c> UTF-16 word or token boundaries surrounding
+    /// <paramref name="utf16Index"/> without crossing line breaks. Returns <c>(snapped, snapped)</c> when
+    /// <see cref="Text"/> is empty or <paramref name="utf16Index"/> is isolated inside whitespace.
+    /// </summary>
+    public (int Start, int End) GetWordRangeAt(int utf16Index)
+    {
+        if (Text.Length == 0)
+        {
+            return (0, 0);
+        }
+
+        var snapped = SnapToGraphemeBoundary(Text, Math.Clamp(utf16Index, 0, Text.Length), roundUp: false);
+        var anchorStart = snapped;
+        byte targetKind = 0;
+
+        if (anchorStart < Text.Length)
+        {
+            var next = NextGraphemeIndex(Text, anchorStart);
+            targetKind = ClassifyWordTokenCluster(Text.AsSpan(anchorStart, next - anchorStart));
+        }
+
+        // If the tapped index sits at end-of-text or immediately on trailing whitespace/newline after a word, anchor on the preceding cluster.
+        if (targetKind == 0 && anchorStart > 0)
+        {
+            var prev = PreviousGraphemeIndex(Text, anchorStart);
+            var prevKind = ClassifyWordTokenCluster(Text.AsSpan(prev, anchorStart - prev));
+            if (prevKind != 0)
+            {
+                anchorStart = prev;
+                targetKind = prevKind;
+            }
+        }
+
+        if (targetKind == 0)
+        {
+            return (snapped, snapped);
+        }
+
+        var wordStart = anchorStart;
+        while (wordStart > 0)
+        {
+            var prev = PreviousGraphemeIndex(Text, wordStart);
+            if (ClassifyWordTokenCluster(Text.AsSpan(prev, wordStart - prev)) != targetKind)
+            {
+                break;
+            }
+            wordStart = prev;
+        }
+
+        var wordEnd = NextGraphemeIndex(Text, anchorStart);
+        while (wordEnd < Text.Length)
+        {
+            var next = NextGraphemeIndex(Text, wordEnd);
+            if (ClassifyWordTokenCluster(Text.AsSpan(wordEnd, next - wordEnd)) != targetKind)
+            {
+                break;
+            }
+            wordEnd = next;
+        }
+
+        return (wordStart, wordEnd);
+    }
+
+    /// <summary>
+    /// Selects the word or token surrounding <paramref name="utf16Index"/> (snapped to grapheme boundaries),
+    /// or places a collapsed caret at <paramref name="utf16Index"/> when inside empty space.
+    /// </summary>
+    /// <returns><see langword="true"/> when a non-empty word range was selected; <see langword="false"/> when collapsed.</returns>
+    public bool SelectWordAt(int utf16Index)
+    {
+        var (start, end) = GetWordRangeAt(utf16Index);
+        UpdateSelection(start, end);
+        return end > start;
+    }
+
+    private static byte ClassifyWordTokenCluster(ReadOnlySpan<char> cluster)
+    {
+        if (cluster.IsEmpty) return 0;
+        var c = cluster[0];
+        if (c is '\r' or '\n' || char.IsWhiteSpace(c)) return 0;
+        if (char.IsLetterOrDigit(c) || c == '_' || char.IsHighSurrogate(c)) return 1;
+        return 2;
+    }
+
     /// <summary>Moves the caret one grapheme cluster left (or collapses to <see cref="SelectionStart"/> when not extending).</summary>
     public void MoveLeft(bool extendSelection = false)
     {

@@ -25,7 +25,8 @@ public enum DisplayListCommandKind : byte
     DrawRadialGradientRRect = 16,
     DrawImage = 17,
     DrawPath = 18,
-    DrawLine = 19
+    DrawLine = 19,
+    DrawBackdropBlurRRect = 20
 }
 
 /// <summary>Boolean clipping combination mode shared by NImpeller and WebGPU/WebGL2 backends.</summary>
@@ -61,7 +62,8 @@ public readonly record struct DisplayListCommand(
     DecodedImage? Image = null,
     VectorPathLayer VectorPath = default,
     CssBorderStyle BorderStyle = CssBorderStyle.Solid,
-    CornerRadii CornerRadii = default);
+    CornerRadii CornerRadii = default,
+    float BlurRadius = 0f);
 
 public sealed class DisplayList
 {
@@ -274,6 +276,53 @@ public sealed class DisplayList
         var count = BoxShadowEffect.CopyFromToken(in token, layers);
         DrawBoxShadows(rect, radius, layers[..count]);
     }
+
+    /// <summary>
+    /// Records a real-time rounded-rectangle backdrop blur pass (<c>backdrop-filter: blur(&lt;px&gt;)</c>)
+    /// over already-painted background content clipped to <paramref name="rect"/> and <paramref name="radii"/>.
+    /// </summary>
+    public void DrawBackdropBlurRRect(LayoutRect rect, CornerRadii radii, float blurRadius, float opacity = 1f)
+    {
+        if (blurRadius <= 0.05f || rect.Width <= 0f || rect.Height <= 0f || !float.IsFinite(blurRadius))
+        {
+            return;
+        }
+
+        var clampedOpacity = Math.Clamp(opacity, 0f, 1f);
+        if (clampedOpacity <= 0.001f)
+        {
+            return;
+        }
+
+        var normalizedRadii = !radii.HasAnyOverride
+            && (radii.TopLeft > 0f || radii.TopRight > 0f || radii.BottomRight > 0f || radii.BottomLeft > 0f)
+            ? CornerRadii.AllFour(
+                MathF.Max(0f, radii.TopLeft),
+                MathF.Max(0f, radii.TopRight),
+                MathF.Max(0f, radii.BottomRight),
+                MathF.Max(0f, radii.BottomLeft))
+            : radii;
+
+        var uniformFallback = normalizedRadii.HasAnyOverride ? normalizedRadii.ResolveTopLeft(0f) : 0f;
+        _commands.Add(new(
+            DisplayListCommandKind.DrawBackdropBlurRRect,
+            rect,
+            0u,
+            Radius: uniformFallback,
+            Opacity: clampedOpacity,
+            CornerRadii: normalizedRadii,
+            BlurRadius: blurRadius));
+    }
+
+    /// <summary>
+    /// Records a real-time uniform-corner rounded-rectangle backdrop blur pass (<c>backdrop-filter: blur(&lt;px&gt;)</c>).
+    /// </summary>
+    public void DrawBackdropBlurRRect(LayoutRect rect, float cornerRadius, float blurRadius, float opacity = 1f)
+        => DrawBackdropBlurRRect(
+            rect,
+            cornerRadius > 0f ? CornerRadii.AllFour(cornerRadius, cornerRadius, cornerRadius, cornerRadius) : default,
+            blurRadius,
+            opacity);
 
     /// <summary>Records a linear gradient rounded rectangle fill.</summary>
     public void DrawLinearGradientRRect(LayoutRect rect, float radius, LinearGradientBrush gradient)
