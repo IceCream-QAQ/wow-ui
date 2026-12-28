@@ -60,6 +60,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     private const int GradientRampSampleCount = 254;
     private const int GutterPixels = 1;
     private const int MaxShelfHeightSlack = 12;
+    // VectorPath instances are immutable and dynamic canvases commonly replace them every frame, so their
+    // process-unique PathIds can otherwise consume all R8 shelves before static text gets a chance to rasterize.
+    private const int MaxVectorMaskAtlasHeightPercent = 75;
 
     private struct ShelfRow
     {
@@ -346,7 +349,14 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             return false;
         }
 
-        if (!TryPackR8(width, height, alphaPixels, out region))
+        EnsureR8Initialized();
+        if (!TryPackR8(
+                width,
+                height,
+                alphaPixels,
+                out region,
+                maxAllocationY: (R8Height * MaxVectorMaskAtlasHeightPercent) / 100,
+                markOverflowOnFailure: false))
         {
             return false;
         }
@@ -413,7 +423,13 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         return true;
     }
 
-    private bool TryPackR8(int width, int height, ReadOnlySpan<byte> alphaPixels, out GpuAtlasRegion region)
+    private bool TryPackR8(
+        int width,
+        int height,
+        ReadOnlySpan<byte> alphaPixels,
+        out GpuAtlasRegion region,
+        int maxAllocationY = int.MaxValue,
+        bool markOverflowOnFailure = true)
     {
         EnsureR8Initialized();
 
@@ -421,7 +437,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         var paddedH = height + (GutterPixels * 2);
         if (paddedW > R8Width || paddedH > R8Height)
         {
-            if (R8Width < MaxR8Width || R8Height < MaxR8Height)
+            if (markOverflowOnFailure && (R8Width < MaxR8Width || R8Height < MaxR8Height))
             {
                 _r8OverflowedInFrame = true;
             }
@@ -429,9 +445,22 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             return false;
         }
 
-        if (!TryAllocateShelfRect(ref _r8Shelves, ref _r8ShelfCount, ref _r8NextShelfY, R8Width, R8Height, paddedW, paddedH, out var allocX, out var allocY))
+        if (!TryAllocateShelfRect(
+                ref _r8Shelves,
+                ref _r8ShelfCount,
+                ref _r8NextShelfY,
+                R8Width,
+                R8Height,
+                paddedW,
+                paddedH,
+                out var allocX,
+                out var allocY,
+                maxAllocationY))
         {
-            _r8OverflowedInFrame = true;
+            if (markOverflowOnFailure)
+            {
+                _r8OverflowedInFrame = true;
+            }
             region = default;
             return false;
         }
@@ -526,7 +555,8 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         int paddedW,
         int paddedH,
         out int allocX,
-        out int allocY)
+        out int allocY,
+        int maxAllocationY = int.MaxValue)
     {
         var bestIdx = -1;
         var bestHeight = int.MaxValue;
@@ -535,6 +565,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             ref readonly var s = ref shelves[i];
             if (s.Height >= paddedH
                 && s.Height <= paddedH + MaxShelfHeightSlack
+                && s.Y + s.Height <= maxAllocationY
                 && s.CursorX + paddedW <= atlasWidth
                 && s.Height < bestHeight)
             {
@@ -553,7 +584,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             return true;
         }
 
-        if (nextShelfY + paddedH > atlasHeight || paddedW > atlasWidth)
+        if (nextShelfY + paddedH > atlasHeight
+            || nextShelfY + paddedH > maxAllocationY
+            || paddedW > atlasWidth)
         {
             allocX = 0;
             allocY = 0;

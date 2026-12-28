@@ -425,21 +425,52 @@ public sealed class GpuRenderBackendTests
         Assert.Equal(uploadsBeforeTap, scrollDevice.TotalTextureUploads);
         _ = uploadsAfterFirstChartFrame;
 
-        // 3. Verify GpuShelfAtlas layout-epoch invalidation when R8 plane resets at 2048x2048 max capacity:
-        //    CachedGpuLayer must invalidate stale fast-blit UVs and re-rasterize glyphs/markers instead of sampling zeroed texels.
+        // 3. Verify GpuShelfAtlas layout-epoch invalidation when the R8 plane resets at 2048x2048 max capacity:
+        //    vector masks are deliberately capped below the glyph area, so fill the remaining capacity with glyphs.
         var atlas = new GpuShelfAtlas();
         var initialEpoch = atlas.R8LayoutEpoch;
         var dummyMask = new byte[120 * 120];
         Array.Fill(dummyMask, (byte)255);
+        var vectorMaskStopped = false;
         for (uint m = 1; m <= 600; m++)
         {
-            var key = new GpuVectorMaskKey(m, 120, 120, 1, 0, 0, 0, 0, 0, 1);
-            if (!atlas.TryInsertVectorMask(in key, 120, 120, dummyMask, out _))
+            var vectorKey = new GpuVectorMaskKey(m, 120, 120, 1, 0, 0, 0, 0, 0, 1);
+            if (!vectorMaskStopped && !atlas.TryInsertVectorMask(in vectorKey, 120, 120, dummyMask, out _))
             {
-                atlas.BeginFrame(); // Grows 1024x1024 -> 2048x1024 -> 2048x2048 -> ResetR8PlaneKeepBuffer()
+                vectorMaskStopped = true;
+            }
+
+            var glyphKey = 0x100000UL + m;
+            if (!atlas.TryInsertAlphaGlyph(glyphKey, 120, 120, dummyMask, out _))
+            {
+                atlas.BeginFrame(); // Grows 1024x1024 -> 2048x1024 -> 2048x2048 -> resets at max capacity.
             }
         }
+        Assert.True(vectorMaskStopped, "Expected vector masks to stop before consuming the glyph reserve.");
         Assert.True(atlas.R8LayoutEpoch > initialEpoch + 2, "Expected R8LayoutEpoch to increment across both atlas growth and max-capacity reset.");
+    }
+
+    [Fact]
+    public void GpuShelfAtlas_VectorMaskChurnPreservesGlyphInsertionCapacity()
+    {
+        var atlas = new GpuShelfAtlas();
+        var mask = new byte[120 * 120];
+        Array.Fill(mask, (byte)255);
+        var vectorCount = 0;
+        for (uint keyId = 1; keyId <= 256; keyId++)
+        {
+            var key = new GpuVectorMaskKey(keyId, 120, 120, 1, 0, 0, 0, 0, 0, 1);
+            if (!atlas.TryInsertVectorMask(in key, 120, 120, mask, out _))
+            {
+                break;
+            }
+
+            vectorCount++;
+        }
+
+        Assert.InRange(vectorCount, 1, 256);
+        Assert.True(atlas.TryInsertAlphaGlyph(0xCAFEUL, 32, 32, new byte[32 * 32], out _));
+        Assert.True(atlas.TryInsertAlphaGlyph(0xCAFFUL, 32, 32, new byte[32 * 32], out _));
     }
 
     [Fact]
