@@ -5,6 +5,27 @@ All notable changes to **WowUI** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.1.22] - 2026-12-29
+
+Desktop GPU typography consistency and mobile render scheduling maintenance release, covering GitHub Issues **#30–#34** and the cross-platform CI configuration fix.
+
+### Fixed
+
+- **Deferred mobile `RequestRender()` scheduling (`FIX-29`, #30)** — Android and iOS now retain `RenderRequested` raised from `OnFrameRendered`, then schedule one follow-up Choreographer/CADisplayLink frame instead of dropping the request while rendering. Desktop and Browser render loops continue to detect pending frames after each pass.
+- **Dynamic vector atlas isolation (`FIX-30`, #31)** — `GpuShelfAtlas` reserves 25% of the R8 plane for static glyphs; dynamic vector masks exceeding the 75% vector region fall back to external textures instead of forcing atlas churn that can flicker adjacent text.
+- **DirectWrite CJK glyph-cache invalidation (`FIX-31`, #32)** — font registration and lazy CJK/Emoji materialization now clear glyph bearings, atlas pixels, and cached layer instances through the raster-thread barrier; glyph keys include full DirectWrite face identity and typography generation.
+- **Windows script-aware font fallback (`FIX-32`, #33)** — DirectWrite now applies `FontFallbackChain` and `FontScriptCoverage` to CJK, Emoji, Symbol/PUA, and Latin UTF-16 ranges using the shared `FontFallbackResolver` policy.
+- **Supplementary-plane CJK detection (`FIX-33`, #34)** — shared script routing and backend line-breaking now decode Unicode code points, recognize U+20000–U+2FA1F, and preserve surrogate-pair boundaries.
+- **Cross-platform CI configuration (`CI-01`)** — Linux and macOS full test suites now execute the Debug configuration, matching the Windows job and preserving Debug-only DevTools/HotReload contracts while retaining Release builds for AOT and demo validation.
+- **ArcDesign allocation-test isolation (`CI-02`)** — `ArcScrollAreaTests` now runs in a non-parallel allocation-test collection so the zero-allocation bounds hook is not perturbed by concurrent test/JIT work.
+
+### Validation
+
+- Full rebuild: 0 warnings, 0 errors.
+- Full test suite: 1,519/1,519 passed.
+- Headless demo and GPU smoke: 45/45 presented.
+- DirectWrite, glyph atlas, fallback-chain, supplementary CJK, and mobile render scheduling regression tests added or extended.
+
 ## [0.1.21] - 2026-12-28
 
 Full-stack mobile hardware UX & performance suite (`MOB-10`: GPU `backdrop-filter: blur()`, inertial touch physics & `LongPress` teardrop text selection handles/floating menu, dual-zone `15%/85%` status-bar contrast scrim, 120 FPS IME keyboard lift & nested scroll handoff, interactive predictive back preview, `ImageDiskCache` 128 MiB persistent LRU, `<AdmVirtualList />`, and Android NativeAOT DWARF `.dbg.so` symbol archiving), plus critical NuGet packaging, WebAssembly interop export, and CSS typography rendering fixes (**Issues #27, #28, #29**), synchronized with **Visual Studio & VS Code extensions `v0.4.2`**.

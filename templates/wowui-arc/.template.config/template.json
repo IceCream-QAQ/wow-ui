@@ -30,8 +30,8 @@
       "type": "parameter",
       "description": "WowUI NuGet package version.",
       "datatype": "string",
-      "defaultValue": "0.1.21",
-      "replaces": "0.1.21"
+      "defaultValue": "0.1.22",
+      "replaces": "0.1.22"
     },
     "Title": {
       "type": "parameter",

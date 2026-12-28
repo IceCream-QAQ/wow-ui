@@ -9,6 +9,9 @@ using Xunit;
 
 namespace WowUI.Tests;
 
+[CollectionDefinition(nameof(ArcDesignAllocationTestGroup), DisableParallelization = true)]
+public sealed class ArcDesignAllocationTestGroup;
+
 /// <summary>
 /// Regression tests for GitHub Issue #11:
 /// 1. Hide scrollbar track &amp; thumb by default when an axis has no overflow (<see cref="ArcScrollbarVisibility.Auto"/>).
@@ -18,6 +21,7 @@ namespace WowUI.Tests;
 ///    track click jumping, and leak-free drag cancellation on PointerUp / PointerCancel / LostPointerCapture / overflow loss / unmount.
 /// 4. Zero-allocation scroll-bounds notification hot path when bounds are unchanged.
 /// </summary>
+[Collection(nameof(ArcDesignAllocationTestGroup))]
 public sealed class ArcScrollAreaTests
 {
     private static (NodeArena Arena, NodeId Root, NodeId Host, FlexLayoutEngine Layout, ArcScrollArea Scroll) CreateScrollHarness(
