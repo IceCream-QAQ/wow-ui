@@ -29,7 +29,7 @@
         <text class="arc-ruler-readout">{FormattedReadout}</text>
       </div>
       <div ref={_rulerBoxNode} class="arc-ruler-track" style:width={TrackLengthPx}>
-        <path ref={_rulerPathNode}
+        <path ref={RulerPathNode}
               class="arc-ruler-ticks"
               style:width={TrackLengthPx}
               style:height={RulerHeightPx} />

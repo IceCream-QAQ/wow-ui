@@ -155,20 +155,20 @@ public partial class ArcSlideToConfirm
         if (MountedArena is { } arena && !_trackNode.IsNone && arena.IsAlive(_trackNode))
         {
             var box = arena.GetBoxModel(_trackNode).BorderBox;
-            if (box.Width > ThumbSizePx + TrackPadPx * 2f)
+            if (box.Width > ThumbSizePx + (TrackPadPx * 2f))
             {
                 width = box.Width;
             }
         }
-        return MathF.Max(1f, width - ThumbSizePx - TrackPadPx * 2f);
+        return MathF.Max(1f, width - ThumbSizePx - (TrackPadPx * 2f));
     }
 
     private float RatioFromPointer(RoutedEvent evt)
     {
         if (MountedArena is not { } arena || _trackNode.IsNone || !arena.IsAlive(_trackNode)) return 0f;
         var box = OverlayPositioner.ComputeNodeViewportRect(arena, _trackNode);
-        var travel = MathF.Max(1f, (box.Width > ThumbSizePx ? box.Width : DefaultTrackWidthPx) - ThumbSizePx - TrackPadPx * 2f);
-        var offset = evt.PointerX - (box.X + TrackPadPx + ThumbSizePx * 0.5f);
+        var travel = MathF.Max(1f, (box.Width > ThumbSizePx ? box.Width : DefaultTrackWidthPx) - ThumbSizePx - (TrackPadPx * 2f));
+        var offset = evt.PointerX - (box.X + TrackPadPx + (ThumbSizePx * 0.5f));
         return Math.Clamp(offset / travel, 0f, 1f);
     }
 
@@ -239,7 +239,7 @@ public partial class ArcSlideToConfirm
             evt.PreventDefault();
             Progress = MathF.Max(0f, ClampedProgress - 0.25f);
         }
-        else if (key == VirtualKey.End || key == VirtualKey.Enter)
+        else if (key is VirtualKey.End or VirtualKey.Enter)
         {
             evt.PreventDefault();
             Confirm();

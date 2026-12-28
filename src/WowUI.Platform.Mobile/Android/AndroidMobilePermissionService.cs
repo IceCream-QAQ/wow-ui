@@ -25,7 +25,7 @@ public sealed class AndroidMobilePermissionService(Activity activity, int baseRe
 
     private readonly Activity _activity = activity ?? throw new ArgumentNullException(nameof(activity));
     private readonly int _baseRequestCode = baseRequestCode;
-    private readonly Dictionary<int, (MobilePermissionKind Kind, Action<MobilePermissionKind, MobilePermissionStatus> Callback)> _pending = new();
+    private readonly Dictionary<int, (MobilePermissionKind Kind, Action<MobilePermissionKind, MobilePermissionStatus> Callback)> _pending = [];
     private readonly HashSet<MobilePermissionKind> _requestedBefore = [];
 
     /// <inheritdoc />

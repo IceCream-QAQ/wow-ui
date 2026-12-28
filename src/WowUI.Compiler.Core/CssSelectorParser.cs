@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace WowUI.Compiler.Core;
 
 /// <summary>
@@ -32,60 +29,38 @@ public enum ParsedAttributeMatchKind
 /// <summary>
 /// Parsed attribute selector (e.g. <c>[data-size="large"]</c>).
 /// </summary>
-public sealed class ParsedAttributeSelector
+public sealed class ParsedAttributeSelector(string name, ParsedAttributeMatchKind matchKind, string? value)
 {
-    public string Name { get; }
-    public ParsedAttributeMatchKind MatchKind { get; }
-    public string? Value { get; }
-
-    public ParsedAttributeSelector(string name, ParsedAttributeMatchKind matchKind, string? value)
-    {
-        Name = name;
-        MatchKind = matchKind;
-        Value = value;
-    }
+    public string Name { get; } = name;
+    public ParsedAttributeMatchKind MatchKind { get; } = matchKind;
+    public string? Value { get; } = value;
 }
 
 /// <summary>
 /// Parsed compound selector segment (optional tag, 0+ IDs, 0+ classes, 0+ attributes, 0+ pseudo-classes).
 /// </summary>
-public sealed class ParsedCompoundSelector
+public sealed class ParsedCompoundSelector(
+    string? tagName,
+    IReadOnlyList<string> classes,
+    IReadOnlyList<string> pseudoClasses,
+    IReadOnlyList<ParsedAttributeSelector> attributes,
+    ParsedSelectorCombinator combinatorFromLeft,
+    IReadOnlyList<string>? ids = null)
 {
-    public string? TagName { get; }
-    public IReadOnlyList<string> Ids { get; }
-    public IReadOnlyList<string> Classes { get; }
-    public IReadOnlyList<string> PseudoClasses { get; }
-    public IReadOnlyList<ParsedAttributeSelector> Attributes { get; }
-    public ParsedSelectorCombinator CombinatorFromLeft { get; }
-
-    public ParsedCompoundSelector(
-        string? tagName,
-        IReadOnlyList<string> classes,
-        IReadOnlyList<string> pseudoClasses,
-        IReadOnlyList<ParsedAttributeSelector> attributes,
-        ParsedSelectorCombinator combinatorFromLeft,
-        IReadOnlyList<string>? ids = null)
-    {
-        TagName = tagName;
-        Ids = ids ?? Array.Empty<string>();
-        Classes = classes;
-        PseudoClasses = pseudoClasses;
-        Attributes = attributes;
-        CombinatorFromLeft = combinatorFromLeft;
-    }
+    public string? TagName { get; } = tagName;
+    public IReadOnlyList<string> Ids { get; } = ids ?? [];
+    public IReadOnlyList<string> Classes { get; } = classes;
+    public IReadOnlyList<string> PseudoClasses { get; } = pseudoClasses;
+    public IReadOnlyList<ParsedAttributeSelector> Attributes { get; } = attributes;
+    public ParsedSelectorCombinator CombinatorFromLeft { get; } = combinatorFromLeft;
 }
 
 /// <summary>
 /// Parsed complex selector consisting of one or more compound segments joined by combinators.
 /// </summary>
-public sealed class ParsedComplexSelector
+public sealed class ParsedComplexSelector(IReadOnlyList<ParsedCompoundSelector> segments)
 {
-    public IReadOnlyList<ParsedCompoundSelector> Segments { get; }
-
-    public ParsedComplexSelector(IReadOnlyList<ParsedCompoundSelector> segments)
-    {
-        Segments = segments;
-    }
+    public IReadOnlyList<ParsedCompoundSelector> Segments { get; } = segments;
 }
 
 /// <summary>
@@ -100,7 +75,7 @@ public static class CssSelectorParser
         out List<ParsedComplexSelector> selectors,
         out string? errorMessage)
     {
-        selectors = new List<ParsedComplexSelector>();
+        selectors = [];
         errorMessage = null;
 
         if (string.IsNullOrWhiteSpace(selectorList))
@@ -158,7 +133,7 @@ public static class CssSelectorParser
                 var sawWhitespace = SkipWhitespace(text, ref pos);
                 if (pos >= len) break;
 
-                if (text[pos] == '>' || text[pos] == '+' || text[pos] == '~')
+                if (text[pos] is '>' or '+' or '~')
                 {
                     var combChar = text[pos++];
                     SkipWhitespace(text, ref pos);
@@ -183,7 +158,7 @@ public static class CssSelectorParser
                     return false;
                 }
             }
-            else if (text[pos] == '>' || text[pos] == '+' || text[pos] == '~')
+            else if (text[pos] is '>' or '+' or '~')
             {
                 errorMessage = $"Selector '{text}' cannot start with combinator '{text[pos]}'.";
                 return false;
@@ -225,19 +200,19 @@ public static class CssSelectorParser
                 continue;
             }
 
-            if (c == '"' || c == '\'') quote = c;
+            if (c is '"' or '\'') quote = c;
             else if (c == '[') bracketDepth++;
             else if (c == ']' && bracketDepth > 0) bracketDepth--;
             else if (c == '(') parenDepth++;
             else if (c == ')' && parenDepth > 0) parenDepth--;
             else if (c == ',' && bracketDepth == 0 && parenDepth == 0)
             {
-                result.Add(text.Substring(start, i - start));
+                result.Add(text[start..i]);
                 start = i + 1;
             }
         }
 
-        result.Add(text.Substring(start));
+        result.Add(text[start..]);
         return result;
     }
 
@@ -319,7 +294,7 @@ public static class CssSelectorParser
                         errorMessage = $"Unclosed '(' in functional pseudo-class ':{pseudo}' in selector '{text}'.";
                         return false;
                     }
-                    pseudo += text.Substring(argStart, pos - argStart);
+                    pseudo += text[argStart..pos];
                 }
                 pseudos.Add(pseudo);
             }
@@ -420,7 +395,7 @@ public static class CssSelectorParser
         }
 
         string value;
-        if (text[pos] == '"' || text[pos] == '\'')
+        if (text[pos] is '"' or '\'')
         {
             var quote = text[pos++];
             var valStart = pos;
@@ -457,7 +432,7 @@ public static class CssSelectorParser
             {
                 pos++;
             }
-            value = text.Substring(valStart, pos - valStart);
+            value = text[valStart..pos];
             if (value.Length == 0)
             {
                 errorMessage = $"Expected attribute value in selector '{text}'.";
@@ -491,7 +466,7 @@ public static class CssSelectorParser
                 if (c == quote) quote = '\0';
                 continue;
             }
-            if (c == '"' || c == '\'') quote = c;
+            if (c is '"' or '\'') quote = c;
             else if (c == '(') depth++;
             else if (c == ')')
             {
@@ -532,7 +507,7 @@ public static class CssSelectorParser
             return false;
         }
 
-        var aPart = expr.Substring(0, nIdx);
+        var aPart = expr[..nIdx];
         if (aPart.Length == 0 || aPart == "+") step = 1;
         else if (aPart == "-") step = -1;
         else if (!int.TryParse(aPart, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out step))
@@ -540,20 +515,15 @@ public static class CssSelectorParser
             return false;
         }
 
-        var bPart = expr.Substring(nIdx + 1);
+        var bPart = expr[(nIdx + 1)..];
         if (bPart.Length == 0)
         {
             offset = 0;
             return true;
         }
 
-        if ((bPart[0] != '+' && bPart[0] != '-') ||
-            !int.TryParse(bPart, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out offset))
-        {
-            return false;
-        }
-
-        return true;
+        return (bPart[0] == '+' || bPart[0] == '-') &&
+            int.TryParse(bPart, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out offset);
     }
 
     private static bool SkipWhitespace(string text, ref int pos)
@@ -564,7 +534,7 @@ public static class CssSelectorParser
     }
 
     private static bool IsIdentStart(char c)
-        => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-';
+        => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '_' or '-';
 
     private static bool IsIdentChar(char c)
         => IsIdentStart(c) || (c >= '0' && c <= '9');
@@ -573,6 +543,6 @@ public static class CssSelectorParser
     {
         var start = pos;
         while (pos < text.Length && IsIdentChar(text[pos])) pos++;
-        return text.Substring(start, pos - start);
+        return text[start..pos];
     }
 }

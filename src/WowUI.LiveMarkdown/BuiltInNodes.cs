@@ -10,7 +10,7 @@ namespace WowUI.LiveMarkdown;
 /// <summary>Helper managing a synchronized sequence of child <see cref="InlineNode"/> instances inside block nodes.</summary>
 internal sealed class InlineNodeCollectionHost
 {
-    private readonly List<InlineNode> _nodes = new();
+    private readonly List<InlineNode> _nodes = [];
 
     public IReadOnlyList<InlineNode> Nodes => _nodes;
 
@@ -183,9 +183,8 @@ public sealed class DocumentNode : ContainerBlockNode<MarkdownDocument>
 public sealed class ParagraphBlockNode : BlockNode<MarkdownParagraph>
 {
     private readonly InlineNodeCollectionHost _inlineHost = new();
-    private readonly List<MarkdownInlineElement> _inlineBuffer = new();
-    private readonly List<NodeId> _imageChildNodes = new();
-    private readonly MarkdownTextBlock _textBlock;
+    private readonly List<MarkdownInlineElement> _inlineBuffer = [];
+    private readonly List<NodeId> _imageChildNodes = [];
     private MarkdownParagraph? _lastSyntax;
     private NodeId _proseChildNode = NodeId.None;
 
@@ -193,12 +192,12 @@ public sealed class ParagraphBlockNode : BlockNode<MarkdownParagraph>
     public ParagraphBlockNode()
         : base(new MarkdownTextBlock("Paragraph"))
     {
-        _textBlock = (MarkdownTextBlock)base.Control;
-        _textBlock.Classes.Add("md-paragraph");
+        Control = (MarkdownTextBlock)base.Control;
+        Control.Classes.Add("md-paragraph");
     }
 
     /// <summary>Underlying <see cref="MarkdownTextBlock"/> control.</summary>
-    public new MarkdownTextBlock Control => _textBlock;
+    public new MarkdownTextBlock Control { get; }
 
     /// <inheritdoc />
     protected override NodeUpdateResult UpdateCore(MarkdownParagraph syntax, MarkdownNodeUpdateContext context)
@@ -216,11 +215,11 @@ public sealed class ParagraphBlockNode : BlockNode<MarkdownParagraph>
         }
 
         _lastSyntax = syntax;
-        _textBlock.HighlightStyles = context.HighlightStyles;
-        _textBlock.SetInlines(_inlineBuffer, syntax.Span);
+        Control.HighlightStyles = context.HighlightStyles;
+        Control.SetInlines(_inlineBuffer, syntax.Span);
         if (context.ForceVisualSync)
         {
-            _textBlock.ForceMarkDirty();
+            Control.ForceMarkDirty();
         }
         SyncArena(context);
         return NodeUpdateResult.Applied;
@@ -230,7 +229,7 @@ public sealed class ParagraphBlockNode : BlockNode<MarkdownParagraph>
     protected override void SyncArenaCore(MarkdownNodeUpdateContext context)
     {
         var arena = context.Arena;
-        if (arena is null || _textBlock.NodeId.IsNone || !arena.IsAlive(_textBlock.NodeId))
+        if (arena is null || Control.NodeId.IsNone || !arena.IsAlive(Control.NodeId))
         {
             return;
         }
@@ -240,20 +239,20 @@ public sealed class ParagraphBlockNode : BlockNode<MarkdownParagraph>
 
     internal void SyncLoadedImages(NodeArena arena, RenderFramePipeline? pipeline, MarkdownTheme? themeOverride = null)
     {
-        if (_textBlock.NodeId.IsNone || !arena.IsAlive(_textBlock.NodeId))
+        if (Control.NodeId.IsNone || !arena.IsAlive(Control.NodeId))
         {
             return;
         }
-        _textBlock.ForceMarkDirty();
+        Control.ForceMarkDirty();
         SyncTextAndLoadedImages(arena, pipeline, themeOverride ?? MarkdownTheme.Light);
     }
 
     private void SyncTextAndLoadedImages(NodeArena arena, RenderFramePipeline? pipeline, MarkdownTheme theme)
     {
         var hasLoadedImage = false;
-        for (var i = 0; i < _textBlock.Inlines.Count; i++)
+        for (var i = 0; i < Control.Inlines.Count; i++)
         {
-            if (ContainsLoadedImage(_textBlock.Inlines[i]))
+            if (ContainsLoadedImage(Control.Inlines[i]))
             {
                 hasLoadedImage = true;
                 break;
@@ -285,43 +284,43 @@ public sealed class ParagraphBlockNode : BlockNode<MarkdownParagraph>
                 }
                 _proseChildNode = NodeId.None;
             }
-            if (_textBlock.IsHostingImageOnlyStack)
+            if (Control.IsHostingImageOnlyStack)
             {
-                _textBlock.IsHostingImageOnlyStack = false;
-                _textBlock.InvalidateAppliedInlineStyle();
+                Control.IsHostingImageOnlyStack = false;
+                Control.InvalidateAppliedInlineStyle();
             }
 
-            _textBlock.SyncToArena(arena, pipeline, theme);
+            Control.SyncToArena(arena, pipeline, theme);
             return;
         }
 
         // Loaded image(s) present: turn _textBlock.NodeId into a clean vertical Flex stack
         // so prose text and loaded raster/SVG images never paint on top of each other at (0, 0).
-        _textBlock.InvalidateAppliedInlineStyle();
-        arena.SetText(_textBlock.NodeId, string.Empty);
-        pipeline?.SetNodeTextStyle(_textBlock.NodeId, null);
-        StyleResolver.SetInlineStyle(arena, _textBlock.NodeId, new StyleDeclaration
+        Control.InvalidateAppliedInlineStyle();
+        arena.SetText(Control.NodeId, string.Empty);
+        pipeline?.SetNodeTextStyle(Control.NodeId, null);
+        StyleResolver.SetInlineStyle(arena, Control.NodeId, new StyleDeclaration
         {
             IsFlexRow = false,
             Gap = 8f,
             WidthLength = CssLength.Percent(100f)
         });
-        _textBlock.ApplyArenaVisibility(arena);
+        Control.ApplyArenaVisibility(arena);
 
-        var proseText = _textBlock.BuildTextExcludingLoadedImages();
+        var proseText = Control.BuildTextExcludingLoadedImages();
         if (!string.IsNullOrWhiteSpace(proseText))
         {
-            _textBlock.IsHostingImageOnlyStack = false;
+            Control.IsHostingImageOnlyStack = false;
             if (_proseChildNode.IsNone || !arena.IsAlive(_proseChildNode))
             {
                 _proseChildNode = arena.CreateNode(ElementTag.Text, "ParagraphText");
-                arena.AppendChild(_textBlock.NodeId, _proseChildNode);
+                arena.AppendChild(Control.NodeId, _proseChildNode);
             }
-            _textBlock.SyncToArena(arena, pipeline, theme, targetNodeOverride: _proseChildNode, omitLoadedImageAlt: true);
+            Control.SyncToArena(arena, pipeline, theme, targetNodeOverride: _proseChildNode, omitLoadedImageAlt: true);
         }
         else
         {
-            _textBlock.IsHostingImageOnlyStack = true;
+            Control.IsHostingImageOnlyStack = true;
             if (!_proseChildNode.IsNone)
             {
                 if (arena.IsAlive(_proseChildNode))
@@ -333,7 +332,7 @@ public sealed class ParagraphBlockNode : BlockNode<MarkdownParagraph>
             }
         }
 
-        MountImagesRecursive(_textBlock.Inlines, arena, pipeline);
+        MountImagesRecursive(Control.Inlines, arena, pipeline);
     }
 
     private void MountImagesRecursive(IReadOnlyList<MarkdownInlineElement> elements, NodeArena arena, RenderFramePipeline? pipeline)
@@ -363,7 +362,7 @@ public sealed class ParagraphBlockNode : BlockNode<MarkdownParagraph>
         if (data.IsSvg && data.VectorSpec is not null)
         {
             var pathNode = arena.CreateNode(ElementTag.Path, "MarkdownSvgImage");
-            arena.AppendChild(_textBlock.NodeId, pathNode);
+            arena.AppendChild(Control.NodeId, pathNode);
             StyleResolver.SetInlineStyle(arena, pathNode, new StyleDeclaration
             {
                 Width = w,
@@ -380,7 +379,7 @@ public sealed class ParagraphBlockNode : BlockNode<MarkdownParagraph>
         else if (data.Bitmap is not null)
         {
             var imgNode = arena.CreateNode(ElementTag.Image, "MarkdownImage");
-            arena.AppendChild(_textBlock.NodeId, imgNode);
+            arena.AppendChild(Control.NodeId, imgNode);
             StyleResolver.SetInlineStyle(arena, imgNode, new StyleDeclaration
             {
                 Width = data.IntrinsicWidth,
@@ -429,25 +428,23 @@ public sealed class HeadingBlockNode : BlockNode<MarkdownHeading>
     private static readonly string[] HeadingClasses = ["", "md-h1", "md-h2", "md-h3", "md-h4", "md-h5", "md-h6"];
 
     private readonly InlineNodeCollectionHost _inlineHost = new();
-    private readonly List<MarkdownInlineElement> _inlineBuffer = new();
-    private readonly MarkdownTextBlock _textBlock;
+    private readonly List<MarkdownInlineElement> _inlineBuffer = [];
     private MarkdownHeading? _lastSyntax;
-    private int _lastLevel;
 
     /// <summary>Creates a new <see cref="HeadingBlockNode"/>.</summary>
     public HeadingBlockNode()
         : base(new MarkdownTextBlock("Heading"))
     {
-        _textBlock = (MarkdownTextBlock)base.Control;
-        _textBlock.Classes.Add("md-heading");
-        _textBlock.FontWeight = 700;
+        Control = (MarkdownTextBlock)base.Control;
+        Control.Classes.Add("md-heading");
+        Control.FontWeight = 700;
     }
 
     /// <summary>Underlying heading <see cref="MarkdownTextBlock"/>.</summary>
-    public new MarkdownTextBlock Control => _textBlock;
+    public new MarkdownTextBlock Control { get; }
 
     /// <summary>Heading level (<c>1..6</c>).</summary>
-    public int Level => _lastLevel;
+    public int Level { get; private set; }
 
     /// <inheritdoc />
     protected override NodeUpdateResult UpdateCore(MarkdownHeading syntax, MarkdownNodeUpdateContext context)
@@ -458,28 +455,28 @@ public sealed class HeadingBlockNode : BlockNode<MarkdownHeading>
         }
 
         var clampedLevel = Math.Clamp(syntax.Level, 1, 6);
-        var changed = _inlineHost.Update(syntax.Inlines, context, _inlineBuffer) || _lastLevel != clampedLevel;
+        var changed = _inlineHost.Update(syntax.Inlines, context, _inlineBuffer) || Level != clampedLevel;
         if (!changed && _lastSyntax is not null && !context.ForceVisualSync)
         {
             _lastSyntax = syntax;
             return NodeUpdateResult.Unchanged;
         }
 
-        if (_lastLevel > 0 && _lastLevel != clampedLevel)
+        if (Level > 0 && Level != clampedLevel)
         {
-            _textBlock.Classes.Remove(HeadingClasses[_lastLevel]);
+            Control.Classes.Remove(HeadingClasses[Level]);
         }
 
-        _lastLevel = clampedLevel;
+        Level = clampedLevel;
         _lastSyntax = syntax;
-        _textBlock.Classes.Add(HeadingClasses[_lastLevel]);
-        _textBlock.FontSize = GetHeadingFontSize(_lastLevel, context.Theme.BaseFontSize);
-        _textBlock.FontWeight = _lastLevel <= 2 ? 700 : 600;
-        _textBlock.HighlightStyles = context.HighlightStyles;
-        _textBlock.SetInlines(_inlineBuffer, syntax.Span);
+        Control.Classes.Add(HeadingClasses[Level]);
+        Control.FontSize = GetHeadingFontSize(Level, context.Theme.BaseFontSize);
+        Control.FontWeight = Level <= 2 ? 700 : 600;
+        Control.HighlightStyles = context.HighlightStyles;
+        Control.SetInlines(_inlineBuffer, syntax.Span);
         if (context.ForceVisualSync)
         {
-            _textBlock.ForceMarkDirty();
+            Control.ForceMarkDirty();
         }
         SyncArena(context);
         return NodeUpdateResult.Applied;
@@ -489,11 +486,11 @@ public sealed class HeadingBlockNode : BlockNode<MarkdownHeading>
     protected override void SyncArenaCore(MarkdownNodeUpdateContext context)
     {
         if (context.Arena is null) return;
-        if (_lastLevel > 0)
+        if (Level > 0)
         {
-            _textBlock.FontSize = GetHeadingFontSize(_lastLevel, context.Theme.BaseFontSize);
+            Control.FontSize = GetHeadingFontSize(Level, context.Theme.BaseFontSize);
         }
-        _textBlock.SyncToArena(context.Arena, context.Pipeline, context.Theme);
+        Control.SyncToArena(context.Arena, context.Pipeline, context.Theme);
     }
 
     /// <inheritdoc />
@@ -517,41 +514,40 @@ public sealed class HeadingBlockNode : BlockNode<MarkdownHeading>
 /// <summary>Block node rendering fenced and indented code blocks via <see cref="CodeBlock"/>.</summary>
 public sealed class CodeBlockNode : BlockNode<MarkdownCodeBlock>
 {
-    private readonly CodeBlock _codeBlock;
     private MarkdownCodeBlock? _lastSyntax;
 
     /// <summary>Creates a new <see cref="CodeBlockNode"/>.</summary>
     public CodeBlockNode()
         : base(new CodeBlock())
     {
-        _codeBlock = (CodeBlock)base.Control;
+        Control = (CodeBlock)base.Control;
     }
 
     /// <summary>Typed <see cref="CodeBlock"/> control (aligned with <c>context.Node.Control</c> in <c>LiveMarkdown.Avalonia</c>).</summary>
-    public new CodeBlock Control => _codeBlock;
+    public new CodeBlock Control { get; }
 
     /// <inheritdoc />
     public override IEnumerable<MarkdownTextBlock> EnumerateTextBlocks()
     {
-        if (!_codeBlock.IsVisible) yield break;
-        yield return _codeBlock.ContentTextBlock;
+        if (!Control.IsVisible) yield break;
+        yield return Control.ContentTextBlock;
     }
 
     /// <inheritdoc />
     internal override void CollectTextBlocks(List<MarkdownTextBlock> destination, bool includeHidden = false)
     {
-        if ((includeHidden || _codeBlock.IsVisible) && (includeHidden || _codeBlock.ContentTextBlock.IsVisible))
+        if ((includeHidden || Control.IsVisible) && (includeHidden || Control.ContentTextBlock.IsVisible))
         {
-            destination.Add(_codeBlock.ContentTextBlock);
+            destination.Add(Control.ContentTextBlock);
         }
     }
 
     /// <inheritdoc />
     protected override NodeUpdateResult UpdateCore(MarkdownCodeBlock syntax, MarkdownNodeUpdateContext context)
     {
-        var themeChanged = _codeBlock.ColorTheme != context.CodeBlockColorTheme
-            || !string.Equals(_codeBlock.CustomColorTheme, context.CodeBlockCustomColorTheme, StringComparison.Ordinal)
-            || _codeBlock.ShowLineNumbers != context.ShowCodeBlockLineNumbers;
+        var themeChanged = Control.ColorTheme != context.CodeBlockColorTheme
+            || !string.Equals(Control.CustomColorTheme, context.CodeBlockCustomColorTheme, StringComparison.Ordinal)
+            || Control.ShowLineNumbers != context.ShowCodeBlockLineNumbers;
 
         if (ReferenceEquals(_lastSyntax, syntax) && !themeChanged && !context.ForceVisualSync)
         {
@@ -559,18 +555,18 @@ public sealed class CodeBlockNode : BlockNode<MarkdownCodeBlock>
         }
 
         _lastSyntax = syntax;
-        _codeBlock.ColorTheme = context.CodeBlockColorTheme;
-        _codeBlock.CustomColorTheme = context.CodeBlockCustomColorTheme;
-        _codeBlock.ShowLineNumbers = context.ShowCodeBlockLineNumbers;
-        _codeBlock.IsClosed = syntax.IsClosed;
-        _codeBlock.Clipboard = context.Renderer.Clipboard;
-        _codeBlock.CopyCommand = context.Renderer.CodeBlockCopyCommand;
-        _codeBlock.ContentTextBlock.SourceSpan = syntax.Span;
-        _codeBlock.ContentTextBlock.HighlightStyles = context.HighlightStyles;
-        _codeBlock.Language = syntax.Language;
-        _codeBlock.Code = syntax.Code;
+        Control.ColorTheme = context.CodeBlockColorTheme;
+        Control.CustomColorTheme = context.CodeBlockCustomColorTheme;
+        Control.ShowLineNumbers = context.ShowCodeBlockLineNumbers;
+        Control.IsClosed = syntax.IsClosed;
+        Control.Clipboard = context.Renderer.Clipboard;
+        Control.CopyCommand = context.Renderer.CodeBlockCopyCommand;
+        Control.ContentTextBlock.SourceSpan = syntax.Span;
+        Control.ContentTextBlock.HighlightStyles = context.HighlightStyles;
+        Control.Language = syntax.Language;
+        Control.Code = syntax.Code;
 
-        context.Renderer.WireCodeBlockEvents(_codeBlock);
+        context.Renderer.WireCodeBlockEvents(Control);
         SyncArena(context);
         return NodeUpdateResult.Applied;
     }
@@ -579,19 +575,19 @@ public sealed class CodeBlockNode : BlockNode<MarkdownCodeBlock>
     protected override void SyncArenaCore(MarkdownNodeUpdateContext context)
     {
         if (context.Arena is null) return;
-        _codeBlock.ColorTheme = context.CodeBlockColorTheme;
-        _codeBlock.CustomColorTheme = context.CodeBlockCustomColorTheme;
-        _codeBlock.ShowLineNumbers = context.ShowCodeBlockLineNumbers;
-        _codeBlock.Clipboard = context.Renderer.Clipboard;
-        _codeBlock.CopyCommand = context.Renderer.CodeBlockCopyCommand;
-        _codeBlock.EnsureAndSyncArena(context.Arena, context.Pipeline, context.Theme, forceSync: context.ForceVisualSync);
+        Control.ColorTheme = context.CodeBlockColorTheme;
+        Control.CustomColorTheme = context.CodeBlockCustomColorTheme;
+        Control.ShowLineNumbers = context.ShowCodeBlockLineNumbers;
+        Control.Clipboard = context.Renderer.Clipboard;
+        Control.CopyCommand = context.Renderer.CodeBlockCopyCommand;
+        Control.EnsureAndSyncArena(context.Arena, context.Pipeline, context.Theme, forceSync: context.ForceVisualSync);
     }
 
     /// <inheritdoc />
     protected override void CleanupCore(MarkdownRenderer? renderer)
     {
-        renderer?.UnwireCodeBlockEvents(_codeBlock);
-        renderer?.UnwireTextBlockEvents(_codeBlock.ContentTextBlock);
+        renderer?.UnwireCodeBlockEvents(Control);
+        renderer?.UnwireTextBlockEvents(Control.ContentTextBlock);
         base.CleanupCore(renderer);
     }
 }
@@ -706,8 +702,6 @@ public sealed class QuoteBlockNode : ContainerBlockNode<MarkdownBlockQuote>
 /// <summary>Block node rendering a GitHub-style alert/callout (<c>&gt; [!NOTE]</c>, <c>[!WARNING]</c>, etc.).</summary>
 public sealed class AlertBlockNode : ContainerBlockNode<MarkdownAlertBlock>
 {
-    private readonly MarkdownTextBlock _titleBlock;
-    private MarkdownAlertKind _kind;
     private bool _hasKind;
     private NodeId _barNode = NodeId.None;
     private NodeId _bodyNode = NodeId.None;
@@ -719,21 +713,21 @@ public sealed class AlertBlockNode : ContainerBlockNode<MarkdownAlertBlock>
         : base(new MarkdownVisualControl(ElementTag.Div, "AlertBlock"))
     {
         Control.Classes.Add("md-alert");
-        _titleBlock = new MarkdownTextBlock("AlertTitle") { FontWeight = 700 };
-        _titleBlock.Classes.Add("md-alert-title");
+        TitleBlock = new MarkdownTextBlock("AlertTitle") { FontWeight = 700 };
+        TitleBlock.Classes.Add("md-alert-title");
     }
 
     /// <summary>Alert severity kind.</summary>
-    public MarkdownAlertKind Kind => _kind;
+    public MarkdownAlertKind Kind { get; private set; }
 
     /// <summary>Title text block rendered at the top of the alert.</summary>
-    public MarkdownTextBlock TitleBlock => _titleBlock;
+    public MarkdownTextBlock TitleBlock { get; }
 
     /// <inheritdoc />
     public override IEnumerable<MarkdownTextBlock> EnumerateTextBlocks()
     {
         if (!Control.IsVisible) yield break;
-        if (_titleBlock.IsVisible) yield return _titleBlock;
+        if (TitleBlock.IsVisible) yield return TitleBlock;
         foreach (var tb in base.EnumerateTextBlocks())
         {
             yield return tb;
@@ -744,9 +738,9 @@ public sealed class AlertBlockNode : ContainerBlockNode<MarkdownAlertBlock>
     internal override void CollectTextBlocks(List<MarkdownTextBlock> destination, bool includeHidden = false)
     {
         if (!includeHidden && !Control.IsVisible) return;
-        if (includeHidden || _titleBlock.IsVisible)
+        if (includeHidden || TitleBlock.IsVisible)
         {
-            destination.Add(_titleBlock);
+            destination.Add(TitleBlock);
         }
         base.CollectTextBlocks(destination, includeHidden);
     }
@@ -754,26 +748,26 @@ public sealed class AlertBlockNode : ContainerBlockNode<MarkdownAlertBlock>
     /// <inheritdoc />
     protected override NodeUpdateResult UpdateCore(MarkdownAlertBlock syntax, MarkdownNodeUpdateContext context)
     {
-        if (!_hasKind || _kind != syntax.Kind)
+        if (!_hasKind || Kind != syntax.Kind)
         {
-            if (_hasKind) Control.Classes.Remove(GetAlertKindClass(_kind));
-            _kind = syntax.Kind;
+            if (_hasKind) Control.Classes.Remove(GetAlertKindClass(Kind));
+            Kind = syntax.Kind;
             _hasKind = true;
-            Control.Classes.Add(GetAlertKindClass(_kind));
+            Control.Classes.Add(GetAlertKindClass(Kind));
         }
 
-        _titleBlock.HighlightStyles = context.HighlightStyles;
-        _titleBlock.Foreground = context.Theme.GetAlertAccent(_kind);
-        _titleBlock.SetPlainText(syntax.Title, syntax.Span);
+        TitleBlock.HighlightStyles = context.HighlightStyles;
+        TitleBlock.Foreground = context.Theme.GetAlertAccent(Kind);
+        TitleBlock.SetPlainText(syntax.Title, syntax.Span);
 
         var created = EnsureStructure(context);
         if (context.Arena is not null)
         {
-            if (created || context.ForceVisualSync || !ReferenceEquals(_styledTheme, context.Theme) || _styledKind != _kind)
+            if (created || context.ForceVisualSync || !ReferenceEquals(_styledTheme, context.Theme) || _styledKind != Kind)
             {
                 StyleChrome(context.Arena, context.Theme);
             }
-            _titleBlock.SyncToArena(context.Arena, context.Pipeline, context.Theme);
+            TitleBlock.SyncToArena(context.Arena, context.Pipeline, context.Theme);
         }
 
         _ = UpdateChildren(syntax.Blocks, context, _bodyNode.IsNone ? null : _bodyNode);
@@ -790,8 +784,8 @@ public sealed class AlertBlockNode : ContainerBlockNode<MarkdownAlertBlock>
         StyleChrome(arena, context.Theme);
         if (!_bodyNode.IsNone && arena.IsAlive(_bodyNode))
         {
-            _titleBlock.Foreground = context.Theme.GetAlertAccent(_kind);
-            _titleBlock.SyncToArena(arena, context.Pipeline, context.Theme);
+            TitleBlock.Foreground = context.Theme.GetAlertAccent(Kind);
+            TitleBlock.SyncToArena(arena, context.Pipeline, context.Theme);
             SyncChildrenToArena(context, _bodyNode);
         }
     }
@@ -799,8 +793,8 @@ public sealed class AlertBlockNode : ContainerBlockNode<MarkdownAlertBlock>
     private void StyleChrome(NodeArena arena, MarkdownTheme theme)
     {
         _styledTheme = theme;
-        _styledKind = _kind;
-        var accent = theme.GetAlertAccent(_kind);
+        _styledKind = Kind;
+        var accent = theme.GetAlertAccent(Kind);
 
         StyleResolver.SetInlineStyle(arena, Control.NodeId, new StyleDeclaration
         {
@@ -854,7 +848,7 @@ public sealed class AlertBlockNode : ContainerBlockNode<MarkdownAlertBlock>
             arena.AppendChild(Control.NodeId, _bodyNode);
             var titleNode = arena.CreateNode(ElementTag.Text, "AlertTitle");
             arena.AppendChild(_bodyNode, titleNode);
-            _titleBlock.AttachNode(arena, titleNode);
+            TitleBlock.AttachNode(arena, titleNode);
             return true;
         }
         return false;
@@ -872,7 +866,7 @@ public sealed class AlertBlockNode : ContainerBlockNode<MarkdownAlertBlock>
     /// <inheritdoc />
     protected override void CleanupCore(MarkdownRenderer? renderer)
     {
-        renderer?.UnwireTextBlockEvents(_titleBlock);
+        renderer?.UnwireTextBlockEvents(TitleBlock);
         _barNode = NodeId.None;
         _bodyNode = NodeId.None;
         _styledTheme = null;
@@ -883,8 +877,6 @@ public sealed class AlertBlockNode : ContainerBlockNode<MarkdownAlertBlock>
 /// <summary>Block node rendering ordered and unordered lists with marker alignment and task list support.</summary>
 public sealed class ListBlockNode : ContainerBlockNode<MarkdownList>
 {
-    private bool _ordered;
-    private int _startIndex = 1;
     private bool _styledListRoot;
 
     /// <summary>Creates a new <see cref="ListBlockNode"/>.</summary>
@@ -895,19 +887,19 @@ public sealed class ListBlockNode : ContainerBlockNode<MarkdownList>
     }
 
     /// <summary>True when ordered (<c>1. 2. 3.</c>); false for bulleted lists.</summary>
-    public bool Ordered => _ordered;
+    public bool Ordered { get; private set; }
 
     /// <summary>Starting sequence number for ordered lists.</summary>
-    public int StartIndex => _startIndex;
+    public int StartIndex { get; private set; } = 1;
 
     /// <inheritdoc />
     protected override NodeUpdateResult UpdateCore(MarkdownList syntax, MarkdownNodeUpdateContext context)
     {
-        var metaChanged = _ordered != syntax.Ordered || _startIndex != syntax.StartIndex;
-        _ordered = syntax.Ordered;
-        _startIndex = syntax.StartIndex;
-        Control.Classes.Set("md-list-ordered", _ordered);
-        Control.Classes.Set("md-list-unordered", !_ordered);
+        var metaChanged = Ordered != syntax.Ordered || StartIndex != syntax.StartIndex;
+        Ordered = syntax.Ordered;
+        StartIndex = syntax.StartIndex;
+        Control.Classes.Set("md-list-ordered", Ordered);
+        Control.Classes.Set("md-list-unordered", !Ordered);
 
         if (context.Arena is not null && (!_styledListRoot || context.ForceVisualSync))
         {
@@ -919,10 +911,10 @@ public sealed class ListBlockNode : ContainerBlockNode<MarkdownList>
         {
             if (Children[i] is ListItemBlockNode itemNode)
             {
-                var marker = _ordered
-                    ? FormatOrdinalMarker(_startIndex + i)
+                var marker = Ordered
+                    ? FormatOrdinalMarker(StartIndex + i)
                     : "•";
-                itemNode.SetMarker(marker, _ordered, context);
+                itemNode.SetMarker(marker, Ordered, context);
             }
         }
 
@@ -973,10 +965,7 @@ public sealed class ListBlockNode : ContainerBlockNode<MarkdownList>
 /// <summary>Block node rendering a single <see cref="MarkdownListItem"/> including optional interactive GFM task checkbox.</summary>
 public sealed class ListItemBlockNode : ContainerBlockNode<MarkdownListItem>
 {
-    private string _marker = "•";
     private bool _isOrdered;
-    private bool _isTask;
-    private bool _isChecked;
     private NodeId _markerNode = NodeId.None;
     private NodeId _contentNode = NodeId.None;
     private MarkdownRenderer? _boundRenderer;
@@ -996,18 +985,18 @@ public sealed class ListItemBlockNode : ContainerBlockNode<MarkdownListItem>
     }
 
     /// <summary>Rendered marker text (bullet, ordinal number, or task indicator).</summary>
-    public string Marker => _marker;
+    public string Marker { get; private set; } = "•";
 
     /// <summary>True when this list item is a GFM task item.</summary>
-    public bool IsTask => _isTask;
+    public bool IsTask { get; private set; }
 
     /// <summary>True when this task item is checked.</summary>
-    public bool IsChecked => _isChecked;
+    public bool IsChecked { get; private set; }
 
     internal void SetMarker(string marker, bool isOrdered, MarkdownNodeUpdateContext context)
     {
         _isOrdered = isOrdered;
-        _marker = _isTask ? (_isChecked ? "☑" : "☐") : marker;
+        Marker = IsTask ? (IsChecked ? "☑" : "☐") : marker;
         if (context.Arena is not null && !_markerNode.IsNone && context.Arena.IsAlive(_markerNode))
         {
             SyncMarkerVisualIfNeeded(context.Arena, context, force: context.ForceVisualSync);
@@ -1018,14 +1007,14 @@ public sealed class ListItemBlockNode : ContainerBlockNode<MarkdownListItem>
     protected override NodeUpdateResult UpdateCore(MarkdownListItem syntax, MarkdownNodeUpdateContext context)
     {
         _boundRenderer = context.Renderer;
-        var stateChanged = _isTask != syntax.IsTask || _isChecked != syntax.IsChecked;
-        _isTask = syntax.IsTask;
-        _isChecked = syntax.IsChecked;
-        Control.Classes.Set("md-task-item", _isTask);
-        Control.Classes.Set("md-task-checked", _isTask && _isChecked);
-        if (_isTask)
+        var stateChanged = IsTask != syntax.IsTask || IsChecked != syntax.IsChecked;
+        IsTask = syntax.IsTask;
+        IsChecked = syntax.IsChecked;
+        Control.Classes.Set("md-task-item", IsTask);
+        Control.Classes.Set("md-task-checked", IsTask && IsChecked);
+        if (IsTask)
         {
-            _marker = _isChecked ? "☑" : "☐";
+            Marker = IsChecked ? "☑" : "☐";
         }
 
         var created = EnsureStructure(context);
@@ -1092,9 +1081,9 @@ public sealed class ListItemBlockNode : ContainerBlockNode<MarkdownListItem>
     private void SyncSemantics(NodeArena arena)
     {
         if (Control.NodeId.IsNone || !arena.IsAlive(Control.NodeId)) return;
-        if (_isTask)
+        if (IsTask)
         {
-            SemanticsTree.SetSemantics(arena, Control.NodeId, role: SemanticsRole.CheckBox, isChecked: _isChecked);
+            SemanticsTree.SetSemantics(arena, Control.NodeId, role: SemanticsRole.CheckBox, isChecked: IsChecked);
         }
         else
         {
@@ -1104,28 +1093,28 @@ public sealed class ListItemBlockNode : ContainerBlockNode<MarkdownListItem>
 
     private void SyncMarkerVisualIfNeeded(NodeArena arena, MarkdownNodeUpdateContext context, bool force)
     {
-        var interactive = _isTask && context.Renderer.IsTaskCheckboxInteractive;
+        var interactive = IsTask && context.Renderer.IsTaskCheckboxInteractive;
         if (!force
             && ReferenceEquals(_appliedTheme, context.Theme)
             && _appliedOrdered == _isOrdered
-            && _appliedTask == _isTask
-            && _appliedChecked == _isChecked
+            && _appliedTask == IsTask
+            && _appliedChecked == IsChecked
             && _appliedInteractive == interactive
-            && string.Equals(_appliedMarker, _marker, StringComparison.Ordinal))
+            && string.Equals(_appliedMarker, Marker, StringComparison.Ordinal))
         {
             return;
         }
 
         _appliedTheme = context.Theme;
         _appliedOrdered = _isOrdered;
-        _appliedTask = _isTask;
-        _appliedChecked = _isChecked;
+        _appliedTask = IsTask;
+        _appliedChecked = IsChecked;
         _appliedInteractive = interactive;
-        _appliedMarker = _marker;
+        _appliedMarker = Marker;
 
         var baseSize = context.Theme.BaseFontSize > 0f ? context.Theme.BaseFontSize : 14f;
         var baseLineHeight = context.Theme.BaseLineHeight > 0f ? context.Theme.BaseLineHeight : 1.6f;
-        var isGeometricBullet = !_isOrdered && !_isTask;
+        var isGeometricBullet = !_isOrdered && !IsTask;
 
         SemanticsTree.SetSemantics(arena, _markerNode, isHidden: true);
 
@@ -1154,13 +1143,13 @@ public sealed class ListItemBlockNode : ContainerBlockNode<MarkdownListItem>
             return;
         }
 
-        arena.SetText(_markerNode, _marker);
+        arena.SetText(_markerNode, Marker);
         var decl = new StyleDeclaration
         {
             Width = _isOrdered ? 22f : 18f,
             FontSize = baseSize,
             LineHeight = baseLineHeight,
-            Color = _isTask && _isChecked ? context.Theme.CheckboxCheckedBackground : context.Theme.MutedForeground,
+            Color = IsTask && IsChecked ? context.Theme.CheckboxCheckedBackground : context.Theme.MutedForeground,
             TextAlign = _isOrdered ? CssTextAlign.Right : CssTextAlign.Center
         };
         if (interactive)
@@ -1199,7 +1188,7 @@ public sealed class ListItemBlockNode : ContainerBlockNode<MarkdownListItem>
 
     private void OnMarkerClicked(RoutedEvent e)
     {
-        if (!_isTask || e.PointerButton != 0 || _boundRenderer is null || !_boundRenderer.IsTaskCheckboxInteractive)
+        if (!IsTask || e.PointerButton != 0 || _boundRenderer is null || !_boundRenderer.IsTaskCheckboxInteractive)
         {
             return;
         }
@@ -1267,18 +1256,18 @@ public sealed class TableNode : BlockNode<MarkdownTable>
     private sealed class MountedTableRow
     {
         public NodeId RowNode = NodeId.None;
-        public readonly List<NodeId> CellBoxes = new(4);
+        public readonly List<NodeId> CellBoxes = [with(4)];
         public uint AppliedBgRgba = uint.MaxValue;
         public bool AppliedBottomBorder;
         public ColorRgba AppliedBorderColor;
     }
 
-    private readonly List<MarkdownTextBlock> _headerCells = new();
-    private readonly List<List<MarkdownTextBlock>> _rowCells = new();
-    private readonly List<InlineNodeCollectionHost> _inlineHosts = new();
-    private readonly List<MarkdownInlineElement> _inlineScratch = new();
+    private readonly List<MarkdownTextBlock> _headerCells = [];
+    private readonly List<List<MarkdownTextBlock>> _rowCells = [];
+    private readonly List<InlineNodeCollectionHost> _inlineHosts = [];
+    private readonly List<MarkdownInlineElement> _inlineScratch = [];
     private readonly MountedTableRow _mountedHeader = new();
-    private readonly List<MountedTableRow> _mountedBodyRows = new();
+    private readonly List<MountedTableRow> _mountedBodyRows = [];
     private MarkdownTable? _lastSyntax;
     private MarkdownTheme? _styledTableTheme;
 
@@ -1290,7 +1279,7 @@ public sealed class TableNode : BlockNode<MarkdownTable>
     }
 
     /// <summary>Column alignments applied to table headers and rows.</summary>
-    public IReadOnlyList<MarkdownTableAlignment> ColumnAlignments => _lastSyntax?.ColumnAlignments ?? ImmutableArray<MarkdownTableAlignment>.Empty;
+    public IReadOnlyList<MarkdownTableAlignment> ColumnAlignments => _lastSyntax?.ColumnAlignments ?? [];
 
     /// <summary>Header cell text blocks.</summary>
     public IReadOnlyList<MarkdownTextBlock> HeaderCells => _headerCells;
@@ -1376,7 +1365,7 @@ public sealed class TableNode : BlockNode<MarkdownTable>
         }
         while (_rowCells.Count < syntax.Rows.Count)
         {
-            _rowCells.Add(new List<MarkdownTextBlock>(syntax.Headers.Count));
+            _rowCells.Add([with(syntax.Headers.Count)]);
         }
 
         for (var r = 0; r < syntax.Rows.Count; r++)
@@ -1812,7 +1801,7 @@ public sealed class LiteralInlineNode : InlineNode<MarkdownText>
 public sealed class EmphasisInlineNode : InlineNode<MarkdownEmphasis>
 {
     private readonly InlineNodeCollectionHost _childHost = new();
-    private readonly List<MarkdownInlineElement> _buffer = new();
+    private readonly List<MarkdownInlineElement> _buffer = [];
     private readonly SpanInline _span = new() { IsItalic = true };
 
     /// <summary>Creates a new <see cref="EmphasisInlineNode"/>.</summary>
@@ -1839,7 +1828,7 @@ public sealed class EmphasisInlineNode : InlineNode<MarkdownEmphasis>
 public sealed class StrongInlineNode : InlineNode<MarkdownStrong>
 {
     private readonly InlineNodeCollectionHost _childHost = new();
-    private readonly List<MarkdownInlineElement> _buffer = new();
+    private readonly List<MarkdownInlineElement> _buffer = [];
     private readonly SpanInline _span = new() { IsBold = true };
 
     /// <summary>Creates a new <see cref="StrongInlineNode"/>.</summary>
@@ -1866,7 +1855,7 @@ public sealed class StrongInlineNode : InlineNode<MarkdownStrong>
 public sealed class StrikethroughInlineNode : InlineNode<MarkdownStrikethrough>
 {
     private readonly InlineNodeCollectionHost _childHost = new();
-    private readonly List<MarkdownInlineElement> _buffer = new();
+    private readonly List<MarkdownInlineElement> _buffer = [];
     private readonly SpanInline _span = new() { IsStrikethrough = true };
 
     /// <summary>Creates a new <see cref="StrikethroughInlineNode"/>.</summary>
@@ -1922,7 +1911,7 @@ public sealed class CodeInlineNode : InlineNode<MarkdownCodeSpan>
 public sealed class LinkInlineNode : InlineNode<MarkdownLink>
 {
     private readonly InlineNodeCollectionHost _childHost = new();
-    private readonly List<MarkdownInlineElement> _buffer = new();
+    private readonly List<MarkdownInlineElement> _buffer = [];
     private Link? _link;
     private string? _lastDestination;
     private string? _lastTitle;

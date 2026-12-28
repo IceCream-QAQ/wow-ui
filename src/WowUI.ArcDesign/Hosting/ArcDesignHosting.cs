@@ -50,20 +50,19 @@ public static class ArcDesignHostingExtensions
 /// <summary><see cref="IWowUIDesignSystem"/> integration for Arc Design.</summary>
 public sealed class ArcDesignSystem : IWowUIDesignSystem
 {
-    private readonly ArcConfigProvider _provider;
     private readonly ArcDesignOptions? _options;
 
     public ArcDesignSystem(ArcConfigProvider provider, ArcDesignOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        _provider = provider;
+        Provider = provider;
         _options = options;
     }
 
     public string Name => "Arc Design";
 
     /// <summary>Theme provider shared by the application.</summary>
-    public ArcConfigProvider Provider => _provider;
+    public ArcConfigProvider Provider { get; }
 
     public IDisposable? Attach(WowUIContext context)
     {
@@ -74,13 +73,13 @@ public sealed class ArcDesignSystem : IWowUIDesignSystem
         {
             context.Direction = explicitDirection == ArcDirection.Rtl ? LayoutDirection.Rtl : LayoutDirection.Ltr;
         }
-        var cfg = _provider.CurrentConfig;
+        var cfg = Provider.CurrentConfig;
         var resolvedLocale = _options?.Locale
             ?? (LocalizationAmbient.TryGet(context.Arena) is { } loc ? ArcLocale.FromCulture(loc.Culture) : ArcLocale.EnUS);
         var resolvedDirection = _options?.Direction
             ?? (context.Direction == LayoutDirection.Rtl ? ArcDirection.Rtl : ArcDirection.Ltr);
         var ambient = new ArcThemeContext(
-            _provider,
+            Provider,
             cfg.Density,
             cfg.CornerStyle,
             cfg.MotionLevel,
@@ -91,12 +90,12 @@ public sealed class ArcDesignSystem : IWowUIDesignSystem
         mountScope = ArcThemeContext.Push(context.Arena, ambient);
         subtreeScope = ArcThemeContext.RegisterSubtreeScope(context.Arena, context.Root, ambient);
 
-        var themeScheduler = (_provider.Theme as Signal<ResolvedTheme>)?.Scheduler ?? context.Scheduler;
+        var themeScheduler = (Provider.Theme as Signal<ResolvedTheme>)?.Scheduler ?? context.Scheduler;
         var initialized = false;
         var themeEffect = new ReactiveEffect(() =>
         {
-            _ = _provider.Theme.Value;
-            var latestCfg = _provider.CurrentConfig;
+            _ = Provider.Theme.Value;
+            var latestCfg = Provider.CurrentConfig;
             ambient.Density = latestCfg.Density;
             ambient.CornerStyle = latestCfg.CornerStyle;
             ambient.MotionLevel = latestCfg.MotionLevel;
@@ -125,12 +124,12 @@ public sealed class ArcDesignSystem : IWowUIDesignSystem
     public void ApplyTheme(WowUIContext context, WowComponent? rootComponent)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var theme = ReactiveScheduler.RunUntracked(() => _provider.Theme.Value);
+        var theme = ReactiveScheduler.RunUntracked(() => Provider.Theme.Value);
         var alias = theme.Alias;
-        var patch = _provider.GlobalTokenOverride;
+        var patch = Provider.GlobalTokenOverride;
         var arcToken = ArcGlobalToken.FromAlias(in alias, in patch);
         context.ActiveTheme = theme;
-        context.ActiveStyleCache = _provider.StyleCache;
+        context.ActiveStyleCache = Provider.StyleCache;
         context.Animations.ApplyThemeMotion(in theme);
         context.ClearColorRgba = arcToken.Background.Packed;
         context.Background = arcToken.Background;
@@ -138,20 +137,20 @@ public sealed class ArcDesignSystem : IWowUIDesignSystem
 
         if (_options?.EagerRegisterAllStyleSheets == true)
         {
-            ArcFullThemeRegistry.RegisterAllSheets(context.Arena, in theme, _provider.StyleCache, _provider);
+            ArcFullThemeRegistry.RegisterAllSheets(context.Arena, in theme, Provider.StyleCache, Provider);
         }
         else
         {
             var patchHash = patch.GetHash();
-            ArcStyleRegistryHelper.RegisterGlobal(context.Arena, in theme, _provider.StyleCache, ArcThemeProvider.StyleKey, in arcToken, patchHash, ArcThemeProvider.GenerateStyles);
-            ArcStyleRegistryHelper.RegisterGlobal(context.Arena, in theme, _provider.StyleCache, ArcIcon.StyleKey, in arcToken, patchHash, ArcIcon.GenerateStyles);
+            ArcStyleRegistryHelper.RegisterGlobal(context.Arena, in theme, Provider.StyleCache, ArcThemeProvider.StyleKey, in arcToken, patchHash, ArcThemeProvider.GenerateStyles);
+            ArcStyleRegistryHelper.RegisterGlobal(context.Arena, in theme, Provider.StyleCache, ArcIcon.StyleKey, in arcToken, patchHash, ArcIcon.GenerateStyles);
             StyleResolver.RefreshLazyScopedStyleSheets(context.Arena);
             ArcComponentBase.NotifyArenaThemeApplied(context.Arena, in theme);
         }
         if (rootComponent is IArcThemedComponent arc)
         {
-            arc.ApplyTheme(context.Arena, _provider);
+            arc.ApplyTheme(context.Arena, Provider);
         }
-        ThemeAmbient.Publish(context.Arena, in theme, _provider.StyleCache);
+        ThemeAmbient.Publish(context.Arena, in theme, Provider.StyleCache);
     }
 }

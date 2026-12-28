@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
@@ -116,7 +115,7 @@ internal static class GalleryOverlaySmokeRunner
                 Assert(false, $"ClickNode '{label}'", $"zero bounds {r.X:F1},{r.Y:F1} {r.Width:F1}x{r.Height:F1}");
                 return;
             }
-            ClickAt(r.X + r.Width * 0.5f, r.Y + r.Height * 0.5f, settleFrames);
+            ClickAt(r.X + (r.Width * 0.5f), r.Y + (r.Height * 0.5f), settleFrames);
         }
 
         void DragBetween(float x0, float y0, float x1, float y1)
@@ -352,7 +351,7 @@ internal static class GalleryOverlaySmokeRunner
         ClickNode(openModalBtn, "Open Modal #4");
         Assert(gallery.Modal.Open, "Modal reopens after ×");
         var darkBeforeBackdrop = gallery.ThemeMode;
-        ClickAt(modalRect.X + modalRect.Width * 0.5f, 80f); // above modal on dimmed backdrop
+        ClickAt(modalRect.X + (modalRect.Width * 0.5f), 80f); // above modal on dimmed backdrop
         Assert(!gallery.Modal.Open, "Modal closes when clicking backdrop above centered card");
         Assert(gallery.ThemeMode == darkBeforeBackdrop, "Modal backdrop click does not leak to page underneath");
         ClearToasts();
@@ -453,7 +452,7 @@ internal static class GalleryOverlaySmokeRunner
         // 1E. AntTooltip: Hover -> wait delay -> Open -> Click elsewhere does not block -> Move away -> Closes
         var tooltipBtn = FindByText(gallery.ShellNode, "Tooltip");
         var tooltipRect = OverlayPositioner.ComputeNodeViewportRect(arena, tooltipBtn);
-        MoveTo(tooltipRect.X + tooltipRect.Width * 0.5f, tooltipRect.Y + tooltipRect.Height * 0.5f);
+        MoveTo(tooltipRect.X + (tooltipRect.Width * 0.5f), tooltipRect.Y + (tooltipRect.Height * 0.5f));
         Thread.Sleep(140);
         RenderFrames(3);
         Assert(gallery.Tooltip!.Open, "Tooltip opens on real Win32 pointer hover after MouseEnterDelay");
@@ -613,7 +612,7 @@ internal static class GalleryOverlaySmokeRunner
             "AntDatePicker(ShowTime) highlights clicked hour cell");
         var dtMinRect = OverlayPositioner.ComputeNodeViewportRect(arena, dtMinCol);
         var dtMinBefore = LayoutStyleTable.GetScrollState(arena, dtMinCol).ScrollOffsetY;
-        WheelAt(dtMinRect.X + dtMinRect.Width * 0.5f, dtMinRect.Y + dtMinRect.Height * 0.5f, -2f);
+        WheelAt(dtMinRect.X + (dtMinRect.Width * 0.5f), dtMinRect.Y + (dtMinRect.Height * 0.5f), -2f);
         Assert(LayoutStyleTable.GetScrollState(arena, dtMinCol).ScrollOffsetY > dtMinBefore,
             "AntDatePicker(ShowTime) minute column scrolls on mouse wheel");
         var dtHeader = FindByDebugName(overlays.OverlayLayerRoot, "ant-date-time-header");
@@ -687,7 +686,7 @@ internal static class GalleryOverlaySmokeRunner
         var timeCol1 = FindByDebugName(overlays.OverlayLayerRoot, "ant-time-col", skip: 1);
         var minColRect = OverlayPositioner.ComputeNodeViewportRect(arena, timeCol1);
         var scrollBefore = LayoutStyleTable.GetScrollState(arena, timeCol1).ScrollOffsetY;
-        WheelAt(minColRect.X + minColRect.Width * 0.5f, minColRect.Y + minColRect.Height * 0.5f, -2f);
+        WheelAt(minColRect.X + (minColRect.Width * 0.5f), minColRect.Y + (minColRect.Height * 0.5f), -2f);
         var scrollAfter = LayoutStyleTable.GetScrollState(arena, timeCol1).ScrollOffsetY;
         Assert(scrollAfter > scrollBefore,
             "AntTimePicker minute column scrolls on mouse wheel",
@@ -750,7 +749,7 @@ internal static class GalleryOverlaySmokeRunner
         {
             var hr = OverlayPositioner.ComputeNodeViewportRect(arena, hueSliderNode);
             var colorBeforeDrag = gallery.ColorPicker.CurrentColor;
-            DragBetween(hr.X + 20f, hr.Y + hr.Height * 0.5f, hr.X + hr.Width * 0.78f, hr.Y + hr.Height * 0.5f);
+            DragBetween(hr.X + 20f, hr.Y + (hr.Height * 0.5f), hr.X + (hr.Width * 0.78f), hr.Y + (hr.Height * 0.5f));
             Assert(gallery.ColorPicker.CurrentColor != colorBeforeDrag,
                 "AntColorPicker hue slider drag changes CurrentColor",
                 $"before={colorBeforeDrag.ToHex()}, after={gallery.ColorPicker.CurrentColor.ToHex()}");

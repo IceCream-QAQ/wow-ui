@@ -1267,7 +1267,7 @@ public sealed class LanguageServerV2Tests
             {
                 if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
                 {
-                    contentLen = int.Parse(line.Substring("Content-Length:".Length).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+                    contentLen = int.Parse(line["Content-Length:".Length..].Trim(), System.Globalization.CultureInfo.InvariantCulture);
                 }
             }
             var bodyStart = headerEnd + 4;

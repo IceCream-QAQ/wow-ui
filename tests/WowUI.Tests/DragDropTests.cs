@@ -6,7 +6,6 @@ using WowUI.Browser;
 using WowUI.Compiler.Core;
 using WowUI.Core;
 using WowUI.Desktop;
-using WowUI.Layout;
 using WowUI.Platform.Abstractions;
 using WowUI.Platform.Desktop;
 using WowUI.Platform.Desktop.Linux;
@@ -337,10 +336,10 @@ public sealed class DragDropTests
         var tab3Box = session.Arena.GetBoxModel(tabNodes[2]).BorderBox;
 
         // 1. Drag tab 0 (p1) onto the right half of tab 2 (p3) to reorder p1 after p3.
-        window.SimulatePointerDown(tab1Box.X + tab1Box.Width * 0.5f, tab1Box.Y + tab1Box.Height * 0.5f);
-        window.SimulatePointerMove(tab3Box.X + tab3Box.Width * 0.8f, tab3Box.Y + tab3Box.Height * 0.5f);
+        window.SimulatePointerDown(tab1Box.X + (tab1Box.Width * 0.5f), tab1Box.Y + (tab1Box.Height * 0.5f));
+        window.SimulatePointerMove(tab3Box.X + (tab3Box.Width * 0.8f), tab3Box.Y + (tab3Box.Height * 0.5f));
         Assert.True(session.Input.DragDrop.IsDragging);
-        window.SimulatePointerUp(tab3Box.X + tab3Box.Width * 0.8f, tab3Box.Y + tab3Box.Height * 0.5f);
+        window.SimulatePointerUp(tab3Box.X + (tab3Box.Width * 0.8f), tab3Box.Y + (tab3Box.Height * 0.5f));
         session.RenderFrame(16.0);
 
         Assert.True(layoutChanges >= 1);
@@ -353,9 +352,9 @@ public sealed class DragDropTests
         var leftFirstTabBox = session.Arena.GetBoxModel(refreshedTabs[0]).BorderBox;
         var rightGroupBox = session.Arena.GetBoxModel(groupNodes[1]).BorderBox;
 
-        window.SimulatePointerDown(leftFirstTabBox.X + leftFirstTabBox.Width * 0.5f, leftFirstTabBox.Y + leftFirstTabBox.Height * 0.5f);
-        window.SimulatePointerMove(rightGroupBox.X + rightGroupBox.Width * 0.5f, rightGroupBox.Y + rightGroupBox.Height * 0.7f);
-        window.SimulatePointerUp(rightGroupBox.X + rightGroupBox.Width * 0.5f, rightGroupBox.Y + rightGroupBox.Height * 0.7f);
+        window.SimulatePointerDown(leftFirstTabBox.X + (leftFirstTabBox.Width * 0.5f), leftFirstTabBox.Y + (leftFirstTabBox.Height * 0.5f));
+        window.SimulatePointerMove(rightGroupBox.X + (rightGroupBox.Width * 0.5f), rightGroupBox.Y + (rightGroupBox.Height * 0.7f));
+        window.SimulatePointerUp(rightGroupBox.X + (rightGroupBox.Width * 0.5f), rightGroupBox.Y + (rightGroupBox.Height * 0.7f));
         session.RenderFrame(16.0);
 
         Assert.Equal(["p3", "p1"], dock.Groups![0].Panes!.Select(p => p.PaneId).ToArray());
@@ -472,9 +471,9 @@ public sealed class DragDropTests
         var h0 = session.Arena.GetBoxModel(headers[0]).BorderBox;
         var h2 = session.Arena.GetBoxModel(headers[2]).BorderBox;
 
-        window.SimulatePointerDown(h0.X + h0.Width * 0.5f, h0.Y + h0.Height * 0.5f);
-        window.SimulatePointerMove(h2.X + h2.Width * 0.5f, h2.Y + h2.Height * 0.5f);
-        window.SimulatePointerUp(h2.X + h2.Width * 0.5f, h2.Y + h2.Height * 0.5f);
+        window.SimulatePointerDown(h0.X + (h0.Width * 0.5f), h0.Y + (h0.Height * 0.5f));
+        window.SimulatePointerMove(h2.X + (h2.Width * 0.5f), h2.Y + (h2.Height * 0.5f));
+        window.SimulatePointerUp(h2.X + (h2.Width * 0.5f), h2.Y + (h2.Height * 0.5f));
         session.RenderFrame(16.0);
 
         Assert.Equal(1, colReorderCount);
@@ -486,9 +485,9 @@ public sealed class DragDropTests
         var r2Box = session.Arena.GetBoxModel(handles[2]).BorderBox;
         var r0Box = session.Arena.GetBoxModel(handles[0]).BorderBox;
 
-        window.SimulatePointerDown(r2Box.X + r2Box.Width * 0.5f, r2Box.Y + r2Box.Height * 0.5f);
-        window.SimulatePointerMove(r0Box.X + r0Box.Width * 0.5f, r0Box.Y + r0Box.Height * 0.5f);
-        window.SimulatePointerUp(r0Box.X + r0Box.Width * 0.5f, r0Box.Y + r0Box.Height * 0.5f);
+        window.SimulatePointerDown(r2Box.X + (r2Box.Width * 0.5f), r2Box.Y + (r2Box.Height * 0.5f));
+        window.SimulatePointerMove(r0Box.X + (r0Box.Width * 0.5f), r0Box.Y + (r0Box.Height * 0.5f));
+        window.SimulatePointerUp(r0Box.X + (r0Box.Width * 0.5f), r0Box.Y + (r0Box.Height * 0.5f));
         session.RenderFrame(16.0);
 
         Assert.Equal(1, rowReorderCount);
@@ -499,8 +498,8 @@ public sealed class DragDropTests
         var csvFile = new DroppedFile("C:/imports/team.csv", "team.csv", csvBytes.Length, "text/csv", csvBytes);
         var gridBox = session.Arena.GetBoxModel(grid.RootNode).BorderBox;
         var dropEffect = window.SimulateExternalDrop(
-            gridBox.X + gridBox.Width * 0.5f,
-            gridBox.Y + gridBox.Height * 0.5f,
+            gridBox.X + (gridBox.Width * 0.5f),
+            gridBox.Y + (gridBox.Height * 0.5f),
             DragDataTransfer.CreateExternalFiles([csvFile], DragDropEffect.Copy));
 
         Assert.Equal(DragDropEffect.Copy, dropEffect);

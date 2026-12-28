@@ -27,7 +27,7 @@ public sealed class AdmSelector : AdmComponentBase
     private IReadOnlyList<AdmSelectorOption> _options = EmptyOptions;
     private Signal<IReadOnlyList<AdmSelectorOption>>? _optionsSig;
 
-    private IReadOnlyList<string> _value = Array.Empty<string>();
+    private IReadOnlyList<string> _value = [];
     private Signal<IReadOnlyList<string>>? _valueSig;
 
     private bool _multiple;
@@ -63,7 +63,7 @@ public sealed class AdmSelector : AdmComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            var next = value ?? Array.Empty<string>();
+            var next = value ?? [];
             if (_valueSig is not null) _valueSig.Value = next;
             _value = next;
         }
@@ -147,7 +147,7 @@ public sealed class AdmSelector : AdmComponentBase
         if (Multiple)
         {
             var current = Value;
-            next = new List<string>(current.Count + 1);
+            next = [with(current.Count + 1)];
             for (var i = 0; i < current.Count; i++)
             {
                 if (!string.Equals(current[i], val, StringComparison.Ordinal))

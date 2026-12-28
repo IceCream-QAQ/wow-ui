@@ -13,20 +13,18 @@ namespace WowUI.AntDesign;
 public partial class AntAffix
 {
     private readonly ScopedState<bool> _affixed = new(false);
-    private NodeId _contentNode = NodeId.None;
-    private ScrollViewController? _targetScrollView;
     private bool _subscribedToScrollView;
 
     /// <summary>Optional <see cref="ScrollViewController"/> monitored for scroll updates.</summary>
     public ScrollViewController? TargetScrollView
     {
-        get => _targetScrollView;
+        get;
         set
         {
-            if (ReferenceEquals(_targetScrollView, value)) return;
+            if (ReferenceEquals(field, value)) return;
             DetachScrollView();
-            _targetScrollView = value;
-            if (IsMountedAlive && _targetScrollView is not null)
+            field = value;
+            if (IsMountedAlive && field is not null)
             {
                 AttachScrollView();
             }
@@ -35,25 +33,25 @@ public partial class AntAffix
 
     private void OnTargetScrolled(float _, float offsetY)
     {
-        var vpHeight = _targetScrollView?.Bounds.ViewportHeight ?? 0f;
-        var elemHeight = MountedArena is { } arena && !_contentNode.IsNone && arena.IsAlive(_contentNode)
-            ? arena.GetBoxModel(_contentNode).BorderBox.Height
+        var vpHeight = TargetScrollView?.Bounds.ViewportHeight ?? 0f;
+        var elemHeight = MountedArena is { } arena && !ContentNode.IsNone && arena.IsAlive(ContentNode)
+            ? arena.GetBoxModel(ContentNode).BorderBox.Height
             : 0f;
         UpdatePosition(offsetY, vpHeight, elemHeight);
     }
 
     private void AttachScrollView()
     {
-        if (_subscribedToScrollView || _targetScrollView is null) return;
-        _targetScrollView.Scrolled += OnTargetScrolled;
+        if (_subscribedToScrollView || TargetScrollView is null) return;
+        TargetScrollView.Scrolled += OnTargetScrolled;
         _subscribedToScrollView = true;
-        OnTargetScrolled(_targetScrollView.ScrollOffsetX, _targetScrollView.ScrollOffsetY);
+        OnTargetScrolled(TargetScrollView.ScrollOffsetX, TargetScrollView.ScrollOffsetY);
     }
 
     private void DetachScrollView()
     {
-        if (!_subscribedToScrollView || _targetScrollView is null) return;
-        _targetScrollView.Scrolled -= OnTargetScrolled;
+        if (!_subscribedToScrollView || TargetScrollView is null) return;
+        TargetScrollView.Scrolled -= OnTargetScrolled;
         _subscribedToScrollView = false;
     }
 
@@ -61,7 +59,7 @@ public partial class AntAffix
     public bool IsAffixed => _affixed.Value;
 
     /// <summary>Inner node whose CSS positioning switches between <c>Static</c> and <c>Fixed</c>.</summary>
-    public NodeId ContentNode => _contentNode;
+    public NodeId ContentNode { get; private set; } = NodeId.None;
 
     /// <summary>
     /// Evaluates whether the affix should engage or release for the given scroll offset and viewport height,
@@ -101,7 +99,7 @@ public partial class AntAffix
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
-        if (_targetScrollView is not null)
+        if (TargetScrollView is not null)
         {
             AttachScrollView();
         }
@@ -126,20 +124,20 @@ public partial class AntAffix
 
     private void ApplyAffixLayout(bool affixed)
     {
-        if (MountedArena is not { } arena || _contentNode.IsNone || !arena.IsAlive(_contentNode))
+        if (MountedArena is not { } arena || ContentNode.IsNone || !arena.IsAlive(ContentNode))
         {
             return;
         }
 
         var table = LayoutStyleTable.For(arena);
-        ref var ext = ref table.GetMut(arena, _contentNode);
+        ref var ext = ref table.GetMut(arena, ContentNode);
         if (affixed)
         {
             ext.Position = PositionType.Fixed;
             ext.ZIndex = 10;
             var containerTop = 0f;
             var containerBottomInset = 0f;
-            if (_targetScrollView is { } sv && !sv.ScrollNode.IsNone && arena.IsAlive(sv.ScrollNode))
+            if (TargetScrollView is { } sv && !sv.ScrollNode.IsNone && arena.IsAlive(sv.ScrollNode))
             {
                 var scrollRect = OverlayPositioner.ComputeNodeViewportRect(arena, sv.ScrollNode);
                 if (scrollRect.Height > 0f)
@@ -169,6 +167,6 @@ public partial class AntAffix
             ext.InsetTop = LayoutLength.Auto;
             ext.InsetBottom = LayoutLength.Auto;
         }
-        arena.MarkDirty(_contentNode, DirtyFlags.Layout);
+        arena.MarkDirty(ContentNode, DirtyFlags.Layout);
     }
 }

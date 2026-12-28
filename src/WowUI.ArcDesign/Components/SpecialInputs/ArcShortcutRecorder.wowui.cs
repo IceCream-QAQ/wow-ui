@@ -13,10 +13,8 @@ public partial class ArcShortcutRecorder : IArcFormStatusTarget, IArcFormDisable
 {
     private readonly record struct KeyCapItem(string Key, string Label);
 
-    private NodeId _boxNode = NodeId.None;
-
     /// <summary>Focusable container node listening for keyboard shortcut capture events.</summary>
-    public NodeId BoxNode => _boxNode;
+    public NodeId BoxNode { get; private set; } = NodeId.None;
 
     /// <summary>Parsed <see cref="KeyGesture"/> matching <see cref="Shortcut"/>, or <see langword="null"/> when empty/unparsed.</summary>
     public KeyGesture? CapturedGesture => KeyGesture.TryParse(Shortcut, out var g) ? g : null;
@@ -31,9 +29,9 @@ public partial class ArcShortcutRecorder : IArcFormStatusTarget, IArcFormDisable
         get
         {
             var raw = Shortcut;
-            if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<KeyCapItem>();
+            if (string.IsNullOrWhiteSpace(raw)) return [];
             var parts = raw.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (parts.Length == 0) return Array.Empty<KeyCapItem>();
+            if (parts.Length == 0) return [];
             var items = new KeyCapItem[parts.Length];
             for (var i = 0; i < parts.Length; i++)
             {
@@ -145,7 +143,7 @@ public partial class ArcShortcutRecorder : IArcFormStatusTarget, IArcFormDisable
 
         if (!Recording)
         {
-            if (key == VirtualKey.Enter || key == VirtualKey.Space)
+            if (key is VirtualKey.Enter or VirtualKey.Space)
             {
                 evt.PreventDefault();
                 StartRecording();

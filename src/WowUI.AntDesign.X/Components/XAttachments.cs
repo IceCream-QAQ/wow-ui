@@ -34,7 +34,7 @@ public sealed class XAttachments : XDeclarativeComponentBase
     public XAttachments(ReactiveScheduler? scheduler = null)
     {
         var sched = scheduler ?? ReactiveScheduler.Current;
-        _items = new Signal<IReadOnlyList<XAttachmentItem>>(Array.Empty<XAttachmentItem>(), sched);
+        _items = new Signal<IReadOnlyList<XAttachmentItem>>([], sched);
         _overflow = new Signal<XAttachmentOverflow>(XAttachmentOverflow.Wrap, sched);
         _disabled = new Signal<bool>(false, sched);
         _placeholderTitle = new Signal<string?>(null, sched);
@@ -48,7 +48,7 @@ public sealed class XAttachments : XDeclarativeComponentBase
     public IReadOnlyList<XAttachmentItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<XAttachmentItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Layout overflow strategy (<see cref="XAttachmentOverflow.Wrap"/>, <see cref="XAttachmentOverflow.ScrollX"/>, or <see cref="XAttachmentOverflow.ScrollY"/>).</summary>

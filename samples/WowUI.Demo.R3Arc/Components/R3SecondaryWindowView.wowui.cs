@@ -18,7 +18,6 @@ namespace WowUI.Demo.R3Arc.Components;
 public partial class R3SecondaryWindowView
 {
     private readonly R3LabViewModel _vm;
-    private readonly WowUiR3FrameProvider _frameProvider;
     private Signal<bool>? _tickingSignal;
     private Signal<long>? _frameCountSignal;
     private Signal<int>? _workItemsSignal;
@@ -34,22 +33,22 @@ public partial class R3SecondaryWindowView
     {
         Config = config;
         _vm = viewModel;
-        _frameProvider = frameProvider;
+        FrameProvider = frameProvider;
     }
 
-    public WowUiR3FrameProvider FrameProvider => _frameProvider;
+    public WowUiR3FrameProvider FrameProvider { get; }
 
     private bool IsTicking => _tickingSignal?.Value ?? true;
-    private string FrameCountText => string.Create(CultureInfo.InvariantCulture, $"#{_frameCountSignal?.Value ?? _frameProvider.GetFrameCount()}");
-    private string WorkItemsDeltaText => string.Create(CultureInfo.InvariantCulture, $"{_workItemsSignal?.Value ?? _frameProvider.ActiveWorkItemCount} items");
+    private string FrameCountText => string.Create(CultureInfo.InvariantCulture, $"#{_frameCountSignal?.Value ?? FrameProvider.GetFrameCount()}");
+    private string WorkItemsDeltaText => string.Create(CultureInfo.InvariantCulture, $"{_workItemsSignal?.Value ?? FrameProvider.ActiveWorkItemCount} items");
     private string LocalTicksText => (_localTicksSignal?.Value ?? 0).ToString(CultureInfo.InvariantCulture);
-    private string FrameBadgeText => (_workItemsSignal?.Value ?? _frameProvider.ActiveWorkItemCount) > 0
+    private string FrameBadgeText => (_workItemsSignal?.Value ?? FrameProvider.ActiveWorkItemCount) > 0
         ? string.Create(CultureInfo.InvariantCulture, $"Frame #{_frameCountSignal?.Value ?? 0} · Active")
         : string.Create(CultureInfo.InvariantCulture, $"Frame #{_frameCountSignal?.Value ?? 0} · Idle");
 
     private string IsolationDetailText => string.Create(
         CultureInfo.InvariantCulture,
-        $"Provider=0x{RuntimeHelpers.GetHashCode(_frameProvider):X} | Scheduler=0x{RuntimeHelpers.GetHashCode(_frameProvider.Scheduler):X}");
+        $"Provider=0x{RuntimeHelpers.GetHashCode(FrameProvider):X} | Scheduler=0x{RuntimeHelpers.GetHashCode(FrameProvider.Scheduler):X}");
 
     private string LastBusMessageText => $"SharedBus -> {_lastBusSignal?.Value ?? "Listening for main-window events..."}";
 
@@ -61,7 +60,7 @@ public partial class R3SecondaryWindowView
     public void BroadcastToMain()
     {
         var n = Interlocked.Increment(ref _sentCount);
-        _vm.PublishBusEvent($"[{WindowLabel}] Ping #{n} @ LocalFrame #{_frameProvider.GetFrameCount()}");
+        _vm.PublishBusEvent($"[{WindowLabel}] Ping #{n} @ LocalFrame #{FrameProvider.GetFrameCount()}");
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -69,8 +68,8 @@ public partial class R3SecondaryWindowView
         AttachArena(ctx.Arena);
         var scheduler = ReactiveScheduler.Current;
         _tickingSignal = new Signal<bool>(true, scheduler);
-        _frameCountSignal = new Signal<long>(_frameProvider.GetFrameCount(), scheduler);
-        _workItemsSignal = new Signal<int>(_frameProvider.ActiveWorkItemCount, scheduler);
+        _frameCountSignal = new Signal<long>(FrameProvider.GetFrameCount(), scheduler);
+        _workItemsSignal = new Signal<int>(FrameProvider.ActiveWorkItemCount, scheduler);
         _localTicksSignal = new Signal<int>(0, scheduler);
 
         _lastBusSignal = this.UseObservable(_vm.SharedBus, "Listening for main-window events...", scheduler);
@@ -116,7 +115,7 @@ public partial class R3SecondaryWindowView
         }
 
         var bag = new DisposableBag();
-        _frameProvider.IntervalFrame(5)
+        FrameProvider.IntervalFrame(5)
             .SubscribeWith(_ =>
             {
                 if (_localTicksSignal is not null) _localTicksSignal.Value = _localTicksSignal.Peek() + 1;
@@ -129,7 +128,7 @@ public partial class R3SecondaryWindowView
 
     private void RefreshStats()
     {
-        if (_frameCountSignal is not null) _frameCountSignal.Value = _frameProvider.GetFrameCount();
-        if (_workItemsSignal is not null) _workItemsSignal.Value = _frameProvider.ActiveWorkItemCount;
+        if (_frameCountSignal is not null) _frameCountSignal.Value = FrameProvider.GetFrameCount();
+        if (_workItemsSignal is not null) _workItemsSignal.Value = FrameProvider.ActiveWorkItemCount;
     }
 }

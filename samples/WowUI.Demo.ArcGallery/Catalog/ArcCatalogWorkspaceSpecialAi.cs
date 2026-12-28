@@ -1,6 +1,4 @@
 using WowUI.ArcDesign;
-using WowUI.Core;
-using WowUI.Style;
 
 namespace WowUI.Demo.ArcGallery;
 

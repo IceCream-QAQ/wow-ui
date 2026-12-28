@@ -29,12 +29,11 @@ public partial class ArcSunburst
     private readonly ArcScopedState<int> _hoveredWedge = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private readonly List<SunburstWedgeHit> _wedgeHits = new(24);
-    private NodeId _canvasNode = NodeId.None;
+    private readonly List<SunburstWedgeHit> _wedgeHits = [with(24)];
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Focused top-level branch index, or <c>-1</c> when showing the full root hierarchy.</summary>
     public int FocusedBranchIndex => _focusedBranch.Value;
@@ -93,7 +92,7 @@ public partial class ArcSunburst
         {
             _ = _themeRevision.Value;
             var root = Root;
-            if (root is null) return Array.Empty<ArcChartLegendItem>();
+            if (root is null) return [];
 
             var token = ResolveCurrentChartToken();
             var focused = _focusedBranch.Value;
@@ -152,7 +151,7 @@ public partial class ArcSunburst
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -235,7 +234,7 @@ public partial class ArcSunburst
         var cy = size * 0.5f;
         var dx = lx - cx;
         var dy = ly - cy;
-        var dist = MathF.Sqrt(dx * dx + dy * dy);
+        var dist = MathF.Sqrt((dx * dx) + (dy * dy));
         var deg = ArcChartHoverTooltipHost.NormalizePolarDegreesFromTop(dx, dy);
 
         for (var i = _wedgeHits.Count - 1; i >= 0; i--)
@@ -251,7 +250,7 @@ public partial class ArcSunburst
 
     private void HandleStagePointerDown(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             return;
         }
@@ -264,10 +263,10 @@ public partial class ArcSunburst
         else
         {
             var size = ResolvedSize;
-            var dx = lx - size * 0.5f;
-            var dy = ly - size * 0.5f;
+            var dx = lx - (size * 0.5f);
+            var dy = ly - (size * 0.5f);
             var holeR = MathF.Max(12f, MathF.Max(20f, size * 0.46f) * 0.32f);
-            if (dx * dx + dy * dy <= holeR * holeR)
+            if ((dx * dx) + (dy * dy) <= holeR * holeR)
             {
                 FocusBranch(-1);
             }
@@ -282,7 +281,7 @@ public partial class ArcSunburst
             HandleStagePointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             HandleStagePointerLeave();
             return;
@@ -307,10 +306,10 @@ public partial class ArcSunburst
         }
 
         var size = ResolvedSize;
-        var dx = lx - size * 0.5f;
-        var dy = ly - size * 0.5f;
+        var dx = lx - (size * 0.5f);
+        var dy = ly - (size * 0.5f);
         var holeR = MathF.Max(12f, MathF.Max(20f, size * 0.46f) * 0.32f);
-        if (dx * dx + dy * dy <= holeR * holeR)
+        if ((dx * dx) + (dy * dy) <= holeR * holeR)
         {
             if (_hoveredWedge.Peek() != -1) _hoveredWedge.Value = -1;
             var info = new ArcChartTooltipInfo(
@@ -337,7 +336,7 @@ public partial class ArcSunburst
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var size = ResolvedSize;
         var token = ResolveCurrentChartToken();
@@ -364,7 +363,7 @@ public partial class ArcSunburst
                 {
                     var ringCount = Math.Max(1, ComputeMaxDepth(root, 0));
                     var ringGap = ringCount > 1 ? 2f : 0f;
-                    var ringThickness = MathF.Max(4f, (outerR - holeR - ringGap * (ringCount - 1)) / ringCount);
+                    var ringThickness = MathF.Max(4f, (outerR - holeR - (ringGap * (ringCount - 1))) / ringCount);
                     var focused = _focusedBranch.Value;
                     var hasFocus = focused >= 0 && focused < topChildren.Count;
 
@@ -393,7 +392,7 @@ public partial class ArcSunburst
                 else
                 {
                     var thickness = MathF.Max(4f, outerR - holeR);
-                    var midR = holeR + thickness * 0.5f;
+                    var midR = holeR + (thickness * 0.5f);
                     var arcPath = VectorPath.CreateCircleArc(cx, cy, midR, -90f, 360f);
                     var color = root.Color ?? token.ResolveSeriesColor(0);
                     _wedgeHits.Add(new SunburstWedgeHit(root.Label, root.Label, 1, 0, holeR, outerR, -90f, 270f, total, color));
@@ -402,7 +401,7 @@ public partial class ArcSunburst
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static void EmitChildrenRings(
@@ -436,8 +435,8 @@ public partial class ArcSunburst
         }
         if (sum <= 1e-9) return;
 
-        var ringInner = holeR + (depth - 1) * (ringThickness + ringGap);
-        var midR = ringInner + ringThickness * 0.5f;
+        var ringInner = holeR + ((depth - 1) * (ringThickness + ringGap));
+        var midR = ringInner + (ringThickness * 0.5f);
         var angGap = children.Count > 1 ? 1.2f : 0f;
         var cursorDeg = startDeg;
 
@@ -450,7 +449,7 @@ public partial class ArcSunburst
             var branchIdx = depth == 1 ? i : topBranchIndex;
             var rawSweep = (float)(val / sum * sweepDeg);
             var effGap = rawSweep > angGap * 2.5f ? angGap : 0f;
-            var drawStart = cursorDeg + effGap * 0.5f;
+            var drawStart = cursorDeg + (effGap * 0.5f);
             var drawSweep = MathF.Max(0.4f, rawSweep - effGap);
             var wedgeStart = cursorDeg;
             var wedgeEnd = cursorDeg + rawSweep;
@@ -464,7 +463,7 @@ public partial class ArcSunburst
             var thisWedgeIdx = hits.Count;
             hits.Add(new SunburstWedgeHit(child.Label, fullPath, depth, branchIdx, ringInner, ringInner + ringThickness, wedgeStart, wedgeEnd, val, baseColor));
 
-            var depthAlpha = Math.Clamp(1.0 - (depth - 1) * 0.16, 0.42, 1.0);
+            var depthAlpha = Math.Clamp(1.0 - ((depth - 1) * 0.16), 0.42, 1.0);
             var isHovered = thisWedgeIdx == hoveredWedgeIndex;
             var isFocused = (focusedBranch < 0 || branchIdx == focusedBranch) && (hoveredWedgeIndex < 0 || isHovered);
             var finalOpacity = isHovered ? 1f : (float)(isFocused ? depthAlpha : depthAlpha * 0.34);

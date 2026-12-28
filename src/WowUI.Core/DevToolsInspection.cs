@@ -135,7 +135,7 @@ public static class DevToolsInspectionHelpers
             var created = new System.Runtime.CompilerServices.ConditionalWeakTable<object, HashSet<string>>();
             table = Interlocked.CompareExchange(ref s_modified, created, null) ?? created;
         }
-        table.GetValue(component, static _ => new HashSet<string>(StringComparer.Ordinal)).Add(propertyName);
+        table.GetValue(component, static _ => [with(StringComparer.Ordinal)]).Add(propertyName);
     }
 
     /// <summary>Returns <see langword="true"/> when <paramref name="trimmed"/> represents a null literal.</summary>

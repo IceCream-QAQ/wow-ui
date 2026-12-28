@@ -34,7 +34,7 @@
           <ArcIcon Name={ArcIconName.ChevronDown} Size={12f} />
         </button>
         <div class="arc-phone-sep" />
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="arc-phone-control"
                class:arc-phone-placeholder={IsShowingPlaceholder}
                state:disabled={Disabled}

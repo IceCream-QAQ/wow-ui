@@ -115,8 +115,8 @@ public sealed class VisualRegressionTests
     {
         const int pixelOffset = 54;
         var height = Math.Abs(signedHeight);
-        var stride = ((width * bits + 31) / 32) * 4;
-        var bmp = new byte[pixelOffset + stride * height];
+        var stride = (((width * bits) + 31) / 32) * 4;
+        var bmp = new byte[pixelOffset + (stride * height)];
         using var stream = new MemoryStream(bmp);
         using var writer = new BinaryWriter(stream);
         writer.Write((byte)'B');
@@ -133,7 +133,7 @@ public sealed class VisualRegressionTests
         writer.Write(stride * height);
         for (var row = 0; row < height; row++)
         {
-            stream.Position = pixelOffset + row * stride;
+            stream.Position = pixelOffset + (row * stride);
             var y = signedHeight < 0 ? row : height - 1 - row;
             foreach (var rgb in colors.Slice(y * width, width))
             {

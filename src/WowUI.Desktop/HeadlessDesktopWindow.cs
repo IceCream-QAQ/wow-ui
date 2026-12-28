@@ -9,38 +9,23 @@ namespace WowUI.Desktop;
 /// Window-less <see cref="INativeDesktopWindow"/> used by <see cref="WowUIDesktopOptions.Headless"/> runs and unit tests.
 /// <c>Simulate*</c> methods raise the same input events a native window would.
 /// </summary>
-public sealed class HeadlessDesktopWindow : INativeDesktopWindow
+public sealed class HeadlessDesktopWindow(int logicalWidth = 1280, int logicalHeight = 800, float scaleFactor = 1f, WindowCreateOptions? options = null) : INativeDesktopWindow
 {
-    private readonly bool _activateOnShow;
-    private float _windowOpacity = 1f;
-    private bool _isActive;
-    private bool _isVisible;
-
-    public HeadlessDesktopWindow(int logicalWidth = 1280, int logicalHeight = 800, float scaleFactor = 1f, WindowCreateOptions? options = null)
-    {
-        ScaleFactor = scaleFactor;
-        PhysicalWidth = (int)MathF.Round(logicalWidth * scaleFactor);
-        PhysicalHeight = (int)MathF.Round(logicalHeight * scaleFactor);
-        UiThreadId = Environment.CurrentManagedThreadId;
-        OwnerWindowHandle = options?.OwnerWindowHandle ?? 0;
-        IsModal = options?.IsModal == true;
-        ChromeMode = options?.ChromeMode ?? WindowChromeMode.System;
-        _activateOnShow = options?.ActivateOnShow ?? true;
-        _isVisible = options?.DeferShow != true;
-    }
+    private readonly bool _activateOnShow = options?.ActivateOnShow ?? true;
+    private bool _isVisible = options?.DeferShow != true;
 
     /// <summary>Native handle of the owning parent window when opened as a child/modal window.</summary>
-    public nint OwnerWindowHandle { get; }
+    public nint OwnerWindowHandle { get; } = options?.OwnerWindowHandle ?? 0;
 
     /// <summary>True when opened as a modal child window blocking input to its owner.</summary>
-    public bool IsModal { get; }
+    public bool IsModal { get; } = options?.IsModal == true;
 
     public TargetPlatformKind Platform => OperatingSystem.IsMacOS() ? TargetPlatformKind.MacOS
         : OperatingSystem.IsLinux() ? TargetPlatformKind.Linux
         : TargetPlatformKind.Windows;
-    public WindowChromeMode ChromeMode { get; }
+    public WindowChromeMode ChromeMode { get; } = options?.ChromeMode ?? WindowChromeMode.System;
     public WindowVisualState WindowState { get; private set; } = WindowVisualState.Normal;
-    public bool IsActive => _isActive;
+    public bool IsActive { get; private set; }
     public bool IsVisible => !IsDisposed && !IsClosing && _isVisible;
     public bool SupportsActivation { get; set; } = true;
     /// <summary>
@@ -49,15 +34,15 @@ public sealed class HeadlessDesktopWindow : INativeDesktopWindow
     /// </summary>
     public bool IsHostProcessInForeground { get; set; } = true;
     public bool SupportsWindowOpacity { get; set; }
-    public float WindowOpacity => _windowOpacity;
+    public float WindowOpacity { get; private set; } = 1f;
     public bool UsesNativeTrafficLights => false;
     public float NativeTitleBarHeight => 0f;
     public Func<LayoutRect?>? MaximizeButtonRectProvider { get; set; }
     public nint NativeWindowHandle => 0;
-    public int UiThreadId { get; }
-    public int PhysicalWidth { get; private set; }
-    public int PhysicalHeight { get; private set; }
-    public float ScaleFactor { get; private set; }
+    public int UiThreadId { get; } = Environment.CurrentManagedThreadId;
+    public int PhysicalWidth { get; private set; } = (int)MathF.Round(logicalWidth * scaleFactor);
+    public int PhysicalHeight { get; private set; } = (int)MathF.Round(logicalHeight * scaleFactor);
+    public float ScaleFactor { get; private set; } = scaleFactor;
     public float LogicalWidth => PhysicalWidth / ScaleFactor;
     public float LogicalHeight => PhysicalHeight / ScaleFactor;
     public bool IsMinimized => WindowState == WindowVisualState.Minimized;
@@ -234,8 +219,8 @@ public sealed class HeadlessDesktopWindow : INativeDesktopWindow
         {
             return;
         }
-        if (_isActive == active) return;
-        _isActive = active;
+        if (IsActive == active) return;
+        IsActive = active;
         ActivatedChanged?.Invoke(active);
     }
 
@@ -284,9 +269,9 @@ public sealed class HeadlessDesktopWindow : INativeDesktopWindow
             return false;
         }
 
-        if (MathF.Abs(_windowOpacity - normalized) > 1e-6f)
+        if (MathF.Abs(WindowOpacity - normalized) > 1e-6f)
         {
-            _windowOpacity = normalized;
+            WindowOpacity = normalized;
             WindowOpacityChanged?.Invoke(normalized);
         }
 
@@ -299,9 +284,9 @@ public sealed class HeadlessDesktopWindow : INativeDesktopWindow
         IsDisposed = true;
         IsClosing = true;
         Destroying?.Invoke();
-        if (_isActive)
+        if (IsActive)
         {
-            _isActive = false;
+            IsActive = false;
             ActivatedChanged?.Invoke(false);
         }
     }

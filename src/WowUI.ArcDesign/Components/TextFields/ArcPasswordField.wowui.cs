@@ -13,37 +13,24 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTarget
 {
-    private readonly TextEditModel _editModel = new(isMultiline: false);
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
-    private ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private NodeId _inputNode = NodeId.None;
-    private NodeId _toggleNode = NodeId.None;
     private bool _suppressModelSync;
 
     /// <summary>Underlying grapheme-safe text editing model.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: false);
 
     /// <summary>Clipboard integration used by editing shortcuts.</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+    public IClipboard Clipboard { get; set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard; } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Text measurer for caret positioning.</summary>
-    public ITextMeasurer TextMeasurer
-    {
-        get => _textMeasurer;
-        set => _textMeasurer = value ?? EstimatedTextMeasurer.Instance;
-    }
+    public ITextMeasurer TextMeasurer { get; set => field = value ?? EstimatedTextMeasurer.Instance; } = EstimatedTextMeasurer.Instance;
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Built-in show/hide password toggle <see cref="ElementTag.Button"/> node.</summary>
-    public NodeId ToggleNode => _toggleNode;
+    public NodeId ToggleNode { get; private set; } = NodeId.None;
 
     /// <summary>Resolved tooltip text for the show/hide password toggle button based on <see cref="Visible"/>.</summary>
     public string? EffectiveToggleTooltip
@@ -75,7 +62,7 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
         get
         {
             _ = _editVersion.Value;
-            var raw = _editModel.IsComposing ? _editModel.DisplayText : (Value ?? string.Empty);
+            var raw = EditModel.IsComposing ? EditModel.DisplayText : (Value ?? string.Empty);
             return string.IsNullOrEmpty(raw) && !string.IsNullOrEmpty(Placeholder);
         }
     }
@@ -86,7 +73,7 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
         get
         {
             _ = _editVersion.Value;
-            var raw = _editModel.IsComposing ? _editModel.DisplayText : (Value ?? string.Empty);
+            var raw = EditModel.IsComposing ? EditModel.DisplayText : (Value ?? string.Empty);
             if (raw.Length == 0) return Placeholder ?? string.Empty;
             return Visible ? raw : new string('•', ArcTextEditHelper.CountGraphemes(raw));
         }
@@ -125,7 +112,7 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var inputNode = _inputNode;
+        var inputNode = InputNode;
         var scheduler = ReactiveScheduler.Current;
 
         if (!inputNode.IsNone)
@@ -133,7 +120,7 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
             void OnModelTextChanged()
             {
                 if (_suppressModelSync) return;
-                var next = _editModel.Text;
+                var next = EditModel.Text;
                 Value = next;
                 _editVersion.Value = _editVersion.Peek() + 1;
                 OnChange?.Invoke(next);
@@ -147,7 +134,7 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
                     ArcTextEditHelper.SyncCaretState(
                         arena,
                         inputNode,
-                        _editModel,
+                        EditModel,
                         IsShowingPlaceholder,
                         ReadOnly,
                         maskAsBullets: !Visible,
@@ -155,9 +142,9 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
                 }
             }
 
-            _editModel.TextChanged += OnModelTextChanged;
-            _editModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
-            _editModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
+            EditModel.TextChanged += OnModelTextChanged;
+            EditModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
+            EditModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
 
             disposables.Add(new ReactiveEffect(() =>
             {
@@ -165,7 +152,7 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
                 var isVisible = Visible;
                 _ = ReadOnly;
                 _ = Disabled;
-                if (!_editModel.IsComposing) SyncModelFromValue();
+                if (!EditModel.IsComposing) SyncModelFromValue();
                 var showingPlaceholder = IsShowingPlaceholder;
                 var display = DisplayText;
                 if (arena.IsAlive(inputNode))
@@ -174,7 +161,7 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
                     ArcTextEditHelper.SyncCaretState(
                         arena,
                         inputNode,
-                        _editModel,
+                        EditModel,
                         showingPlaceholder,
                         ReadOnly,
                         maskAsBullets: !isVisible,
@@ -185,9 +172,9 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
 
             disposables.Add(new ActionDisposable(() =>
             {
-                _editModel.TextChanged -= OnModelTextChanged;
-                _editModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
-                _editModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
+                EditModel.TextChanged -= OnModelTextChanged;
+                EditModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
+                EditModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
                 TextInputStateTable.TryGetFor(arena)?.Clear(arena, inputNode);
             }));
         }
@@ -218,19 +205,19 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
 
     protected override void SyncSemantics(NodeArena arena, NodeId rootNode)
     {
-        if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (!InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            SyncInputSemantics(arena, _inputNode);
+            SyncInputSemantics(arena, InputNode);
         }
         SyncToggleSemantics(arena);
     }
 
     private void SyncToggleSemantics(NodeArena arena)
     {
-        if (_toggleNode.IsNone || !arena.IsAlive(_toggleNode)) return;
+        if (ToggleNode.IsNone || !arena.IsAlive(ToggleNode)) return;
         SemanticsTree.SetSemantics(
             arena,
-            _toggleNode,
+            ToggleNode,
             role: SemanticsRole.Button,
             name: EffectiveToggleAriaLabel,
             isEnabled: !Disabled,
@@ -254,14 +241,14 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
 
     private void SyncModelFromValue()
     {
-        _editModel.IsReadOnly = Disabled || ReadOnly;
+        EditModel.IsReadOnly = Disabled || ReadOnly;
         var target = Value ?? string.Empty;
-        if (string.Equals(_editModel.Text, target, StringComparison.Ordinal)) return;
+        if (string.Equals(EditModel.Text, target, StringComparison.Ordinal)) return;
 
         _suppressModelSync = true;
         try
         {
-            _editModel.SetText(target);
+            EditModel.SetText(target);
         }
         finally
         {
@@ -274,27 +261,27 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
         if (Disabled) return;
         SyncModelFromValue();
         _focused.Value = true;
-        if (MountedArena is { } arena && !_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (MountedArena is { } arena && !InputNode.IsNone && arena.IsAlive(InputNode))
         {
             ArcTextEditHelper.SyncCaretState(
                 arena,
-                _inputNode,
-                _editModel,
+                InputNode,
+                EditModel,
                 IsShowingPlaceholder,
                 ReadOnly,
                 maskAsBullets: !Visible,
                 forceActivityBump: true);
-            SyncInputSemantics(arena, _inputNode);
+            SyncInputSemantics(arena, InputNode);
         }
     }
 
     private void HandleBlur()
     {
         _focused.Value = false;
-        _editModel.EndComposition();
-        if (MountedArena is { } arena && !_inputNode.IsNone && arena.IsAlive(_inputNode))
+        EditModel.EndComposition();
+        if (MountedArena is { } arena && !InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            SyncInputSemantics(arena, _inputNode);
+            SyncInputSemantics(arena, InputNode);
         }
     }
 
@@ -302,7 +289,7 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
     {
         if (Disabled || ReadOnly || string.IsNullOrEmpty(evt.Text)) return;
         SyncModelFromValue();
-        if (_editModel.HandleTextInput(evt.Text))
+        if (EditModel.HandleTextInput(evt.Text))
         {
             evt.PreventDefault();
         }
@@ -316,11 +303,11 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
         if (key == VirtualKey.Enter && (evt.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == 0)
         {
             evt.PreventDefault();
-            OnSubmit?.Invoke(_editModel.Text);
+            OnSubmit?.Invoke(EditModel.Text);
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -328,12 +315,12 @@ public partial class ArcPasswordField : IArcFormStatusTarget, IArcFormDisabledTa
 
     private void HandlePointerDown(RoutedEvent evt)
     {
-        if (Disabled || MountedArena is not { } arena || _inputNode.IsNone) return;
+        if (Disabled || MountedArena is not { } arena || InputNode.IsNone) return;
         ArcTextEditHelper.MoveCaretFromPointer(
             arena,
-            _inputNode,
-            _editModel,
-            _textMeasurer,
+            InputNode,
+            EditModel,
+            TextMeasurer,
             evt,
             IsShowingPlaceholder,
             ReadOnly,

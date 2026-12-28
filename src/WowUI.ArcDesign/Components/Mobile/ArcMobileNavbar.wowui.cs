@@ -11,14 +11,11 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcMobileNavbar
 {
-    private NodeId _backButtonNode = NodeId.None;
-    private NodeId _trailingButtonNode = NodeId.None;
-
     /// <summary>Back navigation button node when <see cref="ShowBack"/> is true, or <see cref="NodeId.None"/>.</summary>
-    public NodeId BackButtonNode => _backButtonNode;
+    public NodeId BackButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Trailing action button node when <see cref="TrailingIcon"/> is set, or <see cref="NodeId.None"/>.</summary>
-    public NodeId TrailingButtonNode => _trailingButtonNode;
+    public NodeId TrailingButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Programmatically triggers <see cref="OnBack"/>.</summary>
     public void GoBack() => OnBack?.Invoke();
@@ -70,22 +67,22 @@ public partial class ArcMobileNavbar
             helpText: Subtitle,
             isEnabled: true);
 
-        if (!_backButtonNode.IsNone && arena.IsAlive(_backButtonNode))
+        if (!BackButtonNode.IsNone && arena.IsAlive(BackButtonNode))
         {
             SemanticsTree.SetSemantics(
                 arena,
-                _backButtonNode,
+                BackButtonNode,
                 role: SemanticsRole.Button,
                 name: !string.IsNullOrEmpty(BackLabel) ? BackLabel : "Back",
                 isEnabled: true,
                 isFocusable: true);
         }
 
-        if (!_trailingButtonNode.IsNone && arena.IsAlive(_trailingButtonNode))
+        if (!TrailingButtonNode.IsNone && arena.IsAlive(TrailingButtonNode))
         {
             SemanticsTree.SetSemantics(
                 arena,
-                _trailingButtonNode,
+                TrailingButtonNode,
                 role: SemanticsRole.Button,
                 name: "Action",
                 isEnabled: true,
@@ -98,7 +95,7 @@ public partial class ArcMobileNavbar
     private void HandleBackKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             GoBack();
@@ -110,7 +107,7 @@ public partial class ArcMobileNavbar
     private void HandleTrailingKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             TriggerTrailing();

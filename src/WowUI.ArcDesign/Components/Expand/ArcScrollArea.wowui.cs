@@ -52,14 +52,6 @@ public partial class ArcScrollArea
     private readonly StyleDeclaration _thumbHInlineStyle = new();
 
     private NodeId _rootNode = NodeId.None;
-    private NodeId _viewportNode = NodeId.None;
-    private NodeId _contentNode = NodeId.None;
-    private NodeId _trackVNode = NodeId.None;
-    private NodeId _thumbVNode = NodeId.None;
-    private NodeId _trackHNode = NodeId.None;
-    private NodeId _thumbHNode = NodeId.None;
-    private ScrollViewController? _controller;
-
     private float _lastSyncedOffsetX;
     private float _lastSyncedOffsetY;
     private bool _appliedRootMaxH;
@@ -87,31 +79,31 @@ public partial class ArcScrollArea
     private float _dragStartScrollOffset;
 
     /// <summary>Underlying <see cref="ScrollViewController"/> driving inertial scroll physics.</summary>
-    public ScrollViewController? Controller => _controller;
+    public ScrollViewController? Controller { get; private set; }
 
     /// <summary>Inner scroll viewport node.</summary>
-    public NodeId ViewportNode => _viewportNode;
+    public NodeId ViewportNode { get; private set; } = NodeId.None;
 
     /// <summary>Scrollable content host node.</summary>
-    public NodeId ContentNode => _contentNode;
+    public NodeId ContentNode { get; private set; } = NodeId.None;
 
     /// <summary>Vertical scrollbar track node.</summary>
-    public NodeId VerticalTrackNode => _trackVNode;
+    public NodeId VerticalTrackNode { get; private set; } = NodeId.None;
 
     /// <summary>Vertical scrollbar thumb node.</summary>
-    public NodeId VerticalThumbNode => _thumbVNode;
+    public NodeId VerticalThumbNode { get; private set; } = NodeId.None;
 
     /// <summary>Horizontal scrollbar track node.</summary>
-    public NodeId HorizontalTrackNode => _trackHNode;
+    public NodeId HorizontalTrackNode { get; private set; } = NodeId.None;
 
     /// <summary>Horizontal scrollbar thumb node.</summary>
-    public NodeId HorizontalThumbNode => _thumbHNode;
+    public NodeId HorizontalThumbNode { get; private set; } = NodeId.None;
 
     /// <summary>Current clamped horizontal scroll offset.</summary>
-    public float CurrentScrollX => _controller?.ScrollOffsetX ?? 0f;
+    public float CurrentScrollX => Controller?.ScrollOffsetX ?? 0f;
 
     /// <summary>Current clamped vertical scroll offset.</summary>
-    public float CurrentScrollY => _controller?.ScrollOffsetY ?? 0f;
+    public float CurrentScrollY => Controller?.ScrollOffsetY ?? 0f;
 
     /// <summary>True when the vertical scrollbar track and thumb are currently shown.</summary>
     public bool IsVerticalScrollbarVisible => _showVTrack;
@@ -136,15 +128,15 @@ public partial class ArcScrollArea
 
     /// <summary>Scrolls to logical coordinates (<paramref name="offsetX"/>, <paramref name="offsetY"/>).</summary>
     public bool ScrollTo(float offsetX, float offsetY, bool animated = false)
-        => _controller?.ScrollTo(offsetX, offsetY, animated) ?? false;
+        => Controller?.ScrollTo(offsetX, offsetY, animated) ?? false;
 
     /// <summary>Scrolls immediately by (<paramref name="deltaX"/>, <paramref name="deltaY"/>).</summary>
     public bool ScrollBy(float deltaX, float deltaY)
-        => _controller?.ScrollBy(deltaX, deltaY) ?? false;
+        => Controller?.ScrollBy(deltaX, deltaY) ?? false;
 
     /// <summary>Advances inertial scroll physics by <paramref name="deltaMs"/> milliseconds.</summary>
     public bool Advance(double deltaMs)
-        => _controller?.Advance(deltaMs) ?? false;
+        => Controller?.Advance(deltaMs) ?? false;
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
@@ -178,22 +170,22 @@ public partial class ArcScrollArea
         var scheduler = ReactiveScheduler.Current;
         _rootNode = rootNode;
 
-        if (!_viewportNode.IsNone && arena.IsAlive(_viewportNode))
+        if (!ViewportNode.IsNone && arena.IsAlive(ViewportNode))
         {
             var (overflowX, overflowY) = ResolveOverflowModes(Orientation);
             var controller = new ScrollViewController(
                 arena,
-                _viewportNode,
+                ViewportNode,
                 profile: ScrollPhysicsProfile.DesktopSmooth,
                 overflowX: overflowX,
                 overflowY: overflowY,
                 attachWheelListener: false,
-                overscrollVisualNode: _contentNode);
-            _controller = controller;
+                overscrollVisualNode: ContentNode);
+            Controller = controller;
 
             void HandleScrolled(float x, float y)
             {
-                if (arena.IsAlive(_viewportNode))
+                if (arena.IsAlive(ViewportNode))
                 {
                     UpdateScrollbars(arena, controller, forceSync: false);
                 }
@@ -202,7 +194,7 @@ public partial class ArcScrollArea
 
             void HandleBoundsChanged(ScrollBounds _)
             {
-                if (arena.IsAlive(_viewportNode))
+                if (arena.IsAlive(ViewportNode))
                 {
                     UpdateScrollbars(arena, controller, forceSync: false);
                 }
@@ -210,7 +202,7 @@ public partial class ArcScrollArea
 
             void HandleWheelScroll(RoutedEvent evt)
             {
-                if (!arena.IsAlive(_viewportNode)) return;
+                if (!arena.IsAlive(ViewportNode)) return;
                 var dx = Orientation == ArcScrollOrientation.Vertical ? 0f : evt.DeltaX;
                 var dy = Orientation == ArcScrollOrientation.Horizontal ? 0f : evt.DeltaY;
                 if (dx == 0f && dy == 0f) return;
@@ -221,7 +213,7 @@ public partial class ArcScrollArea
                 }
             }
 
-            var viewportNode = _viewportNode;
+            var viewportNode = ViewportNode;
             arena.AddEventListener(viewportNode, EventKind.Scroll, HandleWheelScroll);
             controller.Scrolled += HandleScrolled;
             controller.BoundsChanged += HandleBoundsChanged;
@@ -237,7 +229,7 @@ public partial class ArcScrollArea
                 }
                 controller.Scrolled -= HandleScrolled;
                 controller.BoundsChanged -= HandleBoundsChanged;
-                _controller = null;
+                Controller = null;
                 _rootNode = NodeId.None;
                 controller.Dispose();
             }));
@@ -296,8 +288,8 @@ public partial class ArcScrollArea
 
     private void AttachScrollbarPointerListeners(NodeArena arena, ref DisposableBag disposables)
     {
-        AttachAxisPointerListeners(arena, _trackVNode, _thumbVNode, isVertical: true, ref disposables);
-        AttachAxisPointerListeners(arena, _trackHNode, _thumbHNode, isVertical: false, ref disposables);
+        AttachAxisPointerListeners(arena, VerticalTrackNode, VerticalThumbNode, isVertical: true, ref disposables);
+        AttachAxisPointerListeners(arena, HorizontalTrackNode, HorizontalThumbNode, isVertical: false, ref disposables);
     }
 
     private void AttachAxisPointerListeners(
@@ -360,7 +352,7 @@ public partial class ArcScrollArea
 
     private void HandleThumbPointerDown(NodeArena arena, bool isVertical, RoutedEvent evt)
     {
-        if (evt.PointerButton != 0 || _controller is not { } controller)
+        if (evt.PointerButton != 0 || Controller is not { } controller)
         {
             return;
         }
@@ -368,7 +360,7 @@ public partial class ArcScrollArea
         var bounds = controller.Bounds;
         var isVisible = isVertical ? _showVTrack : _showHTrack;
         var maxScroll = isVertical ? bounds.MaxScrollY : bounds.MaxScrollX;
-        var thumbNode = isVertical ? _thumbVNode : _thumbHNode;
+        var thumbNode = isVertical ? VerticalThumbNode : HorizontalThumbNode;
         if (!isVisible || maxScroll <= ScrollOverflowEpsilon || thumbNode.IsNone || !arena.IsAlive(thumbNode))
         {
             return;
@@ -395,12 +387,12 @@ public partial class ArcScrollArea
 
     private void HandleTrackPointerDown(NodeArena arena, bool isVertical, RoutedEvent evt)
     {
-        if (evt.PointerButton != 0 || _controller is not { } controller)
+        if (evt.PointerButton != 0 || Controller is not { } controller)
         {
             return;
         }
 
-        var thumbNode = isVertical ? _thumbVNode : _thumbHNode;
+        var thumbNode = isVertical ? VerticalThumbNode : HorizontalThumbNode;
         if (evt.Target == thumbNode)
         {
             // Thumb already handled the press (guard against bubbling if StopPropagation wasn't honored).
@@ -410,7 +402,7 @@ public partial class ArcScrollArea
         var bounds = controller.Bounds;
         var isVisible = isVertical ? _showVTrack : _showHTrack;
         var maxScroll = isVertical ? bounds.MaxScrollY : bounds.MaxScrollX;
-        var trackNode = isVertical ? _trackVNode : _trackHNode;
+        var trackNode = isVertical ? VerticalTrackNode : HorizontalTrackNode;
         if (!isVisible || maxScroll <= ScrollOverflowEpsilon || trackNode.IsNone || !arena.IsAlive(trackNode))
         {
             return;
@@ -443,7 +435,7 @@ public partial class ArcScrollArea
         float targetOffset;
         if (travel > ScrollOverflowEpsilon)
         {
-            var desiredThumbStart = Math.Clamp(localCoord - metrics.ThumbLength * 0.5f, 0f, travel);
+            var desiredThumbStart = Math.Clamp(localCoord - (metrics.ThumbLength * 0.5f), 0f, travel);
             targetOffset = Math.Clamp((desiredThumbStart / travel) * maxScroll, 0f, maxScroll);
         }
         else
@@ -477,7 +469,7 @@ public partial class ArcScrollArea
 
     private void HandleDragPointerMove(NodeArena arena, RoutedEvent evt)
     {
-        if (_dragAxis == DragAxis.None || evt.PointerId != _dragPointerId || _controller is not { } controller)
+        if (_dragAxis == DragAxis.None || evt.PointerId != _dragPointerId || Controller is not { } controller)
         {
             return;
         }
@@ -492,7 +484,7 @@ public partial class ArcScrollArea
             return;
         }
 
-        var trackNode = isVertical ? _trackVNode : _trackHNode;
+        var trackNode = isVertical ? VerticalTrackNode : HorizontalTrackNode;
         var trackLen = ResolveTrackLength(arena, trackNode, isVertical, in bounds);
         var viewportSize = isVertical ? bounds.ViewportHeight : bounds.ViewportWidth;
         var contentSize = isVertical ? bounds.ScrollContentHeight : bounds.ScrollContentWidth;
@@ -514,7 +506,7 @@ public partial class ArcScrollArea
         if (travel > ScrollOverflowEpsilon)
         {
             var ratio = maxScroll / travel;
-            nextOffset = Math.Clamp(_dragStartScrollOffset + pointerDelta * ratio, 0f, maxScroll);
+            nextOffset = Math.Clamp(_dragStartScrollOffset + (pointerDelta * ratio), 0f, maxScroll);
         }
         else if (pointerDelta > 0f)
         {
@@ -602,11 +594,11 @@ public partial class ArcScrollArea
 
         if (axis == DragAxis.Vertical)
         {
-            SetThumbDraggingVisual(arena, _thumbVNode, isDragging: false);
+            SetThumbDraggingVisual(arena, VerticalThumbNode, isDragging: false);
         }
         else if (axis == DragAxis.Horizontal)
         {
-            SetThumbDraggingVisual(arena, _thumbHNode, isDragging: false);
+            SetThumbDraggingVisual(arena, HorizontalThumbNode, isDragging: false);
         }
 
         if (releaseCapture && pointerId >= 0 && !captureNode.IsNone && arena.IsAlive(captureNode))
@@ -654,14 +646,14 @@ public partial class ArcScrollArea
 
     private void ApplyViewportConstraints(NodeArena arena)
     {
-        if (_viewportNode.IsNone || !arena.IsAlive(_viewportNode)) return;
+        if (ViewportNode.IsNone || !arena.IsAlive(ViewportNode)) return;
         var (ox, oy) = ResolveOverflowModes(Orientation);
-        _controller?.SetOverflow(ox, oy);
+        Controller?.SetOverflow(ox, oy);
 
         var hasMaxH = float.IsFinite(MaxHeightPx) && MaxHeightPx > 0f;
         var hasMaxW = float.IsFinite(MaxWidthPx) && MaxWidthPx > 0f;
 
-        ref var ext = ref LayoutStyleTable.Edit(arena, _viewportNode);
+        ref var ext = ref LayoutStyleTable.Edit(arena, ViewportNode);
         ext.OverflowX = ox;
         ext.OverflowY = oy;
         ext.MaxHeight = hasMaxH ? LayoutLength.Px(MaxHeightPx) : LayoutLength.Auto;
@@ -696,8 +688,8 @@ public partial class ArcScrollArea
             }
         }
 
-        arena.MarkDirty(_viewportNode, DirtyFlags.Layout);
-        if (_controller is { } ctrl)
+        arena.MarkDirty(ViewportNode, DirtyFlags.Layout);
+        if (Controller is { } ctrl)
         {
             UpdateScrollbars(arena, ctrl, forceSync: true);
         }
@@ -747,8 +739,8 @@ public partial class ArcScrollArea
         ApplyAxisScrollbar(
             arena,
             isVertical: true,
-            trackNode: _trackVNode,
-            thumbNode: _thumbVNode,
+            trackNode: VerticalTrackNode,
+            thumbNode: VerticalThumbNode,
             showTrack: showV,
             isInteractive: showV && hasOverflowV,
             endInsetPx: trackVBottomInset,
@@ -766,8 +758,8 @@ public partial class ArcScrollArea
         ApplyAxisScrollbar(
             arena,
             isVertical: false,
-            trackNode: _trackHNode,
-            thumbNode: _thumbHNode,
+            trackNode: HorizontalTrackNode,
+            thumbNode: HorizontalThumbNode,
             showTrack: showH,
             isInteractive: showH && hasOverflowH,
             endInsetPx: trackHRightInset,

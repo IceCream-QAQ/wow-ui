@@ -21,63 +21,55 @@ public static class AntFlexStyles
 /// </summary>
 public sealed partial class AntFlex
 {
-    private bool _vertical;
-    private FlexWrap _wrap = FlexWrap.NoWrap;
-    private JustifyContent _justify = JustifyContent.Start;
-    private AlignItems _align = AlignItems.Stretch;
-    private AntSpaceSize _gap = AntSpaceSize.FromPixels(0f);
-    private AntSpaceSize? _rowGap;
-    private AntSpaceSize? _columnGap;
-    private float _flexGrow;
     private SpaceToken _activeToken;
     private bool _hasToken;
 
     public bool Vertical
     {
-        get => _vertical;
-        set { if (_vertical == value) return; _vertical = value; SyncLayoutAndClasses(); }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
     }
 
     public FlexWrap Wrap
     {
-        get => _wrap;
-        set { if (_wrap == value) return; _wrap = value; SyncLayoutAndClasses(); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
+    } = FlexWrap.NoWrap;
 
     public JustifyContent Justify
     {
-        get => _justify;
-        set { if (_justify == value) return; _justify = value; SyncLayoutAndClasses(); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
+    } = JustifyContent.Start;
 
     public AlignItems Align
     {
-        get => _align;
-        set { if (_align == value) return; _align = value; SyncLayoutAndClasses(); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
+    } = AlignItems.Stretch;
 
     public AntSpaceSize Gap
     {
-        get => _gap;
-        set { if (_gap == value) return; _gap = value; SyncLayoutAndClasses(); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
+    } = AntSpaceSize.FromPixels(0f);
 
     public AntSpaceSize? RowGap
     {
-        get => _rowGap;
-        set { if (_rowGap == value) return; _rowGap = value; SyncLayoutAndClasses(); }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
     }
 
     public AntSpaceSize? ColumnGap
     {
-        get => _columnGap;
-        set { if (_columnGap == value) return; _columnGap = value; SyncLayoutAndClasses(); }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
     }
 
     public float FlexGrow
     {
-        get => _flexGrow;
-        set { if (_flexGrow == value) return; _flexGrow = MathF.Max(0f, value); SyncLayoutAndClasses(); }
+        get;
+        set { if (field == value) return; field = MathF.Max(0f, value); SyncLayoutAndClasses(); }
     }
 
     public IReadOnlyList<WowComponent>? Children { get; set; }
@@ -131,8 +123,8 @@ public sealed partial class AntFlex
 
     private void ApplyClasses(NodeArena arena, NodeId node)
     {
-        arena.ToggleClass(node, AntFlexStyles.ClassVertical, _vertical);
-        arena.ToggleClass(node, AntFlexStyles.ClassWrap, _wrap != FlexWrap.NoWrap);
+        arena.ToggleClass(node, AntFlexStyles.ClassVertical, Vertical);
+        arena.ToggleClass(node, AntFlexStyles.ClassWrap, Wrap != FlexWrap.NoWrap);
     }
 
     private void ApplyLayout(NodeArena arena, NodeId node, in SpaceToken token)
@@ -140,20 +132,20 @@ public sealed partial class AntFlex
         var table = LayoutStyleTable.For(arena);
         ref var ext = ref table.GetMut(arena, node);
         ext.HasFlexDirection = true;
-        ext.FlexDirection = _vertical ? FlexDirection.Column : FlexDirection.Row;
-        ext.FlexWrap = _wrap;
+        ext.FlexDirection = Vertical ? FlexDirection.Column : FlexDirection.Row;
+        ext.FlexWrap = Wrap;
         ext.HasJustifyContent = true;
-        ext.JustifyContent = _justify;
+        ext.JustifyContent = Justify;
         ext.HasAlignItems = true;
-        ext.AlignItems = _align;
+        ext.AlignItems = Align;
 
-        var rowGap = (_rowGap ?? _gap).Resolve(in token);
-        var colGap = (_columnGap ?? _gap).Resolve(in token);
+        var rowGap = (RowGap ?? Gap).Resolve(in token);
+        var colGap = (ColumnGap ?? Gap).Resolve(in token);
         ext.SetGap(rowGap, colGap);
 
-        if (_flexGrow > 0f)
+        if (FlexGrow > 0f)
         {
-            StyleResolver.SetInlineStyle(arena, node, new StyleDeclaration { FlexGrow = _flexGrow });
+            StyleResolver.SetInlineStyle(arena, node, new StyleDeclaration { FlexGrow = FlexGrow });
         }
         else
         {

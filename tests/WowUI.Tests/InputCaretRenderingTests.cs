@@ -15,17 +15,15 @@ public sealed class InputCaretRenderingTests
 {
     private sealed class CapturingBackend : IRenderBackend
     {
-        private readonly List<DisplayListCommand> _lastFlatCommands = new();
-
         public int SubmitCount { get; private set; }
-        public List<DisplayListCommand> LastCommands => _lastFlatCommands;
+        public List<DisplayListCommand> LastCommands { get; } = [];
         public string BackendName => "CaretCapturingTestBackend";
         public RenderExecutionMode ExecutionMode => RenderExecutionMode.SingleThreaded;
 
         public void SubmitFrame(DisplayList displayList, float viewportWidth, float viewportHeight, float scaleFactor)
         {
             SubmitCount++;
-            _lastFlatCommands.Clear();
+            LastCommands.Clear();
             Flatten(displayList, displayList, 0f, 0f);
         }
 
@@ -47,7 +45,7 @@ public sealed class InputCaretRenderingTests
                     {
                         Rect = new LayoutRect(cmd.Rect.X + offsetX, cmd.Rect.Y + offsetY, cmd.Rect.Width, cmd.Rect.Height)
                     };
-                    _lastFlatCommands.Add(shifted);
+                    LastCommands.Add(shifted);
                 }
             }
         }
@@ -402,11 +400,11 @@ public sealed class InputCaretRenderingTests
 
         // Hover and click left padding of AntInput wrapper -> must show CursorKind.Text and focus inner InputNode
         var inputRect = OverlayPositioner.ComputeNodeViewportRect(arena, gallery.ProjectInput!.RootNode);
-        router.OnPointerMoved(inputRect.X + 3f, inputRect.Y + inputRect.Height * 0.5f);
+        router.OnPointerMoved(inputRect.X + 3f, inputRect.Y + (inputRect.Height * 0.5f));
         Assert.Equal(CursorKind.Text, lastCursor);
 
-        router.OnPointerDown(inputRect.X + 3f, inputRect.Y + inputRect.Height * 0.5f);
-        router.OnPointerUp(inputRect.X + 3f, inputRect.Y + inputRect.Height * 0.5f);
+        router.OnPointerDown(inputRect.X + 3f, inputRect.Y + (inputRect.Height * 0.5f));
+        router.OnPointerUp(inputRect.X + 3f, inputRect.Y + (inputRect.Height * 0.5f));
         Assert.Equal(gallery.ProjectInput.InputNode, focus.FocusedNode);
         Assert.Equal(0, gallery.ProjectInput.EditModel.CaretIndex);
 
@@ -450,7 +448,7 @@ public sealed class InputCaretRenderingTests
         var contentBox = arena.GetBoxModel(input.InputNode).ContentBox;
         var clearBox = arena.GetBoxModel(input.ClearButtonNode).BorderBox;
         Assert.Equal(initialHeight, contentBox.Height, precision: 1);
-        Assert.True(contentBox.Width > 80f && contentBox.Width < 240f, $"Expected bounded single-line input width, got {contentBox.Width:F1}.");
+        Assert.True(contentBox.Width is > 80f and < 240f, $"Expected bounded single-line input width, got {contentBox.Width:F1}.");
         Assert.True(clearBox.Width >= clearWidthBefore - 0.5f, $"Clear button must not shrink when input overflows (before={clearWidthBefore:F1}, after={clearBox.Width:F1}).");
 
         // Horizontal scroll follows the caret at the end of the 102-char string
@@ -467,7 +465,7 @@ public sealed class InputCaretRenderingTests
         Assert.True(caretAtEnd.Rect.X > contentBox.X + contentBox.Width - 10f, $"Expected caret pinned near right edge, got X={caretAtEnd.Rect.X:F1}, right={contentBox.Right:F1}.");
 
         // HitTestTextCaret accounts for horizontal scrollX: clicking near right edge hits near end of text, NOT near index 20!
-        var hitNearRight = pipeline.HitTestTextCaret(input.InputNode, contentBox.Right - 4f, contentBox.Y + contentBox.Height * 0.5f);
+        var hitNearRight = pipeline.HitTestTextCaret(input.InputNode, contentBox.Right - 4f, contentBox.Y + (contentBox.Height * 0.5f));
         Assert.True(hitNearRight >= longText.Length - 3, $"Expected HitTestTextCaret near right edge to resolve near end ({longText.Length}), got {hitNearRight}.");
 
         // Moving caret slightly left inside the visible window keeps scroll stable (no jitter)

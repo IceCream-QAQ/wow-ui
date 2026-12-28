@@ -20,7 +20,7 @@
       <div class="ant-input-search-affix"
            class:ant-input-search-focused={IsFocused}
            state:disabled={Disabled}>
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="ant-input-search-input"
                class:ant-input-search-placeholder={IsShowingPlaceholder}
                state:disabled={Disabled}

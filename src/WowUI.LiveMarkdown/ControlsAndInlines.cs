@@ -139,7 +139,7 @@ public sealed record MarkdownTheme(
             }
         }
         var bg = theme.Alias.ColorBgBase;
-        return (bg.R * 299 + bg.G * 587 + bg.B * 114) / 1000 < 128;
+        return ((bg.R * 299) + (bg.G * 587) + (bg.B * 114)) / 1000 < 128;
     }
 }
 
@@ -149,8 +149,8 @@ public sealed record MarkdownTheme(
 /// </summary>
 public sealed class MarkdownClassList
 {
-    private readonly List<string> _ordered = new(4);
-    private readonly HashSet<string> _set = new(StringComparer.Ordinal);
+    private readonly List<string> _ordered = [with(4)];
+    private readonly HashSet<string> _set = [with(StringComparer.Ordinal)];
     private Action<string, bool>? _onChanged;
 
     /// <summary>Number of classes currently applied.</summary>
@@ -212,76 +212,57 @@ public sealed class MarkdownClassList
 }
 
 /// <summary>Event arguments raised when a hyperlink is activated inside a <see cref="MarkdownRenderer"/> or <see cref="MarkdownTextBlock"/>.</summary>
-public sealed class LinkClickedEventArgs : EventArgs
+/// <remarks>Creates event arguments for a clicked hyperlink.</remarks>
+public sealed class LinkClickedEventArgs(Uri? href, string rawHref, string text, string? title = null) : EventArgs
 {
-    /// <summary>Creates event arguments for a clicked hyperlink.</summary>
-    public LinkClickedEventArgs(Uri? href, string rawHref, string text, string? title = null)
-    {
-        HRef = href;
-        RawHref = rawHref;
-        Text = text;
-        Title = title;
-    }
 
     /// <summary>Parsed <see cref="Uri"/> of the clicked link, or <see langword="null"/> when relative/unparseable.</summary>
-    public Uri? HRef { get; }
+    public Uri? HRef { get; } = href;
 
     /// <summary>Original destination string from the Markdown source.</summary>
-    public string RawHref { get; }
+    public string RawHref { get; } = rawHref;
 
     /// <summary>Visible label text of the hyperlink.</summary>
-    public string Text { get; }
+    public string Text { get; } = text;
 
     /// <summary>Optional link title attribute.</summary>
-    public string? Title { get; }
+    public string? Title { get; } = title;
 
     /// <summary>Set to <see langword="true"/> by a handler to stop further default processing.</summary>
     public bool Handled { get; set; }
 }
 
 /// <summary>Event arguments raised by <see cref="MarkdownRenderer.OpeningHyperlink"/> before navigating to a hyperlink.</summary>
-public sealed class OpeningHyperlinkEventArgs : EventArgs
+/// <remarks>Creates event arguments for an opening hyperlink notification.</remarks>
+public sealed class OpeningHyperlinkEventArgs(Uri? href, string rawHref, string text, string? title = null) : EventArgs
 {
-    /// <summary>Creates event arguments for an opening hyperlink notification.</summary>
-    public OpeningHyperlinkEventArgs(Uri? href, string rawHref, string text, string? title = null)
-    {
-        HRef = href;
-        RawHref = rawHref;
-        Text = text;
-        Title = title;
-    }
 
     /// <summary>Parsed <see cref="Uri"/> of the hyperlink, or <see langword="null"/> if not an absolute URI.</summary>
-    public Uri? HRef { get; }
+    public Uri? HRef { get; } = href;
 
     /// <summary>Original destination string from the Markdown source.</summary>
-    public string RawHref { get; }
+    public string RawHref { get; } = rawHref;
 
     /// <summary>Visible text of the link.</summary>
-    public string Text { get; }
+    public string Text { get; } = text;
 
     /// <summary>Optional link title.</summary>
-    public string? Title { get; }
+    public string? Title { get; } = title;
 
     /// <summary>Set to <see langword="true"/> to cancel default navigation.</summary>
     public bool Handled { get; set; }
 }
 
 /// <summary>Event arguments raised before a <see cref="CodeBlock"/> or <see cref="MarkdownTextBlock"/> copies text to the clipboard.</summary>
-public sealed class CodeBlockCopyEventArgs : EventArgs
+/// <remarks>Creates event arguments for a clipboard copy action.</remarks>
+public sealed class CodeBlockCopyEventArgs(string text, string language = "") : EventArgs
 {
-    /// <summary>Creates event arguments for a clipboard copy action.</summary>
-    public CodeBlockCopyEventArgs(string text, string language = "")
-    {
-        Text = text;
-        Language = language;
-    }
 
     /// <summary>Text about to be copied to the clipboard.</summary>
-    public string Text { get; }
+    public string Text { get; } = text;
 
     /// <summary>Code block language tag (empty for general text selections).</summary>
-    public string Language { get; }
+    public string Language { get; } = language;
 
     /// <summary>Set to <see langword="true"/> to suppress the default clipboard write.</summary>
     public bool Handled { get; set; }
@@ -388,10 +369,6 @@ public enum StreamingRevealMode : byte
 /// <summary>Lightweight visual control facade backed by a WowUI <see cref="NodeArena"/> <see cref="NodeId"/>.</summary>
 public class MarkdownVisualControl
 {
-    private bool _isVisible = true;
-    private float _opacity = 1f;
-    private float _translateY;
-    private NodeArena? _arena;
 
     /// <summary>Creates a visual control facade with the requested WowUI <see cref="ElementTag"/>.</summary>
     public MarkdownVisualControl(ElementTag tag = ElementTag.Div, string? debugName = null)
@@ -423,54 +400,42 @@ public class MarkdownVisualControl
     internal Action? VisibilityChangedCallback { get; set; }
 
     /// <summary>Visibility flag. Hidden controls collapse in layout and are excluded from document copy/selection per <c>LiveMarkdown.Avalonia</c> semantics.</summary>
-    public bool IsVisible
-    {
-        get => _isVisible;
-        set
+    public bool IsVisible { get; set
         {
-            if (_isVisible == value) return;
-            _isVisible = value;
+            if (field == value) return;
+            field = value;
             SyncVisibility();
             VisibilityChangedCallback?.Invoke();
-        }
-    }
+        } } = true;
 
     /// <summary>Visual opacity in <c>[0, 1]</c> (driven by streaming reveal animations).</summary>
-    public float Opacity
-    {
-        get => _opacity;
-        set
+    public float Opacity { get; set
         {
             var clamped = Math.Clamp(value, 0f, 1f);
-            if (_opacity.Equals(clamped)) return;
-            _opacity = clamped;
-            if (_arena is not null && !NodeId.IsNone && _arena.IsAlive(NodeId))
+            if (field.Equals(clamped)) return;
+            field = clamped;
+            if (AttachedArena is not null && !NodeId.IsNone && AttachedArena.IsAlive(NodeId))
             {
-                StyleResolver.SetInlineTransform(_arena, NodeId, 0f, _translateY, _isVisible ? clamped : 0f);
+                StyleResolver.SetInlineTransform(AttachedArena, NodeId, 0f, TranslateY, IsVisible ? clamped : 0f);
             }
-        }
-    }
+        } } = 1f;
 
     /// <summary>Vertical translation offset in DIPs (driven by streaming reveal rise animations).</summary>
-    public float TranslateY
-    {
-        get => _translateY;
-        set
+    public float TranslateY { get; set
         {
-            if (_translateY.Equals(value)) return;
-            _translateY = value;
-            if (_arena is not null && !NodeId.IsNone && _arena.IsAlive(NodeId))
+            if (field.Equals(value)) return;
+            field = value;
+            if (AttachedArena is not null && !NodeId.IsNone && AttachedArena.IsAlive(NodeId))
             {
-                StyleResolver.SetInlineTransform(_arena, NodeId, 0f, value, _isVisible ? _opacity : 0f);
+                StyleResolver.SetInlineTransform(AttachedArena, NodeId, 0f, value, IsVisible ? Opacity : 0f);
             }
-        }
-    }
+        } }
 
-    internal NodeArena? AttachedArena => _arena;
+    internal NodeArena? AttachedArena { get; private set; }
 
     internal void AttachNode(NodeArena arena, NodeId nodeId)
     {
-        _arena = arena;
+        AttachedArena = arena;
         NodeId = nodeId;
         for (var i = 0; i < Classes.Count; i++)
         {
@@ -481,7 +446,7 @@ public class MarkdownVisualControl
 
     internal virtual void DetachNode()
     {
-        _arena = null;
+        AttachedArena = null;
         NodeId = NodeId.None;
     }
 
@@ -492,28 +457,28 @@ public class MarkdownVisualControl
             return;
         }
         ref var visual = ref arena.GetVisualStyle(NodeId);
-        visual.Opacity = _isVisible ? _opacity : 0f;
-        visual.TranslateY = _translateY;
+        visual.Opacity = IsVisible ? Opacity : 0f;
+        visual.TranslateY = TranslateY;
         if (!SuppressDisplayCollapse)
         {
-            LayoutStyleTable.Edit(arena, NodeId).Display = _isVisible ? LayoutDisplayMode.Flex : LayoutDisplayMode.None;
+            LayoutStyleTable.Edit(arena, NodeId).Display = IsVisible ? LayoutDisplayMode.Flex : LayoutDisplayMode.None;
         }
     }
 
     private void OnClassChanged(string className, bool enabled)
     {
-        if (_arena is not null && !NodeId.IsNone && _arena.IsAlive(NodeId))
+        if (AttachedArena is not null && !NodeId.IsNone && AttachedArena.IsAlive(NodeId))
         {
-            _arena.ToggleClass(NodeId, CssAtomRegistry.Intern(className), enabled);
+            AttachedArena.ToggleClass(NodeId, CssAtomRegistry.Intern(className), enabled);
         }
     }
 
     private void SyncVisibility()
     {
-        if (_arena is not null && !NodeId.IsNone && _arena.IsAlive(NodeId))
+        if (AttachedArena is not null && !NodeId.IsNone && AttachedArena.IsAlive(NodeId))
         {
-            ApplyArenaVisibility(_arena);
-            _arena.MarkDirty(NodeId, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
+            ApplyArenaVisibility(AttachedArena);
+            AttachedArena.MarkDirty(NodeId, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
         }
     }
 }
@@ -532,28 +497,21 @@ public abstract class MarkdownInlineElement
 }
 
 /// <summary>Styled inline text run.</summary>
-public sealed class RunInline : MarkdownInlineElement
+/// <remarks>Creates a text run with optional formatting flags.</remarks>
+public sealed class RunInline(string text, bool isBold = false, bool isItalic = false, bool isStrikethrough = false) : MarkdownInlineElement
 {
-    /// <summary>Creates a text run with optional formatting flags.</summary>
-    public RunInline(string text, bool isBold = false, bool isItalic = false, bool isStrikethrough = false)
-    {
-        Text = text;
-        IsBold = isBold;
-        IsItalic = isItalic;
-        IsStrikethrough = isStrikethrough;
-    }
 
     /// <summary>Text content.</summary>
-    public string Text { get; set; }
+    public string Text { get; set; } = text;
 
     /// <summary>True when rendered bold.</summary>
-    public bool IsBold { get; set; }
+    public bool IsBold { get; set; } = isBold;
 
     /// <summary>True when rendered italic.</summary>
-    public bool IsItalic { get; set; }
+    public bool IsItalic { get; set; } = isItalic;
 
     /// <summary>True when rendered with line-through decoration.</summary>
-    public bool IsStrikethrough { get; set; }
+    public bool IsStrikethrough { get; set; } = isStrikethrough;
 
     /// <inheritdoc />
     public override void AppendPlainText(StringBuilder builder) => builder.Append(Text);
@@ -562,7 +520,7 @@ public sealed class RunInline : MarkdownInlineElement
 /// <summary>Container inline grouping child inlines with shared emphasis/decoration.</summary>
 public sealed class SpanInline : MarkdownInlineElement
 {
-    private readonly List<MarkdownInlineElement> _children = new();
+    private readonly List<MarkdownInlineElement> _children = [];
 
     /// <summary>Child inline elements.</summary>
     public IReadOnlyList<MarkdownInlineElement> Children => _children;
@@ -594,13 +552,12 @@ public sealed class SpanInline : MarkdownInlineElement
 }
 
 /// <summary>Inline monospace code chip.</summary>
-public sealed class InlineCode : MarkdownInlineElement
+/// <remarks>Creates an inline code element.</remarks>
+public sealed class InlineCode(string code) : MarkdownInlineElement
 {
-    /// <summary>Creates an inline code element.</summary>
-    public InlineCode(string code) => Code = code;
 
     /// <summary>Code text.</summary>
-    public string Code { get; set; }
+    public string Code { get; set; } = code;
 
     /// <inheritdoc />
     public override void AppendPlainText(StringBuilder builder) => builder.Append(Code);
@@ -609,7 +566,7 @@ public sealed class InlineCode : MarkdownInlineElement
 /// <summary>Interactive inline hyperlink aligned with <c>LiveMarkdown.Avalonia</c>'s <c>Link</c> inline element.</summary>
 public sealed class Link : MarkdownInlineElement
 {
-    private readonly List<MarkdownInlineElement> _children = new();
+    private readonly List<MarkdownInlineElement> _children = [];
 
     /// <summary>Creates a hyperlink inline.</summary>
     public Link(string rawHref, Uri? href, string? title = null)
@@ -731,13 +688,12 @@ public sealed class InlineMath : MarkdownInlineElement
 }
 
 /// <summary>Inline soft or hard line break.</summary>
-public sealed class LineBreakInline : MarkdownInlineElement
+/// <remarks>Creates a line break inline.</remarks>
+public sealed class LineBreakInline(bool isHard) : MarkdownInlineElement
 {
-    /// <summary>Creates a line break inline.</summary>
-    public LineBreakInline(bool isHard) => IsHard = isHard;
 
     /// <summary>True for hard break (<c>\n</c>); false for soft wrap space.</summary>
-    public bool IsHard { get; }
+    public bool IsHard { get; } = isHard;
 
     /// <inheritdoc />
     public override void AppendPlainText(StringBuilder builder) => builder.Append(IsHard ? '\n' : ' ');
@@ -760,20 +716,10 @@ public readonly record struct MarkdownLinkRange(int Start, int Length, Link Link
 /// </summary>
 public sealed class MarkdownTextBlock : MarkdownVisualControl
 {
-    private readonly List<MarkdownInlineElement> _inlines = new();
-    private readonly List<MarkdownLinkRange> _links = new();
-    private readonly List<MarkdownTextHighlightEntry> _highlights = new();
-    private string _text = string.Empty;
-    private float _fontSize;
-    private int _fontWeight = 400;
-    private ColorRgba? _foreground;
-    private TextAlignment _textAlignment = TextAlignment.Left;
-    private int _selectionStart;
-    private int _selectionEnd;
-    private int _revealVisibleLength = -1;
+    private readonly List<MarkdownInlineElement> _inlines = [];
+    private readonly List<MarkdownLinkRange> _links = [];
+    private readonly List<MarkdownTextHighlightEntry> _highlights = [];
     private float _revealTrailingOpacity = 1f;
-    private TextHighlightStyles? _highlightStyles;
-    private TextParagraphStyle? _paragraphStyleOverride;
     private Link? _hoveredLink;
 
     // Versioned caches eliminating redundant StyleDeclaration and TextParagraphStyle allocations
@@ -831,82 +777,58 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     public IReadOnlyList<MarkdownInlineElement> Inlines => _inlines;
 
     /// <summary>Flattened UTF-16 layout text of this block.</summary>
-    public string Text => _text;
+    public string Text { get; private set; } = string.Empty;
 
     /// <summary>Markdown source span owned by this text block.</summary>
     public MarkdownSourceSpan SourceSpan { get; set; }
 
     /// <summary>Base font size override in logical pixels (<c>0</c> inherits from <see cref="MarkdownTheme.BaseFontSize"/>).</summary>
-    public float FontSize
-    {
-        get => _fontSize;
-        set
+    public float FontSize { get; set
         {
-            if (_fontSize.Equals(value)) return;
-            _fontSize = value;
+            if (field.Equals(value)) return;
+            field = value;
             _contentVersion++;
-        }
-    }
+        } }
 
     /// <summary>Base font weight override (default <c>400</c>).</summary>
-    public int FontWeight
-    {
-        get => _fontWeight;
-        set
+    public int FontWeight { get; set
         {
-            if (_fontWeight == value) return;
-            _fontWeight = value;
+            if (field == value) return;
+            field = value;
             _contentVersion++;
-        }
-    }
+        } } = 400;
 
     /// <summary>Optional explicit foreground color override.</summary>
-    public ColorRgba? Foreground
-    {
-        get => _foreground;
-        set
+    public ColorRgba? Foreground { get; set
         {
-            if (_foreground == value) return;
-            _foreground = value;
+            if (field == value) return;
+            field = value;
             _contentVersion++;
-        }
-    }
+        } }
 
     /// <summary>Horizontal paragraph alignment.</summary>
-    public TextAlignment TextAlignment
-    {
-        get => _textAlignment;
-        set
+    public TextAlignment TextAlignment { get; set
         {
-            if (_textAlignment == value) return;
-            _textAlignment = value;
+            if (field == value) return;
+            field = value;
             _contentVersion++;
-        }
-    }
+        } } = TextAlignment.Left;
 
     /// <summary>Named highlight style table inherited from the owning <see cref="MarkdownRenderer"/> or set directly.</summary>
-    public TextHighlightStyles? HighlightStyles
-    {
-        get => _highlightStyles;
-        set
+    public TextHighlightStyles? HighlightStyles { get; set
         {
-            if (ReferenceEquals(_highlightStyles, value)) return;
-            _highlightStyles = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             _contentVersion++;
-        }
-    }
+        } }
 
     /// <summary>Optional rich paragraph style supplied by a specialized text owner such as <see cref="CodeBlock"/>.</summary>
-    internal TextParagraphStyle? ParagraphStyleOverride
-    {
-        get => _paragraphStyleOverride;
-        set
+    internal TextParagraphStyle? ParagraphStyleOverride { get; set
         {
-            if (ReferenceEquals(_paragraphStyleOverride, value)) return;
-            _paragraphStyleOverride = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             _contentVersion++;
-        }
-    }
+        } }
 
     /// <summary>Optional predicate suppressing link clicks right after a drag-selection gesture.</summary>
     internal Func<bool>? SuppressClickPredicate { get; set; }
@@ -925,13 +847,13 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     public IReadOnlyList<MarkdownLinkRange> Links => _links;
 
     /// <summary>UTF-16 selection anchor offset.</summary>
-    public int SelectionStart => _selectionStart;
+    public int SelectionStart { get; private set; }
 
     /// <summary>UTF-16 selection active end offset.</summary>
-    public int SelectionEnd => _selectionEnd;
+    public int SelectionEnd { get; private set; }
 
     /// <summary>True when a non-empty text selection is active.</summary>
-    public bool HasSelection => _selectionStart != _selectionEnd && _text.Length > 0;
+    public bool HasSelection => SelectionStart != SelectionEnd && Text.Length > 0;
 
     /// <summary>Currently selected text slice within this block.</summary>
     public string SelectedText
@@ -939,9 +861,9 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
         get
         {
             if (!HasSelection) return string.Empty;
-            var s = Math.Clamp(Math.Min(_selectionStart, _selectionEnd), 0, _text.Length);
-            var e = Math.Clamp(Math.Max(_selectionStart, _selectionEnd), 0, _text.Length);
-            return e > s ? _text[s..e] : string.Empty;
+            var s = Math.Clamp(Math.Min(SelectionStart, SelectionEnd), 0, Text.Length);
+            var e = Math.Clamp(Math.Max(SelectionStart, SelectionEnd), 0, Text.Length);
+            return e > s ? Text[s..e] : string.Empty;
         }
     }
 
@@ -949,7 +871,7 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     public string ActualSelectedText => IsVisible ? SelectedText : string.Empty;
 
     /// <summary>Number of characters currently revealed during character streaming reveal (<c>-1</c> = fully revealed).</summary>
-    public int RevealVisibleLength => _revealVisibleLength;
+    public int RevealVisibleLength { get; private set; } = -1;
 
     /// <summary>Raised when a hyperlink inside this block is clicked.</summary>
     public event EventHandler<LinkClickedEventArgs>? LinkClick;
@@ -995,14 +917,14 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     /// <summary>Selects the specified UTF-16 range within this block (aligned to surrogate pair boundaries).</summary>
     public void Select(int start, int length)
     {
-        var clampedStart = AlignSurrogateFloor(_text, Math.Clamp(start, 0, _text.Length));
-        var clampedEnd = AlignSurrogateCeiling(_text, Math.Clamp(clampedStart + Math.Max(0, length), 0, _text.Length));
-        if (_selectionStart == clampedStart && _selectionEnd == clampedEnd)
+        var clampedStart = AlignSurrogateFloor(Text, Math.Clamp(start, 0, Text.Length));
+        var clampedEnd = AlignSurrogateCeiling(Text, Math.Clamp(clampedStart + Math.Max(0, length), 0, Text.Length));
+        if (SelectionStart == clampedStart && SelectionEnd == clampedEnd)
         {
             return;
         }
-        _selectionStart = clampedStart;
-        _selectionEnd = clampedEnd;
+        SelectionStart = clampedStart;
+        SelectionEnd = clampedEnd;
         _contentVersion++;
         if (HasSelection)
         {
@@ -1013,25 +935,25 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     /// <summary>Selects the range between <paramref name="anchorOffset"/> and <paramref name="focusOffset"/> in either direction.</summary>
     public void SelectEndpoints(int anchorOffset, int focusOffset)
     {
-        var a = Math.Clamp(anchorOffset, 0, _text.Length);
-        var f = Math.Clamp(focusOffset, 0, _text.Length);
+        var a = Math.Clamp(anchorOffset, 0, Text.Length);
+        var f = Math.Clamp(focusOffset, 0, Text.Length);
         if (a <= f)
         {
-            a = AlignSurrogateFloor(_text, a);
-            f = AlignSurrogateCeiling(_text, f);
+            a = AlignSurrogateFloor(Text, a);
+            f = AlignSurrogateCeiling(Text, f);
         }
         else
         {
-            f = AlignSurrogateFloor(_text, f);
-            a = AlignSurrogateCeiling(_text, a);
+            f = AlignSurrogateFloor(Text, f);
+            a = AlignSurrogateCeiling(Text, a);
         }
 
-        if (_selectionStart == a && _selectionEnd == f)
+        if (SelectionStart == a && SelectionEnd == f)
         {
             return;
         }
-        _selectionStart = a;
-        _selectionEnd = f;
+        SelectionStart = a;
+        SelectionEnd = f;
         _contentVersion++;
         if (HasSelection)
         {
@@ -1042,28 +964,28 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     /// <summary>Selects the word (identifier, number, CJK cluster, or punctuation run) at UTF-16 <paramref name="charOffset"/>.</summary>
     public void SelectWordAt(int charOffset)
     {
-        if (_text.Length == 0)
+        if (Text.Length == 0)
         {
             ClearSelection();
             return;
         }
 
-        var idx = Math.Clamp(charOffset, 0, _text.Length - 1);
-        idx = AlignSurrogateFloor(_text, idx);
-        var cat = ClassifyWordChar(_text, idx);
+        var idx = Math.Clamp(charOffset, 0, Text.Length - 1);
+        idx = AlignSurrogateFloor(Text, idx);
+        var cat = ClassifyWordChar(Text, idx);
         var start = idx;
         while (start > 0)
         {
-            var prev = AlignSurrogateFloor(_text, start - 1);
-            if (ClassifyWordChar(_text, prev) != cat) break;
+            var prev = AlignSurrogateFloor(Text, start - 1);
+            if (ClassifyWordChar(Text, prev) != cat) break;
             start = prev;
         }
 
-        var end = AlignSurrogateCeiling(_text, idx + 1);
-        while (end < _text.Length)
+        var end = AlignSurrogateCeiling(Text, idx + 1);
+        while (end < Text.Length)
         {
-            if (ClassifyWordChar(_text, end) != cat) break;
-            end = AlignSurrogateCeiling(_text, end + 1);
+            if (ClassifyWordChar(Text, end) != cat) break;
+            end = AlignSurrogateCeiling(Text, end + 1);
         }
 
         Select(start, end - start);
@@ -1072,12 +994,12 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     /// <summary>Selects all text inside this block.</summary>
     public void SelectAll()
     {
-        if (_selectionStart == 0 && _selectionEnd == _text.Length)
+        if (SelectionStart == 0 && SelectionEnd == Text.Length)
         {
             return;
         }
-        _selectionStart = 0;
-        _selectionEnd = _text.Length;
+        SelectionStart = 0;
+        SelectionEnd = Text.Length;
         _contentVersion++;
         if (HasSelection)
         {
@@ -1088,12 +1010,12 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     /// <summary>Clears any active selection on this block.</summary>
     public void ClearSelection()
     {
-        if (_selectionStart == 0 && _selectionEnd == 0)
+        if (SelectionStart == 0 && SelectionEnd == 0)
         {
             return;
         }
-        _selectionStart = 0;
-        _selectionEnd = 0;
+        SelectionStart = 0;
+        SelectionEnd = 0;
         _contentVersion++;
     }
 
@@ -1107,11 +1029,11 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
         var addedAny = false;
         foreach (var range in ranges)
         {
-            if (range.IsEmpty || range.Start < 0 || range.Start >= _text.Length)
+            if (range.IsEmpty || range.Start < 0 || range.Start >= Text.Length)
             {
                 continue;
             }
-            var clampedLen = Math.Min(range.Length, _text.Length - range.Start);
+            var clampedLen = Math.Min(range.Length, Text.Length - range.Start);
             if (clampedLen > 0)
             {
                 _highlights.Add(new MarkdownTextHighlightEntry(new TextHighlightRange(range.Start, clampedLen), highlightName, priority));
@@ -1159,11 +1081,11 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     /// <summary>Updates character-level reveal state used by <see cref="StreamingRevealController"/>.</summary>
     internal void SetRevealState(int visibleLength, float trailingAlpha, float opacity, float translateY)
     {
-        var alignedLen = visibleLength >= 0 ? AlignSurrogateCeiling(_text, Math.Clamp(visibleLength, 0, _text.Length)) : -1;
+        var alignedLen = visibleLength >= 0 ? AlignSurrogateCeiling(Text, Math.Clamp(visibleLength, 0, Text.Length)) : -1;
         var clampedAlpha = Math.Clamp(trailingAlpha, 0f, 1f);
-        if (_revealVisibleLength != alignedLen || MathF.Abs(_revealTrailingOpacity - clampedAlpha) > 0.002f)
+        if (RevealVisibleLength != alignedLen || MathF.Abs(_revealTrailingOpacity - clampedAlpha) > 0.002f)
         {
-            _revealVisibleLength = alignedLen;
+            RevealVisibleLength = alignedLen;
             _revealTrailingOpacity = clampedAlpha;
             _contentVersion++;
         }
@@ -1174,9 +1096,9 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     /// <summary>Immediately completes any active reveal animation on this block.</summary>
     public void FinishReveal()
     {
-        if (_revealVisibleLength != -1 || _revealTrailingOpacity < 1f)
+        if (RevealVisibleLength != -1 || _revealTrailingOpacity < 1f)
         {
-            _revealVisibleLength = -1;
+            RevealVisibleLength = -1;
             _revealTrailingOpacity = 1f;
             _contentVersion++;
         }
@@ -1332,7 +1254,7 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     internal TextParagraphStyle BuildTextParagraphStyleCore(MarkdownTheme theme, bool omitLoadedImageAlt)
     {
         ArgumentNullException.ThrowIfNull(theme);
-        var hlVer = _highlightStyles?.Version ?? -1L;
+        var hlVer = HighlightStyles?.Version ?? -1L;
         if (_cachedBuiltStyle is not null
             && _cachedBuiltStyleVersion == _contentVersion
             && _cachedBuiltStyleHighlightVersion == hlVer
@@ -1342,22 +1264,22 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
             return _cachedBuiltStyle;
         }
 
-        var baseFontSize = _fontSize > 0f ? _fontSize : theme.BaseFontSize;
-        var baseFg = (_foreground ?? theme.Foreground).Packed;
+        var baseFontSize = FontSize > 0f ? FontSize : theme.BaseFontSize;
+        var baseFg = (Foreground ?? theme.Foreground).Packed;
         var rawRuns = new List<StyledSegment>(_inlines.Count + 2);
         var offset = 0;
 
         for (var i = 0; i < _inlines.Count; i++)
         {
-            EmitInlineSegments(_inlines[i], theme, baseFontSize, baseFg, _fontWeight, TextFontStyle.Normal, TextDecorations.None, null, 0u, omitLoadedImageAlt, depth: 0, ref offset, rawRuns);
+            EmitInlineSegments(_inlines[i], theme, baseFontSize, baseFg, FontWeight, TextFontStyle.Normal, TextDecorations.None, null, 0u, omitLoadedImageAlt, depth: 0, ref offset, rawRuns);
         }
 
         var finalSpans = ApplyOverlaysAndReveal(rawRuns, offset, theme, baseFontSize, baseFg);
         var built = new TextParagraphStyle
         {
-            FontWeight = _fontWeight,
+            FontWeight = FontWeight,
             LineHeight = theme.BaseLineHeight,
-            Alignment = _textAlignment,
+            Alignment = TextAlignment,
             Spans = finalSpans
         }.CreateImmutableSnapshot();
 
@@ -1406,7 +1328,7 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
         _activeTextNode = targetNode;
         var activePipeline = pipeline ?? NodeImageBinding.TryGetPipeline(arena);
         _lastPipeline = activePipeline;
-        var hlVersion = _highlightStyles?.Version ?? -1L;
+        var hlVersion = HighlightStyles?.Version ?? -1L;
 
         if (_lastSyncedTargetNode == targetNode
             && _lastSyncedVersion == _contentVersion
@@ -1427,9 +1349,9 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
         _lastSyncedPipeline = activePipeline;
         _lastSyncedTheme = theme;
 
-        var effectiveFullText = omitLoadedImageAlt ? BuildTextExcludingLoadedImages() : _text;
-        var visibleCap = _revealVisibleLength >= 0 && _revealVisibleLength < effectiveFullText.Length
-            ? AlignSurrogateCeiling(effectiveFullText, _revealVisibleLength)
+        var effectiveFullText = omitLoadedImageAlt ? BuildTextExcludingLoadedImages() : Text;
+        var visibleCap = RevealVisibleLength >= 0 && RevealVisibleLength < effectiveFullText.Length
+            ? AlignSurrogateCeiling(effectiveFullText, RevealVisibleLength)
             : effectiveFullText.Length;
         var visibleText = visibleCap < effectiveFullText.Length
             ? effectiveFullText[..visibleCap]
@@ -1437,11 +1359,11 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
         arena.SetText(targetNode, visibleText);
 
         var isCodeBlockText = Classes.Contains("md-codeblock-text");
-        var effectiveFontSize = _fontSize > 0f ? _fontSize : theme.BaseFontSize;
-        var effectiveColor = _foreground ?? theme.Foreground;
+        var effectiveFontSize = FontSize > 0f ? FontSize : theme.BaseFontSize;
+        var effectiveColor = Foreground ?? theme.Foreground;
         var effectiveLineHeight = isCodeBlockText ? 1.45f : theme.BaseLineHeight;
         var effectiveWhiteSpace = isCodeBlockText ? CssWhiteSpace.PreWrap : CssWhiteSpace.Normal;
-        var effectiveAlign = _textAlignment switch
+        var effectiveAlign = TextAlignment switch
         {
             TextAlignment.Center => CssTextAlign.Center,
             TextAlignment.Right => CssTextAlign.Right,
@@ -1452,7 +1374,7 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
 
         var baseStyleChanged = _appliedStyleNode != targetNode
             || !_appliedFontSize.Equals(effectiveFontSize)
-            || _appliedFontWeight != _fontWeight
+            || _appliedFontWeight != FontWeight
             || !_appliedLineHeight.Equals(effectiveLineHeight)
             || _appliedWhiteSpace != effectiveWhiteSpace
             || _appliedColorPacked != effectiveColor.Packed
@@ -1466,7 +1388,7 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
             {
                 WidthLength = CssLength.Percent(100f),
                 FontSize = effectiveFontSize,
-                FontWeight = _fontWeight,
+                FontWeight = FontWeight,
                 LineHeight = effectiveLineHeight,
                 WhiteSpace = effectiveWhiteSpace,
                 Color = effectiveColor,
@@ -1483,7 +1405,7 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
 
             _appliedStyleNode = targetNode;
             _appliedFontSize = effectiveFontSize;
-            _appliedFontWeight = _fontWeight;
+            _appliedFontWeight = FontWeight;
             _appliedLineHeight = effectiveLineHeight;
             _appliedWhiteSpace = effectiveWhiteSpace;
             _appliedColorPacked = effectiveColor.Packed;
@@ -1505,11 +1427,11 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
 
         if (activePipeline is not null)
         {
-            var paragraphStyle = _paragraphStyleOverride is not null
+            var paragraphStyle = ParagraphStyleOverride is not null
                 && _highlights.Count == 0
                 && !HasSelection
-                && (_revealVisibleLength < 0 || _revealVisibleLength >= effectiveFullText.Length)
-                ? _paragraphStyleOverride
+                && (RevealVisibleLength < 0 || RevealVisibleLength >= effectiveFullText.Length)
+                ? ParagraphStyleOverride
                 : BuildTextParagraphStyleCore(theme, omitLoadedImageAlt);
             activePipeline.SetNodeTextStyle(targetNode, paragraphStyle);
         }
@@ -1633,7 +1555,7 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
 
     internal string BuildTextExcludingLoadedImages()
     {
-        var sb = new StringBuilder(_text.Length);
+        var sb = new StringBuilder(Text.Length);
         AppendProseExcludingLoadedImages(_inlines, sb);
         return sb.ToString();
     }
@@ -1671,11 +1593,11 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
         {
             CollectInline(_inlines[i], sb, depth: 0);
         }
-        _text = sb.ToString();
+        Text = sb.ToString();
 
         // Clamp any existing selection safely to surrogate boundaries
-        _selectionStart = AlignSurrogateFloor(_text, Math.Clamp(_selectionStart, 0, _text.Length));
-        _selectionEnd = AlignSurrogateCeiling(_text, Math.Clamp(_selectionEnd, 0, _text.Length));
+        SelectionStart = AlignSurrogateFloor(Text, Math.Clamp(SelectionStart, 0, Text.Length));
+        SelectionEnd = AlignSurrogateCeiling(Text, Math.Clamp(SelectionEnd, 0, Text.Length));
     }
 
     private void CollectInline(MarkdownInlineElement element, StringBuilder sb, int depth)
@@ -1740,7 +1662,7 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
         }
         var c = text[index];
         if (char.IsWhiteSpace(c)) return 0;
-        if (c >= 0x4E00 && c <= 0x9FFF) return 2; // CJK ideographs
+        if (c is >= (char)0x4E00 and <= (char)0x9FFF) return 2; // CJK ideographs
         if (char.IsLetterOrDigit(c) || c == '_') return 1;
         return 4; // Punctuation
     }
@@ -1867,13 +1789,13 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
     {
         if (segments.Count == 0)
         {
-            return ImmutableArray<TextSpanRun>.Empty;
+            return [];
         }
 
-        var visibleCap = _revealVisibleLength >= 0 ? Math.Min(_revealVisibleLength, totalLength) : totalLength;
+        var visibleCap = RevealVisibleLength >= 0 ? Math.Min(RevealVisibleLength, totalLength) : totalLength;
         var hasSelection = HasSelection;
-        var selStart = hasSelection ? Math.Min(_selectionStart, _selectionEnd) : 0;
-        var selEnd = hasSelection ? Math.Max(_selectionStart, _selectionEnd) : 0;
+        var selStart = hasSelection ? Math.Min(SelectionStart, SelectionEnd) : 0;
+        var selEnd = hasSelection ? Math.Max(SelectionStart, SelectionEnd) : 0;
         var hasHighlights = _highlights.Count > 0;
 
         if (!hasSelection && !hasHighlights && visibleCap >= totalLength)
@@ -1907,24 +1829,24 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
         }
         if (hasSelection)
         {
-            cuts.Add(AlignSurrogateFloor(_text, Math.Clamp(selStart, 0, visibleCap)));
-            cuts.Add(AlignSurrogateCeiling(_text, Math.Clamp(selEnd, 0, visibleCap)));
+            cuts.Add(AlignSurrogateFloor(Text, Math.Clamp(selStart, 0, visibleCap)));
+            cuts.Add(AlignSurrogateCeiling(Text, Math.Clamp(selEnd, 0, visibleCap)));
         }
         if (hasHighlights)
         {
             for (var i = 0; i < _highlights.Count; i++)
             {
                 var r = _highlights[i].Range;
-                cuts.Add(AlignSurrogateFloor(_text, Math.Clamp(r.Start, 0, visibleCap)));
-                cuts.Add(AlignSurrogateCeiling(_text, Math.Clamp(r.End, 0, visibleCap)));
+                cuts.Add(AlignSurrogateFloor(Text, Math.Clamp(r.Start, 0, visibleCap)));
+                cuts.Add(AlignSurrogateCeiling(Text, Math.Clamp(r.End, 0, visibleCap)));
             }
         }
 
         var trailingFadeStart = visibleCap;
-        if (_revealVisibleLength > 0 && _revealVisibleLength < totalLength && _revealTrailingOpacity < 0.999f)
+        if (RevealVisibleLength > 0 && RevealVisibleLength < totalLength && _revealTrailingOpacity < 0.999f)
         {
             trailingFadeStart = Math.Max(0, visibleCap - 1);
-            if (trailingFadeStart > 0 && trailingFadeStart < _text.Length && char.IsLowSurrogate(_text[trailingFadeStart]))
+            if (trailingFadeStart > 0 && trailingFadeStart < Text.Length && char.IsLowSurrogate(Text[trailingFadeStart]))
             {
                 trailingFadeStart--;
             }
@@ -1967,7 +1889,7 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
                     if (entry.Range.Start <= s && entry.Range.End >= e && entry.Priority >= bestPriority)
                     {
                         bestPriority = entry.Priority;
-                        bestStyle = _highlightStyles is not null && _highlightStyles.TryGet(entry.HighlightName, out var found)
+                        bestStyle = HighlightStyles is not null && HighlightStyles.TryGet(entry.HighlightName, out var found)
                             ? found
                             : TextHighlightStyle.DefaultSearch;
                     }
@@ -2031,12 +1953,6 @@ public sealed class MarkdownTextBlock : MarkdownVisualControl
 public sealed class CodeBlock : MarkdownVisualControl
 {
     private readonly SyntaxHighlighter _highlighter;
-    private string _code = string.Empty;
-    private string _language = string.Empty;
-    private CodeBlockThemeName _colorTheme = CodeBlockThemeName.DarkPlus;
-    private string? _customColorTheme;
-    private bool _showLineNumbers;
-    private IReadOnlyList<SyntaxHighlightedLine> _highlightedLines = ImmutableArray<SyntaxHighlightedLine>.Empty;
     private bool _needsRehighlight = true;
 
     private TextParagraphStyle? _cachedParagraphStyle;
@@ -2070,32 +1986,32 @@ public sealed class CodeBlock : MarkdownVisualControl
     /// <summary>Source code text.</summary>
     public string Code
     {
-        get => _code;
+        get;
         set
         {
             var next = value ?? string.Empty;
-            if (string.Equals(_code, next, StringComparison.Ordinal)) return;
-            _code = next;
+            if (string.Equals(field, next, StringComparison.Ordinal)) return;
+            field = next;
             _needsRehighlight = true;
             _cachedParagraphStyle = null;
             IsCopied = false;
-            ContentTextBlock.SetPlainText(_code, ContentTextBlock.SourceSpan);
+            ContentTextBlock.SetPlainText(field, ContentTextBlock.SourceSpan);
         }
-    }
+    } = string.Empty;
 
     /// <summary>Fence language identifier (e.g., <c>csharp</c>, <c>ts</c>, <c>json</c>).</summary>
     public string Language
     {
-        get => _language;
+        get;
         set
         {
             var next = value ?? string.Empty;
-            if (string.Equals(_language, next, StringComparison.Ordinal)) return;
-            _language = next;
+            if (string.Equals(field, next, StringComparison.Ordinal)) return;
+            field = next;
             _needsRehighlight = true;
             _cachedParagraphStyle = null;
         }
-    }
+    } = string.Empty;
 
     /// <summary>True when the closing fence has arrived in the Markdown stream.</summary>
     public bool IsClosed { get; set; } = true;
@@ -2103,23 +2019,23 @@ public sealed class CodeBlock : MarkdownVisualControl
     /// <summary>Built-in syntax color theme (default <see cref="CodeBlockThemeName.DarkPlus"/>).</summary>
     public CodeBlockThemeName ColorTheme
     {
-        get => _colorTheme;
+        get;
         set
         {
-            if (_colorTheme == value) return;
-            _colorTheme = value;
+            if (field == value) return;
+            field = value;
             _cachedParagraphStyle = null;
         }
-    }
+    } = CodeBlockThemeName.DarkPlus;
 
     /// <summary>Optional custom theme name registered with <see cref="SyntaxHighlighting.RegisterCustomTheme"/>.</summary>
     public string? CustomColorTheme
     {
-        get => _customColorTheme;
+        get;
         set
         {
-            if (string.Equals(_customColorTheme, value, StringComparison.Ordinal)) return;
-            _customColorTheme = value;
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
             _cachedParagraphStyle = null;
         }
     }
@@ -2127,11 +2043,11 @@ public sealed class CodeBlock : MarkdownVisualControl
     /// <summary>Displays line numbers alongside code lines when enabled.</summary>
     public bool ShowLineNumbers
     {
-        get => _showLineNumbers;
+        get;
         set
         {
-            if (_showLineNumbers == value) return;
-            _showLineNumbers = value;
+            if (field == value) return;
+            field = value;
             _cachedParagraphStyle = null;
         }
     }
@@ -2146,7 +2062,7 @@ public sealed class CodeBlock : MarkdownVisualControl
     public IClipboard? Clipboard { get; set; }
 
     /// <summary>Resolved syntax color palette for this code block.</summary>
-    public CodeBlockColorTheme ActiveTheme => SyntaxHighlighting.ResolveTheme(_colorTheme, _customColorTheme);
+    public CodeBlockColorTheme ActiveTheme => SyntaxHighlighting.ResolveTheme(ColorTheme, CustomColorTheme);
 
     /// <summary>Tokenized per-line syntax spans (lazily computed and cached until <see cref="Code"/> or <see cref="Language"/> changes).</summary>
     public IReadOnlyList<SyntaxHighlightedLine> HighlightedLines
@@ -2155,12 +2071,12 @@ public sealed class CodeBlock : MarkdownVisualControl
         {
             if (_needsRehighlight)
             {
-                _highlightedLines = _highlighter.HighlightLines(_language, _code);
+                field = _highlighter.HighlightLines(Language, Code);
                 _needsRehighlight = false;
             }
-            return _highlightedLines;
+            return field;
         }
-    }
+    } = [];
 
     /// <summary>Raised before the default clipboard copy action; set <see cref="CodeBlockCopyEventArgs.Handled"/> to override.</summary>
     public event EventHandler<CodeBlockCopyEventArgs>? CopyingToClipboard;
@@ -2176,7 +2092,7 @@ public sealed class CodeBlock : MarkdownVisualControl
     /// <summary>Triggers the code block copy pipeline (event -> command -> explicit/ambient clipboard).</summary>
     public bool Copy(IClipboard? clipboardOverride = null)
     {
-        var args = new CodeBlockCopyEventArgs(_code, _language);
+        var args = new CodeBlockCopyEventArgs(Code, Language);
         CopyingToClipboard?.Invoke(this, args);
         if (args.Handled)
         {
@@ -2194,7 +2110,7 @@ public sealed class CodeBlock : MarkdownVisualControl
         }
 
         var targetClipboard = clipboardOverride ?? Clipboard ?? InputServicesAmbient.TryGetClipboard(AttachedArena);
-        if (targetClipboard is not null && targetClipboard.SetText(_code))
+        if (targetClipboard is not null && targetClipboard.SetText(Code))
         {
             IsCopied = true;
             SyncCopyButtonLabel();
@@ -2207,7 +2123,7 @@ public sealed class CodeBlock : MarkdownVisualControl
     /// <summary>Asynchronously copies code content to the clipboard.</summary>
     public async ValueTask<bool> CopyAsync(IClipboard? clipboardOverride = null, CancellationToken cancellationToken = default)
     {
-        var args = new CodeBlockCopyEventArgs(_code, _language);
+        var args = new CodeBlockCopyEventArgs(Code, Language);
         CopyingToClipboard?.Invoke(this, args);
         if (args.Handled)
         {
@@ -2225,7 +2141,7 @@ public sealed class CodeBlock : MarkdownVisualControl
         }
 
         var targetClipboard = clipboardOverride ?? Clipboard ?? InputServicesAmbient.TryGetClipboard(AttachedArena);
-        if (targetClipboard is not null && await targetClipboard.SetTextAsync(_code, cancellationToken).ConfigureAwait(false))
+        if (targetClipboard is not null && await targetClipboard.SetTextAsync(Code, cancellationToken).ConfigureAwait(false))
         {
             IsCopied = true;
             SyncCopyButtonLabel();
@@ -2246,7 +2162,7 @@ public sealed class CodeBlock : MarkdownVisualControl
             && _cachedParagraphStyle is not null
             && ReferenceEquals(_cachedStylePalette, palette)
             && _cachedStyleFontSize.Equals(fontSize)
-            && _cachedStyleLineNumbers == _showLineNumbers
+            && _cachedStyleLineNumbers == ShowLineNumbers
             && string.Equals(_cachedStyleFontFamily, theme.MonospaceFontFamily, StringComparison.Ordinal))
         {
             return _cachedParagraphStyle;
@@ -2263,7 +2179,7 @@ public sealed class CodeBlock : MarkdownVisualControl
             }
 
             var line = lines[i];
-            if (_showLineNumbers)
+            if (ShowLineNumbers)
             {
                 var num = string.Create(CultureInfo.InvariantCulture, $"{line.LineNumber,3}  ");
                 runs.Add(new TextSpanRun(num, palette.LineNumberRgba, fontSize, 400, TextFontStyle.Normal, theme.MonospaceFontFamily));
@@ -2301,7 +2217,7 @@ public sealed class CodeBlock : MarkdownVisualControl
         _cachedStylePalette = palette;
         _cachedStyleFontSize = fontSize;
         _cachedStyleFontFamily = theme.MonospaceFontFamily;
-        _cachedStyleLineNumbers = _showLineNumbers;
+        _cachedStyleLineNumbers = ShowLineNumbers;
         return built;
     }
 
@@ -2416,7 +2332,7 @@ public sealed class CodeBlock : MarkdownVisualControl
 
         ApplyArenaVisibility(arena);
 
-        var displayLang = string.IsNullOrEmpty(_language) ? "text" : _language;
+        var displayLang = string.IsNullOrEmpty(Language) ? "text" : Language;
         if (createdChrome || forceSync || !string.Equals(_appliedHeaderLanguage, displayLang, StringComparison.Ordinal))
         {
             _appliedHeaderLanguage = displayLang;
@@ -2450,7 +2366,7 @@ public sealed class CodeBlock : MarkdownVisualControl
         }
         if (!_copyButtonNode.IsNone && arena.IsAlive(_copyButtonNode))
         {
-            var lang = string.IsNullOrEmpty(_language) ? "code" : _language;
+            var lang = string.IsNullOrEmpty(Language) ? "code" : Language;
             SemanticsTree.SetSemantics(arena, _copyButtonNode, role: SemanticsRole.Button, name: IsCopied ? $"Copied {lang}" : $"Copy {lang}");
         }
     }
@@ -2463,9 +2379,9 @@ public sealed class CodeBlock : MarkdownVisualControl
 /// </summary>
 public sealed class StreamingRevealController
 {
-    private readonly Dictionary<MarkdownTextBlock, RevealTrack> _tracks = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<MarkdownTextBlock> _seenScratch = new(ReferenceEqualityComparer.Instance);
-    private readonly List<MarkdownTextBlock> _staleScratch = new();
+    private readonly Dictionary<MarkdownTextBlock, RevealTrack> _tracks = [with(ReferenceEqualityComparer.Instance)];
+    private readonly HashSet<MarkdownTextBlock> _seenScratch = [with(ReferenceEqualityComparer.Instance)];
+    private readonly List<MarkdownTextBlock> _staleScratch = [];
 
     private sealed class RevealTrack
     {

@@ -195,7 +195,7 @@ internal static class ArcAiHelper
             return string.Create(CultureInfo.InvariantCulture, $"{seconds:0.0}s");
         }
         var mins = (int)(seconds / 60.0);
-        var rem = (int)Math.Round(seconds - mins * 60.0);
+        var rem = (int)Math.Round(seconds - (mins * 60.0));
         return string.Create(CultureInfo.InvariantCulture, $"{mins}m {rem:00}s");
     }
 
@@ -207,7 +207,7 @@ internal static class ArcAiHelper
             return string.Create(CultureInfo.InvariantCulture, $"{seconds:0.0}s");
         }
         var mins = (int)(seconds / 60.0);
-        var rem = (int)Math.Round(seconds - mins * 60.0);
+        var rem = (int)Math.Round(seconds - (mins * 60.0));
         return string.Create(CultureInfo.InvariantCulture, $"{mins}m {rem:00}s");
     }
 

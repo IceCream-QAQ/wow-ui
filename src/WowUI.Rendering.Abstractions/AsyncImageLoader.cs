@@ -11,7 +11,6 @@ namespace WowUI.Rendering.Abstractions;
 /// </summary>
 public sealed class AsyncImageLoader
 {
-    private readonly ImageSourceRegistry _registry;
     private readonly IImageDecoder _decoder;
     private readonly IUiDispatcher? _dispatcher;
     private readonly Action? _onImageReady;
@@ -29,7 +28,7 @@ public sealed class AsyncImageLoader
         Func<Uri, CancellationToken, ValueTask<byte[]>>? httpFetcher = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
-        _registry = registry;
+        Registry = registry;
         _decoder = decoder ?? SimdCodecsImageDecoder.Default;
         _dispatcher = dispatcher;
         _onImageReady = onImageReady;
@@ -37,7 +36,7 @@ public sealed class AsyncImageLoader
     }
 
     /// <summary>Backing <see cref="ImageSourceRegistry"/> receiving decoded bitmaps.</summary>
-    public ImageSourceRegistry Registry => _registry;
+    public ImageSourceRegistry Registry { get; }
 
     /// <summary>Number of currently active background image fetch/decode operations.</summary>
     public int InFlightCount => _inFlight.Count;
@@ -82,7 +81,7 @@ public sealed class AsyncImageLoader
             return ValueTask.FromCanceled<DecodedImage>(cancellationToken);
         }
 
-        if (_registry.TryGet(key, out var cached, out _) && cached is not null)
+        if (Registry.TryGet(key, out var cached, out _) && cached is not null)
         {
             Interlocked.Increment(ref _cacheHits);
             return ValueTask.FromResult(cached);
@@ -119,7 +118,7 @@ public sealed class AsyncImageLoader
             return ValueTask.FromCanceled<DecodedImage>(cancellationToken);
         }
 
-        if (_registry.TryGet(key, out var cached, out _) && cached is not null)
+        if (Registry.TryGet(key, out var cached, out _) && cached is not null)
         {
             Interlocked.Increment(ref _cacheHits);
             return ValueTask.FromResult(cached);
@@ -158,7 +157,7 @@ public sealed class AsyncImageLoader
             return ValueTask.FromCanceled<DecodedImage>(cancellationToken);
         }
 
-        if (_registry.TryGet(key, out var cached, out _) && cached is not null)
+        if (Registry.TryGet(key, out var cached, out _) && cached is not null)
         {
             Interlocked.Increment(ref _cacheHits);
             return ValueTask.FromResult(cached);
@@ -185,7 +184,7 @@ public sealed class AsyncImageLoader
             return ValueTask.FromCanceled<DecodedImage>(cancellationToken);
         }
 
-        if (_registry.TryGet(key, out var cached, out _) && cached is not null)
+        if (Registry.TryGet(key, out var cached, out _) && cached is not null)
         {
             Interlocked.Increment(ref _cacheHits);
             return ValueTask.FromResult(cached);
@@ -217,7 +216,7 @@ public sealed class AsyncImageLoader
             var decoded = await Task.Run(
                 () => _decoder.Decode(rawBytes, premultiplyAlpha: true)).ConfigureAwait(false);
 
-            _ = _registry.Register(key, decoded);
+            _ = Registry.Register(key, decoded);
             Interlocked.Increment(ref _totalLoads);
 
             if (_onImageReady is not null)
@@ -273,7 +272,7 @@ public sealed class AsyncImageLoader
         }
 
         var header = dataUri.AsSpan(5, commaIndex - 5);
-        var payload = dataUri.Substring(commaIndex + 1);
+        var payload = dataUri[(commaIndex + 1)..];
         if (header.Contains(";base64", StringComparison.OrdinalIgnoreCase))
         {
             return Convert.FromBase64String(payload);

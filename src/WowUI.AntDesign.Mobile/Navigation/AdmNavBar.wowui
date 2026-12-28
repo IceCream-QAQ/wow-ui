@@ -46,8 +46,8 @@
   height: {token.NavBarHeight};
   padding: 0px 12px;
   background: {token.ColorBackground};
-  border-width: {token.HairlineWidth};
-  border-color: {token.ColorBorder};
+  border-bottom-width: {token.HairlineWidth};
+  border-bottom-color: {token.ColorBorder};
   color: {token.ColorText};
 }
 .adm-nav-bar-left {

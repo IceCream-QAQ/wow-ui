@@ -302,7 +302,7 @@ public sealed class Issue4StyleAndSliderTests
 
         // Dragging at 75% of the actual 588px adaptive rail sets value to 75
         var railVp = OverlayPositioner.ComputeNodeViewportRect(arena, slider.RailNode);
-        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, slider.SliderNode) { PointerId = 1, PointerX = railVp.X + railVp.Width * 0.75f });
+        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, slider.SliderNode) { PointerId = 1, PointerX = railVp.X + (railVp.Width * 0.75f) });
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerUp, slider.SliderNode) { PointerId = 1 });
         scheduler.FlushFrame();
         Assert.Equal(75f, slider.CurrentValue, precision: 1);
@@ -319,7 +319,7 @@ public sealed class Issue4StyleAndSliderTests
 
         // Dragging at 50% of the resized 988px rail sets value to 50
         var resizedVp = OverlayPositioner.ComputeNodeViewportRect(arena, slider.RailNode);
-        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, slider.SliderNode) { PointerId = 1, PointerX = resizedVp.X + resizedVp.Width * 0.5f });
+        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, slider.SliderNode) { PointerId = 1, PointerX = resizedVp.X + (resizedVp.Width * 0.5f) });
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerUp, slider.SliderNode) { PointerId = 1 });
         Assert.Equal(50f, slider.CurrentValue, precision: 1);
 

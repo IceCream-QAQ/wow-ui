@@ -10,7 +10,7 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcQuickAccessToolBar
 {
-    private IReadOnlyList<ArcRibbonCommandItem> SafeItems => Items ?? Array.Empty<ArcRibbonCommandItem>();
+    private IReadOnlyList<ArcRibbonCommandItem> SafeItems => Items ?? [];
 
     /// <summary>Invokes <see cref="OnItemClick"/> for <paramref name="item"/> when not disabled.</summary>
     public void InvokeItem(ArcRibbonCommandItem item)
@@ -57,7 +57,7 @@ public partial class ArcQuickAccessToolBar
     {
         if (item.Disabled) return;
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             InvokeItem(item);
             evt.PreventDefault();

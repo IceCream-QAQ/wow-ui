@@ -196,7 +196,7 @@ public sealed class CssMediaQuery
 
             var wordStart = pos;
             while (pos < s.Length && !char.IsWhiteSpace(s[pos]) && s[pos] != '(' && s[pos] != ')') pos++;
-            var word = s.Substring(wordStart, pos - wordStart);
+            var word = s[wordStart..pos];
 
             if (expectConnector)
             {
@@ -366,7 +366,7 @@ public sealed class CssMediaQuery
             }
             var start = i;
             while (i < expr.Length && !char.IsWhiteSpace(expr[i]) && expr[i] is not ('<' or '>' or '=')) i++;
-            tokens.Add(expr.Substring(start, i - start));
+            tokens.Add(expr[start..i]);
         }
 
         // Single comparison: <lhs> <op> <rhs>
@@ -516,11 +516,11 @@ public sealed class CssMediaQuery
             else if (s[i] == ')' && depth > 0) depth--;
             else if (s[i] == ',' && depth == 0)
             {
-                list.Add(s.Substring(start, i - start).Trim());
+                list.Add(s[start..i].Trim());
                 start = i + 1;
             }
         }
-        list.Add(s.Substring(start).Trim());
+        list.Add(s[start..].Trim());
         return list;
     }
 }

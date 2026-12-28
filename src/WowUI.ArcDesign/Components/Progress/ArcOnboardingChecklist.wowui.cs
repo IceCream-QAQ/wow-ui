@@ -22,9 +22,9 @@ public partial class ArcOnboardingChecklist
 {
     internal readonly record struct ResolvedChecklistRow(ArcChecklistStep Step, bool IsCompleted);
 
-    private readonly ArcScopedState<IReadOnlyList<ArcChecklistStep>> _items = new(Array.Empty<ArcChecklistStep>());
+    private readonly ArcScopedState<IReadOnlyList<ArcChecklistStep>> _items = new([]);
     private readonly ArcScopedState<int> _toggleVersion = new(0);
-    private readonly Dictionary<string, bool> _completionOverrides = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _completionOverrides = [with(StringComparer.Ordinal)];
 
     /// <summary>Ordered onboarding checklist tasks.</summary>
     public IReadOnlyList<ArcChecklistStep> Items
@@ -33,7 +33,7 @@ public partial class ArcOnboardingChecklist
         set
         {
             _completionOverrides.Clear();
-            _items.Value = value ?? Array.Empty<ArcChecklistStep>();
+            _items.Value = value ?? [];
         }
     }
 
@@ -92,7 +92,7 @@ public partial class ArcOnboardingChecklist
         {
             _ = _toggleVersion.Value;
             var src = _items.Value;
-            if (src.Count == 0) return Array.Empty<ResolvedChecklistRow>();
+            if (src.Count == 0) return [];
 
             var res = new ResolvedChecklistRow[src.Count];
             for (var i = 0; i < src.Count; i++)
@@ -177,7 +177,7 @@ public partial class ArcOnboardingChecklist
     private void HandleToggleKeyDown(RoutedEvent evt, string key)
     {
         var vk = (VirtualKey)evt.KeyCode;
-        if (vk == VirtualKey.Enter || vk == VirtualKey.Space)
+        if (vk is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             ToggleStep(key);

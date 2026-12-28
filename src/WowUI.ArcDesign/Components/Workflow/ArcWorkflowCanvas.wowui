@@ -19,7 +19,7 @@
   Action<IReadOnlyList<ArcWorkflowNode>, IReadOnlyList<ArcWorkflowEdge>>? OnGraphChanged = null
 ) {
   return (
-    <div ref={_viewportNode}
+    <div ref={ViewportNode}
          class="arc-workflow-canvas"
          class:arc-workflow-canvas-drag-over={_isDragOver.Value}
          style:width={ResolvedWidth}
@@ -35,7 +35,7 @@
          onDrop={HandleCanvasDrop}
          onScroll={HandleCanvasScroll}
          onKeyDown={HandleCanvasKeyDown}>
-      <path ref={_canvasPathNode}
+      <path ref={CanvasPathNode}
             class="arc-workflow-vector-layer"
             style:width={ResolvedWidth}
             style:height={ResolvedHeight} />

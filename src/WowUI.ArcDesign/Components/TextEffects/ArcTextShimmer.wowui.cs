@@ -47,7 +47,7 @@ public partial class ArcTextShimmer
         get
         {
             var raw = Text ?? string.Empty;
-            if (raw.Length == 0) return Array.Empty<ArcShimmerCell>();
+            if (raw.Length == 0) return [];
 
             var active = Active;
             var phase = _phase.Value;
@@ -66,8 +66,8 @@ public partial class ArcTextShimmer
 
                 var pos = n > 1 ? (float)i / (n - 1) : 0.5f;
                 var dist = MathF.Abs(pos - phase);
-                var band = MathF.Max(0f, 1f - dist / 0.24f);
-                var opacity = 0.46f + 0.54f * band;
+                var band = MathF.Max(0f, 1f - (dist / 0.24f));
+                var opacity = 0.46f + (0.54f * band);
                 cells[i] = new ArcShimmerCell(i, ch, isSpace, opacity, IsHighlight: band >= 0.55f);
             }
             return cells;

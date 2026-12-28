@@ -44,8 +44,6 @@ public sealed unsafe partial class Win32NotificationCenter : INotificationCenter
     private static readonly ConcurrentDictionary<nint, CallbackBinding> s_activeCallbacks = new();
     private static readonly nint s_activatedVtable = AllocateCallbackVtable(&ActivatedInvoke);
     private static readonly nint s_dismissedVtable = AllocateCallbackVtable(&DismissedInvoke);
-
-    private readonly string _appId;
     private readonly string _displayName;
     private readonly Win32SystemTrayIcon? _fallbackTray;
     private readonly ConcurrentDictionary<string, (string Tag, string Group)> _deliveredTags = new(StringComparer.Ordinal);
@@ -57,7 +55,6 @@ public sealed unsafe partial class Win32NotificationCenter : INotificationCenter
     private nint _toastFactory;
     private nint _toastHistory;
     private string? _lastBalloonId;
-    private int _badgeCount;
     private bool _winRtInitialized;
     private bool _aumidRegistered;
     private bool _disposed;
@@ -67,7 +64,7 @@ public sealed unsafe partial class Win32NotificationCenter : INotificationCenter
         string displayName = "WowUI",
         Win32SystemTrayIcon? fallbackTray = null)
     {
-        _appId = string.IsNullOrWhiteSpace(appId) ? "WowUI.Desktop.App" : appId;
+        AppUserModelId = string.IsNullOrWhiteSpace(appId) ? "WowUI.Desktop.App" : appId;
         _displayName = string.IsNullOrWhiteSpace(displayName) ? "WowUI" : displayName;
         _fallbackTray = fallbackTray;
 
@@ -78,8 +75,8 @@ public sealed unsafe partial class Win32NotificationCenter : INotificationCenter
         }
     }
 
-    public string AppUserModelId => _appId;
-    public int BadgeCount => _badgeCount;
+    public string AppUserModelId { get; }
+    public int BadgeCount { get; private set; }
     public Win32NotificationDeliveryBackend LastDeliveryBackend { get; private set; }
     public bool IsSupported => OperatingSystem.IsWindows();
     public NotificationPermissionStatus PermissionStatus => QueryPermissionStatus();
@@ -152,7 +149,7 @@ public sealed unsafe partial class Win32NotificationCenter : INotificationCenter
                 {
                     var hTag = CreateHString(entry.Tag);
                     var hGroup = CreateHString(entry.Group);
-                    var hAppId = CreateHString(_appId);
+                    var hAppId = CreateHString(AppUserModelId);
                     try
                     {
                         _ = ToastHistoryRemoveGroupedTagWithId(_toastHistory, hTag, hGroup, hAppId);
@@ -184,7 +181,7 @@ public sealed unsafe partial class Win32NotificationCenter : INotificationCenter
             {
                 if (EnsureWinRtInitialized() && _toastHistory != 0)
                 {
-                    var hAppId = CreateHString(_appId);
+                    var hAppId = CreateHString(AppUserModelId);
                     try
                     {
                         _ = ToastHistoryClearWithId(_toastHistory, hAppId);
@@ -206,7 +203,7 @@ public sealed unsafe partial class Win32NotificationCenter : INotificationCenter
     public bool SetBadgeCount(int count)
     {
         if (_disposed) return false;
-        _badgeCount = Math.Max(0, count);
+        BadgeCount = Math.Max(0, count);
         return true;
     }
 
@@ -461,7 +458,7 @@ public sealed unsafe partial class Win32NotificationCenter : INotificationCenter
                 DeleteHString(hMgrClass);
             }
 
-            var hAppId = CreateHString(_appId);
+            var hAppId = CreateHString(AppUserModelId);
             try
             {
                 nint notifier = 0;
@@ -505,13 +502,13 @@ public sealed unsafe partial class Win32NotificationCenter : INotificationCenter
         if (_aumidRegistered || !OperatingSystem.IsWindows()) return;
         _aumidRegistered = true;
 
-        fixed (char* pAppId = _appId)
+        fixed (char* pAppId = AppUserModelId)
         {
             _ = SetCurrentProcessExplicitAppUserModelID(pAppId);
         }
 
         // Register HKCU\Software\Classes\AppUserModelId\{_appId} so Windows 10/11 Action Center accepts toasts from unpackaged EXEs.
-        var subKey = $"Software\\Classes\\AppUserModelId\\{_appId}";
+        var subKey = $"Software\\Classes\\AppUserModelId\\{AppUserModelId}";
         nint hKey = 0;
         fixed (char* pSubKey = subKey)
         {

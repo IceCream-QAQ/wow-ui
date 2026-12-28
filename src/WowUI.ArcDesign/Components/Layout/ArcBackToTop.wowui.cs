@@ -13,8 +13,6 @@ namespace WowUI.ArcDesign;
 public partial class ArcBackToTop
 {
     private readonly ArcScopedState<bool?> _explicitVisible = new(null);
-    private NodeId _buttonNode = NodeId.None;
-    private ScrollViewController? _targetScrollView;
     private bool _subscribedToScrollView;
 
     /// <summary>
@@ -33,23 +31,19 @@ public partial class ArcBackToTop
     }
 
     /// <summary>Active button <see cref="NodeId"/> when visible, or <see cref="NodeId.None"/> when hidden.</summary>
-    public NodeId ButtonNode => _buttonNode;
+    public NodeId ButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Optional <see cref="ScrollViewController"/> observed for vertical scroll offsets and scrolled to top on click.</summary>
-    public ScrollViewController? TargetScrollView
-    {
-        get => _targetScrollView;
-        set
+    public ScrollViewController? TargetScrollView { get; set
         {
-            if (ReferenceEquals(_targetScrollView, value)) return;
+            if (ReferenceEquals(field, value)) return;
             DetachScrollView();
-            _targetScrollView = value;
-            if (IsMountedAlive && _targetScrollView is not null)
+            field = value;
+            if (IsMountedAlive && field is not null)
             {
                 AttachScrollView();
             }
-        }
-    }
+        } }
 
     /// <summary>Clears any explicit <see cref="Visible"/> override so visibility resumes tracking <see cref="CurrentScrollY"/>.</summary>
     public void ClearVisibleOverride() => _explicitVisible.Value = null;
@@ -66,11 +60,11 @@ public partial class ArcBackToTop
 
     private void HandleClick()
     {
-        if (_targetScrollView is not null)
+        if (TargetScrollView is not null)
         {
             var motionEnabled = CurrentTheme.Alias.Map.Seed.Motion;
-            _targetScrollView.ScrollTo(_targetScrollView.ScrollOffsetX, 0f, animated: motionEnabled);
-            CurrentScrollY = _targetScrollView.ScrollOffsetY;
+            TargetScrollView.ScrollTo(TargetScrollView.ScrollOffsetX, 0f, animated: motionEnabled);
+            CurrentScrollY = TargetScrollView.ScrollOffsetY;
         }
         else
         {
@@ -97,16 +91,16 @@ public partial class ArcBackToTop
 
     private void AttachScrollView()
     {
-        if (_subscribedToScrollView || _targetScrollView is null) return;
-        _targetScrollView.Scrolled += OnTargetScrolled;
+        if (_subscribedToScrollView || TargetScrollView is null) return;
+        TargetScrollView.Scrolled += OnTargetScrolled;
         _subscribedToScrollView = true;
-        CurrentScrollY = MathF.Max(0f, _targetScrollView.ScrollOffsetY);
+        CurrentScrollY = MathF.Max(0f, TargetScrollView.ScrollOffsetY);
     }
 
     private void DetachScrollView()
     {
-        if (!_subscribedToScrollView || _targetScrollView is null) return;
-        _targetScrollView.Scrolled -= OnTargetScrolled;
+        if (!_subscribedToScrollView || TargetScrollView is null) return;
+        TargetScrollView.Scrolled -= OnTargetScrolled;
         _subscribedToScrollView = false;
     }
 
@@ -121,7 +115,7 @@ public partial class ArcBackToTop
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
 
-        if (_targetScrollView is not null)
+        if (TargetScrollView is not null)
         {
             AttachScrollView();
         }

@@ -29,7 +29,7 @@
            class:arc-textarea-status-danger={Status == ArcStatus.Danger}
            state:disabled={Disabled}
            style:height={EffectiveHeight}>
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="arc-textarea-control"
                class:arc-textarea-placeholder={IsShowingPlaceholder}
                state:disabled={Disabled}

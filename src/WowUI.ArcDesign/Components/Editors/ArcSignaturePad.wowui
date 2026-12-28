@@ -25,7 +25,7 @@
             <text class="arc-signature-placeholder-text">{Placeholder}</text>
           </div>
         }
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-signature-canvas"
               style:width={EffectiveWidthPx}
               style:height={EffectiveHeightPx}

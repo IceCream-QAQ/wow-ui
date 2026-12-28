@@ -23,7 +23,7 @@
              onPointerDown={HandleStagePointerDown}
              onPointerMove={HandleStagePointerMove}
              onPointerLeave={HandleStagePointerLeave}>
-          <path ref={_canvasNode}
+          <path ref={CanvasNode}
                 class="arc-sunburst-canvas"
                 style:width={ResolvedSize}
                 style:height={ResolvedSize} />

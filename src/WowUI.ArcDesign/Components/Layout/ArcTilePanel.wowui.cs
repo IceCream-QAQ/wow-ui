@@ -13,13 +13,12 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcTilePanel
 {
-    private NodeId _gridNode = NodeId.None;
 
     /// <summary>Optional declarative child components mounted directly into the tile grid.</summary>
     public IReadOnlyList<WowComponent>? Children { get; set; }
 
     /// <summary>Underlying grid container <see cref="NodeId"/>.</summary>
-    public NodeId GridNode => _gridNode;
+    public NodeId GridNode { get; private set; } = NodeId.None;
 
     /// <summary>Effective non-negative grid gap in logical pixels.</summary>
     public float EffectiveGapPx => float.IsFinite(GapPx) && GapPx >= 0f ? GapPx : 0f;
@@ -58,9 +57,9 @@ public partial class ArcTilePanel
         {
             return ViewportWidthPx;
         }
-        if (MountedArena is { } arena && !_gridNode.IsNone && arena.IsAlive(_gridNode))
+        if (MountedArena is { } arena && !GridNode.IsNone && arena.IsAlive(GridNode))
         {
-            var boxWidth = arena.GetBoxModel(_gridNode).BorderBox.Width;
+            var boxWidth = arena.GetBoxModel(GridNode).BorderBox.Width;
             if (float.IsFinite(boxWidth) && boxWidth > 0f)
             {
                 return boxWidth;
@@ -79,7 +78,7 @@ public partial class ArcTilePanel
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
 
-        var target = !_gridNode.IsNone && arena.IsAlive(_gridNode) ? _gridNode : rootNode;
+        var target = !GridNode.IsNone && arena.IsAlive(GridNode) ? GridNode : rootNode;
         MountDeclarativeChildren(Children, ref ctx, target, ref disposables);
 
         disposables.Add(new ReactiveEffect(() =>
@@ -97,7 +96,7 @@ public partial class ArcTilePanel
 
     private void SyncGridLayout(NodeArena arena)
     {
-        if (_gridNode.IsNone || !arena.IsAlive(_gridNode)) return;
+        if (GridNode.IsNone || !arena.IsAlive(GridNode)) return;
 
         var cols = EffectiveColumns;
         var gap = EffectiveGapPx;
@@ -107,12 +106,12 @@ public partial class ArcTilePanel
             ? GridTrackSize.MinMax(GridTrackBreadth.Px(minTile), GridTrackBreadth.Fr(1f))
             : GridTrackSize.Fr(1f);
 
-        ref var ext = ref LayoutStyleTable.For(arena).GetMut(arena, _gridNode);
+        ref var ext = ref LayoutStyleTable.For(arena).GetMut(arena, GridNode);
         ext.Display = LayoutDisplayMode.Grid;
         ext.GridAutoFlow = GridAutoFlow.Row;
         ext.GridTemplateColumns = GridTemplateTracks.Repeat(cols, track);
         ext.SetGap(gap);
-        arena.MarkDirty(_gridNode, DirtyFlags.Layout);
+        arena.MarkDirty(GridNode, DirtyFlags.Layout);
     }
 
     protected override void RegisterOwnStyleSheet(

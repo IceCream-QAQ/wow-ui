@@ -68,6 +68,14 @@
                 Block={true}
                 OnClick={HandleOpenDetail}
               />
+              <AdmButton
+                Text="Immersive System Bars ›"
+                Color={AdmButtonColor.Primary}
+                Fill={AdmButtonFill.Outline}
+                Size={AdmButtonSize.Small}
+                Block={true}
+                OnClick={HandleOpenImmersive}
+              />
             </div>
           </div>
         </AdmCard>

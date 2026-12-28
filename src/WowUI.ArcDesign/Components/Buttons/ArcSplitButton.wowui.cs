@@ -19,7 +19,6 @@ public partial class ArcSplitButton
     private static readonly ushort ClassMenuShortcut = CssAtomRegistry.Intern("arc-split-menu-shortcut");
 
     private NodeId _anchorNode = NodeId.None;
-    private OverlayEntry? _openEntry;
     private PortalOverlayManager? _openOverlayHost;
     private bool _suppressCloseNotify;
 
@@ -27,12 +26,12 @@ public partial class ArcSplitButton
     public LayoutRect ViewportRect { get; set; }
 
     /// <summary>Active portal overlay entry while open via <see cref="OverlayManager"/>, or <see langword="null"/>.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>True when either <see cref="Disabled"/> or the ambient <see cref="ArcThemeProvider"/> is disabled.</summary>
     public bool EffectiveDisabled => Disabled || AmbientDisabled;
 
-    internal IReadOnlyList<ArcButtonItem> SafeMenuItems => MenuItems ?? Array.Empty<ArcButtonItem>();
+    internal IReadOnlyList<ArcButtonItem> SafeMenuItems => MenuItems ?? [];
 
     private float ResolvedIconSize => Size switch
     {
@@ -130,17 +129,17 @@ public partial class ArcSplitButton
 
     private void OpenPortalOverlayCore(PortalOverlayManager overlays)
     {
-        if (_openEntry is not null || MountedArena is not { } arena || _anchorNode.IsNone || !arena.IsAlive(_anchorNode))
+        if (ActiveOverlay is not null || MountedArena is not { } arena || _anchorNode.IsNone || !arena.IsAlive(_anchorNode))
         {
             return;
         }
 
         var items = SafeMenuItems;
-        var estimatedHeight = MathF.Max(40f, items.Count * 32f + 12f);
+        var estimatedHeight = MathF.Max(40f, (items.Count * 32f) + 12f);
         var viewport = ResolveViewportRect(ViewportRect);
 
         _openOverlayHost = overlays;
-        _openEntry = overlays.OpenAnchored(
+        ActiveOverlay = overlays.OpenAnchored(
             kind: OverlayKind.Dropdown,
             anchorNode: _anchorNode,
             viewportRect: viewport,
@@ -217,7 +216,7 @@ public partial class ArcSplitButton
             },
             onClosed: (_, reason) =>
             {
-                _openEntry = null;
+                ActiveOverlay = null;
                 _openOverlayHost = null;
                 var wasOpen = MenuOpen;
                 if (wasOpen)
@@ -233,10 +232,10 @@ public partial class ArcSplitButton
 
     private void ClosePortalOverlayCore()
     {
-        if (_openEntry is not null && _openOverlayHost is { } overlays)
+        if (ActiveOverlay is not null && _openOverlayHost is { } overlays)
         {
-            var entry = _openEntry;
-            _openEntry = null;
+            var entry = ActiveOverlay;
+            ActiveOverlay = null;
             _openOverlayHost = null;
             _suppressCloseNotify = true;
             try
@@ -250,7 +249,7 @@ public partial class ArcSplitButton
         }
         else
         {
-            _openEntry = null;
+            ActiveOverlay = null;
             _openOverlayHost = null;
         }
     }

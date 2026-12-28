@@ -210,57 +210,34 @@ public static partial class AntSelectStyles
 /// </summary>
 public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 {
-    private readonly List<AntSelectOption<TValue>> _filteredOptions = new();
-    private readonly List<NodeId> _optionNodes = new();
+    private readonly List<AntSelectOption<TValue>> _filteredOptions = [];
+    private readonly List<NodeId> _optionNodes = [];
     private readonly TextEditModel _searchModel = new();
-
-    private IReadOnlyList<AntSelectOption<TValue>> _options = Array.Empty<AntSelectOption<TValue>>();
     private TValue? _value;
-    private bool _hasValue;
-    private string? _placeholder;
-    private bool _allowClear;
-    private bool _showSearch;
     private string _searchText = string.Empty;
-    private string _emptyText = "No Data";
-    private AntControlSize _size = AntControlSize.Middle;
-    private AntFormStatus _status = AntFormStatus.Default;
-    private bool _disabled;
     private bool _focused;
-    private bool _isOpen;
-    private int _activeOptionIndex = -1;
-    private OverlayPlacement _placement = OverlayPlacement.BottomLeft;
-    private LayoutRect _viewportRect = new(0f, 0f, 1280f, 720f);
-    private IEqualityComparer<TValue> _comparer = EqualityComparer<TValue>.Default;
     private SelectToken _activeToken;
     private bool _hasToken;
-
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _ownedOverlayManager;
-    private OverlayEntry? _activeOverlay;
-
-    private NodeId _selectionTextNode = NodeId.None;
-    private NodeId _clearBtnNode = NodeId.None;
     private NodeId _arrowNode = NodeId.None;
-    private NodeId _dropdownNode = NodeId.None;
-    private NodeId _searchInputNode = NodeId.None;
     private NodeId _optionListNode = NodeId.None;
     private NodeId _emptyNode = NodeId.None;
 
     /// <summary>Selectable options displayed in the dropdown menu.</summary>
     public IReadOnlyList<AntSelectOption<TValue>> Options
     {
-        get => _options;
+        get;
         set
         {
-            _options = value ?? Array.Empty<AntSelectOption<TValue>>();
+            field = value ?? [];
             RebuildFilteredOptions();
             SyncTriggerDisplay();
-            if (_isOpen)
+            if (IsOpen)
             {
                 RebuildOpenOptionNodes();
             }
         }
-    }
+    } = [];
 
     /// <summary>Currently selected value (or <c>default</c> when unselected).</summary>
     public TValue? Value
@@ -269,10 +246,10 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         set
         {
             _value = value;
-            _hasValue = value is not null || HasMatchingOption(value);
+            HasValue = value is not null || HasMatchingOption(value);
             SyncTriggerDisplay();
             SyncClearButton();
-            if (_isOpen)
+            if (IsOpen)
             {
                 SyncOptionNodeStates();
             }
@@ -280,19 +257,19 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     }
 
     /// <summary>True when a selection is active.</summary>
-    public bool HasValue => _hasValue;
+    public bool HasValue { get; private set; }
 
     /// <summary>Display label of the currently selected option, or <see langword="null"/> when unselected.</summary>
     public string? SelectedLabel
     {
         get
         {
-            if (!_hasValue) return null;
-            for (var i = 0; i < _options.Count; i++)
+            if (!HasValue) return null;
+            for (var i = 0; i < Options.Count; i++)
             {
-                if (_comparer.Equals(_value!, _options[i].Value))
+                if (Comparer.Equals(_value!, Options[i].Value))
                 {
-                    return _options[i].Label;
+                    return Options[i].Label;
                 }
             }
             return _value?.ToString();
@@ -300,30 +277,18 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     }
 
     /// <summary>Muted hint text shown when no option is selected.</summary>
-    public string? Placeholder
-    {
-        get => _placeholder;
-        set
+    public string? Placeholder { get; set
         {
-            if (string.Equals(_placeholder, value, StringComparison.Ordinal)) return;
-            _placeholder = value;
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
             SyncTriggerDisplay();
-        }
-    }
+        } }
 
     /// <summary>Displays a clear (<c>×</c>) button when an option is selected and enabled.</summary>
-    public bool AllowClear
-    {
-        get => _allowClear;
-        set { if (_allowClear == value) return; _allowClear = value; SyncClearButton(); }
-    }
+    public bool AllowClear { get; set { if (field == value) return; field = value; SyncClearButton(); } }
 
     /// <summary>Enables live text search filtering inside the open dropdown.</summary>
-    public bool ShowSearch
-    {
-        get => _showSearch;
-        set => _showSearch = value;
-    }
+    public bool ShowSearch { get; set; }
 
     /// <summary>Current search filter query string (cleared automatically when the dropdown closes).</summary>
     public string SearchText
@@ -336,60 +301,36 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     public Func<string, AntSelectOption<TValue>, bool>? FilterOption { get; set; }
 
     /// <summary>Text displayed when no options match the active search filter.</summary>
-    public string EmptyText
-    {
-        get => _emptyText;
-        set => _emptyText = value ?? "No Data";
-    }
+    public string EmptyText { get; set => field = value ?? "No Data"; } = "No Data";
 
     /// <summary>Control height preset.</summary>
-    public AntControlSize Size
-    {
-        get => _size;
-        set { if (_size == value) return; _size = value; SyncTriggerClasses(); }
-    }
+    public AntControlSize Size { get; set { if (field == value) return; field = value; SyncTriggerClasses(); } } = AntControlSize.Middle;
 
     /// <summary>Validation status highlight (<c>Default</c>/<c>Warning</c>/<c>Error</c>).</summary>
-    public AntFormStatus Status
-    {
-        get => _status;
-        set { if (_status == value) return; _status = value; SyncTriggerClasses(); }
-    }
+    public AntFormStatus Status { get; set { if (field == value) return; field = value; SyncTriggerClasses(); } } = AntFormStatus.Default;
 
     /// <summary>Disables opening, clearing, and keyboard selection.</summary>
-    public bool Disabled
-    {
-        get => _disabled;
-        set
+    public bool Disabled { get; set
         {
-            if (_disabled == value) return;
-            _disabled = value;
-            if (_disabled)
+            if (field == value) return;
+            field = value;
+            if (field)
             {
                 _focused = false;
-                if (_isOpen)
+                if (IsOpen)
                 {
                     _ = CloseDropdown(OverlayDismissReason.Programmatic);
                 }
             }
             SyncTriggerClasses();
             SyncClearButton();
-        }
-    }
+        } }
 
     /// <summary>Preferred popup placement evaluated by <see cref="OverlayPositioner"/> (default <see cref="OverlayPlacement.BottomLeft"/>).</summary>
-    public OverlayPlacement Placement
-    {
-        get => _placement;
-        set => _placement = value;
-    }
+    public OverlayPlacement Placement { get; set; } = OverlayPlacement.BottomLeft;
 
     /// <summary>Viewport bounds passed to <see cref="OverlayPositioner"/> (overridden by <see cref="ViewportRectProvider"/> when set).</summary>
-    public LayoutRect ViewportRect
-    {
-        get => _viewportRect;
-        set => _viewportRect = value;
-    }
+    public LayoutRect ViewportRect { get; set; } = new(0f, 0f, 1280f, 720f);
 
     /// <summary>Optional dynamic viewport provider queried whenever the dropdown opens or repositions.</summary>
     public Func<LayoutRect>? ViewportRectProvider { get; set; }
@@ -398,51 +339,43 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     public float? DropdownWidth { get; set; }
 
     /// <summary>Shared <see cref="PortalOverlayManager"/> hosting the dropdown popup.</summary>
-    public PortalOverlayManager? OverlayManager
-    {
-        get => _overlayManager;
-        set => _overlayManager = value;
-    }
+    public PortalOverlayManager? OverlayManager { get; set; }
 
     /// <summary>Value equality comparer used to match <see cref="Value"/> against <see cref="Options"/>.</summary>
-    public IEqualityComparer<TValue> Comparer
-    {
-        get => _comparer;
-        set => _comparer = value ?? EqualityComparer<TValue>.Default;
-    }
+    public IEqualityComparer<TValue> Comparer { get; set => field = value ?? EqualityComparer<TValue>.Default; } = EqualityComparer<TValue>.Default;
 
     /// <summary>True while the dropdown overlay is open.</summary>
-    public bool IsOpen => _isOpen;
+    public bool IsOpen { get; private set; }
 
     /// <summary>Currently highlighted index within <see cref="FilteredOptions"/>, or <c>-1</c> if none.</summary>
-    public int ActiveOptionIndex => _activeOptionIndex;
+    public int ActiveOptionIndex { get; private set; } = -1;
 
     /// <summary>Current filtered option list honoring <see cref="SearchText"/>.</summary>
     public IReadOnlyList<AntSelectOption<TValue>> FilteredOptions => _filteredOptions;
 
     /// <summary>Active <see cref="OverlayEntry"/> while open, or <see langword="null"/> when closed.</summary>
-    public OverlayEntry? ActiveOverlay => _activeOverlay;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Most recent <see cref="OverlayPlacementResult"/> computed by <see cref="OverlayPositioner"/> while open.</summary>
-    public OverlayPlacementResult? LastPlacementResult => _activeOverlay?.PlacementResult;
+    public OverlayPlacementResult? LastPlacementResult => ActiveOverlay?.PlacementResult;
 
     /// <summary>Selection label / placeholder node inside the trigger.</summary>
-    public NodeId SelectionTextNode => _selectionTextNode;
+    public NodeId SelectionTextNode { get; private set; } = NodeId.None;
 
     /// <summary>Clear button node inside the trigger.</summary>
-    public NodeId ClearButtonNode => _clearBtnNode;
+    public NodeId ClearButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Dropdown card node while open, or <see cref="NodeId.None"/>.</summary>
-    public NodeId DropdownNode => _dropdownNode;
+    public NodeId DropdownNode { get; private set; } = NodeId.None;
 
     /// <summary>Live search input node inside the dropdown while <see cref="ShowSearch"/> and <see cref="IsOpen"/> are true.</summary>
-    public NodeId SearchInputNode => _searchInputNode;
+    public NodeId SearchInputNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently mounted option nodes inside the open dropdown.</summary>
     public IReadOnlyList<NodeId> OptionNodes => _optionNodes;
 
     /// <summary>True when the clear button is currently visible and actionable.</summary>
-    public bool IsClearVisible => _allowClear && !_disabled && _hasValue;
+    public bool IsClearVisible => AllowClear && !Disabled && HasValue;
 
     /// <summary>Callback invoked when the selected value changes or is cleared.</summary>
     public Action<TValue?>? ValueChanged { get; set; }
@@ -459,12 +392,12 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     /// <summary>Clears the active selection when enabled and selected.</summary>
     public bool Clear()
     {
-        if (_disabled || !_hasValue) return false;
+        if (Disabled || !HasValue) return false;
         _value = default;
-        _hasValue = false;
+        HasValue = false;
         SyncTriggerDisplay();
         SyncClearButton();
-        if (_isOpen)
+        if (IsOpen)
         {
             SyncOptionNodeStates();
         }
@@ -474,13 +407,13 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     }
 
     /// <summary>Toggles the dropdown popup open or closed.</summary>
-    public bool ToggleDropdown() => _isOpen ? CloseDropdown() : OpenDropdown();
+    public bool ToggleDropdown() => IsOpen ? CloseDropdown() : OpenDropdown();
 
     /// <summary>Opens the dropdown popup via <see cref="PortalOverlayManager.OpenAnchored"/> and <see cref="OverlayPositioner"/>.</summary>
     public bool OpenDropdown()
     {
-        if (_disabled || !IsMountedAlive || MountedArena is null) return false;
-        if (_isOpen) return true;
+        if (Disabled || !IsMountedAlive || MountedArena is null) return false;
+        if (IsOpen) return true;
 
         var arena = MountedArena;
         var manager = ResolveOverlayManager(arena);
@@ -488,7 +421,7 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
         EnsureSelectStyleRegistered(arena, in token);
         RebuildFilteredOptions();
-        _activeOptionIndex = FindInitialActiveIndex();
+        ActiveOptionIndex = FindInitialActiveIndex();
 
         var viewport = GetEffectiveViewportRect();
         var anchorRect = OverlayPositioner.ComputeNodeViewportRect(arena, RootNode);
@@ -501,7 +434,7 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
             viewportRect: viewport,
             popupWidth: popupWidth,
             popupHeight: popupHeight,
-            placement: _placement,
+            placement: Placement,
             offset: 4f,
             viewportPadding: 8f,
             autoFlip: true,
@@ -515,9 +448,9 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
             },
             onClosed: (_, _) => HandleOverlayClosed());
 
-        _activeOverlay = overlay;
-        _isOpen = overlay.IsOpen;
-        if (!_isOpen)
+        ActiveOverlay = overlay;
+        IsOpen = overlay.IsOpen;
+        if (!IsOpen)
         {
             return false;
         }
@@ -528,9 +461,9 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
             arena.SetText(_arrowNode, "▲");
         }
 
-        if (_showSearch && !_searchInputNode.IsNone && arena.IsAlive(_searchInputNode) && manager.FocusManager is { } fm)
+        if (ShowSearch && !SearchInputNode.IsNone && arena.IsAlive(SearchInputNode) && manager.FocusManager is { } fm)
         {
-            _ = fm.Focus(_searchInputNode, FocusOrigin.Programmatic);
+            _ = fm.Focus(SearchInputNode, FocusOrigin.Programmatic);
         }
 
         OpenChanged?.Invoke(true);
@@ -540,9 +473,9 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     /// <summary>Closes the dropdown popup if currently open.</summary>
     public bool CloseDropdown(OverlayDismissReason reason = OverlayDismissReason.Programmatic)
     {
-        if (!_isOpen) return false;
+        if (!IsOpen) return false;
 
-        if (_activeOverlay is { IsOpen: true } entry)
+        if (ActiveOverlay is { IsOpen: true } entry)
         {
             return entry.Close(reason);
         }
@@ -563,10 +496,10 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         }
 
         RebuildFilteredOptions();
-        _activeOptionIndex = FindFirstEnabledFilteredIndex();
+        ActiveOptionIndex = FindFirstEnabledFilteredIndex();
         OnSearch?.Invoke(_searchText);
 
-        if (_isOpen)
+        if (IsOpen)
         {
             RebuildOpenOptionNodes();
             RepositionDropdown();
@@ -576,13 +509,13 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     /// <summary>Selects the option at <paramref name="filteredIndex"/> within <see cref="FilteredOptions"/> and closes the dropdown.</summary>
     public bool SelectOption(int filteredIndex)
     {
-        if (_disabled || filteredIndex < 0 || filteredIndex >= _filteredOptions.Count) return false;
+        if (Disabled || filteredIndex < 0 || filteredIndex >= _filteredOptions.Count) return false;
         var opt = _filteredOptions[filteredIndex];
         if (opt.Disabled) return false;
 
-        var changed = !_hasValue || !_comparer.Equals(_value!, opt.Value);
+        var changed = !HasValue || !Comparer.Equals(_value!, opt.Value);
         _value = opt.Value;
-        _hasValue = true;
+        HasValue = true;
         SyncTriggerDisplay();
         SyncClearButton();
         _ = CloseDropdown(OverlayDismissReason.Programmatic);
@@ -598,12 +531,12 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     /// <summary>Recomputes dropdown coordinates via <see cref="OverlayPositioner"/> against the live anchor position.</summary>
     public void RepositionDropdown(LayoutRect? viewportRect = null)
     {
-        if (!_isOpen || _activeOverlay is null || !_activeOverlay.IsOpen || !IsMountedAlive || MountedArena is null)
+        if (!IsOpen || ActiveOverlay is null || !ActiveOverlay.IsOpen || !IsMountedAlive || MountedArena is null)
         {
             return;
         }
 
-        var manager = _overlayManager ?? _ownedOverlayManager;
+        var manager = OverlayManager ?? _ownedOverlayManager;
         if (manager is null) return;
 
         var token = GetEffectiveToken();
@@ -612,15 +545,15 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         var popupWidth = DropdownWidth ?? MathF.Max(180f, anchorRect.Width > 1f ? anchorRect.Width : 200f);
         var popupHeight = ComputePopupHeight(in token);
 
-        if (!_dropdownNode.IsNone && MountedArena.IsAlive(_dropdownNode))
+        if (!DropdownNode.IsNone && MountedArena.IsAlive(DropdownNode))
         {
-            LayoutStyleTable.Edit(MountedArena, _dropdownNode).Width = LayoutLength.Px(popupWidth);
+            LayoutStyleTable.Edit(MountedArena, DropdownNode).Width = LayoutLength.Px(popupWidth);
         }
 
         _ = manager.RepositionToAnchor(
-            _activeOverlay,
+            ActiveOverlay,
             viewport,
-            placement: _placement,
+            placement: Placement,
             popupWidth: popupWidth,
             popupHeight: popupHeight);
     }
@@ -647,9 +580,9 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
             ActiveStyleSheet = sheet;
             StyleResolver.RegisterScopedStyleSheet(arena, sheet);
             StyleResolver.ResolveTree(arena, RootNode);
-            if (_isOpen && !_dropdownNode.IsNone && arena.IsAlive(_dropdownNode))
+            if (IsOpen && !DropdownNode.IsNone && arena.IsAlive(DropdownNode))
             {
-                StyleResolver.ResolveTree(arena, _dropdownNode);
+                StyleResolver.ResolveTree(arena, DropdownNode);
             }
         }
     }
@@ -662,16 +595,16 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         var arena = ctx.Arena;
         RebuildFilteredOptions();
 
-        _selectionTextNode = ctx.CreateText(trigger, string.Empty, "ant-select-selection");
-        StyleResolver.SetNodeScope(arena, _selectionTextNode, AntSelectStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_selectionTextNode, AntSelectStyles.ClassSelectionText, true);
+        SelectionTextNode = ctx.CreateText(trigger, string.Empty, "ant-select-selection");
+        StyleResolver.SetNodeScope(arena, SelectionTextNode, AntSelectStyles.StyleKey.ScopeId);
+        arena.ToggleClass(SelectionTextNode, AntSelectStyles.ClassSelectionText, true);
 
-        _clearBtnNode = ctx.CreateElement(ElementTag.Button, "ant-select-clear");
-        StyleResolver.SetNodeScope(arena, _clearBtnNode, AntSelectStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_clearBtnNode, AntSelectStyles.ClassClearBtn, true);
-        arena.SetTabIndex(_clearBtnNode, -1);
-        arena.SetText(_clearBtnNode, "×");
-        arena.AppendChild(trigger, _clearBtnNode);
+        ClearButtonNode = ctx.CreateElement(ElementTag.Button, "ant-select-clear");
+        StyleResolver.SetNodeScope(arena, ClearButtonNode, AntSelectStyles.StyleKey.ScopeId);
+        arena.ToggleClass(ClearButtonNode, AntSelectStyles.ClassClearBtn, true);
+        arena.SetTabIndex(ClearButtonNode, -1);
+        arena.SetText(ClearButtonNode, "×");
+        arena.AppendChild(trigger, ClearButtonNode);
 
         _arrowNode = ctx.CreateText(trigger, "▼", "ant-select-arrow");
         StyleResolver.SetNodeScope(arena, _arrowNode, AntSelectStyles.StyleKey.ScopeId);
@@ -683,7 +616,7 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
         void HandleTriggerClick(RoutedEvent evt)
         {
-            if (_disabled) return;
+            if (Disabled) return;
             evt.StopPropagation();
             _ = ToggleDropdown();
         }
@@ -698,7 +631,7 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         void HandleFocus(RoutedEvent evt)
         {
             _ = evt;
-            if (_disabled || !arena.IsAlive(trigger)) return;
+            if (Disabled || !arena.IsAlive(trigger)) return;
             _focused = true;
             ApplyTriggerClasses(arena, trigger);
             StyleResolver.ResolveNode(arena, trigger);
@@ -715,11 +648,11 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
         void HandleKeyDown(RoutedEvent evt)
         {
-            if (_disabled) return;
+            if (Disabled) return;
             HandleNavigationKeyDown(evt, fromSearchInput: false);
         }
 
-        var clearBtnNode = _clearBtnNode;
+        var clearBtnNode = ClearButtonNode;
         arena.AddEventListener(trigger, EventKind.Click, HandleTriggerClick);
         arena.AddEventListener(trigger, EventKind.Focus, HandleFocus);
         arena.AddEventListener(trigger, EventKind.Blur, HandleBlur);
@@ -760,16 +693,16 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         {
             ActiveStyleSheet = sheet;
             StyleResolver.RegisterScopedStyleSheet(arena, sheet);
-            if (_isOpen && !_dropdownNode.IsNone && arena.IsAlive(_dropdownNode))
+            if (IsOpen && !DropdownNode.IsNone && arena.IsAlive(DropdownNode))
             {
-                StyleResolver.ResolveTree(arena, _dropdownNode);
+                StyleResolver.ResolveTree(arena, DropdownNode);
             }
         }
     }
 
     protected override void OnUnmounting()
     {
-        if (_isOpen)
+        if (IsOpen)
         {
             _ = CloseDropdown(OverlayDismissReason.Programmatic);
         }
@@ -785,11 +718,11 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
             }
         }
 
-        _selectionTextNode = NodeId.None;
-        _clearBtnNode = NodeId.None;
+        SelectionTextNode = NodeId.None;
+        ClearButtonNode = NodeId.None;
         _arrowNode = NodeId.None;
-        _dropdownNode = NodeId.None;
-        _searchInputNode = NodeId.None;
+        DropdownNode = NodeId.None;
+        SearchInputNode = NodeId.None;
         _optionListNode = NodeId.None;
         _emptyNode = NodeId.None;
         _optionNodes.Clear();
@@ -806,17 +739,17 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         float popupWidth)
     {
         var arena = ctx.Arena;
-        _dropdownNode = ctx.CreateElement(ElementTag.Div, "ant-select-dropdown");
-        StyleResolver.SetNodeScope(arena, _dropdownNode, AntSelectStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_dropdownNode, AntSelectStyles.ClassDropdown, true);
-        ctx.AttachChild(contentParent, _dropdownNode, insertBefore);
+        DropdownNode = ctx.CreateElement(ElementTag.Div, "ant-select-dropdown");
+        StyleResolver.SetNodeScope(arena, DropdownNode, AntSelectStyles.StyleKey.ScopeId);
+        arena.ToggleClass(DropdownNode, AntSelectStyles.ClassDropdown, true);
+        ctx.AttachChild(contentParent, DropdownNode, insertBefore);
 
-        ref var dropExt = ref LayoutStyleTable.Edit(arena, _dropdownNode);
+        ref var dropExt = ref LayoutStyleTable.Edit(arena, DropdownNode);
         dropExt.Width = LayoutLength.Px(popupWidth);
         dropExt.MaxHeight = LayoutLength.Px(token.DropdownMaxHeight);
         dropExt.SetOverflow(OverflowMode.Hidden, OverflowMode.Scroll);
 
-        var dropNode = _dropdownNode;
+        var dropNode = DropdownNode;
         var dropScroller = new ScrollViewController(arena, dropNode, ScrollPhysicsProfile.DesktopSmooth, OverflowMode.Hidden, OverflowMode.Scroll, attachWheelListener: false);
         overlayDisposables.Add(dropScroller);
         void OnDropWheel(RoutedEvent evt)
@@ -828,15 +761,15 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         arena.AddEventListener(dropNode, EventKind.Scroll, OnDropWheel);
         overlayDisposables.Add(new ActionDisposable(() => { if (arena.IsAlive(dropNode)) arena.RemoveEventListener(dropNode, EventKind.Scroll, OnDropWheel); }));
 
-        if (_showSearch)
+        if (ShowSearch)
         {
-            _searchInputNode = ctx.CreateElement(ElementTag.Input, "ant-select-search-input");
-            StyleResolver.SetNodeScope(arena, _searchInputNode, AntSelectStyles.StyleKey.ScopeId);
-            arena.ToggleClass(_searchInputNode, AntSelectStyles.ClassSearchInput, true);
-            arena.SetText(_searchInputNode, _searchText);
-            arena.AppendChild(_dropdownNode, _searchInputNode);
+            SearchInputNode = ctx.CreateElement(ElementTag.Input, "ant-select-search-input");
+            StyleResolver.SetNodeScope(arena, SearchInputNode, AntSelectStyles.StyleKey.ScopeId);
+            arena.ToggleClass(SearchInputNode, AntSelectStyles.ClassSearchInput, true);
+            arena.SetText(SearchInputNode, _searchText);
+            arena.AppendChild(DropdownNode, SearchInputNode);
 
-            var searchInputNode = _searchInputNode;
+            var searchInputNode = SearchInputNode;
 
             void SyncSearchCaret(bool forceActivity = false)
             {
@@ -909,21 +842,21 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         }
         else
         {
-            _searchInputNode = NodeId.None;
+            SearchInputNode = NodeId.None;
         }
 
         _optionListNode = ctx.CreateElement(ElementTag.Div, "ant-select-item-list");
         StyleResolver.SetNodeScope(arena, _optionListNode, AntSelectStyles.StyleKey.ScopeId);
         arena.ToggleClass(_optionListNode, AntSelectStyles.ClassOptionList, true);
-        arena.AppendChild(_dropdownNode, _optionListNode);
+        arena.AppendChild(DropdownNode, _optionListNode);
 
         PopulateOptionList(arena);
-        StyleResolver.ResolveTree(arena, _dropdownNode);
+        StyleResolver.ResolveTree(arena, DropdownNode);
     }
 
     private void RebuildOpenOptionNodes()
     {
-        if (!_isOpen || MountedArena is not { } arena || _optionListNode.IsNone || !arena.IsAlive(_optionListNode))
+        if (!IsOpen || MountedArena is not { } arena || _optionListNode.IsNone || !arena.IsAlive(_optionListNode))
         {
             return;
         }
@@ -954,7 +887,7 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
             _emptyNode = arena.CreateNode(ElementTag.Text, "ant-select-empty");
             StyleResolver.SetNodeScope(arena, _emptyNode, AntSelectStyles.StyleKey.ScopeId);
             arena.ToggleClass(_emptyNode, AntSelectStyles.ClassEmpty, true);
-            arena.SetText(_emptyNode, _emptyText);
+            arena.SetText(_emptyNode, EmptyText);
             arena.AppendChild(_optionListNode, _emptyNode);
             return;
         }
@@ -977,14 +910,14 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
             });
             arena.AddEventListener(optNode, EventKind.PointerEnter, _ =>
             {
-                if (!opt.Disabled && _activeOptionIndex != capturedIndex)
+                if (!opt.Disabled && ActiveOptionIndex != capturedIndex)
                 {
-                    _activeOptionIndex = capturedIndex;
+                    ActiveOptionIndex = capturedIndex;
                     SyncOptionNodeStates();
                 }
             });
 
-            var isSelected = _hasValue && _comparer.Equals(_value!, opt.Value);
+            var isSelected = HasValue && Comparer.Equals(_value!, opt.Value);
         SemanticsTree.SetSemantics(arena, optNode, role: SemanticsRole.ListItem, name: opt.Label, isEnabled: !opt.Disabled, isChecked: isSelected);
         _optionNodes.Add(optNode);
         }
@@ -1000,8 +933,8 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
             var node = _optionNodes[i];
             if (!arena.IsAlive(node)) continue;
             var opt = _filteredOptions[i];
-            var isSelected = _hasValue && _comparer.Equals(_value!, opt.Value);
-            var isActive = i == _activeOptionIndex && !opt.Disabled;
+            var isSelected = HasValue && Comparer.Equals(_value!, opt.Value);
+            var isActive = i == ActiveOptionIndex && !opt.Disabled;
 
             arena.ToggleClass(node, AntSelectStyles.ClassOptionSelected, isSelected);
             arena.ToggleClass(node, AntSelectStyles.ClassOptionActive, isActive);
@@ -1019,7 +952,7 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
         {
             case VirtualKey.Down:
                 evt.PreventDefault();
-                if (!_isOpen)
+                if (!IsOpen)
                 {
                     _ = OpenDropdown();
                 }
@@ -1031,7 +964,7 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
             case VirtualKey.Up:
                 evt.PreventDefault();
-                if (!_isOpen)
+                if (!IsOpen)
                 {
                     _ = OpenDropdown();
                 }
@@ -1043,18 +976,18 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
             case VirtualKey.Enter:
                 evt.PreventDefault();
-                if (!_isOpen)
+                if (!IsOpen)
                 {
                     _ = OpenDropdown();
                 }
-                else if (_activeOptionIndex >= 0 && _activeOptionIndex < _filteredOptions.Count)
+                else if (ActiveOptionIndex >= 0 && ActiveOptionIndex < _filteredOptions.Count)
                 {
-                    _ = SelectOption(_activeOptionIndex);
+                    _ = SelectOption(ActiveOptionIndex);
                 }
                 return true;
 
             case VirtualKey.Escape:
-                if (_isOpen)
+                if (IsOpen)
                 {
                     evt.PreventDefault();
                     _ = CloseDropdown(OverlayDismissReason.EscapeKey);
@@ -1062,7 +995,7 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
                 }
                 return false;
 
-            case VirtualKey.Space when !fromSearchInput && !_showSearch:
+            case VirtualKey.Space when !fromSearchInput && !ShowSearch:
                 evt.PreventDefault();
                 _ = ToggleDropdown();
                 return true;
@@ -1076,18 +1009,18 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     {
         if (_filteredOptions.Count == 0)
         {
-            _activeOptionIndex = -1;
+            ActiveOptionIndex = -1;
             return;
         }
 
         var count = _filteredOptions.Count;
-        var start = _activeOptionIndex < 0 ? (delta > 0 ? -1 : count) : _activeOptionIndex;
+        var start = ActiveOptionIndex < 0 ? (delta > 0 ? -1 : count) : ActiveOptionIndex;
         for (var step = 1; step <= count; step++)
         {
-            var idx = ((start + delta * step) % count + count) % count;
+            var idx = (((start + (delta * step)) % count) + count) % count;
             if (!_filteredOptions[idx].Disabled)
             {
-                _activeOptionIndex = idx;
+                ActiveOptionIndex = idx;
                 SyncOptionNodeStates();
                 return;
             }
@@ -1096,15 +1029,15 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
     private void HandleOverlayClosed()
     {
-        var wasOpen = _isOpen;
-        _isOpen = false;
-        _activeOverlay = null;
-        _dropdownNode = NodeId.None;
-        _searchInputNode = NodeId.None;
+        var wasOpen = IsOpen;
+        IsOpen = false;
+        ActiveOverlay = null;
+        DropdownNode = NodeId.None;
+        SearchInputNode = NodeId.None;
         _optionListNode = NodeId.None;
         _emptyNode = NodeId.None;
         _optionNodes.Clear();
-        _activeOptionIndex = -1;
+        ActiveOptionIndex = -1;
 
         if (_searchText.Length > 0)
         {
@@ -1133,9 +1066,9 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
     {
         _filteredOptions.Clear();
         var hasQuery = !string.IsNullOrEmpty(_searchText);
-        for (var i = 0; i < _options.Count; i++)
+        for (var i = 0; i < Options.Count; i++)
         {
-            var opt = _options[i];
+            var opt = Options[i];
             if (!hasQuery || MatchesSearch(_searchText, opt))
             {
                 _filteredOptions.Add(opt);
@@ -1154,9 +1087,9 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
     private bool HasMatchingOption(TValue? value)
     {
-        for (var i = 0; i < _options.Count; i++)
+        for (var i = 0; i < Options.Count; i++)
         {
-            if (_comparer.Equals(value!, _options[i].Value))
+            if (Comparer.Equals(value!, Options[i].Value))
             {
                 return true;
             }
@@ -1166,11 +1099,11 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
     private int FindInitialActiveIndex()
     {
-        if (_hasValue)
+        if (HasValue)
         {
             for (var i = 0; i < _filteredOptions.Count; i++)
             {
-                if (!_filteredOptions[i].Disabled && _comparer.Equals(_value!, _filteredOptions[i].Value))
+                if (!_filteredOptions[i].Disabled && Comparer.Equals(_value!, _filteredOptions[i].Value))
                 {
                     return i;
                 }
@@ -1193,16 +1126,16 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
     private float ComputePopupHeight(in SelectToken token)
     {
-        var searchH = _showSearch ? (token.ControlHeightSM + token.Alias.PaddingXXS) : 0f;
+        var searchH = ShowSearch ? (token.ControlHeightSM + token.Alias.PaddingXXS) : 0f;
         var listH = _filteredOptions.Count > 0
             ? _filteredOptions.Count * token.OptionHeight
             : token.OptionHeight;
-        var total = searchH + listH + token.Alias.PaddingXXS * 2f + token.Alias.LineWidth * 2f;
+        var total = searchH + listH + (token.Alias.PaddingXXS * 2f) + (token.Alias.LineWidth * 2f);
         return MathF.Min(token.DropdownMaxHeight, total);
     }
 
     private LayoutRect GetEffectiveViewportRect()
-        => ViewportRectProvider is not null ? ViewportRectProvider() : _viewportRect;
+        => ViewportRectProvider is not null ? ViewportRectProvider() : ViewportRect;
 
     private SelectToken GetEffectiveToken()
         => _hasToken
@@ -1231,7 +1164,7 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
     private PortalOverlayManager ResolveOverlayManager(NodeArena arena)
     {
-        if (_overlayManager is not null) return _overlayManager;
+        if (OverlayManager is not null) return OverlayManager;
         if (_ownedOverlayManager is not null) return _ownedOverlayManager;
 
         // Walk to tree root so fallback standalone usage still renders overlays in a fixed top layer.
@@ -1268,60 +1201,60 @@ public sealed partial class AntSelect<TValue> : IAntFormStatusTarget
 
     private void ApplyTriggerClasses(NodeArena arena, NodeId trigger)
     {
-        arena.SetTabIndex(trigger, _disabled ? null : 0);
-        arena.SetStateFlag(trigger, ElementStateFlags.Disabled, _disabled);
+        arena.SetTabIndex(trigger, Disabled ? null : 0);
+        arena.SetStateFlag(trigger, ElementStateFlags.Disabled, Disabled);
         arena.SetStateFlag(trigger, ElementStateFlags.Focus, _focused);
-        arena.ToggleClass(trigger, AntSelectStyles.ClassSm, _size == AntControlSize.Small);
-        arena.ToggleClass(trigger, AntSelectStyles.ClassLg, _size == AntControlSize.Large);
-        arena.ToggleClass(trigger, AntSelectStyles.ClassOpen, _isOpen);
+        arena.ToggleClass(trigger, AntSelectStyles.ClassSm, Size == AntControlSize.Small);
+        arena.ToggleClass(trigger, AntSelectStyles.ClassLg, Size == AntControlSize.Large);
+        arena.ToggleClass(trigger, AntSelectStyles.ClassOpen, IsOpen);
         arena.ToggleClass(trigger, AntSelectStyles.ClassFocused, _focused);
-        arena.ToggleClass(trigger, AntSelectStyles.ClassDisabled, _disabled);
-        arena.ToggleClass(trigger, AntSelectStyles.ClassStatusWarning, _status == AntFormStatus.Warning);
-        arena.ToggleClass(trigger, AntSelectStyles.ClassStatusError, _status == AntFormStatus.Error);
+        arena.ToggleClass(trigger, AntSelectStyles.ClassDisabled, Disabled);
+        arena.ToggleClass(trigger, AntSelectStyles.ClassStatusWarning, Status == AntFormStatus.Warning);
+        arena.ToggleClass(trigger, AntSelectStyles.ClassStatusError, Status == AntFormStatus.Error);
         ApplyRootSemantics(
             arena,
             trigger,
             role: SemanticsRole.Button,
-            name: !string.IsNullOrEmpty(_placeholder) ? _placeholder : "Select",
+            name: !string.IsNullOrEmpty(Placeholder) ? Placeholder : "Select",
             value: SelectedLabel ?? string.Empty,
-            isEnabled: !_disabled,
-            isFocusable: !_disabled);
+            isEnabled: !Disabled,
+            isFocusable: !Disabled);
     }
 
     private void ApplyTriggerDisplay(NodeArena arena)
     {
-        if (_selectionTextNode.IsNone || !arena.IsAlive(_selectionTextNode)) return;
+        if (SelectionTextNode.IsNone || !arena.IsAlive(SelectionTextNode)) return;
         var label = SelectedLabel;
-        var showingPlaceholder = !_hasValue || label is null;
-        arena.SetText(_selectionTextNode, showingPlaceholder ? (_placeholder ?? string.Empty) : label);
-        arena.ToggleClass(_selectionTextNode, AntSelectStyles.ClassPlaceholder, showingPlaceholder);
-        arena.ToggleClass(_selectionTextNode, AntSelectStyles.ClassDisabled, _disabled);
-        StyleResolver.ResolveNode(arena, _selectionTextNode);
+        var showingPlaceholder = !HasValue || label is null;
+        arena.SetText(SelectionTextNode, showingPlaceholder ? (Placeholder ?? string.Empty) : label);
+        arena.ToggleClass(SelectionTextNode, AntSelectStyles.ClassPlaceholder, showingPlaceholder);
+        arena.ToggleClass(SelectionTextNode, AntSelectStyles.ClassDisabled, Disabled);
+        StyleResolver.ResolveNode(arena, SelectionTextNode);
         if (!RootNode.IsNone && arena.IsAlive(RootNode))
         {
             ApplyRootSemantics(
                 arena,
                 RootNode,
                 role: SemanticsRole.Button,
-                name: !string.IsNullOrEmpty(_placeholder) ? _placeholder : "Select",
+                name: !string.IsNullOrEmpty(Placeholder) ? Placeholder : "Select",
                 value: label ?? string.Empty,
-                isEnabled: !_disabled,
-                isFocusable: !_disabled);
+                isEnabled: !Disabled,
+                isFocusable: !Disabled);
         }
     }
 
     private void ApplyClearButtonVisibility(NodeArena arena)
     {
-        if (_clearBtnNode.IsNone || !arena.IsAlive(_clearBtnNode)) return;
+        if (ClearButtonNode.IsNone || !arena.IsAlive(ClearButtonNode)) return;
         var visible = IsClearVisible;
-        StyleResolver.SetDataAttribute(arena, _clearBtnNode, "data-visible", visible ? "true" : "false");
+        StyleResolver.SetDataAttribute(arena, ClearButtonNode, "data-visible", visible ? "true" : "false");
         if (visible)
         {
-            StyleResolver.ClearInlineStyle(arena, _clearBtnNode);
+            StyleResolver.ClearInlineStyle(arena, ClearButtonNode);
         }
         else
         {
-            StyleResolver.SetInlineStyle(arena, _clearBtnNode, new StyleDeclaration
+            StyleResolver.SetInlineStyle(arena, ClearButtonNode, new StyleDeclaration
             {
                 Width = 0f,
                 Height = 0f,

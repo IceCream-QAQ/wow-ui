@@ -18,11 +18,10 @@ public partial class ArcActivityRings
     private readonly ArcScopedState<int> _hoveredRing = new(-1);
     private readonly ArcScopedState<int> _themeRev = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private readonly List<RingGeometry> _ringGeom = new(6);
-    private NodeId _canvasNode = NodeId.None;
+    private readonly List<RingGeometry> _ringGeom = [with(6)];
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently hovered ring index, or <c>-1</c>.</summary>
     public int HoveredRingIndex => _hoveredRing.Value;
@@ -86,7 +85,7 @@ public partial class ArcActivityRings
         {
             _ = _themeRev.Value;
             var rings = Rings;
-            if (rings is null || rings.Count == 0) return Array.Empty<RingLegendView>();
+            if (rings is null || rings.Count == 0) return [];
 
             var token = ResolveCurrentSpecialToken();
             var arr = new RingLegendView[rings.Count];
@@ -113,7 +112,7 @@ public partial class ArcActivityRings
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var canvas = _canvasNode;
+        var canvas = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -143,7 +142,7 @@ public partial class ArcActivityRings
             {
                 VectorPathTable.TryGetFor(arena)?.Clear(arena, canvas);
             }
-            _canvasNode = NodeId.None;
+            CanvasNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -190,16 +189,16 @@ public partial class ArcActivityRings
             HandleStagePointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             HandleStagePointerLeave();
             return;
         }
 
         var size = ResolvedSize;
-        var dx = lx - size * 0.5f;
-        var dy = ly - size * 0.5f;
-        var dist = MathF.Sqrt(dx * dx + dy * dy);
+        var dx = lx - (size * 0.5f);
+        var dy = ly - (size * 0.5f);
+        var dist = MathF.Sqrt((dx * dx) + (dy * dy));
         var hit = -1;
         for (var i = 0; i < _ringGeom.Count; i++)
         {
@@ -242,7 +241,7 @@ public partial class ArcActivityRings
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var size = ResolvedSize;
         var token = ResolveCurrentSpecialToken();
@@ -257,7 +256,7 @@ public partial class ArcActivityRings
             var emptyTrack = VectorPath.CreateCircleArc(cx, cy, size * 0.38f, -90f, 360f);
             VectorPathTable.For(arena).Set(
                 arena,
-                _canvasNode,
+                CanvasNode,
                 new NodeVectorPathSpec(ArcSpecialVectorHelper.CreateStrokeLayer(emptyTrack, size, size, token.ControlTrack, 8f)));
             return;
         }
@@ -269,14 +268,14 @@ public partial class ArcActivityRings
         var rawStep = availBand / Math.Max(1, count);
         var strokeW = Math.Clamp(rawStep * 0.72f, 4f, 12f);
         var gap = Math.Clamp(rawStep - strokeW, 2f, 5f);
-        var outerR = maxOuterEdge - strokeW * 0.5f;
+        var outerR = maxOuterEdge - (strokeW * 0.5f);
         var hovered = _hoveredRing.Value;
         var hasHover = hovered >= 0 && hovered < count;
 
         var layers = new List<VectorPathLayer>(count * 3);
         for (var i = 0; i < count; i++)
         {
-            var radius = outerR - i * (strokeW + gap);
+            var radius = outerR - (i * (strokeW + gap));
             if (radius < minInnerR) break;
             _ringGeom.Add(new RingGeometry(i, radius, strokeW * 0.5f));
 
@@ -312,14 +311,14 @@ public partial class ArcActivityRings
 
                 // Subtle specular end-cap dot
                 var tipRad = (-90f + sweep) * (MathF.PI / 180f);
-                var tipX = cx + MathF.Cos(tipRad) * radius;
-                var tipY = cy + MathF.Sin(tipRad) * radius;
+                var tipX = cx + (MathF.Cos(tipRad) * radius);
+                var tipY = cy + (MathF.Sin(tipRad) * radius);
                 var dot = new VectorPathBuilder(8);
                 ArcSpecialVectorHelper.AppendCircle(dot, tipX, tipY, strokeW * 0.22f);
                 layers.Add(ArcSpecialVectorHelper.CreateFillLayer(dot.Build(), size, size, token.SurfaceRaised, opacity: 0.85f * ringOpacity));
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

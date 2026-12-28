@@ -11,30 +11,21 @@ namespace WowUI.AntDesign;
 /// giving descendant components zero-reflection access to active <see cref="ConfigProvider"/>, <see cref="Locale"/>,
 /// <see cref="ComponentSize"/>, <see cref="ComponentDisabled"/>, and <see cref="Direction"/>.
 /// </summary>
-public sealed class AntConfigContext
+public sealed class AntConfigContext(
+    ConfigProvider provider,
+    AntControlSize componentSize,
+    bool componentDisabled,
+    AntDirection direction,
+    AntLocale locale)
 {
-    private static readonly ConditionalWeakTable<NodeArena, Stack<AntConfigContext>> ArenaStacks = new();
-    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, AntConfigContext>> SubtreeScopes = new();
+    private static readonly ConditionalWeakTable<NodeArena, Stack<AntConfigContext>> ArenaStacks = [];
+    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, AntConfigContext>> SubtreeScopes = [];
 
-    public ConfigProvider Provider { get; }
-    public AntControlSize ComponentSize { get; internal set; }
-    public bool ComponentDisabled { get; internal set; }
-    public AntDirection Direction { get; internal set; }
-    public AntLocale Locale { get; internal set; }
-
-    public AntConfigContext(
-        ConfigProvider provider,
-        AntControlSize componentSize,
-        bool componentDisabled,
-        AntDirection direction,
-        AntLocale locale)
-    {
-        Provider = provider;
-        ComponentSize = componentSize;
-        ComponentDisabled = componentDisabled;
-        Direction = direction;
-        Locale = locale;
-    }
+    public ConfigProvider Provider { get; } = provider;
+    public AntControlSize ComponentSize { get; internal set; } = componentSize;
+    public bool ComponentDisabled { get; internal set; } = componentDisabled;
+    public AntDirection Direction { get; internal set; } = direction;
+    public AntLocale Locale { get; internal set; } = locale;
 
     /// <summary>Returns the innermost active <see cref="AntConfigContext"/> during mount or mounted at arena scope, if any.</summary>
     public static AntConfigContext? TryGetCurrent(NodeArena arena)
@@ -86,7 +77,7 @@ public sealed class AntConfigContext
 
     internal static IDisposable RegisterSubtreeScope(NodeArena arena, NodeId rootNode, AntConfigContext context)
     {
-        var map = SubtreeScopes.GetValue(arena, static _ => new Dictionary<NodeId, AntConfigContext>());
+        var map = SubtreeScopes.GetValue(arena, static _ => []);
         map[rootNode] = context;
         return new ActionDisposable(() =>
         {
@@ -129,8 +120,6 @@ public sealed class AntConfigContext
 /// </summary>
 public partial class AntConfigProvider
 {
-    private ConfigProvider? _ownedProvider;
-    private AntConfigContext? _context;
     private IDisposable? _mountPushScope;
 
     /// <summary>Optional external <see cref="ConfigProvider"/> instance; when omitted, one is created automatically (inheriting any outer <see cref="AntConfigProvider"/>).</summary>
@@ -140,10 +129,10 @@ public partial class AntConfigProvider
     public AntdComponentTokenPatches ComponentPatches { get; set; }
 
     /// <summary>The active <see cref="ConfigProvider"/> instance for this subtree after mounting.</summary>
-    public ConfigProvider ActiveProvider => Provider ?? (_ownedProvider ??= new ConfigProvider(Theme));
+    public ConfigProvider ActiveProvider { get => Provider ?? (field ??= new ConfigProvider(Theme)); private set; }
 
     /// <summary>The active <see cref="AntConfigContext"/> published for descendants while mounted.</summary>
-    public AntConfigContext? ActiveContext => _context;
+    public AntConfigContext? ActiveContext { get; private set; }
 
     private string SizeName => ComponentSize switch
     {
@@ -178,46 +167,46 @@ public partial class AntConfigProvider
             {
                 provider.UpdateComponentOverrides(ComponentPatches);
             }
-            _ownedProvider = provider;
+            ActiveProvider = provider;
         }
         Config = provider;
 
         var effectiveLocale = Locale
             ?? parentCtx?.Locale
             ?? (LocalizationAmbient.TryGet(arena) is { } loc ? AntLocale.FromCulture(loc.Culture) : AntLocale.EnUS);
-        _context = new AntConfigContext(provider, ComponentSize, ComponentDisabled, Direction, effectiveLocale);
+        ActiveContext = new AntConfigContext(provider, ComponentSize, ComponentDisabled, Direction, effectiveLocale);
         // Push during build so descendant slots/children read this provider, then pop in OnBuilt after registering subtree scope
         // so sibling AntConfigProvider instances never clobber each other!
-        _mountPushScope = AntConfigContext.Push(arena, _context);
+        _mountPushScope = AntConfigContext.Push(arena, ActiveContext);
     }
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (_context is not null)
+        if (ActiveContext is not null)
         {
-            disposables.Add(AntConfigContext.RegisterSubtreeScope(arena, rootNode, _context));
+            disposables.Add(AntConfigContext.RegisterSubtreeScope(arena, rootNode, ActiveContext));
         }
 
         // Release mount-time stack frame now that subtree scope is anchored at rootNode;
         // if this is the outermost provider (stack becomes empty), keep an arena-level fallback registration on dispose.
         _mountPushScope?.Dispose();
         _mountPushScope = null;
-        if (_context is not null && AntConfigContext.TryGetCurrent(arena) is null)
+        if (ActiveContext is not null && AntConfigContext.TryGetCurrent(arena) is null)
         {
-            disposables.Add(AntConfigContext.Push(arena, _context));
+            disposables.Add(AntConfigContext.Push(arena, ActiveContext));
         }
 
         var scheduler = ReactiveScheduler.Current;
         disposables.Add(new ReactiveEffect(() =>
         {
-            if (_context is null) return;
-            _context.ComponentSize = ComponentSize;
-            _context.ComponentDisabled = ComponentDisabled;
-            _context.Direction = Direction;
+            if (ActiveContext is null) return;
+            ActiveContext.ComponentSize = ComponentSize;
+            ActiveContext.ComponentDisabled = ComponentDisabled;
+            ActiveContext.Direction = Direction;
             if (Locale is not null)
             {
-                _context.Locale = Locale;
+                ActiveContext.Locale = Locale;
             }
         }, scheduler));
 

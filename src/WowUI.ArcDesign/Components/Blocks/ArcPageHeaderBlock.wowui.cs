@@ -20,7 +20,7 @@ public partial class ArcPageHeaderBlock
         get
         {
             var raw = BreadcrumbPath;
-            if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<ArcBreadcrumbItem>();
+            if (string.IsNullOrWhiteSpace(raw)) return [];
 
             var parts = raw.Split(BreadcrumbSeparators, StringSplitOptions.RemoveEmptyEntries);
             var items = new List<ArcBreadcrumbItem>(parts.Length);

@@ -12,7 +12,7 @@ public sealed class HotReloadSession
     public static HotReloadSession Default { get; } = new();
 
     private readonly Lock _gate = new();
-    private readonly List<IHotReloadTarget> _targets = new();
+    private readonly List<IHotReloadTarget> _targets = [];
     private int _clearCacheCount;
     private int _updateCount;
 

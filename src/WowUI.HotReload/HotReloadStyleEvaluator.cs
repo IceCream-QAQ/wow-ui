@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using WowUI.Compiler.Core;
-using WowUI.Core;
 using WowUI.Style;
 
 namespace WowUI.HotReload;
@@ -31,31 +30,24 @@ public readonly record struct HotReloadStyleDiagnostic(
     int Column = 0);
 
 /// <summary>Result of evaluating a .wowui &lt;style&gt; section (and any imported external stylesheets) into a <see cref="ResolvedStyleSheet"/>.</summary>
-public sealed class HotReloadStyleEvaluationResult
+public sealed class HotReloadStyleEvaluationResult(
+    bool succeeded,
+    ResolvedStyleSheet? styleSheet,
+    IReadOnlyList<HotReloadStyleDiagnostic> diagnostics,
+    double elapsedMs)
 {
-    public HotReloadStyleEvaluationResult(
-        bool succeeded,
-        ResolvedStyleSheet? styleSheet,
-        IReadOnlyList<HotReloadStyleDiagnostic> diagnostics,
-        double elapsedMs)
-    {
-        Succeeded = succeeded;
-        StyleSheet = styleSheet;
-        Diagnostics = diagnostics;
-        ElapsedMs = elapsedMs;
-    }
 
     /// <summary>True when a valid <see cref="ResolvedStyleSheet"/> was produced.</summary>
-    public bool Succeeded { get; }
+    public bool Succeeded { get; } = succeeded;
 
     /// <summary>Evaluated stylesheet when <see cref="Succeeded"/> is true; otherwise null.</summary>
-    public ResolvedStyleSheet? StyleSheet { get; }
+    public ResolvedStyleSheet? StyleSheet { get; } = styleSheet;
 
     /// <summary>Any parse or evaluation diagnostics collected while evaluating component stylesheets.</summary>
-    public IReadOnlyList<HotReloadStyleDiagnostic> Diagnostics { get; }
+    public IReadOnlyList<HotReloadStyleDiagnostic> Diagnostics { get; } = diagnostics;
 
     /// <summary>Parse + evaluation wall time in milliseconds.</summary>
-    public double ElapsedMs { get; }
+    public double ElapsedMs { get; } = elapsedMs;
 }
 
 /// <summary>
@@ -334,8 +326,8 @@ public static class HotReloadStyleEvaluator
             for (var d = 0; d < rule.Declarations.Count; d++)
             {
                 var decl = rule.Declarations[d];
-                if (decl.IsImportant) (importantDecls ??= new List<WowCssDeclaration>()).Add(decl);
-                else (normalDecls ??= new List<WowCssDeclaration>()).Add(decl);
+                if (decl.IsImportant) (importantDecls ??= []).Add(decl);
+                else (normalDecls ??= []).Add(decl);
             }
 
             for (var s = 0; s < selectors.Length; s++)
@@ -540,7 +532,7 @@ public static class HotReloadStyleEvaluator
 
             if (inLineComment)
             {
-                if (ch == '\r' || ch == '\n') inLineComment = false;
+                if (ch is '\r' or '\n') inLineComment = false;
                 continue;
             }
             if (inBlockComment)
@@ -573,7 +565,7 @@ public static class HotReloadStyleEvaluator
                 continue;
             }
 
-            if (ch == '"' || ch == '\'')
+            if (ch is '"' or '\'')
             {
                 quote = ch;
                 lastOpenLine = curLine;
@@ -1063,7 +1055,7 @@ public static class HotReloadStyleEvaluator
                         {
                             rb.BorderStyle(bsAll);
                         }
-                        else if (bsParts.Count >= 2 && bsParts.Count <= 4)
+                        else if (bsParts.Count is >= 2 and <= 4)
                         {
                             CssBorderStyle s0 = CssBorderStyle.Solid, s1 = CssBorderStyle.Solid, s2 = CssBorderStyle.Solid, s3 = CssBorderStyle.Solid;
                             var ok = TryMapBorderStyle(bsParts[0], out s0)
@@ -1445,7 +1437,7 @@ public static class HotReloadStyleEvaluator
                 {
                     return false;
                 }
-                var braceExpr = trimmed.Substring(start, end - start);
+                var braceExpr = trimmed[start..end];
                 if (TryEvaluateColor(braceExpr, in token, customTokenResolver, out var col))
                 {
                     sb.Append(CssValueFormatter.FormatColor(col));
@@ -1659,7 +1651,7 @@ public static class HotReloadStyleEvaluator
 
         if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
         {
-            var expr = trimmed.Substring(1, trimmed.Length - 2).Trim();
+            var expr = trimmed[1..^1].Trim();
             if (TryResolveTokenBoxShadow(expr, in token, out shadow))
             {
                 return true;
@@ -1672,7 +1664,7 @@ public static class HotReloadStyleEvaluator
         }
 
         var rawLayers = CssPropertyCatalog.SplitTopLevelCommas(trimmed);
-        if (rawLayers.Count == 0 || rawLayers.Count > 3) return false;
+        if (rawLayers.Count is 0 or > 3) return false;
 
         BoxShadowLayer l1 = default, l2 = default, l3 = default;
         for (var i = 0; i < rawLayers.Count; i++)
@@ -1758,7 +1750,7 @@ public static class HotReloadStyleEvaluator
             {
                 if (tokenStart >= 0)
                 {
-                    result.Add(raw.Substring(tokenStart, i - tokenStart));
+                    result.Add(raw[tokenStart..i]);
                     tokenStart = -1;
                 }
             }
@@ -1770,7 +1762,7 @@ public static class HotReloadStyleEvaluator
 
         if (tokenStart >= 0)
         {
-            result.Add(raw.Substring(tokenStart));
+            result.Add(raw[tokenStart..]);
         }
 
         return result;
@@ -1809,7 +1801,7 @@ public static class HotReloadStyleEvaluator
         var trimmed = raw.Trim();
         if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
         {
-            var expr = trimmed.Substring(1, trimmed.Length - 2).Trim();
+            var expr = trimmed[1..^1].Trim();
             if (expr.Length >= 2 && expr[0] == '"' && expr[^1] == '"')
             {
                 return CssPropertyCatalog.TryParseFontFamily(expr, out normalizedFamily);
@@ -1836,17 +1828,17 @@ public static class HotReloadStyleEvaluator
         var trimmed = raw.Trim();
         if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
         {
-            var expr = trimmed.Substring(1, trimmed.Length - 2).Trim();
+            var expr = trimmed[1..^1].Trim();
             return TryEvaluateFloatExpression(expr, in token, customTokenResolver, out value);
         }
 
         if (trimmed.EndsWith("px", StringComparison.OrdinalIgnoreCase))
         {
-            trimmed = trimmed.Substring(0, trimmed.Length - 2).Trim();
+            trimmed = trimmed[..^2].Trim();
         }
         else if (trimmed.EndsWith("f", StringComparison.OrdinalIgnoreCase) && trimmed.Length > 1)
         {
-            trimmed = trimmed.Substring(0, trimmed.Length - 1).Trim();
+            trimmed = trimmed[..^1].Trim();
         }
 
         return float.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
@@ -1883,8 +1875,8 @@ public static class HotReloadStyleEvaluator
         var splitIdx = FindLowestPrecedenceBinaryOp(expr, out var op);
         if (splitIdx > 0 && splitIdx < expr.Length - 1)
         {
-            var leftStr = expr.Substring(0, splitIdx).Trim();
-            var rightStr = expr.Substring(splitIdx + 1).Trim();
+            var leftStr = expr[..splitIdx].Trim();
+            var rightStr = expr[(splitIdx + 1)..].Trim();
             if (TryEvaluateFloatExpression(leftStr, in token, customTokenResolver, out var l) &&
                 TryEvaluateFloatExpression(rightStr, in token, customTokenResolver, out var r))
             {
@@ -1950,7 +1942,7 @@ public static class HotReloadStyleEvaluator
         var trimmed = raw.Trim();
         if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
         {
-            var expr = trimmed.Substring(1, trimmed.Length - 2).Trim();
+            var expr = trimmed[1..^1].Trim();
             return TryEvaluateColorExpression(expr, in token, customTokenResolver, out color);
         }
 
@@ -2033,7 +2025,7 @@ public static class HotReloadStyleEvaluator
         var waIdx = expr.LastIndexOf(withAlphaMarker, StringComparison.Ordinal);
         if (waIdx > 0 && expr.EndsWith(')'))
         {
-            var innerColorExpr = expr.Substring(0, waIdx);
+            var innerColorExpr = expr[..waIdx];
             var alphaStr = expr.Substring(waIdx + withAlphaMarker.Length, expr.Length - (waIdx + withAlphaMarker.Length) - 1);
             if (TryEvaluateColorExpression(innerColorExpr, in token, customTokenResolver, out var baseCol) &&
                 TryEvaluateFloatExpression(alphaStr, in token, customTokenResolver, out var alpha))
@@ -2111,7 +2103,7 @@ public static class HotReloadStyleEvaluator
                 }
             }
             if (!wrapsAll || depth != 0) break;
-            s = s.Substring(1, s.Length - 2).Trim();
+            s = s[1..^1].Trim();
         }
         return s;
     }
@@ -2128,11 +2120,11 @@ public static class HotReloadStyleEvaluator
             else if (ch == ')' && depth > 0) depth--;
             else if (ch == ',' && depth == 0)
             {
-                result.Add(raw.Substring(start, i - start).Trim());
+                result.Add(raw[start..i].Trim());
                 start = i + 1;
             }
         }
-        if (start <= raw.Length) result.Add(raw.Substring(start).Trim());
+        if (start <= raw.Length) result.Add(raw[start..].Trim());
         return result;
     }
 
@@ -2432,9 +2424,9 @@ public static class HotReloadStyleEvaluator
 
     private static bool TryParseHexNibble(char ch, out byte nibble)
     {
-        if (ch >= '0' && ch <= '9') { nibble = (byte)(ch - '0'); return true; }
-        if (ch >= 'a' && ch <= 'f') { nibble = (byte)(ch - 'a' + 10); return true; }
-        if (ch >= 'A' && ch <= 'F') { nibble = (byte)(ch - 'A' + 10); return true; }
+        if (ch is >= '0' and <= '9') { nibble = (byte)(ch - '0'); return true; }
+        if (ch is >= 'a' and <= 'f') { nibble = (byte)(ch - 'a' + 10); return true; }
+        if (ch is >= 'A' and <= 'F') { nibble = (byte)(ch - 'A' + 10); return true; }
         nibble = 0;
         return false;
     }

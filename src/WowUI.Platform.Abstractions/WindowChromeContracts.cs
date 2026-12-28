@@ -281,32 +281,20 @@ public interface IWindowChromeController
 /// <summary>
 /// Deterministic in-memory <see cref="IWindowChromeController"/> for headless unit tests and cross-platform UI previews.
 /// </summary>
-public sealed class InMemoryWindowChromeController : IWindowChromeController
+public sealed class InMemoryWindowChromeController(
+    TargetPlatformKind platform = TargetPlatformKind.Windows,
+    WindowChromeMode chromeMode = WindowChromeMode.Borderless,
+    bool usesNativeTrafficLights = false,
+    float nativeTitleBarHeight = 0f,
+    bool supportsWindowOpacity = true) : IWindowChromeController
 {
-    private WindowVisualState _state = WindowVisualState.Normal;
-    private float _windowOpacity = 1f;
-
-    public InMemoryWindowChromeController(
-        TargetPlatformKind platform = TargetPlatformKind.Windows,
-        WindowChromeMode chromeMode = WindowChromeMode.Borderless,
-        bool usesNativeTrafficLights = false,
-        float nativeTitleBarHeight = 0f,
-        bool supportsWindowOpacity = true)
-    {
-        Platform = platform;
-        ChromeMode = chromeMode;
-        UsesNativeTrafficLights = usesNativeTrafficLights;
-        NativeTitleBarHeight = nativeTitleBarHeight;
-        SupportsWindowOpacity = supportsWindowOpacity;
-    }
-
-    public TargetPlatformKind Platform { get; set; }
-    public WindowChromeMode ChromeMode { get; set; }
-    public WindowVisualState WindowState => _state;
-    public bool SupportsWindowOpacity { get; set; }
-    public float WindowOpacity => _windowOpacity;
-    public bool UsesNativeTrafficLights { get; set; }
-    public float NativeTitleBarHeight { get; set; }
+    public TargetPlatformKind Platform { get; set; } = platform;
+    public WindowChromeMode ChromeMode { get; set; } = chromeMode;
+    public WindowVisualState WindowState { get; private set; } = WindowVisualState.Normal;
+    public bool SupportsWindowOpacity { get; set; } = supportsWindowOpacity;
+    public float WindowOpacity { get; private set; } = 1f;
+    public bool UsesNativeTrafficLights { get; set; } = usesNativeTrafficLights;
+    public float NativeTitleBarHeight { get; set; } = nativeTitleBarHeight;
     public string Title { get; private set; } = string.Empty;
     public bool CloseRequested { get; private set; }
     public int MoveDragCount { get; private set; }
@@ -325,9 +313,9 @@ public sealed class InMemoryWindowChromeController : IWindowChromeController
             return false;
         }
 
-        if (MathF.Abs(_windowOpacity - normalized) > 1e-6f)
+        if (MathF.Abs(WindowOpacity - normalized) > 1e-6f)
         {
-            _windowOpacity = normalized;
+            WindowOpacity = normalized;
             WindowOpacityChanged?.Invoke(normalized);
         }
 
@@ -342,7 +330,7 @@ public sealed class InMemoryWindowChromeController : IWindowChromeController
 
     public void ToggleMaximize()
     {
-        if (_state == WindowVisualState.Maximized) Restore();
+        if (WindowState == WindowVisualState.Maximized) Restore();
         else Maximize();
     }
 
@@ -362,8 +350,8 @@ public sealed class InMemoryWindowChromeController : IWindowChromeController
 
     private void SetState(WindowVisualState next)
     {
-        if (_state == next) return;
-        _state = next;
+        if (WindowState == next) return;
+        WindowState = next;
         WindowStateChanged?.Invoke(next);
     }
 }

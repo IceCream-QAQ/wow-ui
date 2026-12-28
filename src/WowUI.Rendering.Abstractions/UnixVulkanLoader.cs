@@ -116,9 +116,9 @@ public static class VulkanSwapchainPixelDecoder
                 for (var i = 0; i < byteCount; i += 4)
                 {
                     var packed = BitConverter.ToUInt32(rawBytes.Slice(i, 4));
-                    var c0 = (byte)(((packed & 0x3FFu) * 255u + 511u) / 1023u);
-                    var g8 = (byte)((((packed >> 10) & 0x3FFu) * 255u + 511u) / 1023u);
-                    var c2 = (byte)((((packed >> 20) & 0x3FFu) * 255u + 511u) / 1023u);
+                    var c0 = (byte)((((packed & 0x3FFu) * 255u) + 511u) / 1023u);
+                    var g8 = (byte)(((((packed >> 10) & 0x3FFu) * 255u) + 511u) / 1023u);
+                    var c2 = (byte)(((((packed >> 20) & 0x3FFu) * 255u) + 511u) / 1023u);
                     var a8 = (byte)(((packed >> 30) & 0x3u) * 85u);
                     output[i] = rInLowBits ? c2 : c0;     // B
                     output[i + 1] = g8;                   // G
@@ -1193,7 +1193,7 @@ public sealed unsafe class UnixVulkanLoader : INativeVulkanSwapchainCaptureHost,
             return FrameCaptureResult.Failure("Invalid Vulkan swapchain capture extent.");
 
         var byteCountLong = (long)copyW * copyH * 4L;
-        if (byteCountLong <= 0 || byteCountLong > int.MaxValue)
+        if (byteCountLong is <= 0 or > int.MaxValue)
             return FrameCaptureResult.Failure("Vulkan capture buffer size overflow.");
 
         var device = record.Device;

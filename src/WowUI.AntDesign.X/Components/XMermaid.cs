@@ -88,8 +88,8 @@ public static class XMermaidParser
             return new XMermaidDiagram(
                 XMermaidDiagramKind.Unknown,
                 XMermaidDirection.TopDown,
-                Array.Empty<XMermaidNode>(),
-                Array.Empty<XMermaidEdge>());
+                [],
+                []);
         }
 
         var lines = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
@@ -514,7 +514,7 @@ public static class XMermaidVectorBuilder
                 new NodeVectorPathSpec(),
                 Width: 240f * clampedZoom,
                 Height: 120f * clampedZoom,
-                Labels: Array.Empty<XMermaidLabelOverlay>());
+                Labels: []);
         }
 
         return diagram.Kind == XMermaidDiagramKind.Sequence
@@ -567,7 +567,7 @@ public static class XMermaidVectorBuilder
         var layerBuckets = new List<int>[maxLayer + 1];
         for (var l = 0; l <= maxLayer; l++)
         {
-            layerBuckets[l] = new List<int>(2);
+            layerBuckets[l] = [with(2)];
         }
         for (var i = 0; i < count; i++)
         {
@@ -587,12 +587,12 @@ public static class XMermaidVectorBuilder
         var reverseAxis = diagram.Direction is XMermaidDirection.RightLeft or XMermaidDirection.BottomTop;
 
         var viewW = isHorizontal
-            ? Padding * 2f + (maxLayer + 1) * NodeWidth + maxLayer * HorizontalGap
-            : Padding * 2f + maxPerLayer * NodeWidth + Math.Max(0, maxPerLayer - 1) * HorizontalGap;
+            ? (Padding * 2f) + ((maxLayer + 1) * NodeWidth) + (maxLayer * HorizontalGap)
+            : (Padding * 2f) + (maxPerLayer * NodeWidth) + (Math.Max(0, maxPerLayer - 1) * HorizontalGap);
 
         var viewH = isHorizontal
-            ? Padding * 2f + maxPerLayer * NodeHeight + Math.Max(0, maxPerLayer - 1) * VerticalGap
-            : Padding * 2f + (maxLayer + 1) * NodeHeight + maxLayer * VerticalGap;
+            ? (Padding * 2f) + (maxPerLayer * NodeHeight) + (Math.Max(0, maxPerLayer - 1) * VerticalGap)
+            : (Padding * 2f) + ((maxLayer + 1) * NodeHeight) + (maxLayer * VerticalGap);
 
         var centers = new (float X, float Y)[count];
         var labels = new List<XMermaidLabelOverlay>(count + edges.Count);
@@ -608,17 +608,17 @@ public static class XMermaidVectorBuilder
                 float cy;
                 if (isHorizontal)
                 {
-                    var groupSpan = bucket.Count * NodeHeight + (bucket.Count - 1) * VerticalGap;
+                    var groupSpan = (bucket.Count * NodeHeight) + ((bucket.Count - 1) * VerticalGap);
                     var startY = (viewH - groupSpan) * 0.5f;
-                    cx = Padding + effectiveLayer * (NodeWidth + HorizontalGap) + NodeWidth * 0.5f;
-                    cy = startY + slot * (NodeHeight + VerticalGap) + NodeHeight * 0.5f;
+                    cx = Padding + (effectiveLayer * (NodeWidth + HorizontalGap)) + (NodeWidth * 0.5f);
+                    cy = startY + (slot * (NodeHeight + VerticalGap)) + (NodeHeight * 0.5f);
                 }
                 else
                 {
-                    var groupSpan = bucket.Count * NodeWidth + (bucket.Count - 1) * HorizontalGap;
+                    var groupSpan = (bucket.Count * NodeWidth) + ((bucket.Count - 1) * HorizontalGap);
                     var startX = (viewW - groupSpan) * 0.5f;
-                    cx = startX + slot * (NodeWidth + HorizontalGap) + NodeWidth * 0.5f;
-                    cy = Padding + effectiveLayer * (NodeHeight + VerticalGap) + NodeHeight * 0.5f;
+                    cx = startX + (slot * (NodeWidth + HorizontalGap)) + (NodeWidth * 0.5f);
+                    cy = Padding + (effectiveLayer * (NodeHeight + VerticalGap)) + (NodeHeight * 0.5f);
                 }
 
                 centers[idx] = (cx, cy);
@@ -648,7 +648,7 @@ public static class XMermaidVectorBuilder
             var (x2, y2) = centers[ti];
             var dx = x2 - x1;
             var dy = y2 - y1;
-            var dist = MathF.Sqrt(dx * dx + dy * dy);
+            var dist = MathF.Sqrt((dx * dx) + (dy * dy));
             if (dist < 1f)
             {
                 continue;
@@ -659,10 +659,10 @@ public static class XMermaidVectorBuilder
             var padStart = ComputeShapeEdgePadding(nodes[fi].Shape, ux, uy);
             var padEnd = ComputeShapeEdgePadding(nodes[ti].Shape, ux, uy) + 2f;
 
-            var sx = x1 + ux * padStart;
-            var sy = y1 + uy * padStart;
-            var ex = x2 - ux * padEnd;
-            var ey = y2 - uy * padEnd;
+            var sx = x1 + (ux * padStart);
+            var sy = y1 + (uy * padStart);
+            var ex = x2 - (ux * padEnd);
+            var ey = y2 - (uy * padEnd);
 
             if (edge.Dashed)
             {
@@ -706,15 +706,15 @@ public static class XMermaidVectorBuilder
         var headerHeight = 36f;
         var rowHeight = 44f;
 
-        var viewW = Padding * 2f + pCount * colWidth;
-        var viewH = Padding * 2f + headerHeight + Math.Max(1, messages.Count) * rowHeight + 24f;
+        var viewW = (Padding * 2f) + (pCount * colWidth);
+        var viewH = (Padding * 2f) + headerHeight + (Math.Max(1, messages.Count) * rowHeight) + 24f;
 
         var idToCol = new Dictionary<string, int>(pCount, StringComparer.Ordinal);
         var colCenters = new float[pCount];
         var labels = new List<XMermaidLabelOverlay>(pCount + messages.Count);
 
         var fillBuilder = VectorPath.CreateBuilder(pCount * 6);
-        var edgeBuilder = VectorPath.CreateBuilder(pCount * 8 + messages.Count * 4);
+        var edgeBuilder = VectorPath.CreateBuilder((pCount * 8) + (messages.Count * 4));
         var arrowBuilder = VectorPath.CreateBuilder(Math.Max(4, messages.Count * 4));
 
         var boxTop = Padding;
@@ -724,11 +724,11 @@ public static class XMermaidVectorBuilder
         for (var i = 0; i < pCount; i++)
         {
             idToCol[participants[i].Id] = i;
-            var cx = Padding + i * colWidth + colWidth * 0.5f;
+            var cx = Padding + (i * colWidth) + (colWidth * 0.5f);
             colCenters[i] = cx;
             AppendRoundedRect(fillBuilder, cx - 48f, boxTop, 96f, headerHeight, 6f);
             AppendDashedLine(edgeBuilder, cx, lifelineTop, cx, lifelineBottom, dashLen: 5f, gapLen: 4f);
-            labels.Add(new XMermaidLabelOverlay(participants[i].Label, cx * zoom, (boxTop + headerHeight * 0.5f) * zoom, IsEdgeLabel: false));
+            labels.Add(new XMermaidLabelOverlay(participants[i].Label, cx * zoom, (boxTop + (headerHeight * 0.5f)) * zoom, IsEdgeLabel: false));
         }
 
         for (var m = 0; m < messages.Count; m++)
@@ -739,7 +739,7 @@ public static class XMermaidVectorBuilder
                 continue;
             }
 
-            var y = lifelineTop + (m + 0.65f) * rowHeight;
+            var y = lifelineTop + ((m + 0.65f) * rowHeight);
             var sx = colCenters[fi];
             var ex = colCenters[ti];
             if (MathF.Abs(ex - sx) < 1f)
@@ -755,7 +755,7 @@ public static class XMermaidVectorBuilder
             else
             {
                 var dir = ex > sx ? 1f : -1f;
-                var targetX = ex - dir * 3f;
+                var targetX = ex - (dir * 3f);
                 if (msg.Dashed)
                 {
                     AppendDashedLine(edgeBuilder, sx, y, targetX, y, dashLen: 6f, gapLen: 4f);
@@ -836,8 +836,8 @@ public static class XMermaidVectorBuilder
         float width,
         float height)
     {
-        var left = cx - width * 0.5f;
-        var top = cy - height * 0.5f;
+        var left = cx - (width * 0.5f);
+        var top = cy - (height * 0.5f);
 
         switch (shape)
         {
@@ -899,7 +899,7 @@ public static class XMermaidVectorBuilder
     {
         var dx = x2 - x1;
         var dy = y2 - y1;
-        var total = MathF.Sqrt(dx * dx + dy * dy);
+        var total = MathF.Sqrt((dx * dx) + (dy * dy));
         if (total < 0.5f)
         {
             return;
@@ -911,8 +911,8 @@ public static class XMermaidVectorBuilder
         for (var d = 0f; d < total; d += step)
         {
             var segEnd = MathF.Min(total, d + dashLen);
-            builder.MoveTo(x1 + ux * d, y1 + uy * d)
-                .LineTo(x1 + ux * segEnd, y1 + uy * segEnd);
+            builder.MoveTo(x1 + (ux * d), y1 + (uy * d))
+                .LineTo(x1 + (ux * segEnd), y1 + (uy * segEnd));
         }
     }
 
@@ -926,13 +926,13 @@ public static class XMermaidVectorBuilder
     {
         var px = -uy;
         var py = ux;
-        var baseX = tipX - ux * size;
-        var baseY = tipY - uy * size;
+        var baseX = tipX - (ux * size);
+        var baseY = tipY - (uy * size);
         var halfW = size * 0.52f;
 
         builder.MoveTo(tipX, tipY)
-            .LineTo(baseX + px * halfW, baseY + py * halfW)
-            .LineTo(baseX - px * halfW, baseY - py * halfW)
+            .LineTo(baseX + (px * halfW), baseY + (py * halfW))
+            .LineTo(baseX - (px * halfW), baseY - (py * halfW))
             .Close();
     }
 }
@@ -1250,10 +1250,10 @@ public sealed class XMermaid : XDeclarativeComponentBase
             var fontSize = Math.Clamp((lbl.IsEdgeLabel ? 10.5f : 11.5f) * zoom, 8.5f, 18f);
             var boxH = lbl.IsEdgeLabel ? MathF.Max(16f, fontSize + 5f) : MathF.Max(18f, fontSize + 6f);
             var estW = lbl.IsEdgeLabel
-                ? MathF.Min(w * 0.65f, MathF.Max(28f, lbl.Text.Length * fontSize * 0.62f + 12f))
-                : MathF.Min(w * 0.8f, MathF.Max(40f, MathF.Min(110f * zoom, lbl.Text.Length * fontSize * 0.62f + 10f)));
+                ? MathF.Min(w * 0.65f, MathF.Max(28f, (lbl.Text.Length * fontSize * 0.62f) + 12f))
+                : MathF.Min(w * 0.8f, MathF.Max(40f, MathF.Min(110f * zoom, (lbl.Text.Length * fontSize * 0.62f) + 10f)));
 
-            var leftPct = Math.Clamp((lbl.X - estW * 0.5f) / w * 100f, 0f, MathF.Max(0f, 100f - (estW / w * 100f)));
+            var leftPct = Math.Clamp((lbl.X - (estW * 0.5f)) / w * 100f, 0f, MathF.Max(0f, 100f - (estW / w * 100f)));
             var widthPct = Math.Clamp(estW / w * 100f, 4f, 100f - leftPct);
             var topPct = Math.Clamp(lbl.Y / h * 100f, 0f, 100f);
 

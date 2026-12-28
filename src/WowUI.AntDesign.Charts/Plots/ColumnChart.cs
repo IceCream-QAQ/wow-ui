@@ -166,7 +166,7 @@ public sealed class ColumnChart : ChartCanvasBase
         for (var c = 0; c < categories.Count; c++)
         {
             var bandCenter = xScale.GetCenter(c);
-            var groupLeft = bandCenter - groupWidth * 0.5f;
+            var groupLeft = bandCenter - (groupWidth * 0.5f);
 
             if (isStack)
             {
@@ -222,11 +222,11 @@ public sealed class ColumnChart : ChartCanvasBase
             else
             {
                 var innerGap = visibleSeries.Count > 1 ? 2f : 0f;
-                var barW = MathF.Max(2f, (groupWidth - innerGap * (visibleSeries.Count - 1)) / visibleSeries.Count);
+                var barW = MathF.Max(2f, (groupWidth - (innerGap * (visibleSeries.Count - 1))) / visibleSeries.Count);
                 for (var s = 0; s < visibleSeries.Count; s++)
                 {
                     var v = values[c, s];
-                    var bx = groupLeft + s * (barW + innerGap);
+                    var bx = groupLeft + (s * (barW + innerGap));
                     var py = yScale.Map(v);
                     var top = MathF.Min(zeroY, py);
                     var h = MathF.Max(1f, MathF.Abs(zeroY - py));
@@ -238,7 +238,7 @@ public sealed class ColumnChart : ChartCanvasBase
                         categories[c],
                         visibleSeries[s].Name,
                         LinearScale.FormatValue(v),
-                        bx + barW * 0.5f,
+                        bx + (barW * 0.5f),
                         top);
                     context.AddHitRegion(new ChartHitRegion(bx, top, barW, h, tooltip, visibleSeries[s].Name));
                 }

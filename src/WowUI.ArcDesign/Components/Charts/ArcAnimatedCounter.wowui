@@ -27,7 +27,7 @@
           <text class="arc-counter-affix">{Suffix}</text>
         }
       </div>
-      <path ref={_accentPathNode} class="arc-counter-bar" />
+      <path ref={AccentPathNode} class="arc-counter-bar" />
     </div>
   );
 }

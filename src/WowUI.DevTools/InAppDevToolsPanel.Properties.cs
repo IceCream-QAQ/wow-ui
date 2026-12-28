@@ -54,23 +54,22 @@ public sealed partial class InAppDevToolsPanel
         public bool IsPropertySuggestion;
     }
 
-    private readonly HashSet<string> _pinnedCssProperties = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "background", "color", "padding", "gap", "border-radius"
-    };
+    private readonly HashSet<string> _pinnedCssProperties =
+    [
+with(StringComparer.OrdinalIgnoreCase),         "background", "color", "padding", "gap", "border-radius"
+    ];
 
-    private readonly List<RetainedPropertyRow> _pinnedPropertyRows = new(8);
-    private readonly List<RetainedPropertyRow> _catalogPropertyRows = new(36);
-    private readonly List<RetainedComponentPropRow> _componentPropertyRows = new(16);
-    private readonly List<PooledOptionButton> _dropdownOptionPool = new(12);
-    private readonly List<PooledOptionButton> _autocompleteChipPool = new(8);
-    private readonly List<DevToolsInlineInput> _propertiesTabOrder = new(48);
+    private readonly List<RetainedPropertyRow> _pinnedPropertyRows = [with(8)];
+    private readonly List<RetainedPropertyRow> _catalogPropertyRows = [with(36)];
+    private readonly List<RetainedComponentPropRow> _componentPropertyRows = [with(16)];
+    private readonly List<PooledOptionButton> _dropdownOptionPool = [with(12)];
+    private readonly List<PooledOptionButton> _autocompleteChipPool = [with(8)];
+    private readonly List<DevToolsInlineInput> _propertiesTabOrder = [with(48)];
 
     // Properties explorer retained nodes
     private NodeId _propertiesEmptyCard = NodeId.None;
     private NodeId _propertiesWorkspaceCol = NodeId.None;
     private DevToolsInlineInput? _propFilterInput;
-    private NodeId _propOnlyModButton = NodeId.None;
     private NodeId _propCountTextNode = NodeId.None;
     private NodeId _pinnedGroupContainer = NodeId.None;
     private NodeId _pinnedRowsHost = NodeId.None;
@@ -125,7 +124,7 @@ public sealed partial class InAppDevToolsPanel
     public NodeId PropertyFilterInputNode => _propFilterInput?.Node ?? NodeId.None;
 
     /// <summary>Node handle for the Properties sub-tab "Modified" filter toggle button when mounted.</summary>
-    public NodeId PropertyOnlyModifiedButtonNode => _propOnlyModButton;
+    public NodeId PropertyOnlyModifiedButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the native 2D HSV Color Picker popover is open.</summary>
     public bool IsColorPickerOpen => _colorPickerPopup is { IsOpen: true };
@@ -140,7 +139,7 @@ public sealed partial class InAppDevToolsPanel
     /// <summary>Returns the currently visible dropdown option button nodes when <see cref="IsDropdownOpen"/> is true.</summary>
     public IReadOnlyList<NodeId> GetOpenDropdownOptionNodes()
     {
-        if (!IsDropdownOpen || _arena is null) return Array.Empty<NodeId>();
+        if (!IsDropdownOpen || _arena is null) return [];
         var list = new List<NodeId>(_dropdownOptionPool.Count);
         for (var i = 0; i < _dropdownOptionPool.Count; i++)
         {
@@ -248,7 +247,7 @@ public sealed partial class InAppDevToolsPanel
         _propertiesEmptyCard = NodeId.None;
         _propertiesWorkspaceCol = NodeId.None;
         _propFilterInput = null;
-        _propOnlyModButton = NodeId.None;
+        PropertyOnlyModifiedButtonNode = NodeId.None;
         _propCountTextNode = NodeId.None;
         _pinnedGroupContainer = NodeId.None;
         _pinnedRowsHost = NodeId.None;
@@ -353,13 +352,13 @@ public sealed partial class InAppDevToolsPanel
 
         // 2. Shared 2D HSV + Token Color Picker Popover Card
         _colorPickerPopup = new DevToolsColorPickerPopup(
-            _panelPipeline ?? _agent.Pipeline,
+            PanelPipeline ?? _agent.Pipeline,
             StyleKey.ScopeId,
             ClassInput,
             ClassInputPlaceholder,
             ClassInputFocused,
             ClassMiniBtn);
-        _colorPickerPopup.Mount(arena, inspectorHost, _clipboard);
+        _colorPickerPopup.Mount(arena, inspectorHost, Clipboard);
     }
 
     private void OpenDropdownPopup(
@@ -505,18 +504,18 @@ public sealed partial class InAppDevToolsPanel
         arena.SetText(_propCountTextNode, "0/0");
         arena.AppendChild(filterRow, _propCountTextNode);
 
-        _propOnlyModButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsPropOnlyMod", ClassMiniBtn);
-        if (_propShowOnlyModified) arena.ToggleClass(_propOnlyModButton, ClassToolBtnActive, true);
-        arena.SetText(_propOnlyModButton, "Modified");
-        arena.BindEvent(_propOnlyModButton, EventKind.Click, () =>
+        PropertyOnlyModifiedButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsPropOnlyMod", ClassMiniBtn);
+        if (_propShowOnlyModified) arena.ToggleClass(PropertyOnlyModifiedButtonNode, ClassToolBtnActive, true);
+        arena.SetText(PropertyOnlyModifiedButtonNode, "Modified");
+        arena.BindEvent(PropertyOnlyModifiedButtonNode, EventKind.Click, () =>
         {
             _propShowOnlyModified = !_propShowOnlyModified;
-            arena.ToggleClass(_propOnlyModButton, ClassToolBtnActive, _propShowOnlyModified);
-            StyleResolver.ResolveNode(arena, _propOnlyModButton);
+            arena.ToggleClass(PropertyOnlyModifiedButtonNode, ClassToolBtnActive, _propShowOnlyModified);
+            StyleResolver.ResolveNode(arena, PropertyOnlyModifiedButtonNode);
             SyncRetainedPropertiesPane(ResolveCurrentSelectedDto());
             RequestPanelFrame();
         });
-        arena.AppendChild(filterRow, _propOnlyModButton);
+        arena.AppendChild(filterRow, PropertyOnlyModifiedButtonNode);
 
         // 2. Component @param & Signal Group (pooled, zero-destroy!)
         _componentGroupContainer = CreateScopedNode(arena, ElementTag.Div, "DevToolsCompPropsCard", ClassCard);
@@ -888,12 +887,12 @@ public sealed partial class InAppDevToolsPanel
         arena.AppendChild(parent, node);
 
         var ctrl = new DevToolsInlineInput(
-            _panelPipeline ?? _agent.Pipeline,
+            PanelPipeline ?? _agent.Pipeline,
             initialValue: string.Empty,
             placeholder: placeholder,
             placeholderClassAtom: ClassInputPlaceholder,
             focusedClassAtom: ClassInputFocused,
-            clipboard: _clipboard,
+            clipboard: Clipboard,
             enableNumericNudge: enableNudge,
             onNudge: onNudge,
             onCancel: () => { _agent.CancelActivePreview(); RequestPanelFrame(); },
@@ -1323,7 +1322,7 @@ public sealed partial class InAppDevToolsPanel
 
         arena.BindEvent(ddBtn, EventKind.Click, () =>
         {
-            var opts = slot.EnumOptions ?? Array.Empty<string>();
+            var opts = slot.EnumOptions ?? [];
             if (opts.Length > 0)
             {
                 OpenDropdownPopup(
@@ -1517,12 +1516,12 @@ public sealed partial class InAppDevToolsPanel
         bool CommitEdge(string raw) => TryCommitCssPropertyForSelected(cssProp, NormalizeUnitValue(raw, "px"));
 
         var ctrl = new DevToolsInlineInput(
-            _panelPipeline ?? _agent.Pipeline,
+            PanelPipeline ?? _agent.Pipeline,
             initialValue: "0",
             placeholder: "0",
             placeholderClassAtom: ClassInputPlaceholder,
             focusedClassAtom: ClassInputFocused,
-            clipboard: _clipboard,
+            clipboard: Clipboard,
             enableNumericNudge: true,
             onNudge: v => _ = CommitEdge(v),
             onCancel: () => { _agent.CancelActivePreview(); RequestPanelFrame(); },

@@ -755,7 +755,7 @@ public sealed class ReactiveAdaptersTests
     private sealed class ControllableTimeProvider : TimeProvider
     {
         private readonly Lock _gate = new();
-        private readonly List<ManualTimer> _timers = new();
+        private readonly List<ManualTimer> _timers = [];
         private long _nowTicks = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).Ticks;
         private long _nextSeq;
 

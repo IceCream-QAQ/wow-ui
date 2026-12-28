@@ -23,18 +23,18 @@
     <div class="ant-web3-connect-button-wrap"
          data-status={ConnectionStatusAttr}>
       @if (IsConnecting) {
-        <button ref={_actionButtonNode}
+        <button ref={ActionButtonNode}
                 class="ant-web3-connect-btn ant-web3-connect-btn-loading"
                 state:disabled={true}
                 state:loading={true}
                 tabindex={-1}>
           <AntIcon Name={AntIconName.Loading} Size={14f} Spin />
-          <text ref={_labelNode} class="ant-web3-connect-btn-text">{ConnectingLabel}</text>
+          <text ref={LabelNode} class="ant-web3-connect-btn-text">{ConnectingLabel}</text>
         </button>
       } @else if (IsConnected) {
         <div class="ant-web3-connect-connected">
           @if (ShowChainSelector && EffectiveChain is not null) {
-            <button ref={_chainPillNode}
+            <button ref={ChainPillNode}
                     class="ant-web3-connect-chain-pill"
                     state:disabled={Disabled}
                     onClick={HandleChainPillClick}>
@@ -44,16 +44,16 @@
           }
           @if (ShowBalance && EffectiveBalance is not null) {
             <div class="ant-web3-connect-balance-pill">
-              <text ref={_balanceNode} class="ant-web3-connect-balance-text">{FormattedBalance}</text>
+              <text ref={BalanceNode} class="ant-web3-connect-balance-text">{FormattedBalance}</text>
             </div>
           }
-          <button ref={_profileButtonNode}
+          <button ref={ProfileButtonNode}
                   class="ant-web3-connect-profile-btn"
                   state:disabled={Disabled}
                   onClick={HandleProfileClick}>
-            <text ref={_labelNode} class="ant-web3-connect-profile-text">{AccountLabel}</text>
+            <text ref={LabelNode} class="ant-web3-connect-profile-text">{AccountLabel}</text>
           </button>
-          <button ref={_disconnectButtonNode}
+          <button ref={DisconnectButtonNode}
                   class="ant-web3-connect-disconnect-btn"
                   state:disabled={Disabled}
                   onClick={HandleDisconnectClick}>
@@ -61,13 +61,13 @@
           </button>
         </div>
       } @else {
-        <button ref={_actionButtonNode}
+        <button ref={ActionButtonNode}
                 class="ant-web3-connect-btn ant-web3-connect-btn-disconnected"
                 class:ant-web3-connect-btn-quick={QuickConnect}
                 state:disabled={Disabled}
                 tabindex={Disabled ? -1 : 0}
                 onClick={HandleConnectClick}>
-          <text ref={_labelNode} class="ant-web3-connect-btn-text">{ResolvedConnectLabel}</text>
+          <text ref={LabelNode} class="ant-web3-connect-btn-text">{ResolvedConnectLabel}</text>
         </button>
       }
     </div>

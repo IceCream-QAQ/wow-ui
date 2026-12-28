@@ -173,19 +173,19 @@ internal static class ArcWorkflowVectorHelper
         float dirY,
         float size)
     {
-        var mag = MathF.Sqrt(dirX * dirX + dirY * dirY);
+        var mag = MathF.Sqrt((dirX * dirX) + (dirY * dirY));
         if (mag <= 0.001f) return;
         var ux = dirX / mag;
         var uy = dirY / mag;
         var px = -uy;
         var py = ux;
 
-        var baseX = tipX - ux * size;
-        var baseY = tipY - uy * size;
+        var baseX = tipX - (ux * size);
+        var baseY = tipY - (uy * size);
         var half = size * 0.52f;
         builder.MoveTo(tipX, tipY)
-            .LineTo(baseX + px * half, baseY + py * half)
-            .LineTo(baseX - px * half, baseY - py * half)
+            .LineTo(baseX + (px * half), baseY + (py * half))
+            .LineTo(baseX - (px * half), baseY - (py * half))
             .Close();
     }
 
@@ -198,7 +198,7 @@ internal static class ArcWorkflowVectorHelper
         IReadOnlyList<ArcWorkflowEdge>? edges)
     {
         var count = nodes.Count;
-        if (count == 0) return Array.Empty<ArcWorkflowNode>();
+        if (count == 0) return [];
 
         var indexById = new Dictionary<string, int>(count, StringComparer.Ordinal);
         for (var i = 0; i < count; i++)
@@ -211,7 +211,7 @@ internal static class ArcWorkflowVectorHelper
 
         var inDegree = new int[count];
         var outgoing = new List<int>[count];
-        for (var i = 0; i < count; i++) outgoing[i] = new List<int>(2);
+        for (var i = 0; i < count; i++) outgoing[i] = [with(2)];
 
         if (edges is not null)
         {
@@ -272,7 +272,7 @@ internal static class ArcWorkflowVectorHelper
         }
 
         var buckets = new List<int>[maxLayer + 1];
-        for (var i = 0; i < buckets.Length; i++) buckets[i] = new List<int>(4);
+        for (var i = 0; i < buckets.Length; i++) buckets[i] = [with(4)];
         for (var i = 0; i < count; i++)
         {
             buckets[layer[i]].Add(i);
@@ -319,8 +319,8 @@ internal static class ArcWorkflowVectorHelper
         var z = SanitizeZoom(zoom);
         var vpMinX = -panX / z;
         var vpMinY = -panY / z;
-        var vpMaxX = vpMinX + canvasWidth / z;
-        var vpMaxY = vpMinY + canvasHeight / z;
+        var vpMaxX = vpMinX + (canvasWidth / z);
+        var vpMaxY = vpMinY + (canvasHeight / z);
 
         var minX = vpMinX;
         var minY = vpMinY;

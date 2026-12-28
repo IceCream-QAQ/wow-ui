@@ -33,7 +33,7 @@ public sealed class AntdDataDisplayBatch2Tests
         Assert.NotNull(qr.Matrix);
         var m = qr.Matrix!;
         Assert.InRange(m.Version, 1, 10);
-        Assert.Equal(17 + 4 * m.Version, m.Size);
+        Assert.Equal(17 + (4 * m.Version), m.Size);
 
         // Verify top-left 7x7 finder pattern invariants (outer ring dark, inner ring light, 3x3 center dark)
         Assert.True(m.GetModule(0, 0));

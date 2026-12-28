@@ -11,7 +11,7 @@
   Action<XAttachmentItem>? OnClick
 ) {
   return (
-    <div ref={_cardNode}
+    <div ref={CardNode}
          class="x-file-card"
          class:x-file-card-sm={Size == XFileCardSize.Small}
          class:x-file-card-uploading={EffectiveItem.Status == XAttachmentStatus.Uploading}
@@ -27,7 +27,7 @@
         <text class="x-file-card-meta">{MetaSummary}</text>
       </div>
       @if (Removable) {
-        <button ref={_removeBtnNode}
+        <button ref={RemoveButtonNode}
                 class="x-file-card-remove"
                 data-action="remove"
                 tabindex="0"

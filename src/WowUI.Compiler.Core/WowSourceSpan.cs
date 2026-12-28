@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace WowUI.Compiler.Core;
 
 /// <summary>
@@ -8,7 +5,7 @@ namespace WowUI.Compiler.Core;
 /// </summary>
 public readonly struct WowSourceSpan : IEquatable<WowSourceSpan>
 {
-    public static readonly WowSourceSpan Empty = new WowSourceSpan(0, 0, 1, 1, 1, 1);
+    public static readonly WowSourceSpan Empty = new(0, 0, 1, 1, 1, 1);
 
     public int StartOffset { get; }
     public int Length { get; }
@@ -69,12 +66,11 @@ public readonly struct WowSourceSpan : IEquatable<WowSourceSpan>
 /// </summary>
 internal sealed class SourceLineMap
 {
-    private readonly int _sourceLength;
     private readonly int[] _lineStarts;
 
     public SourceLineMap(string source)
     {
-        _sourceLength = source.Length;
+        SourceLength = source.Length;
         var starts = new List<int>(32) { 0 };
         for (var i = 0; i < source.Length; i++)
         {
@@ -95,7 +91,7 @@ internal sealed class SourceLineMap
         _lineStarts = starts.ToArray();
     }
 
-    public int SourceLength => _sourceLength;
+    public int SourceLength { get; }
 
     public void GetLineAndColumn(int offset, out int line, out int column)
     {
@@ -114,7 +110,7 @@ internal sealed class SourceLineMap
     public WowSourceSpan GetSpan(int startOffset, int length)
     {
         var clampedStart = ClampOffset(startOffset);
-        var clampedLength = length < 0 ? 0 : Math.Min(length, _sourceLength - clampedStart);
+        var clampedLength = length < 0 ? 0 : Math.Min(length, SourceLength - clampedStart);
         var endOffset = clampedStart + clampedLength;
 
         GetLineAndColumn(clampedStart, out var startLine, out var startCol);
@@ -152,7 +148,7 @@ internal sealed class SourceLineMap
     private int ClampOffset(int offset)
     {
         if (offset < 0) return 0;
-        if (offset > _sourceLength) return _sourceLength;
+        if (offset > SourceLength) return SourceLength;
         return offset;
     }
 }

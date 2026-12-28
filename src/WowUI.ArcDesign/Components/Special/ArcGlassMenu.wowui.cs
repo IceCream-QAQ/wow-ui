@@ -31,7 +31,7 @@ public partial class ArcGlassMenu
         get
         {
             var src = Items;
-            if (src is null || src.Count == 0) return Array.Empty<GlassMenuRowView>();
+            if (src is null || src.Count == 0) return [];
 
             var active = EffectiveSelectedKey;
             var rows = new GlassMenuRowView[src.Count];
@@ -178,7 +178,7 @@ public partial class ArcGlassMenu
         var start = currentIdx < 0 ? (step > 0 ? 0 : items.Count - 1) : (currentIdx + step + items.Count) % items.Count;
         for (var attempt = 0; attempt < items.Count; attempt++)
         {
-            var idx = (start + attempt * step + items.Count * 2) % items.Count;
+            var idx = (start + (attempt * step) + (items.Count * 2)) % items.Count;
             if (!items[idx].IsDivider && !items[idx].Disabled)
             {
                 _ = SelectItem(items[idx].Key);

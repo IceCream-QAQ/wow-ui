@@ -1,8 +1,6 @@
 using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using WowUI.Core;
-using WowUI.Layout;
 using WowUI.Rendering.Abstractions;
 using WowUI.Style;
 
@@ -14,7 +12,7 @@ namespace WowUI.Rendering.Gpu;
 /// and on-demand <c>1x</c> RGBA8 <see cref="GpuOffscreenLayerPass"/> compositing passes.
 /// Zero LINQ and zero closures on frame hot paths.
 /// </summary>
-internal sealed class GpuBatchCompiler
+internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache textureCache, Lock typographyLock)
 {
     private const int InitialInstanceCapacity = 256;
     private const int InitialBatchCapacity = 16;
@@ -50,8 +48,8 @@ internal sealed class GpuBatchCompiler
 
     private sealed class PassAccumulationBuffer
     {
-        public readonly List<GpuDrawBatch> Batches = new(8);
-        public readonly List<ImageKey> BatchResidentKeys = new(8);
+        public readonly List<GpuDrawBatch> Batches = [with(8)];
+        public readonly List<ImageKey> BatchResidentKeys = [with(8)];
         public int PhysWidth;
         public int PhysHeight;
         public bool HasOpenBatch;
@@ -91,17 +89,17 @@ internal sealed class GpuBatchCompiler
         public bool CanFastBlitInstances;
     }
 
-    private readonly GpuShelfAtlas _atlas;
-    private readonly GpuTextureCache _textureCache;
-    private readonly Lock _typographyLock;
-    private readonly Dictionary<uint, CachedGpuLayer> _layerCache = new();
-    private readonly List<PositionedGlyphQuad> _glyphScratch = new(128);
-    private readonly List<PositionedDecorationRect> _decoScratch = new(16);
-    private readonly List<ulong> _transientTextures = new(4);
+    private readonly GpuShelfAtlas _atlas = atlas;
+    private readonly GpuTextureCache _textureCache = textureCache;
+    private readonly Lock _typographyLock = typographyLock;
+    private readonly Dictionary<uint, CachedGpuLayer> _layerCache = [];
+    private readonly List<PositionedGlyphQuad> _glyphScratch = [with(128)];
+    private readonly List<PositionedDecorationRect> _decoScratch = [with(16)];
+    private readonly List<ulong> _transientTextures = [with(4)];
     private readonly Stack<PassAccumulationBuffer> _passPool = new(4);
     private readonly PassAccumulationBuffer _rootPassBuffer = new();
-    private readonly List<GpuDrawBatch> _offscreenBatches = new(8);
-    private readonly List<GpuOffscreenLayerPass> _offscreenPasses = new(4);
+    private readonly List<GpuDrawBatch> _offscreenBatches = [with(8)];
+    private readonly List<GpuOffscreenLayerPass> _offscreenPasses = [with(4)];
 
     private GpuPrimitiveInstance[] _rootInstances = new GpuPrimitiveInstance[InitialInstanceCapacity];
     private int _rootInstanceCount;
@@ -111,37 +109,21 @@ internal sealed class GpuBatchCompiler
 
     private GpuDrawBatch[] _allBatches = new GpuDrawBatch[InitialBatchCapacity];
     private int _allBatchCount;
-    private int _rootBatchStart;
-    private int _rootBatchCount;
-
     private GpuOffscreenLayerPass[] _offscreenPassArray = [];
     private int _offscreenPassCount;
-
-    private uint _clearColorRgba;
-    private int _viewportPhysicalWidth;
-    private int _viewportPhysicalHeight;
-    private bool _hasCompiledFrame;
-
     private long _displayListCacheHits;
     private long _displayListCacheMisses;
-
-    public GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache textureCache, Lock typographyLock)
-    {
-        _atlas = atlas;
-        _textureCache = textureCache;
-        _typographyLock = typographyLock;
-    }
 
     public ReadOnlySpan<GpuPrimitiveInstance> RootInstances => _rootInstances.AsSpan(0, _rootInstanceCount);
     public ReadOnlySpan<GpuPrimitiveInstance> OffscreenInstances => _offscreenInstances.AsSpan(0, _offscreenInstanceCount);
     public ReadOnlySpan<GpuDrawBatch> AllBatches => _allBatches.AsSpan(0, _allBatchCount);
     public ReadOnlySpan<GpuOffscreenLayerPass> OffscreenPasses => _offscreenPassArray.AsSpan(0, _offscreenPassCount);
-    public int RootBatchStart => _rootBatchStart;
-    public int RootBatchCount => _rootBatchCount;
-    public uint ClearColorRgba => _clearColorRgba;
-    public int ViewportPhysicalWidth => _viewportPhysicalWidth;
-    public int ViewportPhysicalHeight => _viewportPhysicalHeight;
-    public bool HasCompiledFrame => _hasCompiledFrame;
+    public int RootBatchStart { get; private set; }
+    public int RootBatchCount { get; private set; }
+    public uint ClearColorRgba { get; private set; }
+    public int ViewportPhysicalWidth { get; private set; }
+    public int ViewportPhysicalHeight { get; private set; }
+    public bool HasCompiledFrame { get; private set; }
     public bool HasTransientTextures => _transientTextures.Count > 0;
     public int CachedLayerCount => _layerCache.Count;
     public long DisplayListCacheHits => Volatile.Read(ref _displayListCacheHits);
@@ -186,13 +168,13 @@ internal sealed class GpuBatchCompiler
             layer.CachedSubBatchCount = 0;
         }
         _layerCache.Clear();
-        _hasCompiledFrame = false;
+        HasCompiledFrame = false;
 
         _rootInstanceCount = 0;
         _offscreenInstanceCount = 0;
         _allBatchCount = 0;
-        _rootBatchStart = 0;
-        _rootBatchCount = 0;
+        RootBatchStart = 0;
+        RootBatchCount = 0;
         _offscreenPassCount = 0;
 
         if (trimScratchArrays)
@@ -240,24 +222,24 @@ internal sealed class GpuBatchCompiler
             _rootInstanceCount = 0;
             _offscreenInstanceCount = 0;
             _allBatchCount = 0;
-            _rootBatchStart = 0;
-            _rootBatchCount = 0;
+            RootBatchStart = 0;
+            RootBatchCount = 0;
             _offscreenPassCount = 0;
             _offscreenBatches.Clear();
             _offscreenPasses.Clear();
             _transientTextures.Clear();
 
-            _clearColorRgba = frameDisplayList.ClearColorRgba;
-            _viewportPhysicalWidth = Math.Max(1, viewportPhysicalWidth);
-            _viewportPhysicalHeight = Math.Max(1, viewportPhysicalHeight);
+            ClearColorRgba = frameDisplayList.ClearColorRgba;
+            ViewportPhysicalWidth = Math.Max(1, viewportPhysicalWidth);
+            ViewportPhysicalHeight = Math.Max(1, viewportPhysicalHeight);
 
             _rootPassBuffer.Reset(
-                physWidth: _viewportPhysicalWidth,
-                physHeight: _viewportPhysicalHeight);
+                physWidth: ViewportPhysicalWidth,
+                physHeight: ViewportPhysicalHeight);
 
             var rootTransform = Matrix3x2.CreateScale(scaleX, scaleY);
             var rootClip = new ClipState(
-                PrimaryAabbPhys: new Vector4(0f, 0f, _viewportPhysicalWidth, _viewportPhysicalHeight),
+                PrimaryAabbPhys: new Vector4(0f, 0f, ViewportPhysicalWidth, ViewportPhysicalHeight),
                 ClipMode: 0,
                 SecondaryRectPhys: Vector4.Zero,
                 SecondaryRadiiPhys: Vector4.Zero,
@@ -300,8 +282,8 @@ internal sealed class GpuBatchCompiler
             }
 
             _allBatchCount = totalBatches;
-            _rootBatchStart = offBatchCount;
-            _rootBatchCount = rootBatchCount;
+            RootBatchStart = offBatchCount;
+            RootBatchCount = rootBatchCount;
 
             var passCount = _offscreenPasses.Count;
             if (passCount > 0)
@@ -316,7 +298,7 @@ internal sealed class GpuBatchCompiler
                 }
             }
             _offscreenPassCount = passCount;
-            _hasCompiledFrame = true;
+            HasCompiledFrame = true;
         }
         finally
         {
@@ -751,8 +733,8 @@ internal sealed class GpuBatchCompiler
         Matrix3x2 childTransform;
         if (isPureScaleTranslate)
         {
-            layerTxPhys = MathF.Round(cmd.Rect.X * curTransform.M11 + curTransform.M31);
-            layerTyPhys = MathF.Round(cmd.Rect.Y * curTransform.M22 + curTransform.M32);
+            layerTxPhys = MathF.Round((cmd.Rect.X * curTransform.M11) + curTransform.M31);
+            layerTyPhys = MathF.Round((cmd.Rect.Y * curTransform.M22) + curTransform.M32);
             childTransform = new Matrix3x2(scaleX, 0f, 0f, scaleY, layerTxPhys, layerTyPhys);
         }
         else
@@ -1208,8 +1190,8 @@ internal sealed class GpuBatchCompiler
 
         if (!shadow.Inset)
         {
-            if (cmd.Rect.Width + shadow.SpreadRadius * 2f <= 0f
-                || cmd.Rect.Height + shadow.SpreadRadius * 2f <= 0f)
+            if (cmd.Rect.Width + (shadow.SpreadRadius * 2f) <= 0f
+                || cmd.Rect.Height + (shadow.SpreadRadius * 2f) <= 0f)
             {
                 return;
             }
@@ -1222,7 +1204,7 @@ internal sealed class GpuBatchCompiler
         var sigma = MathF.Max(0f, shadow.BlurRadius) * 0.5f;
         var cullPad = shadow.Inset
             ? 2f
-            : (sigma * 3.5f + MathF.Max(0f, shadow.SpreadRadius) + MathF.Abs(shadow.OffsetX) + MathF.Abs(shadow.OffsetY) + 4f);
+            : ((sigma * 3.5f) + MathF.Max(0f, shadow.SpreadRadius) + MathF.Abs(shadow.OffsetX) + MathF.Abs(shadow.OffsetY) + 4f);
         if (!IntersectsPrimaryClip(cmd.Rect, cullPad, in transform, in clip)) return;
 
         var adjustedRadius = !shadow.Inset
@@ -1508,8 +1490,8 @@ internal sealed class GpuBatchCompiler
         var hasStroke = strokePremul.W > 0.0005f && layer.StrokeWidth > 0f;
         if (!hasFill && !hasStroke) return;
 
-        var physScaleX = MathF.Sqrt(transform.M11 * transform.M11 + transform.M12 * transform.M12);
-        var physScaleY = MathF.Sqrt(transform.M21 * transform.M21 + transform.M22 * transform.M22);
+        var physScaleX = MathF.Sqrt((transform.M11 * transform.M11) + (transform.M12 * transform.M12));
+        var physScaleY = MathF.Sqrt((transform.M21 * transform.M21) + (transform.M22 * transform.M22));
         if (physScaleX <= 1e-4f || physScaleY <= 1e-4f) return;
 
         var boxPhysW = Math.Clamp((int)MathF.Round(cmd.Rect.Width * physScaleX), 1, 4096);
@@ -1794,7 +1776,7 @@ internal sealed class GpuBatchCompiler
         var minPhysY = (vbMinY - padVb - viewBoxY) * scaleVbToPhysY;
         var maxPhysY = (vbMaxY + padVb - viewBoxY) * scaleVbToPhysY;
 
-        var maxBleedPx = isStroke ? Math.Clamp((int)MathF.Ceiling(strokePhys * 2.1f + 2f), 2, 96) : 2;
+        var maxBleedPx = isStroke ? Math.Clamp((int)MathF.Ceiling((strokePhys * 2.1f) + 2f), 2, 96) : 2;
         var outerMaxX = (int)MathF.Ceiling(exactBoxPhysW) + maxBleedPx;
         var outerMaxY = (int)MathF.Ceiling(exactBoxPhysH) + maxBleedPx;
 
@@ -1813,8 +1795,8 @@ internal sealed class GpuBatchCompiler
         var invPhysScaleX = 1f / physScaleX;
         var invPhysScaleY = 1f / physScaleY;
         var drawRect = new LayoutRect(
-            targetRect.X + cropX0 * invPhysScaleX,
-            targetRect.Y + cropY0 * invPhysScaleY,
+            targetRect.X + (cropX0 * invPhysScaleX),
+            targetRect.Y + (cropY0 * invPhysScaleY),
             cropPhysW * invPhysScaleX,
             cropPhysH * invPhysScaleY);
 
@@ -1840,8 +1822,8 @@ internal sealed class GpuBatchCompiler
 
         var effScaleVbX = scaleVbToPhysX * rasterDownscaleX;
         var effScaleVbY = scaleVbToPhysY * rasterDownscaleY;
-        var offsetMaskX = (-cropX0 - viewBoxX * scaleVbToPhysX) * rasterDownscaleX;
-        var offsetMaskY = (-cropY0 - viewBoxY * scaleVbToPhysY) * rasterDownscaleY;
+        var offsetMaskX = (-cropX0 - (viewBoxX * scaleVbToPhysX)) * rasterDownscaleX;
+        var offsetMaskY = (-cropY0 - (viewBoxY * scaleVbToPhysY)) * rasterDownscaleY;
 
         var strokeQuarterPx = isStroke ? Math.Max(1, (int)MathF.Round(strokePhys * 4f)) : 0;
         var cropHash = HashCode.Combine(cropX0, cropY0, maskW, maskH);
@@ -2038,14 +2020,14 @@ internal sealed class GpuBatchCompiler
             var p1y = points[pi + 1];
             pi += 2;
 
-            var x1 = targetRect.X + (p0x - viewBoxX) * scaleX;
-            var y1 = targetRect.Y + (p0y - viewBoxY) * scaleY;
-            var x2 = targetRect.X + (p1x - viewBoxX) * scaleX;
-            var y2 = targetRect.Y + (p1y - viewBoxY) * scaleY;
+            var x1 = targetRect.X + ((p0x - viewBoxX) * scaleX);
+            var y1 = targetRect.Y + ((p0y - viewBoxY) * scaleY);
+            var x2 = targetRect.X + ((p1x - viewBoxX) * scaleX);
+            var y2 = targetRect.Y + ((p1y - viewBoxY) * scaleY);
 
             var dx = x2 - x1;
             var dy = y2 - y1;
-            var len = MathF.Sqrt(dx * dx + dy * dy);
+            var len = MathF.Sqrt((dx * dx) + (dy * dy));
             if (len <= 1e-4f)
             {
                 if (strokeCap == VectorStrokeCap.Butt)
@@ -2184,19 +2166,19 @@ internal sealed class GpuBatchCompiler
         var isAxisAligned = transform.M12 == 0f && transform.M21 == 0f && transform.M11 > 0f && transform.M22 > 0f;
         var effScale = isAxisAligned
             ? transform.M11
-            : MathF.Max(0.5f, MathF.Sqrt(transform.M11 * transform.M11 + transform.M12 * transform.M12));
+            : MathF.Max(0.5f, MathF.Sqrt((transform.M11 * transform.M11) + (transform.M12 * transform.M12)));
 
         LayoutRect drawBoxPhys;
         if (isAxisAligned)
         {
-            var snappedPhysX = MathF.Round(cmd.Rect.X * transform.M11 + transform.M31);
-            var snappedPhysY = MathF.Round(cmd.Rect.Y * transform.M22 + transform.M32);
+            var snappedPhysX = MathF.Round((cmd.Rect.X * transform.M11) + transform.M31);
+            var snappedPhysY = MathF.Round((cmd.Rect.Y * transform.M22) + transform.M32);
             var boxPhysW = cmd.Rect.Width > 0f ? MathF.Ceiling(cmd.Rect.Width * transform.M11) : 0f;
             var boxPhysH = cmd.Rect.Height > 0f ? MathF.Ceiling(cmd.Rect.Height * transform.M22) : 0f;
 
             // Fast vertical AABB reject when an explicit clip is small and the text box is far off-screen.
-            if (boxPhysH > 0f && (snappedPhysY + boxPhysH + cmd.FontSize * effScale < clip.PrimaryAabbPhys.Y
-                                  || snappedPhysY - cmd.FontSize * effScale > clip.PrimaryAabbPhys.W))
+            if (boxPhysH > 0f && (snappedPhysY + boxPhysH + (cmd.FontSize * effScale) < clip.PrimaryAabbPhys.Y
+                                  || snappedPhysY - (cmd.FontSize * effScale) > clip.PrimaryAabbPhys.W))
             {
                 return;
             }
@@ -2309,8 +2291,8 @@ internal sealed class GpuBatchCompiler
             }
             else
             {
-                qx = cmd.Rect.X + glyph.PhysX * invScale;
-                qy = cmd.Rect.Y + glyph.PhysY * invScale;
+                qx = cmd.Rect.X + (glyph.PhysX * invScale);
+                qy = cmd.Rect.Y + (glyph.PhysY * invScale);
                 qw = glyph.PhysWidth * invScale;
                 qh = glyph.PhysHeight * invScale;
             }
@@ -2400,8 +2382,8 @@ internal sealed class GpuBatchCompiler
             }
             else
             {
-                qx = baseLocalX + px * invScale;
-                qy = baseLocalY + py * invScale;
+                qx = baseLocalX + (px * invScale);
+                qy = baseLocalY + (py * invScale);
                 qw = glyph.PhysWidth * invScale;
                 qh = glyph.PhysHeight * invScale;
             }
@@ -2449,8 +2431,8 @@ internal sealed class GpuBatchCompiler
         }
         else
         {
-            qx = baseLocalX + deco.PhysX * invScale;
-            qy = baseLocalY + deco.PhysY * invScale;
+            qx = baseLocalX + (deco.PhysX * invScale);
+            qy = baseLocalY + (deco.PhysY * invScale);
             qw = deco.PhysWidth * invScale;
             qh = deco.PhysHeight * invScale;
         }
@@ -2578,8 +2560,8 @@ internal sealed class GpuBatchCompiler
         TransformRectToPhysAabb(localRect, in transform, out var minX, out var minY, out var maxX, out var maxY);
         var w = MathF.Max(0f, maxX - minX);
         var h = MathF.Max(0f, maxY - minY);
-        var physScale = 0.5f * (MathF.Sqrt(transform.M11 * transform.M11 + transform.M12 * transform.M12)
-                              + MathF.Sqrt(transform.M21 * transform.M21 + transform.M22 * transform.M22));
+        var physScale = 0.5f * (MathF.Sqrt((transform.M11 * transform.M11) + (transform.M12 * transform.M12))
+                              + MathF.Sqrt((transform.M21 * transform.M21) + (transform.M22 * transform.M22)));
         var physR = MathF.Min(localRadius * physScale, MathF.Min(w, h) * 0.5f);
 
         if (op == ClipOperation.Intersect)
@@ -2646,8 +2628,8 @@ internal sealed class GpuBatchCompiler
         var padded = new LayoutRect(
             localRect.X - padLocal,
             localRect.Y - padLocal,
-            localRect.Width + padLocal * 2f,
-            localRect.Height + padLocal * 2f);
+            localRect.Width + (padLocal * 2f),
+            localRect.Height + (padLocal * 2f));
         TransformRectToPhysAabb(padded, in transform, out var minX, out var minY, out var maxX, out var maxY);
         return maxX > clip.PrimaryAabbPhys.X
             && minX < clip.PrimaryAabbPhys.Z
@@ -2666,10 +2648,10 @@ internal sealed class GpuBatchCompiler
     {
         if (m.M12 == 0f && m.M21 == 0f)
         {
-            var x0 = r.X * m.M11 + m.M31;
-            var x1 = (r.X + r.Width) * m.M11 + m.M31;
-            var y0 = r.Y * m.M22 + m.M32;
-            var y1 = (r.Y + r.Height) * m.M22 + m.M32;
+            var x0 = (r.X * m.M11) + m.M31;
+            var x1 = ((r.X + r.Width) * m.M11) + m.M31;
+            var y0 = (r.Y * m.M22) + m.M32;
+            var y1 = ((r.Y + r.Height) * m.M22) + m.M32;
             minX = MathF.Min(x0, x1);
             maxX = MathF.Max(x0, x1);
             minY = MathF.Min(y0, y1);

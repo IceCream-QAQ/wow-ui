@@ -22,7 +22,7 @@ public sealed class AdmPickerView : AdmComponentBase
     private IReadOnlyList<IReadOnlyList<AdmPickerOption>> _columns = EmptyColumns;
     private Signal<IReadOnlyList<IReadOnlyList<AdmPickerOption>>>? _columnsSig;
 
-    private IReadOnlyList<string> _value = Array.Empty<string>();
+    private IReadOnlyList<string> _value = [];
     private Signal<IReadOnlyList<string>>? _valueSig;
 
     /// <inheritdoc />
@@ -46,7 +46,7 @@ public sealed class AdmPickerView : AdmComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            var next = value ?? Array.Empty<string>();
+            var next = value ?? [];
             if (_valueSig is not null) _valueSig.Value = next;
             _value = next;
         }
@@ -196,7 +196,7 @@ public sealed class AdmPicker : AdmComponentBase
     private IReadOnlyList<IReadOnlyList<AdmPickerOption>> _columns = EmptyColumns;
     private Signal<IReadOnlyList<IReadOnlyList<AdmPickerOption>>>? _columnsSig;
 
-    private IReadOnlyList<string> _value = Array.Empty<string>();
+    private IReadOnlyList<string> _value = [];
     private Signal<IReadOnlyList<string>>? _valueSig;
 
     private bool _visible;
@@ -206,7 +206,7 @@ public sealed class AdmPicker : AdmComponentBase
     private Signal<string?>? _titleSig;
 
     private readonly NodeRef _overlayRef = new();
-    private IReadOnlyList<string> _draftValue = Array.Empty<string>();
+    private IReadOnlyList<string> _draftValue = [];
 
     /// <inheritdoc />
     public override ComponentStyleKey StyleKey => ComponentKey;
@@ -229,7 +229,7 @@ public sealed class AdmPicker : AdmComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            var next = value ?? Array.Empty<string>();
+            var next = value ?? [];
             if (_valueSig is not null) _valueSig.Value = next;
             _value = next;
             _draftValue = next;

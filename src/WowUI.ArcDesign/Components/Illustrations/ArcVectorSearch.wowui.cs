@@ -50,10 +50,8 @@ public partial class ArcVectorSearch
         (0.78f, 0.56f, 0.21f, 2)
     ];
 
-    private NodeId _canvasNode = NodeId.None;
-
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Effective nearest-neighbor match count clamped to the corpus size.</summary>
     public int ClampedMatchCount => Math.Clamp(MatchCount, 0, CorpusNodes.Length);
@@ -74,7 +72,7 @@ public partial class ArcVectorSearch
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -130,7 +128,7 @@ public partial class ArcVectorSearch
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -145,19 +143,19 @@ public partial class ArcVectorSearch
         layers.Add(ArcChartVectorHelper.CreateFillLayer(bgBuilder.Build(), w, h, token.SurfaceMuted, token.BorderSubtle, 1f));
 
         const float pad = 12f;
-        var plotW = MathF.Max(20f, w - pad * 2f);
-        var plotH = MathF.Max(20f, h - pad * 2f);
+        var plotW = MathF.Max(20f, w - (pad * 2f));
+        var plotH = MathF.Max(20f, h - (pad * 2f));
         var minPlot = MathF.Min(plotW, plotH);
 
         var gridBuilder = new VectorPathBuilder(32);
         for (var c = 1; c < 8; c++)
         {
-            var gx = pad + plotW * (c / 8f);
+            var gx = pad + (plotW * (c / 8f));
             gridBuilder.MoveTo(gx, pad).LineTo(gx, pad + plotH);
         }
         for (var r = 1; r < 5; r++)
         {
-            var gy = pad + plotH * (r / 5f);
+            var gy = pad + (plotH * (r / 5f));
             gridBuilder.MoveTo(pad, gy).LineTo(pad + plotW, gy);
         }
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(gridBuilder.Build(), w, h, token.GridLine, 0.85f, opacity: 0.55f));
@@ -166,8 +164,8 @@ public partial class ArcVectorSearch
         for (var c = 0; c < ClusterHulls.Length; c++)
         {
             var hull = ClusterHulls[c];
-            var hcx = pad + hull.X * plotW;
-            var hcy = pad + hull.Y * plotH;
+            var hcx = pad + (hull.X * plotW);
+            var hcy = pad + (hull.Y * plotH);
             var hr = minPlot * hull.RadiusScale;
             var col = token.ResolveSeriesColor(hull.SeriesSlot);
             var hullPath = VectorPath.CreateCircleArc(hcx, hcy, hr, 0f, 360f);
@@ -181,16 +179,16 @@ public partial class ArcVectorSearch
         }
 
         // 3. Rank corpus nodes by Euclidean distance to query
-        var qx = pad + QueryNormX * plotW;
-        var qy = pad + QueryNormY * plotH;
+        var qx = pad + (QueryNormX * plotW);
+        var qy = pad + (QueryNormY * plotH);
         var ranked = new (int Index, float X, float Y, float Dist)[CorpusNodes.Length];
         for (var i = 0; i < CorpusNodes.Length; i++)
         {
-            var px = pad + CorpusNodes[i].X * plotW;
-            var py = pad + CorpusNodes[i].Y * plotH;
+            var px = pad + (CorpusNodes[i].X * plotW);
+            var py = pad + (CorpusNodes[i].Y * plotH);
             var dx = px - qx;
             var dy = py - qy;
-            ranked[i] = (i, px, py, MathF.Sqrt(dx * dx + dy * dy));
+            ranked[i] = (i, px, py, MathF.Sqrt((dx * dx) + (dy * dy)));
         }
         Array.Sort(ranked, static (a, b) => a.Dist.CompareTo(b.Dist));
 
@@ -264,6 +262,6 @@ public partial class ArcVectorSearch
             strokeColor: token.Surface,
             strokeWidth: 1.5f));
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

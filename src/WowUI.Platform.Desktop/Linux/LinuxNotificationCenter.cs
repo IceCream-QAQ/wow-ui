@@ -26,24 +26,17 @@ public interface ILinuxNotificationDriver : IDisposable
 /// <see cref="INotificationCenter"/> supporting <c>gdbus</c> D-Bus calls (with live <c>replace_id</c> &amp;
 /// <c>CloseNotification</c>) and <c>notify-send</c> CLI fallback, plus injectable <see cref="ILinuxNotificationDriver"/>.
 /// </summary>
-public sealed class LinuxNotificationCenter : INotificationCenter
+public sealed class LinuxNotificationCenter(string appName = "WowUI", ILinuxNotificationDriver? driver = null) : INotificationCenter
 {
-    private readonly ILinuxNotificationDriver? _driver;
-    private readonly string _appName;
-    private readonly Dictionary<string, uint> _idToNativeId = new(StringComparer.Ordinal);
-    private int _badgeCount;
+    private readonly ILinuxNotificationDriver? _driver = driver ?? (OperatingSystem.IsLinux() ? new FreedesktopLinuxNotificationDriver() : null);
+    private readonly string _appName = string.IsNullOrWhiteSpace(appName) ? "WowUI" : appName;
+    private readonly Dictionary<string, uint> _idToNativeId = [with(StringComparer.Ordinal)];
     private bool _disposed;
-
-    public LinuxNotificationCenter(string appName = "WowUI", ILinuxNotificationDriver? driver = null)
-    {
-        _appName = string.IsNullOrWhiteSpace(appName) ? "WowUI" : appName;
-        _driver = driver ?? (OperatingSystem.IsLinux() ? new FreedesktopLinuxNotificationDriver() : null);
-    }
 
     public bool IsSupported => _driver is { Backend: not LinuxNotificationBackend.None };
     public LinuxNotificationBackend Backend => _driver?.Backend ?? LinuxNotificationBackend.None;
     public NotificationPermissionStatus PermissionStatus => IsSupported ? NotificationPermissionStatus.Granted : NotificationPermissionStatus.Unsupported;
-    public int BadgeCount => _badgeCount;
+    public int BadgeCount { get; private set; }
 
     public event Action<NotificationActivatedEvent>? Activated;
     public event Action<NotificationDismissedEvent>? Dismissed;
@@ -109,7 +102,7 @@ public sealed class LinuxNotificationCenter : INotificationCenter
     public bool SetBadgeCount(int count)
     {
         if (_disposed) return false;
-        _badgeCount = Math.Max(0, count);
+        BadgeCount = Math.Max(0, count);
         return true;
     }
 

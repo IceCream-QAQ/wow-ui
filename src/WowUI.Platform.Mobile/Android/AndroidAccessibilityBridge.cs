@@ -40,32 +40,26 @@ public readonly record struct AndroidAccessibilityNodeInfo(
 /// into <see cref="AndroidAccessibilityNodeInfo"/> entries. Incurs zero per-frame work when no assistive
 /// service is active (<see cref="IsClientActive"/> is false).
 /// </summary>
-public sealed class AndroidAccessibilityBridge : IAccessibilityBridge
+public sealed class AndroidAccessibilityBridge(Func<float>? scaleFactorProvider = null) : IAccessibilityBridge
 {
     public const int HostVirtualViewId = -1;
 
-    private readonly Func<float> _scaleFactorProvider;
-    private readonly List<NodeId> _focusHistory = new();
-    private readonly List<AccessibilityPropertyChange> _propertyChanges = new();
-    private readonly List<string> _announcements = new();
+    private readonly Func<float> _scaleFactorProvider = scaleFactorProvider ?? (() => 1f);
+    private readonly List<NodeId> _focusHistory = [];
+    private readonly List<AccessibilityPropertyChange> _propertyChanges = [];
+    private readonly List<string> _announcements = [];
     private NodeArena? _arena;
     private NodeId _root = NodeId.None;
     private Func<NodeId, LayoutRect>? _screenBoundsMapper;
     private SemanticsSnapshot? _snapshot;
     private bool _snapshotDirty = true;
-    private bool _clientActive;
     private bool _disposed;
-
-    public AndroidAccessibilityBridge(Func<float>? scaleFactorProvider = null)
-    {
-        _scaleFactorProvider = scaleFactorProvider ?? (() => 1f);
-    }
 
     /// <summary>True while attached to a live <see cref="NodeArena"/> root.</summary>
     public bool IsAttached => _arena is not null && !_root.IsNone;
 
     /// <inheritdoc />
-    public bool IsClientActive => _clientActive;
+    public bool IsClientActive { get; private set; }
 
     /// <summary>Number of times a <see cref="SemanticsSnapshot"/> was rebuilt (verifies lazy 0-work inactive behavior).</summary>
     public int SnapshotBuildCount { get; private set; }
@@ -109,7 +103,7 @@ public sealed class AndroidAccessibilityBridge : IAccessibilityBridge
     /// <summary>Enables or disables active assistive-technology client mode (e.g. TalkBack enabled).</summary>
     public void SetClientActive(bool active)
     {
-        _clientActive = active;
+        IsClientActive = active;
         if (active)
         {
             _snapshotDirty = true;
@@ -149,7 +143,7 @@ public sealed class AndroidAccessibilityBridge : IAccessibilityBridge
         }
 
         _snapshotDirty = true;
-        if (_clientActive)
+        if (IsClientActive)
         {
             TreeInvalidationCount++;
         }
@@ -158,7 +152,7 @@ public sealed class AndroidAccessibilityBridge : IAccessibilityBridge
     /// <inheritdoc />
     public void NotifyFocusChanged(NodeId focusedNode)
     {
-        if (_disposed || !IsAttached || !_clientActive)
+        if (_disposed || !IsAttached || !IsClientActive)
         {
             return;
         }
@@ -174,7 +168,7 @@ public sealed class AndroidAccessibilityBridge : IAccessibilityBridge
         string? oldValue = null,
         string? newValue = null)
     {
-        if (_disposed || !IsAttached || !_clientActive)
+        if (_disposed || !IsAttached || !IsClientActive)
         {
             return;
         }
@@ -187,7 +181,7 @@ public sealed class AndroidAccessibilityBridge : IAccessibilityBridge
     public void AnnounceForAccessibility(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        if (_disposed || !_clientActive || string.IsNullOrWhiteSpace(message))
+        if (_disposed || !IsClientActive || string.IsNullOrWhiteSpace(message))
         {
             return;
         }

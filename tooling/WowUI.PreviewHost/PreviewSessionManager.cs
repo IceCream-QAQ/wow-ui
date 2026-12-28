@@ -10,9 +10,9 @@ namespace WowUI.PreviewHost;
 /// </summary>
 public sealed class PreviewSessionManager : IDisposable
 {
-    private readonly BlockingCollection<Action> _queue = new();
+    private readonly BlockingCollection<Action> _queue = [];
     private readonly Thread _workerThread;
-    private readonly Dictionary<string, PreviewSession> _sessions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PreviewSession> _sessions = [with(StringComparer.Ordinal)];
     private readonly OverlayExternalFileResolver _sharedResolver = new();
     private SkiaFontManager? _sharedFontManager;
     private WowUI.Reactive.ReactiveScheduler? _sharedScheduler;

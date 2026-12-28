@@ -164,8 +164,8 @@ public static class OverlayPositioner
 
         var arrowPad = float.IsFinite(request.ArrowPadding) ? MathF.Max(0f, request.ArrowPadding) : 0f;
         var arrowHalf = float.IsFinite(request.ArrowSize) ? MathF.Max(0f, request.ArrowSize * 0.5f) : 0f;
-        var anchorCenterX = anchor.X + anchor.Width * 0.5f;
-        var anchorCenterY = anchor.Y + anchor.Height * 0.5f;
+        var anchorCenterX = anchor.X + (anchor.Width * 0.5f);
+        var anchorCenterY = anchor.Y + (anchor.Height * 0.5f);
 
         float arrowX;
         float arrowY;
@@ -294,7 +294,7 @@ public static class OverlayPositioner
                 y = anchor.Y - offset - popupH;
                 break;
             case OverlayPlacement.Top:
-                x = anchor.X + (anchor.Width - popupW) * 0.5f;
+                x = anchor.X + ((anchor.Width - popupW) * 0.5f);
                 y = anchor.Y - offset - popupH;
                 break;
             case OverlayPlacement.TopRight:
@@ -307,7 +307,7 @@ public static class OverlayPositioner
                 y = anchor.Bottom + offset;
                 break;
             case OverlayPlacement.Bottom:
-                x = anchor.X + (anchor.Width - popupW) * 0.5f;
+                x = anchor.X + ((anchor.Width - popupW) * 0.5f);
                 y = anchor.Bottom + offset;
                 break;
             case OverlayPlacement.BottomRight:
@@ -321,7 +321,7 @@ public static class OverlayPositioner
                 break;
             case OverlayPlacement.Left:
                 x = anchor.X - offset - popupW;
-                y = anchor.Y + (anchor.Height - popupH) * 0.5f;
+                y = anchor.Y + ((anchor.Height - popupH) * 0.5f);
                 break;
             case OverlayPlacement.LeftBottom:
                 x = anchor.X - offset - popupW;
@@ -334,7 +334,7 @@ public static class OverlayPositioner
                 break;
             case OverlayPlacement.Right:
                 x = anchor.Right + offset;
-                y = anchor.Y + (anchor.Height - popupH) * 0.5f;
+                y = anchor.Y + ((anchor.Height - popupH) * 0.5f);
                 break;
             case OverlayPlacement.RightBottom:
                 x = anchor.Right + offset;

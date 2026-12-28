@@ -15,10 +15,9 @@ public partial class ArcCelebrateButton
     private const float ViewBoxH = 96f;
 
     private readonly ArcScopedState<float> _burstProgress = new(0f);
-    private NodeId _burstNode = NodeId.None;
 
     /// <summary>Mounted GPU confetti burst canvas node.</summary>
-    public NodeId BurstCanvasNode => _burstNode;
+    public NodeId BurstCanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Current normalized confetti burst progression in <c>[0, 1]</c>.</summary>
     public float BurstProgress => _burstProgress.Value;
@@ -49,7 +48,7 @@ public partial class ArcCelebrateButton
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var burstNode = _burstNode;
+        var burstNode = BurstCanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         if (!burstNode.IsNone && arena.IsAlive(burstNode))
@@ -79,7 +78,7 @@ public partial class ArcCelebrateButton
             {
                 VectorPathTable.TryGetFor(arena)?.Clear(arena, burstNode);
             }
-            _burstNode = NodeId.None;
+            BurstCanvasNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -111,7 +110,7 @@ public partial class ArcCelebrateButton
     private void HandleKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             Celebrate();
@@ -120,14 +119,14 @@ public partial class ArcCelebrateButton
 
     private void SyncConfettiVector(NodeArena arena)
     {
-        if (_burstNode.IsNone || !arena.IsAlive(_burstNode)) return;
+        if (BurstCanvasNode.IsNone || !arena.IsAlive(BurstCanvasNode)) return;
 
         var triggers = TriggerCount;
         var count = Math.Clamp(BurstCount, 0, 48);
         var progress = _burstProgress.Peek();
         if (triggers <= 0 || count == 0 || progress <= 0.01f)
         {
-            VectorPathTable.TryGetFor(arena)?.Clear(arena, _burstNode);
+            VectorPathTable.TryGetFor(arena)?.Clear(arena, BurstCanvasNode);
             return;
         }
 
@@ -137,20 +136,20 @@ public partial class ArcCelebrateButton
 
         var cx = ViewBoxW * 0.5f;
         var cy = ViewBoxH * 0.5f;
-        var fade = progress >= 0.99f ? 0.35f : Math.Clamp(1.1f - progress * 0.6f, 0.25f, 1f);
+        var fade = progress >= 0.99f ? 0.35f : Math.Clamp(1.1f - (progress * 0.6f), 0.25f, 1f);
         var layers = new VectorPathLayer[count];
 
         for (var i = 0; i < count; i++)
         {
             // Deterministic golden-angle particle dispersion keyed by trigger count
-            var seed = unchecked((uint)(triggers * 2654435761u + (uint)i * 2246822519u));
-            var angle = (i * 2.3999632f) + ((seed & 0xFFu) / 255f) * 0.65f;
-            var radialNorm = 0.45f + (((seed >> 8) & 0xFFu) / 255f) * 0.55f;
-            var radiusX = (36f + 78f * radialNorm) * progress;
-            var radiusY = (14f + 30f * radialNorm) * progress;
-            var px = cx + MathF.Cos(angle) * radiusX;
-            var py = cy + MathF.Sin(angle) * radiusY - (1f - progress) * 4f;
-            var size = 2.6f + (((seed >> 16) & 0x3Fu) / 63f) * 2.8f;
+            var seed = unchecked((uint)((triggers * 2654435761u) + ((uint)i * 2246822519u)));
+            var angle = (i * 2.3999632f) + (((seed & 0xFFu) / 255f) * 0.65f);
+            var radialNorm = 0.45f + ((((seed >> 8) & 0xFFu) / 255f) * 0.55f);
+            var radiusX = (36f + (78f * radialNorm)) * progress;
+            var radiusY = (14f + (30f * radialNorm)) * progress;
+            var px = cx + (MathF.Cos(angle) * radiusX);
+            var py = cy + (MathF.Sin(angle) * radiusY) - ((1f - progress) * 4f);
+            var size = 2.6f + ((((seed >> 16) & 0x3Fu) / 63f) * 2.8f);
 
             var builder = new VectorPathBuilder(10);
             switch (i % 3)
@@ -170,6 +169,6 @@ public partial class ArcCelebrateButton
             layers[i] = ArcSpecialVectorHelper.CreateFillLayer(builder.Build(), ViewBoxW, ViewBoxH, color, opacity: fade);
         }
 
-        VectorPathTable.For(arena).Set(arena, _burstNode, new NodeVectorPathSpec(layers));
+        VectorPathTable.For(arena).Set(arena, BurstCanvasNode, new NodeVectorPathSpec(layers));
     }
 }

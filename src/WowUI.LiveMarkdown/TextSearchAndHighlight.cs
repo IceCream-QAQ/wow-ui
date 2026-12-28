@@ -79,11 +79,10 @@ public sealed record TextHighlightStyle
 /// </summary>
 public sealed class TextHighlightStyles
 {
-    private readonly Dictionary<string, TextHighlightStyle> _styles = new(StringComparer.Ordinal);
-    private long _version;
+    private readonly Dictionary<string, TextHighlightStyle> _styles = [with(StringComparer.Ordinal)];
 
     /// <summary>Monotonically increasing mutation version.</summary>
-    public long Version => _version;
+    public long Version { get; private set; }
 
     /// <summary>Number of registered named highlight styles.</summary>
     public int Count => _styles.Count;
@@ -97,7 +96,7 @@ public sealed class TextHighlightStyles
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(style);
         _styles[name] = style;
-        _version++;
+        Version++;
         Changed?.Invoke();
         return this;
     }
@@ -110,7 +109,7 @@ public sealed class TextHighlightStyles
         {
             return false;
         }
-        _version++;
+        Version++;
         Changed?.Invoke();
         return true;
     }
@@ -137,7 +136,7 @@ public sealed class TextHighlightStyles
             return;
         }
         _styles.Clear();
-        _version++;
+        Version++;
         Changed?.Invoke();
     }
 }
@@ -187,7 +186,7 @@ public sealed record RenderedTextProjection(
     string FullText)
 {
     /// <summary>Shared empty projection instance.</summary>
-    public static RenderedTextProjection Empty { get; } = new(0, ImmutableArray<MarkdownTextBuffer>.Empty, string.Empty);
+    public static RenderedTextProjection Empty { get; } = new(0, [], string.Empty);
 }
 
 /// <summary>
@@ -219,7 +218,7 @@ public class MarkdownTextProjector
 
         if (buffers.Count == 0)
         {
-            return new RenderedTextProjection(document.SourceVersion, ImmutableArray<MarkdownTextBuffer>.Empty, string.Empty);
+            return new RenderedTextProjection(document.SourceVersion, [], string.Empty);
         }
 
         var full = new StringBuilder();
@@ -444,7 +443,7 @@ public class MarkdownTextProjector
         isValidPattern = true;
         if (string.IsNullOrEmpty(query))
         {
-            return static (_, _) => Array.Empty<TextHighlightRange>();
+            return static (_, _) => [];
         }
 
         if ((options & TextSearchOptions.Regex) != 0)
@@ -463,7 +462,7 @@ public class MarkdownTextProjector
             catch (RegexParseException)
             {
                 isValidPattern = false;
-                return static (_, _) => Array.Empty<TextHighlightRange>();
+                return static (_, _) => [];
             }
         }
 

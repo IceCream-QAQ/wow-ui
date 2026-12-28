@@ -19,11 +19,10 @@ public partial class ArcLineChart
     private readonly ArcScopedState<int> _hoveredIndex = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently highlighted series index, or <c>-1</c> when all series are equally emphasized.</summary>
     public int HighlightedSeriesIndex => _highlightedSeries.Value;
@@ -43,7 +42,7 @@ public partial class ArcLineChart
         {
             _ = _themeRevision.Value;
             var list = Series;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var highlighted = _highlightedSeries.Value;
@@ -88,7 +87,7 @@ public partial class ArcLineChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -169,7 +168,7 @@ public partial class ArcLineChart
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -177,7 +176,7 @@ public partial class ArcLineChart
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
-        var plotW = MathF.Max(8f, w - PadX * 2f);
+        var plotW = MathF.Max(8f, w - (PadX * 2f));
         var plotH = MathF.Max(8f, h - PadTop - PadBottom);
         if (lx < PadX - 6f || lx > PadX + plotW + 6f || ly < PadTop - 6f || ly > PadTop + plotH + 6f)
         {
@@ -240,19 +239,19 @@ public partial class ArcLineChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
         var token = ResolveCurrentChartToken();
         var plotX = PadX;
         var plotY = PadTop;
-        var plotW = MathF.Max(8f, w - PadX * 2f);
+        var plotW = MathF.Max(8f, w - (PadX * 2f));
         var plotH = MathF.Max(8f, h - PadTop - PadBottom);
         var baselineY = plotY + plotH;
 
         var seriesList = Series;
-        var layers = new List<VectorPathLayer>((seriesList?.Count ?? 0) * 3 + 3);
+        var layers = new List<VectorPathLayer>(((seriesList?.Count ?? 0) * 3) + 3);
 
         if (ShowGrid)
         {
@@ -260,7 +259,7 @@ public partial class ArcLineChart
             const int rows = 4;
             for (var r = 1; r <= rows; r++)
             {
-                var gy = plotY + plotH * (1f - r / (float)rows);
+                var gy = plotY + (plotH * (1f - (r / (float)rows)));
                 gridBuilder.MoveTo(plotX, gy).LineTo(plotX + plotW, gy);
             }
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(gridBuilder.Build(), w, h, token.GridLine, 1f));
@@ -305,7 +304,7 @@ public partial class ArcLineChart
                 var hoveredIdx = _hoveredIndex.Value;
                 if (hoveredIdx >= 0 && hoveredIdx < maxCount)
                 {
-                    var gx = plotX + (maxCount == 1 ? 0.5f : hoveredIdx / (float)(maxCount - 1)) * plotW;
+                    var gx = plotX + ((maxCount == 1 ? 0.5f : hoveredIdx / (float)(maxCount - 1)) * plotW);
                     var guide = new VectorPathBuilder(4);
                     guide.MoveTo(gx, plotY).LineTo(gx, baselineY);
                     layers.Add(ArcChartVectorHelper.CreateStrokeLayer(guide.Build(), w, h, token.Accent, 1f, opacity: 0.55f));
@@ -327,7 +326,7 @@ public partial class ArcLineChart
                     {
                         var tx = vals.Count == 1 ? 0.5f : i / (float)(vals.Count - 1);
                         var ty = (float)((ArcChartVectorHelper.Sanitize(vals[i]) - minVal) / range);
-                        pts[i] = (plotX + tx * plotW, baselineY - ty * plotH);
+                        pts[i] = (plotX + (tx * plotW), baselineY - (ty * plotH));
                     }
 
                     if (ShowArea && pts.Length >= 2)
@@ -399,6 +398,6 @@ public partial class ArcLineChart
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

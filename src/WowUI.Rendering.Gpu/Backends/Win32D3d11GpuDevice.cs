@@ -96,8 +96,8 @@ internal sealed unsafe partial class Win32D3d11GpuDevice : IGpuDeviceBackend
     private static readonly Lock s_deviceLock = new();
     private static SharedD3d11Context? s_sharedContext;
 
-    private readonly Dictionary<ulong, GpuTextureEntry> _textures = new();
-    private readonly List<OffscreenTargetEntry> _offscreenLayers = new();
+    private readonly Dictionary<ulong, GpuTextureEntry> _textures = [];
+    private readonly List<OffscreenTargetEntry> _offscreenLayers = [];
     private ulong _nextTextureHandle;
 
     private SharedD3d11Context? _shared;
@@ -435,7 +435,7 @@ internal sealed unsafe partial class Win32D3d11GpuDevice : IGpuDeviceBackend
                     };
                     fixed (byte* pData = fullPixels)
                     {
-                        var srcOffset = y0 * width + x0;
+                        var srcOffset = (y0 * width) + x0;
                         ContextUpdateSubresource(shared.Context, _r8Texture, 0u, &box, pData + srcOffset, (uint)width, 0u);
                     }
                 }
@@ -526,7 +526,7 @@ internal sealed unsafe partial class Win32D3d11GpuDevice : IGpuDeviceBackend
                     };
                     fixed (byte* pData = fullPixels)
                     {
-                        var srcOffset = (y0 * width + x0) * 4;
+                        var srcOffset = ((y0 * width) + x0) * 4;
                         ContextUpdateSubresource(shared.Context, _rgbaTexture, 0u, &box, pData + srcOffset, rowPitch, 0u);
                     }
                 }
@@ -865,7 +865,7 @@ internal sealed unsafe partial class Win32D3d11GpuDevice : IGpuDeviceBackend
                 return false;
             }
 
-            return presentHr >= 0 || presentHr == DXGI_STATUS_OCCLUDED;
+            return presentHr is >= 0 or DXGI_STATUS_OCCLUDED;
         }
     }
 
@@ -1090,8 +1090,8 @@ internal sealed unsafe partial class Win32D3d11GpuDevice : IGpuDeviceBackend
                     for (var y = 0; y < capH; y++)
                     {
                         Buffer.MemoryCopy(
-                            srcBase + (long)y * srcPitch,
-                            dstBase + (long)y * rowBytes,
+                            srcBase + ((long)y * srcPitch),
+                            dstBase + ((long)y * rowBytes),
                             rowBytes,
                             rowBytes);
                     }

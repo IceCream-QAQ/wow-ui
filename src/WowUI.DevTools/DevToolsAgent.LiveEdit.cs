@@ -35,10 +35,10 @@ public sealed partial class DevToolsAgent
         public Action RedoAction { get; } = redoAction;
     }
 
-    private readonly Dictionary<uint, NodeEditState> _nodeEdits = new();
-    private readonly Dictionary<ulong, RuleEditState> _ruleEdits = new();
-    private readonly List<UndoEntry> _undoStack = new(16);
-    private readonly List<UndoEntry> _redoStack = new(16);
+    private readonly Dictionary<uint, NodeEditState> _nodeEdits = [];
+    private readonly Dictionary<ulong, RuleEditState> _ruleEdits = [];
+    private readonly List<UndoEntry> _undoStack = [with(16)];
+    private readonly List<UndoEntry> _redoStack = [with(16)];
     private bool _isReplayingHistory;
 
     /// <summary>True when at least one DevTools edit can be undone.</summary>
@@ -106,13 +106,13 @@ public sealed partial class DevToolsAgent
         NodeVisualStyle visual,
         ExtendedLayoutStyle ext)
     {
-        if (!_arena.IsAlive(target)) return;
-        StyleResolver.SetInlineStyle(_arena, target, decl?.Clone());
-        StyleResolver.SetInlineTransform(_arena, target, visual.TranslateX, visual.TranslateY, visual.Opacity);
-        LayoutStyleTable.SetStyle(_arena, target, in ext);
-        StyleResolver.ResolveNode(_arena, target);
+        if (!Arena.IsAlive(target)) return;
+        StyleResolver.SetInlineStyle(Arena, target, decl?.Clone());
+        StyleResolver.SetInlineTransform(Arena, target, visual.TranslateX, visual.TranslateY, visual.Opacity);
+        LayoutStyleTable.SetStyle(Arena, target, in ext);
+        StyleResolver.ResolveNode(Arena, target);
         MarkNodeAndParentLayoutDirty(target);
-        _pipeline.RequestFrame();
+        Pipeline.RequestFrame();
     }
 
     private bool TryExecuteExtendedCommand(string rawCmd, DevToolsCommandDto command, NodeId root, out DevToolsCommandResultDto result)
@@ -163,9 +163,9 @@ public sealed partial class DevToolsAgent
 
         var canonical = DevToolsCssEngine.NormalizePropertyName(prop);
         var prevValForLedger = ReadActiveInlinePropertyValue(target, canonical) ?? string.Empty;
-        var beforeDecl = StyleResolver.GetInlineStyle(_arena, target);
-        var beforeVisual = _arena.GetVisualStyle(target);
-        var beforeExt = LayoutStyleTable.GetStyle(_arena, target);
+        var beforeDecl = StyleResolver.GetInlineStyle(Arena, target);
+        var beforeVisual = Arena.GetVisualStyle(target);
+        var beforeExt = LayoutStyleTable.GetStyle(Arena, target);
 
         if (_nodeEdits.TryGetValue(target.RawValue, out var existEdit) && existEdit.DisabledInline is not null)
         {
@@ -178,12 +178,12 @@ public sealed partial class DevToolsAgent
             if (!DevToolsCssEngine.TryParseNumber(val, allowPxSuffix: false, out var opacity))
                 return InvalidStyleValue(command, prop, val);
             var clamped = Math.Clamp(opacity, 0f, 1f);
-            StyleResolver.SetInlineTransform(_arena, target, beforeVisual.TranslateX, beforeVisual.TranslateY, clamped);
-            _pipeline.RequestFrame();
+            StyleResolver.SetInlineTransform(Arena, target, beforeVisual.TranslateX, beforeVisual.TranslateY, clamped);
+            Pipeline.RequestFrame();
             if (recordUndo)
             {
                 RecordNodeStyleUndo($"style opacity:{clamped:0.##}", target, beforeDecl, beforeVisual, beforeExt,
-                    StyleResolver.GetInlineStyle(_arena, target), _arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(_arena, target));
+                    StyleResolver.GetInlineStyle(Arena, target), Arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(Arena, target));
             }
             var formattedOp = clamped.ToString("0.###", CultureInfo.InvariantCulture);
             if (recordLedger) RecordInlineStyleInLedger(target, canonical, prevValForLedger, formattedOp);
@@ -196,12 +196,12 @@ public sealed partial class DevToolsAgent
                 return InvalidStyleValue(command, prop, val);
             var tx = canonical == "translate-x" ? delta : beforeVisual.TranslateX;
             var ty = canonical == "translate-y" ? delta : beforeVisual.TranslateY;
-            StyleResolver.SetInlineTransform(_arena, target, tx, ty, beforeVisual.Opacity);
-            _pipeline.RequestFrame();
+            StyleResolver.SetInlineTransform(Arena, target, tx, ty, beforeVisual.Opacity);
+            Pipeline.RequestFrame();
             if (recordUndo)
             {
                 RecordNodeStyleUndo($"style {canonical}:{val}", target, beforeDecl, beforeVisual, beforeExt,
-                    StyleResolver.GetInlineStyle(_arena, target), _arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(_arena, target));
+                    StyleResolver.GetInlineStyle(Arena, target), Arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(Arena, target));
             }
             if (recordLedger) RecordInlineStyleInLedger(target, canonical, prevValForLedger, val);
             return StyleApplied(command, target, prop, val);
@@ -218,20 +218,20 @@ public sealed partial class DevToolsAgent
                 st.Baseline = beforeExt;
                 st.HasBaseline = true;
             }
-            ref var ext = ref LayoutStyleTable.Edit(_arena, target);
+            ref var ext = ref LayoutStyleTable.Edit(Arena, target);
             if (!DevToolsCssEngine.TryApplyToExtendedLayout(ref ext, canonical, val, out var extErr))
             {
                 return new DevToolsCommandResultDto(false, command.Command, extErr, command.RequestId, Overlay.SelectedNode.RawValue);
             }
-            (st.ActiveExtProps ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase))[canonical] = val;
+            (st.ActiveExtProps ??= [with(StringComparer.OrdinalIgnoreCase)])[canonical] = val;
             var afterExt = ext;
             MarkNodeAndParentLayoutDirty(target);
-            _pipeline.RequestFrame();
+            Pipeline.RequestFrame();
 
             if (recordUndo)
             {
                 RecordNodeStyleUndo($"style {canonical}:{val}", target, beforeDecl, beforeVisual, beforeExt,
-                    StyleResolver.GetInlineStyle(_arena, target), _arena.GetVisualStyle(target), afterExt);
+                    StyleResolver.GetInlineStyle(Arena, target), Arena.GetVisualStyle(target), afterExt);
             }
             if (recordLedger) RecordInlineStyleInLedger(target, canonical, prevValForLedger, val);
             return StyleApplied(command, target, prop, val);
@@ -242,25 +242,25 @@ public sealed partial class DevToolsAgent
             && fdSt.ActiveExtProps is not null
             && fdSt.ActiveExtProps.Remove("flex-direction"))
         {
-            ref var fdExt = ref LayoutStyleTable.Edit(_arena, target);
+            ref var fdExt = ref LayoutStyleTable.Edit(Arena, target);
             DevToolsCssEngine.RestoreExtendedProperty(ref fdExt, in fdSt.Baseline, "flex-direction");
             PruneNodeEditIfEmpty(target.RawValue);
         }
 
         var decl = beforeDecl?.Clone() ?? new StyleDeclaration();
-        if (!DevToolsCssEngine.TryApplyToStyleDeclaration(decl, canonical, val, _arena, target, out var errMsg))
+        if (!DevToolsCssEngine.TryApplyToStyleDeclaration(decl, canonical, val, Arena, target, out var errMsg))
         {
             return new DevToolsCommandResultDto(false, command.Command, errMsg, command.RequestId, Overlay.SelectedNode.RawValue);
         }
 
-        StyleResolver.SetInlineStyle(_arena, target, decl);
-        _arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint);
-        _pipeline.RequestFrame();
+        StyleResolver.SetInlineStyle(Arena, target, decl);
+        Arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint);
+        Pipeline.RequestFrame();
 
         if (recordUndo)
         {
             RecordNodeStyleUndo($"style {canonical}:{val}", target, beforeDecl, beforeVisual, beforeExt,
-                decl.Clone(), _arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(_arena, target));
+                decl.Clone(), Arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(Arena, target));
         }
         if (recordLedger) RecordInlineStyleInLedger(target, canonical, prevValForLedger, val);
 
@@ -276,9 +276,9 @@ public sealed partial class DevToolsAgent
             return new DevToolsCommandResultDto(false, "applyCssText", "No valid 'property: value' declarations found.", command.RequestId, Overlay.SelectedNode.RawValue);
         }
 
-        var beforeDecl = StyleResolver.GetInlineStyle(_arena, target);
-        var beforeVisual = _arena.GetVisualStyle(target);
-        var beforeExt = LayoutStyleTable.GetStyle(_arena, target);
+        var beforeDecl = StyleResolver.GetInlineStyle(Arena, target);
+        var beforeVisual = Arena.GetVisualStyle(target);
+        var beforeExt = LayoutStyleTable.GetStyle(Arena, target);
         var appliedCount = 0;
         string? firstErr = null;
 
@@ -296,7 +296,7 @@ public sealed partial class DevToolsAgent
         }
 
         RecordNodeStyleUndo($"paste {appliedCount} CSS decl(s)", target, beforeDecl, beforeVisual, beforeExt,
-            StyleResolver.GetInlineStyle(_arena, target), _arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(_arena, target));
+            StyleResolver.GetInlineStyle(Arena, target), Arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(Arena, target));
 
         var msg = firstErr is not null
             ? $"Applied {appliedCount}/{pairs.Count} declaration(s) (skipped: {firstErr})."
@@ -341,16 +341,16 @@ public sealed partial class DevToolsAgent
                 return new DevToolsCommandResultDto(false, "toggleInlineProperty", $"Inline property '{rawProp}' is not currently active.", command.RequestId, Overlay.SelectedNode.RawValue);
             }
 
-            var beforeDecl = StyleResolver.GetInlineStyle(_arena, target);
-            var beforeVisual = _arena.GetVisualStyle(target);
-            var beforeExt = LayoutStyleTable.GetStyle(_arena, target);
+            var beforeDecl = StyleResolver.GetInlineStyle(Arena, target);
+            var beforeVisual = Arena.GetVisualStyle(target);
+            var beforeExt = LayoutStyleTable.GetStyle(Arena, target);
 
             var st = GetOrCreateNodeEdit(target);
-            (st.DisabledInline ??= new Dictionary<string, StyleOverrideDto>(StringComparer.OrdinalIgnoreCase))[canonical] = new StyleOverrideDto(rawProp, currentVal, Enabled: false);
+            (st.DisabledInline ??= [with(StringComparer.OrdinalIgnoreCase)])[canonical] = new StyleOverrideDto(rawProp, currentVal, Enabled: false);
 
             RemoveInlinePropertyCore(target, canonical);
             RecordNodeStyleUndo($"disable {rawProp}", target, beforeDecl, beforeVisual, beforeExt,
-                StyleResolver.GetInlineStyle(_arena, target), _arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(_arena, target));
+                StyleResolver.GetInlineStyle(Arena, target), Arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(Arena, target));
 
             return new DevToolsCommandResultDto(true, "toggleInlineProperty", $"Disabled {rawProp} (uncheck).", command.RequestId, Overlay.SelectedNode.RawValue);
         }
@@ -358,16 +358,16 @@ public sealed partial class DevToolsAgent
 
     private string? ReadActiveInlinePropertyValue(NodeId target, string canonical)
     {
-        if (canonical == "opacity") return FormattableString.Invariant($"{_arena.GetVisualStyle(target).Opacity:0.##}");
-        if (canonical == "translate-x") return DevToolsCssEngine.FormatPx(_arena.GetVisualStyle(target).TranslateX);
-        if (canonical == "translate-y") return DevToolsCssEngine.FormatPx(_arena.GetVisualStyle(target).TranslateY);
+        if (canonical == "opacity") return FormattableString.Invariant($"{Arena.GetVisualStyle(target).Opacity:0.##}");
+        if (canonical == "translate-x") return DevToolsCssEngine.FormatPx(Arena.GetVisualStyle(target).TranslateX);
+        if (canonical == "translate-y") return DevToolsCssEngine.FormatPx(Arena.GetVisualStyle(target).TranslateY);
         if (_nodeEdits.TryGetValue(target.RawValue, out var st)
             && st.ActiveExtProps is not null
             && st.ActiveExtProps.TryGetValue(canonical, out var extVal))
         {
             return extVal;
         }
-        var decl = StyleResolver.GetInlineStyle(_arena, target);
+        var decl = StyleResolver.GetInlineStyle(Arena, target);
         return decl is not null ? DevToolsCssEngine.ReadFromStyleDeclaration(decl, canonical) : null;
     }
 
@@ -375,33 +375,33 @@ public sealed partial class DevToolsAgent
     {
         if (canonical is "opacity" or "translate-x" or "translate-y")
         {
-            var visual = _arena.GetVisualStyle(target);
+            var visual = Arena.GetVisualStyle(target);
             var tx = canonical == "translate-x" ? 0f : visual.TranslateX;
             var ty = canonical == "translate-y" ? 0f : visual.TranslateY;
             var op = canonical == "opacity" ? 1f : visual.Opacity;
-            StyleResolver.SetInlineTransform(_arena, target, tx, ty, op);
+            StyleResolver.SetInlineTransform(Arena, target, tx, ty, op);
         }
 
         if (_nodeEdits.TryGetValue(target.RawValue, out var st)
             && st.ActiveExtProps is not null
             && st.ActiveExtProps.Remove(canonical))
         {
-            ref var ext = ref LayoutStyleTable.Edit(_arena, target);
+            ref var ext = ref LayoutStyleTable.Edit(Arena, target);
             DevToolsCssEngine.RestoreExtendedProperty(ref ext, in st.Baseline, canonical);
             PruneNodeEditIfEmpty(target.RawValue);
             MarkNodeAndParentLayoutDirty(target);
         }
 
-        var decl = StyleResolver.GetInlineStyle(_arena, target);
+        var decl = StyleResolver.GetInlineStyle(Arena, target);
         if (decl is not null)
         {
             _ = DevToolsCssEngine.TryRemoveFromStyleDeclaration(decl, canonical);
-            StyleResolver.SetInlineStyle(_arena, target, decl);
+            StyleResolver.SetInlineStyle(Arena, target, decl);
         }
 
-        StyleResolver.ResolveNode(_arena, target);
-        _arena.MarkDirty(target, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
-        _pipeline.RequestFrame();
+        StyleResolver.ResolveNode(Arena, target);
+        Arena.MarkDirty(target, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
+        Pipeline.RequestFrame();
         _changeLedger.RemoveByKey($"inline:{target.RawValue}:{canonical}");
     }
 
@@ -409,18 +409,18 @@ public sealed partial class DevToolsAgent
     {
         if (_nodeEdits.Remove(target.RawValue, out var st) && st.HasBaseline)
         {
-            LayoutStyleTable.SetStyle(_arena, target, in st.Baseline);
+            LayoutStyleTable.SetStyle(Arena, target, in st.Baseline);
             MarkNodeAndParentLayoutDirty(target);
         }
     }
 
     private void MarkNodeAndParentLayoutDirty(NodeId target)
     {
-        _arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint);
-        var parent = _arena.GetTopology(target).Parent;
-        if (!parent.IsNone && _arena.IsAlive(parent))
+        Arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint);
+        var parent = Arena.GetTopology(target).Parent;
+        if (!parent.IsNone && Arena.IsAlive(parent))
         {
-            _arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
+            Arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
         }
     }
 
@@ -458,7 +458,7 @@ public sealed partial class DevToolsAgent
         {
             st = new RuleEditState
             {
-                OriginalSnapshot = StyleResolver.TryCloneStyleRuleDeclaration(_arena, scopeId, sheetIndex, ruleIndex)
+                OriginalSnapshot = StyleResolver.TryCloneStyleRuleDeclaration(Arena, scopeId, sheetIndex, ruleIndex)
             };
             _ruleEdits[ruleKey] = st;
         }
@@ -467,7 +467,7 @@ public sealed partial class DevToolsAgent
 
     private void ApplyRuleSnapshotAndResolve(ushort scopeId, int sheetIndex, int ruleIndex, StyleDeclaration snapshot, NodeId root)
     {
-        if (StyleResolver.TryEditStyleRule(_arena, scopeId, sheetIndex, ruleIndex, d => d.CopyFrom(snapshot)))
+        if (StyleResolver.TryEditStyleRule(Arena, scopeId, sheetIndex, ruleIndex, d => d.CopyFrom(snapshot)))
         {
             ReResolveAfterRuleEdit(root);
         }
@@ -475,13 +475,13 @@ public sealed partial class DevToolsAgent
 
     private void ReResolveAfterRuleEdit(NodeId root)
     {
-        var effectiveRoot = !root.IsNone && _arena.IsAlive(root) ? root : InspectedRoot;
-        if (!effectiveRoot.IsNone && _arena.IsAlive(effectiveRoot))
+        var effectiveRoot = !root.IsNone && Arena.IsAlive(root) ? root : InspectedRoot;
+        if (!effectiveRoot.IsNone && Arena.IsAlive(effectiveRoot))
         {
-            StyleResolver.ResolveTree(_arena, effectiveRoot);
-            _arena.MarkDirty(effectiveRoot, DirtyFlags.Layout | DirtyFlags.Paint);
+            StyleResolver.ResolveTree(Arena, effectiveRoot);
+            Arena.MarkDirty(effectiveRoot, DirtyFlags.Layout | DirtyFlags.Paint);
         }
-        _pipeline.RequestFrame();
+        Pipeline.RequestFrame();
     }
 
     private DevToolsCommandResultDto HandleSetRuleStyle(DevToolsCommandDto command, NodeId root)
@@ -495,14 +495,14 @@ public sealed partial class DevToolsAgent
         }
 
         var canonical = DevToolsCssEngine.NormalizePropertyName(rawProp);
-        var beforeDecl = StyleResolver.TryCloneStyleRuleDeclaration(_arena, scopeId, sheetIndex, ruleIndex);
+        var beforeDecl = StyleResolver.TryCloneStyleRuleDeclaration(Arena, scopeId, sheetIndex, ruleIndex);
         if (beforeDecl is null)
         {
             return new DevToolsCommandResultDto(false, "setRuleStyle", "Target stylesheet rule could not be resolved.", command.RequestId, Overlay.SelectedNode.RawValue);
         }
 
         var testClone = beforeDecl.Clone();
-        if (!DevToolsCssEngine.TryApplyToStyleDeclaration(testClone, canonical, rawVal, _arena, NodeId.None, out var parseErr))
+        if (!DevToolsCssEngine.TryApplyToStyleDeclaration(testClone, canonical, rawVal, Arena, NodeId.None, out var parseErr))
         {
             return new DevToolsCommandResultDto(false, "setRuleStyle", parseErr, command.RequestId, Overlay.SelectedNode.RawValue);
         }
@@ -510,7 +510,7 @@ public sealed partial class DevToolsAgent
         var st = EnsureOriginalRuleSnapshot(scopeId, sheetIndex, ruleIndex, ruleKey);
         st.DisabledProps?.Remove(canonical);
 
-        if (!StyleResolver.TryEditStyleRule(_arena, scopeId, sheetIndex, ruleIndex, d => d.CopyFrom(testClone)))
+        if (!StyleResolver.TryEditStyleRule(Arena, scopeId, sheetIndex, ruleIndex, d => d.CopyFrom(testClone)))
         {
             return new DevToolsCommandResultDto(false, "setRuleStyle", "Failed to apply edit to stylesheet rule.", command.RequestId, Overlay.SelectedNode.RawValue);
         }
@@ -537,13 +537,13 @@ public sealed partial class DevToolsAgent
             {
                 if (st.OriginalSnapshot is not null)
                 {
-                    var curClone = StyleResolver.TryCloneStyleRuleDeclaration(_arena, scopeId, sheetIndex, ruleIndex);
+                    var curClone = StyleResolver.TryCloneStyleRuleDeclaration(Arena, scopeId, sheetIndex, ruleIndex);
                     if (curClone is not null)
                     {
                         var origPropVal = DevToolsCssEngine.ReadFromStyleDeclaration(st.OriginalSnapshot, canonical);
                         if (origPropVal is not null)
                         {
-                            _ = DevToolsCssEngine.TryApplyToStyleDeclaration(curClone, canonical, origPropVal, _arena, NodeId.None, out _);
+                            _ = DevToolsCssEngine.TryApplyToStyleDeclaration(curClone, canonical, origPropVal, Arena, NodeId.None, out _);
                         }
                         else
                         {
@@ -569,7 +569,7 @@ public sealed partial class DevToolsAgent
         }
 
         var canonical = DevToolsCssEngine.NormalizePropertyName(rawProp);
-        var beforeDecl = StyleResolver.TryCloneStyleRuleDeclaration(_arena, scopeId, sheetIndex, ruleIndex);
+        var beforeDecl = StyleResolver.TryCloneStyleRuleDeclaration(Arena, scopeId, sheetIndex, ruleIndex);
         if (beforeDecl is null)
         {
             return new DevToolsCommandResultDto(false, "toggleRuleProperty", "Target stylesheet rule not found.", command.RequestId, Overlay.SelectedNode.RawValue);
@@ -589,7 +589,7 @@ public sealed partial class DevToolsAgent
 
             st.DisabledProps!.Remove(canonical);
             var nextDecl = beforeDecl.Clone();
-            if (!DevToolsCssEngine.TryApplyToStyleDeclaration(nextDecl, canonical, savedVal, _arena, NodeId.None, out var errMsg))
+            if (!DevToolsCssEngine.TryApplyToStyleDeclaration(nextDecl, canonical, savedVal, Arena, NodeId.None, out var errMsg))
             {
                 return new DevToolsCommandResultDto(false, "toggleRuleProperty", errMsg, command.RequestId, Overlay.SelectedNode.RawValue);
             }
@@ -613,7 +613,7 @@ public sealed partial class DevToolsAgent
                 return new DevToolsCommandResultDto(false, "toggleRuleProperty", $"Cannot disable property '{canonical}'.", command.RequestId, Overlay.SelectedNode.RawValue);
             }
 
-            (st.DisabledProps ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase))[canonical] = currentVal;
+            (st.DisabledProps ??= [with(StringComparer.OrdinalIgnoreCase)])[canonical] = currentVal;
             ApplyRuleSnapshotAndResolve(scopeId, sheetIndex, ruleIndex, nextDecl, root);
             RecordUndo($"disable rule {canonical}",
                 () => ApplyRuleSnapshotAndResolve(scopeId, sheetIndex, ruleIndex, beforeDecl, root),
@@ -626,7 +626,7 @@ public sealed partial class DevToolsAgent
     {
         if (!TryResolveRuleAddress(command, "removeRuleProperty", out var scopeId, out var sheetIndex, out var ruleIndex, out var ruleKey, out var err)) return err!;
         var canonical = DevToolsCssEngine.NormalizePropertyName((command.Property ?? string.Empty).Trim());
-        var beforeDecl = StyleResolver.TryCloneStyleRuleDeclaration(_arena, scopeId, sheetIndex, ruleIndex);
+        var beforeDecl = StyleResolver.TryCloneStyleRuleDeclaration(Arena, scopeId, sheetIndex, ruleIndex);
         if (beforeDecl is null)
         {
             return new DevToolsCommandResultDto(false, "removeRuleProperty", "Target stylesheet rule not found.", command.RequestId, Overlay.SelectedNode.RawValue);
@@ -653,7 +653,7 @@ public sealed partial class DevToolsAgent
         }
 
         var orig = st.OriginalSnapshot;
-        var beforeDecl = StyleResolver.TryCloneStyleRuleDeclaration(_arena, scopeId, sheetIndex, ruleIndex);
+        var beforeDecl = StyleResolver.TryCloneStyleRuleDeclaration(Arena, scopeId, sheetIndex, ruleIndex);
         _ruleEdits.Remove(ruleKey);
         ApplyRuleSnapshotAndResolve(scopeId, sheetIndex, ruleIndex, orig, root);
 
@@ -680,14 +680,14 @@ public sealed partial class DevToolsAgent
     private DevToolsCommandResultDto HandleSetName(DevToolsCommandDto command)
     {
         if (!TryResolveTargetNode(command, "setName", out var target, out var err)) return err!;
-        var prevName = _arena.GetDebugName(target);
+        var prevName = Arena.GetDebugName(target);
         var nextName = command.Name ?? command.Value ?? string.Empty;
-        _arena.SetDebugName(target, nextName);
-        _pipeline.RequestFrame();
+        Arena.SetDebugName(target, nextName);
+        Pipeline.RequestFrame();
         RecordUndo($"rename #{nextName}",
-            () => { if (_arena.IsAlive(target)) { _arena.SetDebugName(target, prevName); _pipeline.RequestFrame(); } },
-            () => { if (_arena.IsAlive(target)) { _arena.SetDebugName(target, nextName); _pipeline.RequestFrame(); } });
-        return new DevToolsCommandResultDto(true, "setName", $"Renamed {target} to '{_arena.GetDebugName(target)}'.", command.RequestId, Overlay.SelectedNode.RawValue);
+            () => { if (Arena.IsAlive(target)) { Arena.SetDebugName(target, prevName); Pipeline.RequestFrame(); } },
+            () => { if (Arena.IsAlive(target)) { Arena.SetDebugName(target, nextName); Pipeline.RequestFrame(); } });
+        return new DevToolsCommandResultDto(true, "setName", $"Renamed {target} to '{Arena.GetDebugName(target)}'.", command.RequestId, Overlay.SelectedNode.RawValue);
     }
 
     private DevToolsCommandResultDto HandleSetAttribute(DevToolsCommandDto command)
@@ -701,7 +701,7 @@ public sealed partial class DevToolsAgent
 
         var attrName = rawName.StartsWith("data-", StringComparison.OrdinalIgnoreCase) ? rawName.ToLowerInvariant() : "data-" + rawName.ToLowerInvariant();
         var nextVal = command.AttributeValue ?? command.Value ?? string.Empty;
-        var prevVal = StyleResolver.GetDataAttribute(_arena, target, attrName);
+        var prevVal = StyleResolver.GetDataAttribute(Arena, target, attrName);
 
         ApplyDataAttribute(target, attrName, nextVal);
         RecordUndo($"attr {attrName}={nextVal}",
@@ -730,7 +730,7 @@ public sealed partial class DevToolsAgent
         }
 
         var attrName = rawName.StartsWith("data-", StringComparison.OrdinalIgnoreCase) ? rawName.ToLowerInvariant() : "data-" + rawName.ToLowerInvariant();
-        var prevVal = StyleResolver.GetDataAttribute(_arena, target, attrName);
+        var prevVal = StyleResolver.GetDataAttribute(Arena, target, attrName);
         ApplyDataAttribute(target, attrName, null);
 
         if (prevVal is not null)
@@ -745,25 +745,25 @@ public sealed partial class DevToolsAgent
 
     private void ApplyDataAttribute(NodeId target, string attrName, string? value)
     {
-        if (!_arena.IsAlive(target)) return;
+        if (!Arena.IsAlive(target)) return;
         if (value is null)
         {
-            StyleResolver.RemoveDataAttribute(_arena, target, attrName);
+            StyleResolver.RemoveDataAttribute(Arena, target, attrName);
             _changeLedger.RemoveByKey($"attr:{target.RawValue}:{attrName}");
         }
         else
         {
-            StyleResolver.SetDataAttribute(_arena, target, attrName, value);
+            StyleResolver.SetDataAttribute(Arena, target, attrName, value);
         }
-        StyleResolver.ResolveNode(_arena, target);
-        _arena.MarkDirty(target, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
-        _pipeline.RequestFrame();
+        StyleResolver.ResolveNode(Arena, target);
+        Arena.MarkDirty(target, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
+        Pipeline.RequestFrame();
     }
 
     private DevToolsCommandResultDto HandleToggleHidden(DevToolsCommandDto command)
     {
         if (!TryResolveTargetNode(command, "toggleHidden", out var target, out var err)) return err!;
-        var isCurrentlyHidden = LayoutStyleTable.GetStyle(_arena, target).Display == LayoutDisplayMode.None;
+        var isCurrentlyHidden = LayoutStyleTable.GetStyle(Arena, target).Display == LayoutDisplayMode.None;
         var nextHidden = command.Enabled ?? !isCurrentlyHidden;
         if (nextHidden == isCurrentlyHidden)
         {
@@ -783,12 +783,12 @@ public sealed partial class DevToolsAgent
 
         if (hadEdit && st!.ActiveExtProps is not null && st.ActiveExtProps.ContainsKey("display"))
         {
-            var beforeDecl = StyleResolver.GetInlineStyle(_arena, target);
-            var beforeVisual = _arena.GetVisualStyle(target);
-            var beforeExt = LayoutStyleTable.GetStyle(_arena, target);
+            var beforeDecl = StyleResolver.GetInlineStyle(Arena, target);
+            var beforeVisual = Arena.GetVisualStyle(target);
+            var beforeExt = LayoutStyleTable.GetStyle(Arena, target);
             RemoveInlinePropertyCore(target, "display");
             RecordNodeStyleUndo("show element", target, beforeDecl, beforeVisual, beforeExt,
-                StyleResolver.GetInlineStyle(_arena, target), _arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(_arena, target));
+                StyleResolver.GetInlineStyle(Arena, target), Arena.GetVisualStyle(target), LayoutStyleTable.GetStyle(Arena, target));
             return new DevToolsCommandResultDto(true, "toggleHidden", $"Shown {target} (display: {restoredDisplay}).", command.RequestId, Overlay.SelectedNode.RawValue);
         }
 
@@ -806,12 +806,12 @@ public sealed partial class DevToolsAgent
         NodeId beforeSibling = NodeId.None;
         if (posMode is "before" or "after")
         {
-            parent = _arena.GetTopology(target).Parent;
-            if (parent.IsNone || !_arena.IsAlive(parent))
+            parent = Arena.GetTopology(target).Parent;
+            if (parent.IsNone || !Arena.IsAlive(parent))
             {
                 return new DevToolsCommandResultDto(false, "insertElement", "Cannot insert sibling around root node; use 'append'.", command.RequestId, Overlay.SelectedNode.RawValue);
             }
-            beforeSibling = posMode == "before" ? target : _arena.GetTopology(target).NextSibling;
+            beforeSibling = posMode == "before" ? target : Arena.GetTopology(target).NextSibling;
         }
         else
         {
@@ -819,16 +819,16 @@ public sealed partial class DevToolsAgent
         }
 
         var debugName = !string.IsNullOrWhiteSpace(command.Name) ? command.Name.Trim() : $"DevTools{tag}";
-        var created = _arena.CreateNode(tag, debugName);
-        var parentScope = StyleResolver.GetNodeScope(_arena, parent);
-        if (parentScope != 0) StyleResolver.SetNodeScope(_arena, created, parentScope);
+        var created = Arena.CreateNode(tag, debugName);
+        var parentScope = StyleResolver.GetNodeScope(Arena, parent);
+        if (parentScope != 0) StyleResolver.SetNodeScope(Arena, created, parentScope);
 
         var initialText = command.Text;
         if (initialText is null && tag is ElementTag.Text or ElementTag.Button or ElementTag.Span)
         {
             initialText = tag == ElementTag.Button ? "New Button" : "New Text";
         }
-        if (!string.IsNullOrEmpty(initialText)) _arena.SetText(created, initialText);
+        if (!string.IsNullOrEmpty(initialText)) Arena.SetText(created, initialText);
 
         if (!string.IsNullOrWhiteSpace(command.ClassName))
         {
@@ -836,18 +836,18 @@ public sealed partial class DevToolsAgent
             for (var i = 0; i < clsParts.Length; i++)
             {
                 var c = clsParts[i].TrimStart('.');
-                if (c.Length > 0) _arena.ToggleClass(created, CssAtomRegistry.Intern(c), true);
+                if (c.Length > 0) Arena.ToggleClass(created, CssAtomRegistry.Intern(c), true);
             }
         }
 
-        if (beforeSibling.IsNone) _arena.AppendChild(parent, created);
-        else _arena.InsertBefore(parent, created, beforeSibling);
+        if (beforeSibling.IsNone) Arena.AppendChild(parent, created);
+        else Arena.InsertBefore(parent, created, beforeSibling);
 
         if (string.IsNullOrWhiteSpace(command.CssText) && string.IsNullOrWhiteSpace(command.ClassName))
         {
             if (tag == ElementTag.Button)
             {
-                StyleResolver.SetInlineStyle(_arena, created, new StyleDeclaration
+                StyleResolver.SetInlineStyle(Arena, created, new StyleDeclaration
                 {
                     Padding = new EdgeInsets(6f, 12f, 6f, 12f),
                     Background = ColorRgba.FromHex("#1677FF"),
@@ -858,7 +858,7 @@ public sealed partial class DevToolsAgent
             }
             else if (tag == ElementTag.Div)
             {
-                StyleResolver.SetInlineStyle(_arena, created, new StyleDeclaration
+                StyleResolver.SetInlineStyle(Arena, created, new StyleDeclaration
                 {
                     Padding = EdgeInsets.All(8f),
                     Border = EdgeInsets.All(1f),
@@ -878,10 +878,10 @@ public sealed partial class DevToolsAgent
             }
         }
 
-        StyleResolver.ResolveNode(_arena, created);
+        StyleResolver.ResolveNode(Arena, created);
         MarkNodeAndParentLayoutDirty(created);
         Overlay.SelectedNode = created;
-        _pipeline.RequestFrame();
+        Pipeline.RequestFrame();
 
         return new DevToolsCommandResultDto(
             Success: true,
@@ -895,21 +895,21 @@ public sealed partial class DevToolsAgent
     private DevToolsCommandResultDto HandleDuplicateNode(DevToolsCommandDto command, NodeId root)
     {
         if (!TryResolveTargetNode(command, "duplicateNode", out var target, out var err)) return err!;
-        var parent = _arena.GetTopology(target).Parent;
-        if (target == root || parent.IsNone || !_arena.IsAlive(parent))
+        var parent = Arena.GetTopology(target).Parent;
+        if (target == root || parent.IsNone || !Arena.IsAlive(parent))
         {
             return new DevToolsCommandResultDto(false, "duplicateNode", "Cannot duplicate root node.", command.RequestId, Overlay.SelectedNode.RawValue);
         }
 
         var clone = CloneSubtree(target);
-        var nextSib = _arena.GetTopology(target).NextSibling;
-        if (nextSib.IsNone) _arena.AppendChild(parent, clone);
-        else _arena.InsertBefore(parent, clone, nextSib);
+        var nextSib = Arena.GetTopology(target).NextSibling;
+        if (nextSib.IsNone) Arena.AppendChild(parent, clone);
+        else Arena.InsertBefore(parent, clone, nextSib);
 
-        StyleResolver.ResolveTree(_arena, clone);
+        StyleResolver.ResolveTree(Arena, clone);
         MarkNodeAndParentLayoutDirty(clone);
         Overlay.SelectedNode = clone;
-        _pipeline.RequestFrame();
+        Pipeline.RequestFrame();
 
         return new DevToolsCommandResultDto(
             Success: true,
@@ -922,50 +922,50 @@ public sealed partial class DevToolsAgent
 
     private NodeId CloneSubtree(NodeId source)
     {
-        var tag = _arena.GetTag(source);
-        var name = _arena.GetDebugName(source);
-        var clone = _arena.CreateNode(tag, string.IsNullOrEmpty(name) ? null : name + "_Copy");
-        var scope = StyleResolver.GetNodeScope(_arena, source);
-        if (scope != 0) StyleResolver.SetNodeScope(_arena, clone, scope);
+        var tag = Arena.GetTag(source);
+        var name = Arena.GetDebugName(source);
+        var clone = Arena.CreateNode(tag, string.IsNullOrEmpty(name) ? null : name + "_Copy");
+        var scope = StyleResolver.GetNodeScope(Arena, source);
+        if (scope != 0) StyleResolver.SetNodeScope(Arena, clone, scope);
 
-        var text = _arena.GetText(source);
-        if (text is not null) _arena.SetText(clone, text);
+        var text = Arena.GetText(source);
+        if (text is not null) Arena.SetText(clone, text);
 
-        foreach (var atom in _arena.GetClassAtoms(source))
+        foreach (var atom in Arena.GetClassAtoms(source))
         {
-            _arena.ToggleClass(clone, atom, true);
+            Arena.ToggleClass(clone, atom, true);
         }
 
         var attrs = new List<KeyValuePair<string, string>>(4);
-        StyleResolver.CollectDataAttributes(_arena, source, attrs);
+        StyleResolver.CollectDataAttributes(Arena, source, attrs);
         for (var i = 0; i < attrs.Count; i++)
         {
-            StyleResolver.SetDataAttribute(_arena, clone, attrs[i].Key, attrs[i].Value);
+            StyleResolver.SetDataAttribute(Arena, clone, attrs[i].Key, attrs[i].Value);
         }
 
-        var inline = StyleResolver.GetInlineStyle(_arena, source);
-        if (inline is not null) StyleResolver.SetInlineStyle(_arena, clone, inline.Clone());
+        var inline = StyleResolver.GetInlineStyle(Arena, source);
+        if (inline is not null) StyleResolver.SetInlineStyle(Arena, clone, inline.Clone());
 
-        if (LayoutStyleTable.TryGetTable(_arena, out var extTable) && extTable is not null && extTable.HasStyle(_arena, source))
+        if (LayoutStyleTable.TryGetTable(Arena, out var extTable) && extTable is not null && extTable.HasStyle(Arena, source))
         {
-            var ext = extTable.Get(_arena, source);
-            LayoutStyleTable.SetStyle(_arena, clone, in ext);
+            var ext = extTable.Get(Arena, source);
+            LayoutStyleTable.SetStyle(Arena, clone, in ext);
         }
 
-        var srcVisual = _arena.GetVisualStyle(source);
+        var srcVisual = Arena.GetVisualStyle(source);
         if (MathF.Abs(srcVisual.Opacity - 1f) > 0.001f || MathF.Abs(srcVisual.TranslateX) > 0.01f || MathF.Abs(srcVisual.TranslateY) > 0.01f)
         {
-            StyleResolver.SetInlineTransform(_arena, clone, srcVisual.TranslateX, srcVisual.TranslateY, srcVisual.Opacity);
+            StyleResolver.SetInlineTransform(Arena, clone, srcVisual.TranslateX, srcVisual.TranslateY, srcVisual.Opacity);
         }
 
-        var child = _arena.GetTopology(source).FirstChild;
+        var child = Arena.GetTopology(source).FirstChild;
         while (!child.IsNone)
         {
-            if (_arena.IsAlive(child) && !IsNodeExcluded(child))
+            if (Arena.IsAlive(child) && !IsNodeExcluded(child))
             {
-                _arena.AppendChild(clone, CloneSubtree(child));
+                Arena.AppendChild(clone, CloneSubtree(child));
             }
-            child = _arena.GetTopology(child).NextSibling;
+            child = Arena.GetTopology(child).NextSibling;
         }
 
         return clone;
@@ -974,26 +974,26 @@ public sealed partial class DevToolsAgent
     private DevToolsCommandResultDto HandleDeleteNode(DevToolsCommandDto command, NodeId root)
     {
         if (!TryResolveTargetNode(command, "deleteNode", out var target, out var err)) return err!;
-        var top = _arena.GetTopology(target);
-        if (target == root || top.Parent.IsNone || !_arena.IsAlive(top.Parent))
+        var top = Arena.GetTopology(target);
+        if (target == root || top.Parent.IsNone || !Arena.IsAlive(top.Parent))
         {
             return new DevToolsCommandResultDto(false, "deleteNode", "Cannot delete root element.", command.RequestId, Overlay.SelectedNode.RawValue);
         }
 
-        var fallbackSelection = !top.NextSibling.IsNone && _arena.IsAlive(top.NextSibling) && !IsNodeExcluded(top.NextSibling)
+        var fallbackSelection = !top.NextSibling.IsNone && Arena.IsAlive(top.NextSibling) && !IsNodeExcluded(top.NextSibling)
             ? top.NextSibling
-            : (!top.PrevSibling.IsNone && _arena.IsAlive(top.PrevSibling) && !IsNodeExcluded(top.PrevSibling)
+            : (!top.PrevSibling.IsNone && Arena.IsAlive(top.PrevSibling) && !IsNodeExcluded(top.PrevSibling)
                 ? top.PrevSibling
                 : top.Parent);
 
         var parent = top.Parent;
         _nodeEdits.Remove(target.RawValue);
-        _arena.DestroySubtree(target);
-        _arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
+        Arena.DestroySubtree(target);
+        Arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
 
         if (Overlay.HoveredNode == target) Overlay.HoveredNode = NodeId.None;
         if (Overlay.SelectedNode == target) Overlay.SelectedNode = fallbackSelection;
-        _pipeline.RequestFrame();
+        Pipeline.RequestFrame();
 
         return new DevToolsCommandResultDto(true, "deleteNode", $"Deleted {target}.", command.RequestId, Overlay.SelectedNode.RawValue);
     }
@@ -1001,9 +1001,9 @@ public sealed partial class DevToolsAgent
     private DevToolsCommandResultDto HandleMoveNode(DevToolsCommandDto command)
     {
         if (!TryResolveTargetNode(command, "moveNode", out var target, out var err)) return err!;
-        var top = _arena.GetTopology(target);
+        var top = Arena.GetTopology(target);
         var parent = top.Parent;
-        if (parent.IsNone || !_arena.IsAlive(parent))
+        if (parent.IsNone || !Arena.IsAlive(parent))
         {
             return new DevToolsCommandResultDto(false, "moveNode", "Cannot reorder root element.", command.RequestId, Overlay.SelectedNode.RawValue);
         }
@@ -1012,31 +1012,31 @@ public sealed partial class DevToolsAgent
         if (dir == "up")
         {
             var prev = top.PrevSibling;
-            if (prev.IsNone || !_arena.IsAlive(prev))
+            if (prev.IsNone || !Arena.IsAlive(prev))
             {
                 return new DevToolsCommandResultDto(false, "moveNode", "Element is already the first sibling.", command.RequestId, Overlay.SelectedNode.RawValue);
             }
-            _arena.MoveBefore(parent, target, prev);
-            _arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
-            _pipeline.RequestFrame();
+            Arena.MoveBefore(parent, target, prev);
+            Arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
+            Pipeline.RequestFrame();
 
             RecordUndo("move node up",
                 () =>
                 {
-                    if (_arena.IsAlive(parent) && _arena.IsAlive(target) && _arena.IsAlive(prev))
+                    if (Arena.IsAlive(parent) && Arena.IsAlive(target) && Arena.IsAlive(prev))
                     {
-                        _arena.MoveBefore(parent, target, _arena.GetTopology(prev).NextSibling);
-                        _arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
-                        _pipeline.RequestFrame();
+                        Arena.MoveBefore(parent, target, Arena.GetTopology(prev).NextSibling);
+                        Arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
+                        Pipeline.RequestFrame();
                     }
                 },
                 () =>
                 {
-                    if (_arena.IsAlive(parent) && _arena.IsAlive(target) && _arena.IsAlive(prev))
+                    if (Arena.IsAlive(parent) && Arena.IsAlive(target) && Arena.IsAlive(prev))
                     {
-                        _arena.MoveBefore(parent, target, prev);
-                        _arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
-                        _pipeline.RequestFrame();
+                        Arena.MoveBefore(parent, target, prev);
+                        Arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
+                        Pipeline.RequestFrame();
                     }
                 });
             return new DevToolsCommandResultDto(true, "moveNode", $"Moved {target} up.", command.RequestId, Overlay.SelectedNode.RawValue);
@@ -1045,31 +1045,31 @@ public sealed partial class DevToolsAgent
         if (dir == "down")
         {
             var next = top.NextSibling;
-            if (next.IsNone || !_arena.IsAlive(next) || IsNodeExcluded(next))
+            if (next.IsNone || !Arena.IsAlive(next) || IsNodeExcluded(next))
             {
                 return new DevToolsCommandResultDto(false, "moveNode", "Element is already the last sibling.", command.RequestId, Overlay.SelectedNode.RawValue);
             }
-            _arena.MoveBefore(parent, target, _arena.GetTopology(next).NextSibling);
-            _arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
-            _pipeline.RequestFrame();
+            Arena.MoveBefore(parent, target, Arena.GetTopology(next).NextSibling);
+            Arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
+            Pipeline.RequestFrame();
 
             RecordUndo("move node down",
                 () =>
                 {
-                    if (_arena.IsAlive(parent) && _arena.IsAlive(target) && _arena.IsAlive(next))
+                    if (Arena.IsAlive(parent) && Arena.IsAlive(target) && Arena.IsAlive(next))
                     {
-                        _arena.MoveBefore(parent, target, next);
-                        _arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
-                        _pipeline.RequestFrame();
+                        Arena.MoveBefore(parent, target, next);
+                        Arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
+                        Pipeline.RequestFrame();
                     }
                 },
                 () =>
                 {
-                    if (_arena.IsAlive(parent) && _arena.IsAlive(target) && _arena.IsAlive(next))
+                    if (Arena.IsAlive(parent) && Arena.IsAlive(target) && Arena.IsAlive(next))
                     {
-                        _arena.MoveBefore(parent, target, _arena.GetTopology(next).NextSibling);
-                        _arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
-                        _pipeline.RequestFrame();
+                        Arena.MoveBefore(parent, target, Arena.GetTopology(next).NextSibling);
+                        Arena.MarkDirty(parent, DirtyFlags.Layout | DirtyFlags.Paint);
+                        Pipeline.RequestFrame();
                     }
                 });
             return new DevToolsCommandResultDto(true, "moveNode", $"Moved {target} down.", command.RequestId, Overlay.SelectedNode.RawValue);
@@ -1083,7 +1083,7 @@ public sealed partial class DevToolsAgent
         var target = command.NodeId.HasValue && command.NodeId.Value != 0u
             ? new NodeId(command.NodeId.Value)
             : Overlay.SelectedNode;
-        if (target.IsNone || !_arena.IsAlive(target) || IsNodeExcluded(target))
+        if (target.IsNone || !Arena.IsAlive(target) || IsNodeExcluded(target))
         {
             return new DevToolsCommandResultDto(false, "exportCss", "Select a live element to export CSS.", command.RequestId, Overlay.SelectedNode.RawValue);
         }
@@ -1101,7 +1101,7 @@ public sealed partial class DevToolsAgent
     /// <summary>Generates a clean copy-pasteable CSS snippet for <paramref name="target"/>'s live inline overrides and modified rules.</summary>
     public string BuildExportCssForNode(NodeId target)
     {
-        if (target.IsNone || !_arena.IsAlive(target)) return string.Empty;
+        if (target.IsNone || !Arena.IsAlive(target)) return string.Empty;
         var sb = new StringBuilder(128);
         var overrides = CollectInlineOverrides(target);
         if (overrides is { Length: > 0 })
@@ -1113,7 +1113,7 @@ public sealed partial class DevToolsAgent
             }
             if (hasEnabled)
             {
-                var atoms = _arena.GetClassAtoms(target);
+                var atoms = Arena.GetClassAtoms(target);
                 if (atoms.Count > 0)
                 {
                     foreach (var atom in atoms)
@@ -1123,7 +1123,7 @@ public sealed partial class DevToolsAgent
                 }
                 else
                 {
-                    sb.Append(FormatElementTag(_arena.GetTag(target)));
+                    sb.Append(FormatElementTag(Arena.GetTag(target)));
                 }
                 sb.AppendLine(" {");
                 for (var i = 0; i < overrides.Length; i++)
@@ -1137,7 +1137,7 @@ public sealed partial class DevToolsAgent
         }
 
         var matches = new List<StyleRuleMatch>(4);
-        StyleResolver.CollectMatchedRules(_arena, target, matches);
+        StyleResolver.CollectMatchedRules(Arena, target, matches);
         for (var i = 0; i < matches.Count; i++)
         {
             var m = matches[i];
@@ -1201,7 +1201,7 @@ public sealed partial class DevToolsAgent
     private AttributeDto[]? CollectNodeAttributes(NodeId node)
     {
         var list = new List<KeyValuePair<string, string>>(4);
-        StyleResolver.CollectDataAttributes(_arena, node, list);
+        StyleResolver.CollectDataAttributes(Arena, node, list);
         if (list.Count == 0) return null;
         var dtos = new AttributeDto[list.Count];
         for (var i = 0; i < list.Count; i++)
@@ -1252,18 +1252,18 @@ public sealed partial class DevToolsAgent
 
     // ─── Stage 2 / Stage 3 Runtime Controls, Component Properties & Change Ledger ───────
 
-    private readonly HashSet<string> _modifiedComponentProps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _modifiedComponentProps = [with(StringComparer.OrdinalIgnoreCase)];
 
     private string FormatNodeTargetLabel(NodeId node)
     {
-        if (node.IsNone || !_arena.IsAlive(node)) return "Element";
-        var tag = _arena.GetTag(node).ToString();
-        var dbg = _arena.GetDebugName(node);
+        if (node.IsNone || !Arena.IsAlive(node)) return "Element";
+        var tag = Arena.GetTag(node).ToString();
+        var dbg = Arena.GetDebugName(node);
         if (!string.IsNullOrEmpty(dbg) && !string.Equals(dbg, tag, StringComparison.OrdinalIgnoreCase))
         {
             return $"<{tag}>#{dbg}";
         }
-        foreach (var atom in _arena.GetClassAtoms(node))
+        foreach (var atom in Arena.GetClassAtoms(node))
         {
             var cn = CssAtomRegistry.GetName(atom);
             if (!string.IsNullOrEmpty(cn)) return $"<{tag}>.{cn}";
@@ -1283,7 +1283,7 @@ public sealed partial class DevToolsAgent
             newValue,
             () =>
             {
-                if (!_arena.IsAlive(target)) return;
+                if (!Arena.IsAlive(target)) return;
                 if (string.IsNullOrEmpty(oldValue))
                 {
                     RemoveInlinePropertyCore(target, canonical);
@@ -1302,9 +1302,9 @@ public sealed partial class DevToolsAgent
         sourceLine = 0;
 
         var sel = Overlay.SelectedNode;
-        if (sel.IsNone || !_arena.IsAlive(sel)) return;
+        if (sel.IsNone || !Arena.IsAlive(sel)) return;
         var matches = new List<StyleRuleMatch>(4);
-        StyleResolver.CollectMatchedRules(_arena, sel, matches);
+        StyleResolver.CollectMatchedRules(Arena, sel, matches);
         for (var i = 0; i < matches.Count; i++)
         {
             var m = matches[i];
@@ -1353,7 +1353,7 @@ public sealed partial class DevToolsAgent
         }
 
         mgr.IsPopupFreezeEnabled = command.Enabled ?? !mgr.IsPopupFreezeEnabled;
-        _pipeline.RequestFrame();
+        Pipeline.RequestFrame();
         return new DevToolsCommandResultDto(
             true,
             "setPopupFreeze",
@@ -1378,7 +1378,7 @@ public sealed partial class DevToolsAgent
         {
             clock.IsClockFrozen = command.Enabled.Value;
         }
-        _pipeline.RequestFrame();
+        Pipeline.RequestFrame();
         return new DevToolsCommandResultDto(
             true,
             "setAnimationClock",
@@ -1398,8 +1398,8 @@ public sealed partial class DevToolsAgent
         var stepMs = command.StepMs.HasValue && double.IsFinite(command.StepMs.Value) && command.StepMs.Value > 0
             ? command.StepMs.Value
             : 16.6667;
-        var advanced = clock.StepClock(_arena, stepMs);
-        _pipeline.RequestFrame();
+        var advanced = clock.StepClock(Arena, stepMs);
+        Pipeline.RequestFrame();
         return new DevToolsCommandResultDto(
             true,
             "stepAnimationClock",
@@ -1449,8 +1449,8 @@ public sealed partial class DevToolsAgent
         var compRootNodeId = node.RawValue;
         if (inspectComp is null && node == Overlay.SelectedNode)
         {
-            var cur = _arena.GetTopology(node).Parent;
-            while (!cur.IsNone && _arena.IsAlive(cur))
+            var cur = Arena.GetTopology(node).Parent;
+            while (!cur.IsNone && Arena.IsAlive(cur))
             {
                 if (compMap.TryGetValue(cur.RawValue, out var ancestorComp))
                 {
@@ -1458,7 +1458,7 @@ public sealed partial class DevToolsAgent
                     compRootNodeId = cur.RawValue;
                     break;
                 }
-                cur = _arena.GetTopology(cur).Parent;
+                cur = Arena.GetTopology(cur).Parent;
             }
         }
 
@@ -1528,14 +1528,14 @@ public sealed partial class DevToolsAgent
         if (compMap is not null)
         {
             var cur = target;
-            while (!cur.IsNone && _arena.IsAlive(cur))
+            while (!cur.IsNone && Arena.IsAlive(cur))
             {
                 if (compMap.TryGetValue(cur.RawValue, out ownerComp))
                 {
                     ownerRootId = cur.RawValue;
                     break;
                 }
-                cur = _arena.GetTopology(cur).Parent;
+                cur = Arena.GetTopology(cur).Parent;
             }
         }
 
@@ -1589,7 +1589,7 @@ public sealed partial class DevToolsAgent
             return;
         }
 
-        _reactive.FlushFrame();
+        Reactive.FlushFrame();
         var afterList = new List<DevToolsComponentProperty>(8);
         inspectable.CollectDevToolsProperties(afterList);
         var newValue = rawValue;
@@ -1605,24 +1605,24 @@ public sealed partial class DevToolsAgent
         var modKey = $"{ownerRootId}:{propertyName}";
         _modifiedComponentProps.Add(modKey);
         var ownerNode = new NodeId(ownerRootId);
-        if (_arena.IsAlive(ownerNode))
+        if (Arena.IsAlive(ownerNode))
         {
-            StyleResolver.ResolveDirtyTree(_arena, !InspectedRoot.IsNone && _arena.IsAlive(InspectedRoot) ? InspectedRoot : ownerNode);
-            _arena.MarkDirty(ownerNode, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
+            StyleResolver.ResolveDirtyTree(Arena, !InspectedRoot.IsNone && Arena.IsAlive(InspectedRoot) ? InspectedRoot : ownerNode);
+            Arena.MarkDirty(ownerNode, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
         }
-        _pipeline.RequestFrame();
+        Pipeline.RequestFrame();
 
         void ApplyCompValueRaw(string val)
         {
             if (inspectable.TrySetDevToolsProperty(propertyName, val, out _))
             {
-                _reactive.FlushFrame();
-                if (_arena.IsAlive(ownerNode))
+                Reactive.FlushFrame();
+                if (Arena.IsAlive(ownerNode))
                 {
-                    StyleResolver.ResolveDirtyTree(_arena, !InspectedRoot.IsNone && _arena.IsAlive(InspectedRoot) ? InspectedRoot : ownerNode);
-                    _arena.MarkDirty(ownerNode, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
+                    StyleResolver.ResolveDirtyTree(Arena, !InspectedRoot.IsNone && Arena.IsAlive(InspectedRoot) ? InspectedRoot : ownerNode);
+                    Arena.MarkDirty(ownerNode, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
                 }
-                _pipeline.RequestFrame();
+                Pipeline.RequestFrame();
             }
         }
 
@@ -1676,7 +1676,7 @@ public sealed partial class DevToolsAgent
         var session = _activePreview;
         if (session is null) return;
         _activePreview = null;
-        using (_reactive.EnterScope())
+        using (Reactive.EnterScope())
         {
             session.RestoreBaseline();
         }
@@ -1689,11 +1689,11 @@ public sealed partial class DevToolsAgent
     /// </summary>
     public bool PreviewInlineProperty(NodeId target, string rawProp, string rawValue)
     {
-        if (target.IsNone || !_arena.IsAlive(target) || IsNodeExcluded(target)) return false;
+        if (target.IsNone || !Arena.IsAlive(target) || IsNodeExcluded(target)) return false;
         var canonical = DevToolsCssEngine.NormalizePropertyName(rawProp);
         if (canonical.Length == 0) return false;
 
-        using var scope = _reactive.EnterScope();
+        using var scope = Reactive.EnterScope();
         var key = $"inline:{target.RawValue}:{canonical}";
         EnsureInlinePreviewSession(target, key);
 
@@ -1719,11 +1719,11 @@ public sealed partial class DevToolsAgent
     /// </summary>
     public bool PreviewInlineCssBlock(NodeId target, string cssBlock)
     {
-        if (target.IsNone || !_arena.IsAlive(target) || IsNodeExcluded(target)) return false;
+        if (target.IsNone || !Arena.IsAlive(target) || IsNodeExcluded(target)) return false;
         var pairs = DevToolsCssEngine.ParseCssDeclarationBlock(cssBlock);
         if (pairs.Count == 0) return false;
 
-        using var scope = _reactive.EnterScope();
+        using var scope = Reactive.EnterScope();
         var key = $"inline-block:{target.RawValue}";
         EnsureInlinePreviewSession(target, key);
         _activePreview!.RestoreBaseline();
@@ -1750,9 +1750,9 @@ public sealed partial class DevToolsAgent
         if (_activePreview is not null && _activePreview.Key == key) return;
         CancelActivePreview();
 
-        var savedDecl = StyleResolver.GetInlineStyle(_arena, target)?.Clone();
-        var savedVisual = _arena.GetVisualStyle(target);
-        var savedExt = LayoutStyleTable.GetStyle(_arena, target);
+        var savedDecl = StyleResolver.GetInlineStyle(Arena, target)?.Clone();
+        var savedVisual = Arena.GetVisualStyle(target);
+        var savedExt = LayoutStyleTable.GetStyle(Arena, target);
         var hadEditEntry = _nodeEdits.TryGetValue(target.RawValue, out var existingSt);
         var savedHasBaseline = hadEditEntry && existingSt!.HasBaseline;
         var savedBaseline = hadEditEntry ? existingSt!.Baseline : default;
@@ -1768,7 +1768,7 @@ public sealed partial class DevToolsAgent
             Key = key,
             RestoreBaseline = () =>
             {
-                if (!_arena.IsAlive(target)) return;
+                if (!Arena.IsAlive(target)) return;
                 if (!hadEditEntry)
                 {
                     _nodeEdits.Remove(target.RawValue);
@@ -1797,13 +1797,13 @@ public sealed partial class DevToolsAgent
         var canonical = DevToolsCssEngine.NormalizePropertyName(rawProp);
         if (canonical.Length == 0 || ruleIndex < 0) return false;
 
-        using var scope = _reactive.EnterScope();
+        using var scope = Reactive.EnterScope();
         var ruleKey = PackRuleKey(scopeId, sheetIndex, ruleIndex);
         var key = $"rule:{ruleKey}:{canonical}";
         if (_activePreview is null || _activePreview.Key != key)
         {
             CancelActivePreview();
-            var baselineDecl = StyleResolver.TryCloneStyleRuleDeclaration(_arena, scopeId, sheetIndex, ruleIndex);
+            var baselineDecl = StyleResolver.TryCloneStyleRuleDeclaration(Arena, scopeId, sheetIndex, ruleIndex);
             if (baselineDecl is null) return false;
             var root = InspectedRoot;
             _activePreview = new LivePreviewSession
@@ -1817,10 +1817,10 @@ public sealed partial class DevToolsAgent
         var trimmed = (rawValue ?? string.Empty).Trim();
         if (trimmed.Length == 0) return true;
 
-        var current = StyleResolver.TryCloneStyleRuleDeclaration(_arena, scopeId, sheetIndex, ruleIndex);
+        var current = StyleResolver.TryCloneStyleRuleDeclaration(Arena, scopeId, sheetIndex, ruleIndex);
         if (current is null) return false;
         var candidate = current.Clone();
-        if (!DevToolsCssEngine.TryApplyToStyleDeclaration(candidate, canonical, trimmed, _arena, NodeId.None, out _))
+        if (!DevToolsCssEngine.TryApplyToStyleDeclaration(candidate, canonical, trimmed, Arena, NodeId.None, out _))
         {
             return false;
         }
@@ -1833,24 +1833,24 @@ public sealed partial class DevToolsAgent
     /// </summary>
     public bool PreviewComponentProperty(NodeId target, string propertyName, string rawValue)
     {
-        if (!WowDevToolsFeature.IsSupported || target.IsNone || !_arena.IsAlive(target) || IsNodeExcluded(target)) return false;
+        if (!WowDevToolsFeature.IsSupported || target.IsNone || !Arena.IsAlive(target) || IsNodeExcluded(target)) return false;
         if (string.IsNullOrWhiteSpace(propertyName)) return false;
 
-        using var scope = _reactive.EnterScope();
+        using var scope = Reactive.EnterScope();
         var compMap = BuildMountedComponentIndex();
         WowComponent? ownerComp = null;
         var ownerRootId = target.RawValue;
         if (compMap is not null)
         {
             var cur = target;
-            while (!cur.IsNone && _arena.IsAlive(cur))
+            while (!cur.IsNone && Arena.IsAlive(cur))
             {
                 if (compMap.TryGetValue(cur.RawValue, out ownerComp))
                 {
                     ownerRootId = cur.RawValue;
                     break;
                 }
-                cur = _arena.GetTopology(cur).Parent;
+                cur = Arena.GetTopology(cur).Parent;
             }
         }
         if (ownerComp is not IDevToolsInspectableComponent inspectable) return false;
@@ -1881,13 +1881,13 @@ public sealed partial class DevToolsAgent
                 {
                     if (inspectable.TrySetDevToolsProperty(propertyName, capturedOrig, out _))
                     {
-                        _reactive.FlushFrame();
-                        if (_arena.IsAlive(ownerNode))
+                        Reactive.FlushFrame();
+                        if (Arena.IsAlive(ownerNode))
                         {
-                            StyleResolver.ResolveDirtyTree(_arena, !InspectedRoot.IsNone && _arena.IsAlive(InspectedRoot) ? InspectedRoot : ownerNode);
-                            _arena.MarkDirty(ownerNode, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
+                            StyleResolver.ResolveDirtyTree(Arena, !InspectedRoot.IsNone && Arena.IsAlive(InspectedRoot) ? InspectedRoot : ownerNode);
+                            Arena.MarkDirty(ownerNode, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
                         }
-                        _pipeline.RequestFrame();
+                        Pipeline.RequestFrame();
                     }
                 }
             };
@@ -1899,46 +1899,46 @@ public sealed partial class DevToolsAgent
             return false;
         }
 
-        _reactive.FlushFrame();
+        Reactive.FlushFrame();
         var rootNode = new NodeId(ownerRootId);
-        if (_arena.IsAlive(rootNode))
+        if (Arena.IsAlive(rootNode))
         {
-            StyleResolver.ResolveDirtyTree(_arena, !InspectedRoot.IsNone && _arena.IsAlive(InspectedRoot) ? InspectedRoot : rootNode);
-            _arena.MarkDirty(rootNode, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
+            StyleResolver.ResolveDirtyTree(Arena, !InspectedRoot.IsNone && Arena.IsAlive(InspectedRoot) ? InspectedRoot : rootNode);
+            Arena.MarkDirty(rootNode, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
         }
-        _pipeline.RequestFrame();
+        Pipeline.RequestFrame();
         return true;
     }
 
     /// <summary>Temporarily updates an element's text content as the user types in DevTools.</summary>
     public bool PreviewElementText(NodeId target, string nextText)
     {
-        if (target.IsNone || !_arena.IsAlive(target) || IsNodeExcluded(target)) return false;
+        if (target.IsNone || !Arena.IsAlive(target) || IsNodeExcluded(target)) return false;
 
-        using var scope = _reactive.EnterScope();
+        using var scope = Reactive.EnterScope();
         var key = $"text:{target.RawValue}";
         if (_activePreview is null || _activePreview.Key != key)
         {
             CancelActivePreview();
-            var origText = _arena.GetText(target);
+            var origText = Arena.GetText(target);
             _activePreview = new LivePreviewSession
             {
                 Key = key,
                 RestoreBaseline = () =>
                 {
-                    if (_arena.IsAlive(target))
+                    if (Arena.IsAlive(target))
                     {
-                        _arena.SetText(target, origText);
-                        _arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint);
-                        _pipeline.RequestFrame();
+                        Arena.SetText(target, origText);
+                        Arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint);
+                        Pipeline.RequestFrame();
                     }
                 }
             };
         }
 
-        _arena.SetText(target, nextText);
-        _arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint);
-        _pipeline.RequestFrame();
+        Arena.SetText(target, nextText);
+        Arena.MarkDirty(target, DirtyFlags.Layout | DirtyFlags.Paint);
+        Pipeline.RequestFrame();
         return true;
     }
 }

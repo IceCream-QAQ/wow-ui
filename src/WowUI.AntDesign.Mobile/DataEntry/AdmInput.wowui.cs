@@ -31,8 +31,6 @@ public enum AdmInputType : byte
 /// </summary>
 public partial class AdmInput
 {
-    private readonly TextEditModel _editModel = new(isMultiline: false);
-    private NodeId _inputNode = NodeId.None;
     private bool _syncing;
 
     /// <summary>Reactive two-way text value mirrored to the underlying <c>input</c> element.</summary>
@@ -42,10 +40,10 @@ public partial class AdmInput
     public Signal<string> ComposingPreview { get; } = new(string.Empty);
 
     /// <summary>Underlying <c>&lt;input&gt;</c> node handle.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Underlying grapheme-safe <see cref="TextEditModel"/> supporting selection, Undo/Redo, and IME.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: false);
 
     /// <inheritdoc />
     public override ComponentStyleKey EffectiveStyleKey => StyleKey;
@@ -94,13 +92,13 @@ public partial class AdmInput
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        _editModel.IsReadOnly = ReadOnly || Disabled;
-        _editModel.MaxLength = MaxLength;
-        _editModel.SetText(Value ?? string.Empty);
-        BoundValue.Value = _editModel.Text;
+        EditModel.IsReadOnly = ReadOnly || Disabled;
+        EditModel.MaxLength = MaxLength;
+        EditModel.SetText(Value ?? string.Empty);
+        BoundValue.Value = EditModel.Text;
 
         var scheduler = ReactiveScheduler.Current;
-        var inputNode = _inputNode;
+        var inputNode = InputNode;
 
         void SyncInputVisualText()
         {
@@ -116,8 +114,8 @@ public partial class AdmInput
         // Uses BoundValue.Peek() so internal typing updates to BoundValue never loop back and overwrite with stale Value.
         disposables.Add(new ReactiveEffect(() =>
         {
-            _editModel.IsReadOnly = ReadOnly || Disabled;
-            _editModel.MaxLength = MaxLength;
+            EditModel.IsReadOnly = ReadOnly || Disabled;
+            EditModel.MaxLength = MaxLength;
             var extVal = Value ?? string.Empty;
             _ = Type;
             if (!_syncing && !string.Equals(extVal, BoundValue.Peek(), StringComparison.Ordinal))
@@ -139,13 +137,13 @@ public partial class AdmInput
             if (Disabled || ReadOnly)
             {
                 _syncing = true;
-                try { BoundValue.Value = _editModel.Text; }
+                try { BoundValue.Value = EditModel.Text; }
                 finally { _syncing = false; }
                 SyncInputVisualText();
                 return;
             }
 
-            if (!string.Equals(current, _editModel.Text, StringComparison.Ordinal))
+            if (!string.Equals(current, EditModel.Text, StringComparison.Ordinal))
             {
                 ApplyNormalizedValue(current, fireChange: true);
             }
@@ -158,7 +156,7 @@ public partial class AdmInput
             {
                 if (Disabled || ReadOnly) return;
                 var incoming = evt.Text ?? string.Empty;
-                var current = _editModel.Text;
+                var current = EditModel.Text;
                 var next = evt.IsIncrementalTextInput ? current + incoming : incoming;
                 ApplyNormalizedValue(next, fireChange: true);
                 SyncInputVisualText();
@@ -179,7 +177,7 @@ public partial class AdmInput
 
                 if (key == VirtualKey.Backspace && !ReadOnly)
                 {
-                    var current = _editModel.Text;
+                    var current = EditModel.Text;
                     if (current.Length > 0)
                     {
                         var trimLen = current.Length >= 2 && char.IsLowSurrogate(current[^1]) && char.IsHighSurrogate(current[^2]) ? 2 : 1;
@@ -230,7 +228,7 @@ public partial class AdmInput
                     arena.RemoveEventListener(inputNode, EventKind.TextInput, OnTextInput);
                     arena.RemoveEventListener(inputNode, EventKind.KeyDown, OnKeyDown);
                 }
-                _inputNode = NodeId.None;
+                InputNode = NodeId.None;
             }));
         }
 
@@ -249,9 +247,9 @@ public partial class AdmInput
         _syncing = true;
         try
         {
-            _editModel.MaxLength = MaxLength;
-            _editModel.SetText(raw);
-            var normalized = _editModel.Text;
+            EditModel.MaxLength = MaxLength;
+            EditModel.SetText(raw);
+            var normalized = EditModel.Text;
             BoundValue.Value = normalized;
             Value = normalized;
         }
@@ -262,7 +260,7 @@ public partial class AdmInput
 
         if (fireChange)
         {
-            OnChange?.Invoke(_editModel.Text);
+            OnChange?.Invoke(EditModel.Text);
         }
     }
 }

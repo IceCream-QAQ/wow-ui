@@ -7,12 +7,10 @@ using WowUI.Demo.Mobile.Pages;
 using WowUI.Layout;
 using WowUI.Mobile;
 using WowUI.Platform.Abstractions;
-using WowUI.Platform.Mobile;
 using WowUI.Platform.Mobile.Android;
 using WowUI.Platform.Mobile.Ios;
 using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;
-using WowUI.Router;
 using WowUI.Style;
 using Xunit;
 
@@ -2755,13 +2753,13 @@ public sealed class AntdMobileTests
         var controlsTab = FindNodeByText(androidHost.Arena, androidHost.RootNode, "Controls");
         Assert.False(controlsTab.IsNone);
         var controlsBox = androidHost.Arena.GetBoxModel(controlsTab).BorderBox;
-        TapPoint(androidHost, pointerId: 10, controlsBox.X + controlsBox.Width * 0.5f, controlsBox.Y + controlsBox.Height * 0.5f, startMs: 100);
+        TapPoint(androidHost, pointerId: 10, controlsBox.X + (controlsBox.Width * 0.5f), controlsBox.Y + (controlsBox.Height * 0.5f), startMs: 100);
         _ = androidHost.RenderFrame(forceRender: true);
 
         var placeholder = FindNodeByText(androidHost.Arena, androidHost.RootNode, "Tap to type (English / 中文拼音)...");
         Assert.False(placeholder.IsNone);
         var placeholderBox = androidHost.Arena.GetBoxModel(placeholder).BorderBox;
-        TapPoint(androidHost, pointerId: 11, placeholderBox.X + 12f, placeholderBox.Y + placeholderBox.Height * 0.5f, startMs: 200);
+        TapPoint(androidHost, pointerId: 11, placeholderBox.X + 12f, placeholderBox.Y + (placeholderBox.Height * 0.5f), startMs: 200);
         _ = androidHost.RenderFrame(forceRender: true);
 
         var focusedInput = androidHost.Session.Context.Focus.FocusedNode;
@@ -2845,11 +2843,11 @@ public sealed class AntdMobileTests
         Assert.True(capturedCaret!.Value.X > inputBox.Right - 10f && capturedCaret.Value.Right <= inputBox.Right + 0.1f,
             $"Expected caret pinned near right edge of inputBox [{inputBox.X:F1}, {inputBox.Right:F1}], got [{capturedCaret.Value.X:F1}, {capturedCaret.Value.Right:F1}].");
         Assert.True(
-            MathF.Abs((capturedCaret.Value.Y + capturedCaret.Value.Height * 0.5f) - (inputBox.Y + inputBox.Height * 0.5f)) <= 0.5f,
+            MathF.Abs((capturedCaret.Value.Y + (capturedCaret.Value.Height * 0.5f)) - (inputBox.Y + (inputBox.Height * 0.5f))) <= 0.5f,
             "Expected caret vertically centered inside 28dp AdmInput.");
 
         // Tapping clear resets value, scroll offset, and restores placeholder cleanly
-        TapPoint(androidHost, pointerId: 12, clearBox.X + clearBox.Width * 0.5f, clearBox.Y + clearBox.Height * 0.5f, startMs: 350);
+        TapPoint(androidHost, pointerId: 12, clearBox.X + (clearBox.Width * 0.5f), clearBox.Y + (clearBox.Height * 0.5f), startMs: 350);
         _ = androidHost.RenderFrame(forceRender: true);
         Assert.Equal(string.Empty, androidHost.App.ImeInputText.Value);
         Assert.Equal(0f, androidHost.Pipeline.GetSingleLineInputScrollX(focusedInput), precision: 2);
@@ -2884,12 +2882,12 @@ public sealed class AntdMobileTests
         // Switch to Controls tab and focus AdmInput
         var controlsTab = FindNodeByText(androidHost.Arena, androidHost.RootNode, "Controls");
         var controlsBox = androidHost.Arena.GetBoxModel(controlsTab).BorderBox;
-        TapPoint(androidHost, pointerId: 20, controlsBox.X + controlsBox.Width * 0.5f, controlsBox.Y + controlsBox.Height * 0.5f, startMs: 100);
+        TapPoint(androidHost, pointerId: 20, controlsBox.X + (controlsBox.Width * 0.5f), controlsBox.Y + (controlsBox.Height * 0.5f), startMs: 100);
         _ = androidHost.RenderFrame(forceRender: true);
 
         var placeholder = FindNodeByText(androidHost.Arena, androidHost.RootNode, "Tap to type (English / 中文拼音)...");
         var placeholderBox = androidHost.Arena.GetBoxModel(placeholder).BorderBox;
-        TapPoint(androidHost, pointerId: 21, placeholderBox.X + 12f, placeholderBox.Y + placeholderBox.Height * 0.5f, startMs: 200);
+        TapPoint(androidHost, pointerId: 21, placeholderBox.X + 12f, placeholderBox.Y + (placeholderBox.Height * 0.5f), startMs: 200);
         _ = androidHost.RenderFrame(forceRender: true);
 
         // Focused: caret is visible, low-power blink delay ~530ms is reported, while NeedsContinuousFrames remains false (no 120Hz drain!)
@@ -2929,5 +2927,158 @@ public sealed class AntdMobileTests
         TapPoint(androidHost, pointerId: 22, 20f, 90f, startMs: 400);
         _ = androidHost.RenderFrame(forceRender: false);
         Assert.Null(androidHost.Session.NextCaretBlinkDelayMs);
+    }
+
+    [Fact]
+    public async Task MobileSystemBars_AutoSamplesEdgeChrome_FlipsIconContrastByLuminance_SupportsGradientCustomAndImmersiveBottom_AcrossAndroidAndIos()
+    {
+        foreach (var platform in new[] { TargetPlatformKind.Android, TargetPlatformKind.IOS })
+        {
+            var initialSafe = platform == TargetPlatformKind.IOS
+                ? new SafeAreaInsets(Top: 59f, Right: 0f, Bottom: 34f, Left: 0f)
+                : new SafeAreaInsets(Top: 56f, Right: 0f, Bottom: 24f, Left: 0f);
+
+            using var showcase = new MobileShowcaseHost(platform, initialSafe, useGpuRenderer: true);
+            showcase.PlatformHost.OnAppLifecycleChanged(MobileAppLifecycleState.Resumed);
+            showcase.PlatformHost.OnSurfaceCreated(
+                platform == TargetPlatformKind.IOS ? 0xA991 : 0xA992,
+                physicalWidth: 1440,
+                physicalHeight: 3200,
+                scaleFactor: 3f);
+
+            var appearanceEvents = new List<ResolvedMobileSystemBars>();
+            showcase.Session.SystemBarsAppearanceChanged += appearanceEvents.Add;
+
+            DisplayList? capturedDl = null;
+            showcase.Pipeline.OverlayPaintHook = dl =>
+            {
+                var snap = new DisplayList();
+                snap.CopyFrom(dl);
+                capturedDl = snap;
+            };
+
+            // 1. Default /home in Light Theme: Auto samples white AdmNavBar (#FFFFFF) & AdmTabBar (#FFFFFF)
+            //    into Top & Bottom SafeArea backdrops (eliminating the #F5F5F5 gray seam) and uses dark OS icons.
+            _ = showcase.RenderFrame(forceRender: true);
+            var homeBars = showcase.Session.ResolvedSystemBars;
+            Assert.Equal(new ColorRgba(255, 255, 255, 255), homeBars.EffectiveTopColor);
+            Assert.Equal(new ColorRgba(255, 255, 255, 255), homeBars.EffectiveBottomColor);
+            Assert.True(homeBars.DrawTopBackdrop);
+            Assert.True(homeBars.DrawBottomBackdrop);
+            Assert.False(homeBars.UseLightStatusBarIcons);
+            Assert.False(homeBars.UseLightNavigationBarIcons);
+
+            // 2. Navigate to /immersive: zero explicit TopColor (Auto) automatically samples Brand Blue #2B7FF7,
+            //    flips status bar icons to White (Light) even in Light Theme, and BottomImmersive removes bottom root padding!
+            var nav = await showcase.Router.NavigateAsync("/immersive");
+            Assert.True(nav.IsSuccess);
+            _ = showcase.RenderFrame(forceRender: true);
+
+            var immBars = showcase.Session.ResolvedSystemBars;
+            Assert.Equal(new ColorRgba(0x2B, 0x7F, 0xF7, 255), immBars.EffectiveTopColor);
+            Assert.True(immBars.DrawTopBackdrop);
+            Assert.True(immBars.UseLightStatusBarIcons);
+            Assert.False(immBars.DrawBottomBackdrop);
+            Assert.Equal(initialSafe.Top, showcase.RootPadding.Top, precision: 2);
+            Assert.Equal(0f, showcase.RootPadding.Bottom, precision: 2);
+
+            // Soft keyboard opening while BottomImmersive=true still lifts root content above the keyboard.
+            showcase.PlatformHost.OnSafeAreaChanged(initialSafe with { KeyboardHeight = 280f });
+            _ = showcase.RenderFrame(forceRender: true);
+            Assert.Equal(280f, showcase.RootPadding.Bottom, precision: 2);
+            if (showcase.PlatformHost.IosHost is { } iosHost)
+            {
+                iosHost.SafeAreaObserver.OnKeyboardWillHide();
+            }
+            else
+            {
+                showcase.PlatformHost.OnSafeAreaChanged(initialSafe);
+            }
+            _ = showcase.RenderFrame(forceRender: true);
+            Assert.Equal(0f, showcase.RootPadding.Bottom, precision: 2);
+
+            // 3. Switch header preset to horizontal gradient ("Auto 渐变") -> emits DrawLinearGradient across Top SafeArea!
+            var gradChip = FindNodeByText(showcase.Arena, showcase.RootNode, "Auto 渐变");
+            Assert.False(gradChip.IsNone);
+            var gradBox = showcase.Arena.GetBoxModel(gradChip).BorderBox;
+            TapPoint(showcase, pointerId: 31, gradBox.X + (gradBox.Width * 0.5f), gradBox.Y + (gradBox.Height * 0.5f), startMs: 500);
+            _ = showcase.RenderFrame(forceRender: true);
+            Assert.True(showcase.Session.ResolvedSystemBars.UseLightStatusBarIcons);
+            Assert.NotNull(capturedDl);
+            var hasTopSafeGradient = false;
+            for (var i = 0; i < capturedDl!.Commands.Count; i++)
+            {
+                var cmd = capturedDl.Commands[i];
+                if (cmd.Kind == DisplayListCommandKind.DrawLinearGradientRRect
+                    && MathF.Abs(cmd.Rect.Y) < 0.5f
+                    && MathF.Abs(cmd.Rect.Height - initialSafe.Top) < 0.5f)
+                {
+                    hasTopSafeGradient = true;
+                    break;
+                }
+            }
+            Assert.True(hasTopSafeGradient, "Expected horizontal gradient header to extend seamlessly into Top SafeArea.");
+
+            // 4. Switch header preset to explicit Custom Purple ("自定义紫" -> #5B21B6)
+            var customChip = FindNodeByText(showcase.Arena, showcase.RootNode, "自定义紫");
+            var customBox = showcase.Arena.GetBoxModel(customChip).BorderBox;
+            TapPoint(showcase, pointerId: 32, customBox.X + (customBox.Width * 0.5f), customBox.Y + (customBox.Height * 0.5f), startMs: 600);
+            _ = showcase.RenderFrame(forceRender: true);
+            Assert.Equal(MobileSystemBarColorMode.Custom, showcase.Session.EffectiveSystemBars.TopMode);
+            Assert.Equal(new ColorRgba(0x5B, 0x21, 0xB6, 255), showcase.Session.ResolvedSystemBars.EffectiveTopColor);
+            Assert.True(showcase.Session.ResolvedSystemBars.UseLightStatusBarIcons);
+
+            // 5. Switch header preset to Auto Light ("Auto 浅白" -> #FFFFFF) -> icons automatically flip back to Dark!
+            var lightChip = FindNodeByText(showcase.Arena, showcase.RootNode, "Auto 浅白");
+            var lightBox = showcase.Arena.GetBoxModel(lightChip).BorderBox;
+            TapPoint(showcase, pointerId: 33, lightBox.X + (lightBox.Width * 0.5f), lightBox.Y + (lightBox.Height * 0.5f), startMs: 700);
+            _ = showcase.RenderFrame(forceRender: true);
+            Assert.Equal(new ColorRgba(255, 255, 255, 255), showcase.Session.ResolvedSystemBars.EffectiveTopColor);
+            Assert.False(showcase.Session.ResolvedSystemBars.UseLightStatusBarIcons);
+
+            // 6. Pop back to /home -> <AdmSystemBars /> unmounts and restores base Auto style & bottom SafeArea padding!
+            Assert.True(showcase.App.NavigateBack());
+            _ = showcase.RenderFrame(forceRender: true);
+            Assert.Equal(MobileSystemBarsStyle.Auto, showcase.Session.EffectiveSystemBars);
+            Assert.Equal(initialSafe.Bottom, showcase.RootPadding.Bottom, precision: 2);
+            Assert.NotEmpty(appearanceEvents);
+        }
+    }
+
+    [Fact]
+    public void MobileSystemBars_ControllerStack_SupportsOutOfOrderRouterTransitionUnmountAndGlobalOptions()
+    {
+        var builder = WowUIMobileApplication.CreateBuilder();
+        var customBase = MobileSystemBarsStyle.Custom(
+            topColor: new ColorRgba(0x0F, 0x17, 0x2A, 255),
+            bottomColor: new ColorRgba(0xF8, 0xFA, 0xFC, 255));
+        builder.ConfigureMobile(m =>
+        {
+            m.Platform = TargetPlatformKind.IOS;
+            m.InitialSafeArea = new SafeAreaInsets(Top: 59f, Right: 0f, Bottom: 34f, Left: 0f);
+            m.SystemBars = customBase;
+        });
+
+        using var app = builder.Build();
+        using var session = app.CreateSession();
+        Assert.Equal(customBase, session.EffectiveSystemBars);
+
+        // Simulate outgoing route override #1 overlapping with incoming route override #2 during 200ms transition
+        var outgoing = MobileSystemBarsStyle.Auto.WithTopColor(new ColorRgba(0x2B, 0x7F, 0xF7, 255));
+        var incoming = MobileSystemBarsStyle.Auto.WithImmersiveBottom();
+        var h1 = session.PushOverride(in outgoing);
+        var h2 = session.PushOverride(in incoming);
+        Assert.Equal(incoming, session.EffectiveSystemBars);
+        Assert.Equal(0f, session.RootPadding.Bottom, precision: 2);
+
+        // Outgoing page #1 unmounts while incoming page #2 remains active
+        session.RemoveOverride(h1);
+        Assert.Equal(incoming, session.EffectiveSystemBars);
+        Assert.Equal(0f, session.RootPadding.Bottom, precision: 2);
+
+        // Incoming page #2 unmounts -> cleanly restores global base style
+        session.RemoveOverride(h2);
+        Assert.Equal(customBase, session.EffectiveSystemBars);
+        Assert.Equal(34f, session.RootPadding.Bottom, precision: 2);
     }
 }

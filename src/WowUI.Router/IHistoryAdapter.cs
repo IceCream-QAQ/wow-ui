@@ -65,7 +65,6 @@ public sealed class InMemoryHistoryAdapter : IHistoryAdapter
 {
     private readonly List<string> _entries;
     private readonly int _maxEntries;
-    private int _index;
     private bool _disposed;
 
     /// <summary>Creates a new in-memory history stack seeded with <paramref name="initialPath"/>.</summary>
@@ -74,24 +73,24 @@ public sealed class InMemoryHistoryAdapter : IHistoryAdapter
         ArgumentOutOfRangeException.ThrowIfLessThan(maxEntries, 1);
         _maxEntries = maxEntries;
         var normalized = RouteLocation.Parse(initialPath).FullPath;
-        _entries = new List<string>(Math.Min(16, maxEntries)) { normalized };
-        _index = 0;
+        _entries = [with(Math.Min(16, maxEntries)), normalized];
+        Index = 0;
     }
 
     /// <inheritdoc />
     public string InitialLocation => _entries[0];
 
     /// <inheritdoc />
-    public int Index => _index;
+    public int Index { get; private set; }
 
     /// <inheritdoc />
     public int Length => _entries.Count;
 
     /// <inheritdoc />
-    public bool CanGoBack => _index > 0;
+    public bool CanGoBack => Index > 0;
 
     /// <inheritdoc />
-    public bool CanGoForward => _index >= 0 && _index < _entries.Count - 1;
+    public bool CanGoForward => Index >= 0 && Index < _entries.Count - 1;
 
     /// <summary>Snapshot of all entries currently in the history stack.</summary>
     public IReadOnlyList<string> Entries => _entries;
@@ -104,9 +103,9 @@ public sealed class InMemoryHistoryAdapter : IHistoryAdapter
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var normalized = RouteLocation.Parse(fullPath).FullPath;
-        if (_index < _entries.Count - 1)
+        if (Index < _entries.Count - 1)
         {
-            _entries.RemoveRange(_index + 1, _entries.Count - (_index + 1));
+            _entries.RemoveRange(Index + 1, _entries.Count - (Index + 1));
         }
 
         _entries.Add(normalized);
@@ -115,7 +114,7 @@ public sealed class InMemoryHistoryAdapter : IHistoryAdapter
             var overflow = _entries.Count - _maxEntries;
             _entries.RemoveRange(0, overflow);
         }
-        _index = _entries.Count - 1;
+        Index = _entries.Count - 1;
     }
 
     /// <inheritdoc />
@@ -126,18 +125,18 @@ public sealed class InMemoryHistoryAdapter : IHistoryAdapter
         if (_entries.Count == 0)
         {
             _entries.Add(normalized);
-            _index = 0;
+            Index = 0;
         }
         else
         {
-            _entries[_index] = normalized;
+            _entries[Index] = normalized;
         }
     }
 
     /// <inheritdoc />
     public bool TryPeekGo(int delta, out string targetFullPath)
     {
-        var next = _index + delta;
+        var next = Index + delta;
         if (delta == 0 || next < 0 || next >= _entries.Count)
         {
             targetFullPath = string.Empty;
@@ -157,7 +156,7 @@ public sealed class InMemoryHistoryAdapter : IHistoryAdapter
             return false;
         }
 
-        _index += delta;
+        Index += delta;
         return true;
     }
 

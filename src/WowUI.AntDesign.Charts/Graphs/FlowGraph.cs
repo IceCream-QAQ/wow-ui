@@ -225,15 +225,15 @@ internal static class LayeredGraphRenderer
                 if (isHorizontal)
                 {
                     var usableW = MathF.Max(1f, plot.Width - cardW);
-                    var cx = plot.Left + cardW * 0.5f + layerFrac * usableW;
-                    var cy = plot.Top + crossFrac * plot.Height;
+                    var cx = plot.Left + (cardW * 0.5f) + (layerFrac * usableW);
+                    var cy = plot.Top + (crossFrac * plot.Height);
                     centers[list[pos]] = (cx, cy);
                 }
                 else
                 {
                     var usableH = MathF.Max(1f, plot.Height - cardH);
-                    var cx = plot.Left + crossFrac * plot.Width;
-                    var cy = plot.Top + cardH * 0.5f + layerFrac * usableH;
+                    var cx = plot.Left + (crossFrac * plot.Width);
+                    var cy = plot.Top + (cardH * 0.5f) + (layerFrac * usableH);
                     centers[list[pos]] = (cx, cy);
                 }
             }
@@ -253,21 +253,21 @@ internal static class LayeredGraphRenderer
             if (isHorizontal)
             {
                 var sign = tc.Cx >= sc.Cx ? 1f : -1f;
-                x0 = sc.Cx + sign * (cardW * 0.5f);
+                x0 = sc.Cx + (sign * (cardW * 0.5f));
                 y0 = sc.Cy;
-                x1 = tc.Cx - sign * (cardW * 0.5f);
+                x1 = tc.Cx - (sign * (cardW * 0.5f));
                 y1 = tc.Cy;
             }
             else
             {
                 var sign = tc.Cy >= sc.Cy ? 1f : -1f;
                 x0 = sc.Cx;
-                y0 = sc.Cy + sign * (cardH * 0.5f);
+                y0 = sc.Cy + (sign * (cardH * 0.5f));
                 x1 = tc.Cx;
-                y1 = tc.Cy - sign * (cardH * 0.5f);
+                y1 = tc.Cy - (sign * (cardH * 0.5f));
             }
 
-            var edgeW = Math.Clamp(1.2f + (float)Math.Log10(Math.Max(1.0, edge.Weight)) * 0.8f, 1.2f, 3.2f);
+            var edgeW = Math.Clamp(1.2f + ((float)Math.Log10(Math.Max(1.0, edge.Weight)) * 0.8f), 1.2f, 3.2f);
             var (line, arrow) = ChartPathBuilder.CreateDirectedArrowLayers(
                 x0,
                 y0,
@@ -286,11 +286,11 @@ internal static class LayeredGraphRenderer
             var midY = (y0 + y1) * 0.5f;
             if (showEdgeLabels && !string.IsNullOrEmpty(edge.Label))
             {
-                var pillW = Math.Clamp(edge.Label.Length * 5.2f + 8f, 20f, 64f);
+                var pillW = Math.Clamp((edge.Label.Length * 5.2f) + 8f, 20f, 64f);
                 var pillH = 12f;
                 context.AddLayer(ChartPathBuilder.CreateRectLayer(
-                    midX - pillW * 0.5f,
-                    midY - pillH * 0.5f,
+                    midX - (pillW * 0.5f),
+                    midY - (pillH * 0.5f),
                     pillW,
                     pillH,
                     vw,
@@ -324,8 +324,8 @@ internal static class LayeredGraphRenderer
         {
             var (node, colorIdx, cat) = visibleNodes[i];
             var (cx, cy) = centers[i];
-            var rx = cx - cardW * 0.5f;
-            var ry = cy - cardH * 0.5f;
+            var rx = cx - (cardW * 0.5f);
+            var ry = cy - (cardH * 0.5f);
             var color = context.Token.GetSeriesColor(colorIdx);
 
             context.AddLayer(ChartPathBuilder.CreateRectLayer(

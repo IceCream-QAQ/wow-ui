@@ -34,11 +34,6 @@ public sealed class BrowserEventBridge
     private NodeArena? _arena;
     private FlexLayoutEngine? _layout;
     private NodeId _root = NodeId.None;
-    private NodeId _hoveredNode = NodeId.None;
-    private NodeId _pressedNode = NodeId.None;
-    private NodeId _focusedNode = NodeId.None;
-    private FocusManager? _focusManager;
-    private DragDropCoordinator? _dragDrop;
 
     /// <summary>Creates a browser event bridge bound to <paramref name="jsHost"/>.</summary>
     public BrowserEventBridge(IBrowserJsHost jsHost)
@@ -48,33 +43,29 @@ public sealed class BrowserEventBridge
     }
 
     /// <summary>Currently hovered node when attached to a <see cref="NodeArena"/>.</summary>
-    public NodeId HoveredNode => _hoveredNode;
+    public NodeId HoveredNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently pressed node when attached to a <see cref="NodeArena"/>.</summary>
-    public NodeId PressedNode => _pressedNode;
+    public NodeId PressedNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently focused keyboard target node (prefers attached <see cref="FocusManager"/> when present).</summary>
-    public NodeId FocusedNode
-    {
-        get
+    public NodeId FocusedNode { get
         {
-            if (_focusManager is not null && !_focusManager.FocusedNode.IsNone)
+            if (FocusManager is not null && !FocusManager.FocusedNode.IsNone)
             {
-                return _focusManager.FocusedNode;
+                return FocusManager.FocusedNode;
             }
-            return !_focusedNode.IsNone && _arena is not null && _arena.IsAlive(_focusedNode) ? _focusedNode : NodeId.None;
+            return !field.IsNone && _arena is not null && _arena.IsAlive(field) ? field : NodeId.None;
         }
-    }
+
+        private set;
+    } = NodeId.None;
 
     /// <summary>Optional <see cref="FocusManager"/> used to synchronize pointer focus and keyboard dispatch.</summary>
-    public FocusManager? FocusManager
-    {
-        get => _focusManager;
-        set => _focusManager = value;
-    }
+    public FocusManager? FocusManager { get; set; }
 
     /// <summary>Explicitly sets the fallback focused node when no <see cref="FocusManager"/> is attached.</summary>
-    public void SetFocusedNode(NodeId node) => _focusedNode = node;
+    public void SetFocusedNode(NodeId node) => FocusedNode = node;
 
     /// <summary>Raised on normalized pointer move/down/up/cancel/leave events.</summary>
     public event Action<BrowserPointerEventKind, int, float, float, int, KeyModifiers>? PointerEventReceived;
@@ -83,7 +74,7 @@ public sealed class BrowserEventBridge
     public event Action<MouseWheelEvent>? WheelEventReceived;
 
     /// <summary>Active drag-and-drop coordinator when a scene is attached.</summary>
-    public DragDropCoordinator? DragDrop => _dragDrop;
+    public DragDropCoordinator? DragDrop { get; private set; }
 
     /// <summary>Raised on normalized keyboard keydown/keyup events.</summary>
     public event Action<BrowserKeyEvent>? KeyEventReceived;
@@ -99,22 +90,22 @@ public sealed class BrowserEventBridge
         _arena = arena;
         _layout = layout;
         _root = root;
-        _hoveredNode = NodeId.None;
-        _pressedNode = NodeId.None;
-        _dragDrop = new DragDropCoordinator(arena, (x, y) => layout.HitTest(arena, root, x, y), root);
+        HoveredNode = NodeId.None;
+        PressedNode = NodeId.None;
+        DragDrop = new DragDropCoordinator(arena, (x, y) => layout.HitTest(arena, root, x, y), root);
     }
 
     /// <summary>Detaches any attached scene.</summary>
     public void DetachScene()
     {
-        _dragDrop?.CancelActiveDrag();
-        _dragDrop = null;
+        DragDrop?.CancelActiveDrag();
+        DragDrop = null;
         _arena = null;
         _layout = null;
         _root = NodeId.None;
-        _hoveredNode = NodeId.None;
-        _pressedNode = NodeId.None;
-        _focusedNode = NodeId.None;
+        HoveredNode = NodeId.None;
+        PressedNode = NodeId.None;
+        FocusedNode = NodeId.None;
     }
 
     /// <summary>Handles a normalized DOM pointer event in logical canvas coordinates.</summary>
@@ -135,7 +126,7 @@ public sealed class BrowserEventBridge
 
         if (kind is BrowserPointerEventKind.Leave or BrowserPointerEventKind.Cancel)
         {
-            _dragDrop?.CancelActiveDrag();
+            DragDrop?.CancelActiveDrag();
             ClearHoverAndPress();
             return;
         }
@@ -144,10 +135,10 @@ public sealed class BrowserEventBridge
         switch (kind)
         {
             case BrowserPointerEventKind.Move:
-                if (_dragDrop is not null && _dragDrop.OnPointerMove(hit, logicalX, logicalY, modifiers))
+                if (DragDrop is not null && DragDrop.OnPointerMove(hit, logicalX, logicalY, modifiers))
                 {
                     StyleResolver.ResolveDirtyTree(_arena, _root);
-                    _jsHost.SetCursor(_dragDrop.CurrentEffect == DragDropEffect.None ? CursorKind.NotAllowed : CursorKind.Move);
+                    _jsHost.SetCursor(DragDrop.CurrentEffect == DragDropEffect.None ? CursorKind.NotAllowed : CursorKind.Move);
                     return;
                 }
                 UpdateHover(hit);
@@ -166,16 +157,16 @@ public sealed class BrowserEventBridge
 
             case BrowserPointerEventKind.Down:
                 UpdateHover(hit);
-                _pressedNode = hit;
+                PressedNode = hit;
                 if (!hit.IsNone && _arena.IsAlive(hit))
                 {
-                    if (_focusManager is not null)
+                    if (FocusManager is not null)
                     {
-                        _ = _focusManager.HandlePointerDown(hit);
+                        _ = FocusManager.HandlePointerDown(hit);
                     }
                     else
                     {
-                        _focusedNode = ResolveFocusableAncestor(_arena, hit);
+                        FocusedNode = ResolveFocusableAncestor(_arena, hit);
                     }
                     _arena.SetStateFlag(hit, ElementStateFlags.Active, true);
                     StyleResolver.ResolveNode(_arena, hit);
@@ -188,15 +179,15 @@ public sealed class BrowserEventBridge
                         Modifiers = modifiers
                     };
                     _ = _arena.DispatchEvent(ev);
-                    _dragDrop?.OnPointerDown(hit, logicalX, logicalY, modifiers);
+                    DragDrop?.OnPointerDown(hit, logicalX, logicalY, modifiers);
                 }
                 break;
 
             case BrowserPointerEventKind.Up:
-                var endedDrag = _dragDrop is not null && _dragDrop.OnPointerUp(hit, logicalX, logicalY, modifiers);
-                if (!_pressedNode.IsNone && _arena.IsAlive(_pressedNode))
+                var endedDrag = DragDrop is not null && DragDrop.OnPointerUp(hit, logicalX, logicalY, modifiers);
+                if (!PressedNode.IsNone && _arena.IsAlive(PressedNode))
                 {
-                    var previousPressed = _pressedNode;
+                    var previousPressed = PressedNode;
                     _arena.SetStateFlag(previousPressed, ElementStateFlags.Active, false);
                     StyleResolver.ResolveNode(_arena, previousPressed);
 
@@ -225,7 +216,7 @@ public sealed class BrowserEventBridge
                     StyleResolver.ResolveDirtyTree(_arena, _root);
                     _jsHost.SetCursor(CursorKind.Default);
                 }
-                _pressedNode = NodeId.None;
+                PressedNode = NodeId.None;
                 break;
         }
     }
@@ -288,13 +279,13 @@ public sealed class BrowserEventBridge
     {
         ArgumentNullException.ThrowIfNull(data);
         var args = new ExternalDragEventArgs(phase, logicalX, logicalY, data, modifiers);
-        if (_dragDrop is not null && _arena is not null && !_root.IsNone && _arena.IsAlive(_root))
+        if (DragDrop is not null && _arena is not null && !_root.IsNone && _arena.IsAlive(_root))
         {
             args.ResultEffect = phase switch
             {
-                ExternalDragPhase.Enter => _dragDrop.HandleExternalDragEnter(logicalX, logicalY, data, modifiers),
-                ExternalDragPhase.Over => _dragDrop.HandleExternalDragOver(logicalX, logicalY, data, modifiers),
-                ExternalDragPhase.Drop => _dragDrop.HandleExternalDrop(logicalX, logicalY, data, modifiers),
+                ExternalDragPhase.Enter => DragDrop.HandleExternalDragEnter(logicalX, logicalY, data, modifiers),
+                ExternalDragPhase.Over => DragDrop.HandleExternalDragOver(logicalX, logicalY, data, modifiers),
+                ExternalDragPhase.Drop => DragDrop.HandleExternalDrop(logicalX, logicalY, data, modifiers),
                 ExternalDragPhase.Leave => HandleBrowserDragLeave(),
                 _ => DragDropEffect.None
             };
@@ -317,7 +308,7 @@ public sealed class BrowserEventBridge
         string? filesJson,
         string? text = null)
     {
-        IReadOnlyList<DroppedFile> files = Array.Empty<DroppedFile>();
+        IReadOnlyList<DroppedFile> files = [];
         if (!string.IsNullOrWhiteSpace(filesJson))
         {
             try
@@ -351,7 +342,7 @@ public sealed class BrowserEventBridge
 
     private DragDropEffect HandleBrowserDragLeave()
     {
-        _dragDrop?.HandleExternalDragLeave();
+        DragDrop?.HandleExternalDragLeave();
         return DragDropEffect.None;
     }
 
@@ -435,21 +426,21 @@ public sealed class BrowserEventBridge
 
     private void UpdateHover(NodeId hit)
     {
-        if (hit == _hoveredNode || _arena is null) return;
+        if (hit == HoveredNode || _arena is null) return;
 
-        if (!_hoveredNode.IsNone && _arena.IsAlive(_hoveredNode))
+        if (!HoveredNode.IsNone && _arena.IsAlive(HoveredNode))
         {
-            _arena.SetStateFlag(_hoveredNode, ElementStateFlags.Hover, false);
-            StyleResolver.ResolveNode(_arena, _hoveredNode);
+            _arena.SetStateFlag(HoveredNode, ElementStateFlags.Hover, false);
+            StyleResolver.ResolveNode(_arena, HoveredNode);
         }
 
-        _hoveredNode = hit;
-        if (!_hoveredNode.IsNone && _arena.IsAlive(_hoveredNode))
+        HoveredNode = hit;
+        if (!HoveredNode.IsNone && _arena.IsAlive(HoveredNode))
         {
-            _arena.SetStateFlag(_hoveredNode, ElementStateFlags.Hover, true);
-            StyleResolver.ResolveNode(_arena, _hoveredNode);
+            _arena.SetStateFlag(HoveredNode, ElementStateFlags.Hover, true);
+            StyleResolver.ResolveNode(_arena, HoveredNode);
 
-            var tag = _arena.GetTag(_hoveredNode);
+            var tag = _arena.GetTag(HoveredNode);
             _jsHost.SetCursor(tag switch
             {
                 ElementTag.Button => CursorKind.Hand,
@@ -467,18 +458,18 @@ public sealed class BrowserEventBridge
     {
         if (_arena is null) return;
 
-        if (!_hoveredNode.IsNone && _arena.IsAlive(_hoveredNode))
+        if (!HoveredNode.IsNone && _arena.IsAlive(HoveredNode))
         {
-            _arena.SetStateFlag(_hoveredNode, ElementStateFlags.Hover, false);
-            StyleResolver.ResolveNode(_arena, _hoveredNode);
+            _arena.SetStateFlag(HoveredNode, ElementStateFlags.Hover, false);
+            StyleResolver.ResolveNode(_arena, HoveredNode);
         }
-        if (!_pressedNode.IsNone && _arena.IsAlive(_pressedNode))
+        if (!PressedNode.IsNone && _arena.IsAlive(PressedNode))
         {
-            _arena.SetStateFlag(_pressedNode, ElementStateFlags.Active, false);
-            StyleResolver.ResolveNode(_arena, _pressedNode);
+            _arena.SetStateFlag(PressedNode, ElementStateFlags.Active, false);
+            StyleResolver.ResolveNode(_arena, PressedNode);
         }
-        _hoveredNode = NodeId.None;
-        _pressedNode = NodeId.None;
+        HoveredNode = NodeId.None;
+        PressedNode = NodeId.None;
         _jsHost.SetCursor(CursorKind.Default);
     }
 }

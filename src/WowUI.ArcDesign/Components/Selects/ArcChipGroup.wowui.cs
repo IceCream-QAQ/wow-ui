@@ -25,8 +25,8 @@ public partial class ArcChipGroup
         get
         {
             var items = Items;
-            if (items is null || items.Count == 0) return Array.Empty<ChipRow>();
-            var selected = new HashSet<string>(SelectedKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
+            if (items is null || items.Count == 0) return [];
+            var selected = new HashSet<string>(SelectedKeys ?? [], StringComparer.Ordinal);
             var rows = new ChipRow[items.Count];
             for (var i = 0; i < items.Count; i++)
             {
@@ -40,12 +40,12 @@ public partial class ArcChipGroup
     public void ToggleKey(string key)
     {
         if (Disabled || string.IsNullOrEmpty(key) || IsItemDisabled(key)) return;
-        var existing = SelectedKeys ?? Array.Empty<string>();
+        var existing = SelectedKeys ?? [];
 
         if (!Multiple)
         {
             var alreadySelected = existing.Count == 1 && string.Equals(existing[0], key, StringComparison.Ordinal);
-            var singleNext = alreadySelected ? Array.Empty<string>() : new[] { key };
+            var singleNext = alreadySelected ? [] : new[] { key };
             SelectedKeys = singleNext;
             OnSelectionChange?.Invoke(singleNext);
             return;
@@ -134,8 +134,8 @@ public partial class ArcChipGroup
     public void ClearSelection()
     {
         if (Disabled) return;
-        SelectedKeys = Array.Empty<string>();
-        OnSelectionChange?.Invoke(Array.Empty<string>());
+        SelectedKeys = [];
+        OnSelectionChange?.Invoke([]);
     }
 
     private Action<RoutedEvent> CreateRemoveHandler(string key) => evt =>

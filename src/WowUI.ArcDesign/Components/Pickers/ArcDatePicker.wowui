@@ -18,7 +18,7 @@
     <div class="arc-date-picker"
          class:arc-date-picker-open={Open}
          class:arc-date-picker-disabled={Disabled}>
-      <button ref={_triggerNode}
+      <button ref={TriggerNode}
               class="arc-date-picker-trigger"
               class:arc-date-picker-sm={Size == ArcControlSize.Small}
               class:arc-date-picker-lg={Size == ArcControlSize.Large}

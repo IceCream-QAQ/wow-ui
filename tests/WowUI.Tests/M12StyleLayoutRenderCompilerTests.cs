@@ -433,7 +433,7 @@ public sealed class M12StyleLayoutRenderCompilerTests
             options: new VirtualListOptions
             {
                 FallbackViewportHeight = 200f,
-                ItemHeightProvider = i => 40f + (i % 3) * 10f
+                ItemHeightProvider = i => 40f + ((i % 3) * 10f)
             },
             scheduler: scheduler);
         vhost.SetItems(backingList);

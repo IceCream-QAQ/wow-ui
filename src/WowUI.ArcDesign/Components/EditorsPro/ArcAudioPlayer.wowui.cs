@@ -25,11 +25,8 @@ public partial class ArcAudioPlayer
     ];
 
     private static readonly double[] PlaybackRates = [0.75d, 1.0d, 1.25d, 1.5d, 2.0d];
-
-    private TimeProvider _timeProvider = TimeProvider.System;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _playbackTimer;
-    private NodeId _waveformNode = NodeId.None;
     private bool _mounted;
     private bool _scrubbing;
     private int _capturedPointerId = -1;
@@ -37,12 +34,12 @@ public partial class ArcAudioPlayer
     /// <summary>Controllable clock driving playback timer ticks (defaults to <see cref="TimeProvider.System"/>).</summary>
     public TimeProvider TimeProvider
     {
-        get => _timeProvider;
-        set => _timeProvider = value ?? TimeProvider.System;
-    }
+        get;
+        set => field = value ?? TimeProvider.System;
+    } = TimeProvider.System;
 
     /// <summary>Mounted GPU vector waveform canvas node.</summary>
-    public NodeId WaveformNode => _waveformNode;
+    public NodeId WaveformNode { get; private set; } = NodeId.None;
 
     /// <summary>Normalized playback progress ratio in <c>[0, 1]</c>.</summary>
     public double ProgressRatio
@@ -126,7 +123,7 @@ public partial class ArcAudioPlayer
             return;
         }
 
-        var next = SafePosition + deltaSeconds * SafeRate;
+        var next = SafePosition + (deltaSeconds * SafeRate);
         var dur = SafeDuration;
         if (dur > 0d && next >= dur)
         {
@@ -175,7 +172,7 @@ public partial class ArcAudioPlayer
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _waveformNode;
+        var pathNode = WaveformNode;
         var scheduler = ReactiveScheduler.Current;
         _mountedScheduler = scheduler;
         _mounted = true;
@@ -243,7 +240,7 @@ public partial class ArcAudioPlayer
             if (_playbackTimer is null)
             {
                 var interval = TimeSpan.FromMilliseconds(100);
-                _playbackTimer = _timeProvider.CreateTimer(
+                _playbackTimer = TimeProvider.CreateTimer(
                     static state =>
                     {
                         var self = (ArcAudioPlayer)state!;
@@ -280,11 +277,11 @@ public partial class ArcAudioPlayer
     private void HandleWaveformPointerDown(RoutedEvent evt)
     {
         if (evt.PointerButton != 0) return;
-        if (MountedArena is { } arena && !_waveformNode.IsNone && arena.IsAlive(_waveformNode))
+        if (MountedArena is { } arena && !WaveformNode.IsNone && arena.IsAlive(WaveformNode))
         {
             _scrubbing = true;
             _capturedPointerId = evt.PointerId;
-            arena.SetPointerCapture(_waveformNode, evt.PointerId);
+            arena.SetPointerCapture(WaveformNode, evt.PointerId);
         }
         SeekFromWaveformPointer(evt);
     }
@@ -299,9 +296,9 @@ public partial class ArcAudioPlayer
 
     private void EndWaveformScrub()
     {
-        if (_capturedPointerId >= 0 && MountedArena is { } arena && !_waveformNode.IsNone && arena.IsAlive(_waveformNode))
+        if (_capturedPointerId >= 0 && MountedArena is { } arena && !WaveformNode.IsNone && arena.IsAlive(WaveformNode))
         {
-            arena.ReleasePointerCapture(_waveformNode, _capturedPointerId);
+            arena.ReleasePointerCapture(WaveformNode, _capturedPointerId);
         }
         _capturedPointerId = -1;
         _scrubbing = false;
@@ -309,7 +306,7 @@ public partial class ArcAudioPlayer
 
     private void SeekFromWaveformPointer(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || _waveformNode.IsNone || !arena.IsAlive(_waveformNode))
+        if (MountedArena is not { } arena || WaveformNode.IsNone || !arena.IsAlive(WaveformNode))
         {
             return;
         }
@@ -317,7 +314,7 @@ public partial class ArcAudioPlayer
         var dur = SafeDuration;
         if (dur <= 0d) return;
 
-        var box = OverlayPositioner.ComputeNodeViewportRect(arena, _waveformNode);
+        var box = OverlayPositioner.ComputeNodeViewportRect(arena, WaveformNode);
         var w = box.Width > 1f ? box.Width : WaveformWidthPx;
         var ratio = Math.Clamp((evt.PointerX - box.X) / w, 0f, 1f);
         Seek(ratio * dur);
@@ -350,7 +347,7 @@ public partial class ArcAudioPlayer
 
     private void SyncWaveformVector(NodeArena arena)
     {
-        if (_waveformNode.IsNone || !arena.IsAlive(_waveformNode))
+        if (WaveformNode.IsNone || !arena.IsAlive(WaveformNode))
         {
             return;
         }
@@ -379,7 +376,7 @@ public partial class ArcAudioPlayer
         {
             var amp = float.IsFinite(peaks[i]) ? Math.Clamp(peaks[i], 0.08f, 1f) : 0.25f;
             var barH = MathF.Max(4f, amp * maxBarH);
-            var bx = i * slot + barOffset;
+            var bx = (i * slot) + barOffset;
             var by = (h - barH) * 0.5f;
             var barCenterRatio = (i + 0.5f) / count;
 
@@ -413,6 +410,6 @@ public partial class ArcAudioPlayer
             layers.Add(ArcEditorsProShared.CreateFillLayer(headBuilder.Build(), w, h, token.AccentStrong));
         }
 
-        VectorPathTable.For(arena).Set(arena, _waveformNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, WaveformNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

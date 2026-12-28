@@ -419,7 +419,7 @@ public static class WowUiCSharpProjection
                     var projLineText = projectedBuffer.GetLineText(projStartLine);
                     var baseCol = Math.Min(Math.Max(0, charOffset), projLineText.Length);
                     var projStart = projectedBuffer.GetLineStartOffset(projStartLine) + baseCol;
-                    var projRemainder = projLineText.Substring(baseCol);
+                    var projRemainder = projLineText[baseCol..];
                     var projLen = projRemainder.Length;
 
                     if (srcText.Length > 0)
@@ -719,12 +719,12 @@ public static class WowUiCSharpProjection
         startLine = startCol = endLine = endCol = charOffset = 0;
         filePath = null;
         // Format: #line (L1, C1) - (L2, C2) offset "path"
-        var rest = trimmed.Substring("#line ".Length).TrimStart();
+        var rest = trimmed["#line ".Length..].TrimStart();
         if (rest.Length == 0 || rest[0] != '(') return false;
 
         var close1 = rest.IndexOf(')');
         if (close1 < 0) return false;
-        if (!TryParseIntPair(rest.Substring(1, close1 - 1), out startLine, out startCol)) return false;
+        if (!TryParseIntPair(rest[1..close1], out startLine, out startCol)) return false;
 
         var open2 = rest.IndexOf('(', close1 + 1);
         if (open2 < 0) return false;
@@ -732,11 +732,11 @@ public static class WowUiCSharpProjection
         if (close2 < 0) return false;
         if (!TryParseIntPair(rest.Substring(open2 + 1, close2 - open2 - 1), out endLine, out endCol)) return false;
 
-        var after = rest.Substring(close2 + 1).TrimStart();
+        var after = rest[(close2 + 1)..].TrimStart();
         var quoteIdx = after.IndexOf('"');
         if (quoteIdx <= 0) return false;
 
-        var offsetText = after.Substring(0, quoteIdx).Trim();
+        var offsetText = after[..quoteIdx].Trim();
         if (!int.TryParse(offsetText, NumberStyles.Integer, CultureInfo.InvariantCulture, out charOffset))
         {
             return false;
@@ -756,15 +756,15 @@ public static class WowUiCSharpProjection
         a = b = 0;
         var comma = inner.IndexOf(',');
         if (comma < 0) return false;
-        return int.TryParse(inner.Substring(0, comma).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out a)
-            && int.TryParse(inner.Substring(comma + 1).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out b);
+        return int.TryParse(inner[..comma].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out a)
+            && int.TryParse(inner[(comma + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out b);
     }
 
     private static bool TryParseSimpleLineDirective(string trimmed, out int lineNumber, out string? filePath)
     {
         lineNumber = 0;
         filePath = null;
-        var rest = trimmed.Substring("#line ".Length).TrimStart();
+        var rest = trimmed["#line ".Length..].TrimStart();
         if (rest.Length == 0 || !char.IsDigit(rest[0])) return false;
 
         var endDigits = 0;

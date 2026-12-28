@@ -16,7 +16,7 @@
     <div class="arc-date-range"
          class:arc-date-range-open={Open}
          class:arc-date-range-disabled={Disabled}>
-      <button ref={_triggerNode}
+      <button ref={TriggerNode}
               class="arc-date-range-trigger"
               class:arc-date-range-sm={Size == ArcControlSize.Small}
               class:arc-date-range-lg={Size == ArcControlSize.Large}

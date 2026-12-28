@@ -22,19 +22,17 @@ public partial class ArcFilterToolbar
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private string _lastSyncedQuery = string.Empty;
-    private NodeId _inputNode = NodeId.None;
-    private IClipboard _clipboard = ArcTablesContentShared.DefaultClipboard;
     private bool _suppressModelSync;
 
     /// <summary>Optional clipboard implementation for copy/cut/paste shortcuts.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTablesContentShared.DefaultClipboard;
-    }
+        get;
+        set => field = value ?? ArcTablesContentShared.DefaultClipboard;
+    } = ArcTablesContentShared.DefaultClipboard;
 
     /// <summary>Underlying search input node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Current search query string.</summary>
     public string CurrentQuery => _localQuery.Value;
@@ -42,7 +40,7 @@ public partial class ArcFilterToolbar
     /// <summary>True while the search input holds focus.</summary>
     public bool IsFocused => _focused.Value;
 
-    internal IReadOnlyList<ArcFilterChip> SafeFilters => ActiveFilters ?? Array.Empty<ArcFilterChip>();
+    internal IReadOnlyList<ArcFilterChip> SafeFilters => ActiveFilters ?? [];
 
     internal bool HasActiveCriteria => !string.IsNullOrEmpty(CurrentQuery) || SafeFilters.Count > 0;
 
@@ -135,9 +133,9 @@ public partial class ArcFilterToolbar
             }
         }, scheduler));
 
-        if (!_inputNode.IsNone)
+        if (!InputNode.IsNone)
         {
-            var inputNode = _inputNode;
+            var inputNode = InputNode;
 
             void OnModelTextChanged()
             {
@@ -233,9 +231,9 @@ public partial class ArcFilterToolbar
     {
         SyncModelFromLocal();
         _focused.Value = true;
-        if (MountedArena is { } arena && !_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (MountedArena is { } arena && !InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            ArcTablesContentShared.SyncTextInputCaret(arena, _inputNode, _editModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
+            ArcTablesContentShared.SyncTextInputCaret(arena, InputNode, _editModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
         }
     }
 
@@ -256,7 +254,7 @@ public partial class ArcFilterToolbar
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }

@@ -50,16 +50,16 @@ public sealed class LayoutFlexboxTests
         Padding = padding ?? EdgeInsets.Zero,
         ConfigureExtra = extra,
         ExpectedBorderBox = expected,
-        Children = children ?? Array.Empty<LayoutFixtureNode>()
-    };
+        Children = children ?? []
+        };
 
     public static TheoryData<LayoutFixtureCase> FlexboxFixtures()
     {
-        var data = new TheoryData<LayoutFixtureCase>();
+        var data = new TheoryData<LayoutFixtureCase>
+        {
+            // ---- 1. flex-wrap ----
 
-        // ---- 1. flex-wrap ----
-
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "Wrap_01_RowMultiLineWithColumnAndRowGap",
             260f, 200f,
             new LayoutFixtureNode
@@ -85,9 +85,8 @@ public sealed class LayoutFlexboxTests
                     Box("D", w: 80, h: 40, expected: Rect(0, 60, 80, 40)),
                     Box("E", w: 80, h: 40, expected: Rect(90, 60, 80, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Wrap_02_RowSingleItemWiderThanContainer_NoInfiniteLoop",
             150f, 200f,
             new LayoutFixtureNode
@@ -106,9 +105,8 @@ public sealed class LayoutFlexboxTests
                     Box("Wide", w: 200, h: 40, shrink: 0f, expected: Rect(0, 0, 200, 40)),
                     Box("Next", w: 80, h: 40, expected: Rect(0, 40, 80, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Wrap_03_RowFlexGrowResolvesIndependentlyPerLine",
             300f, 200f,
             new LayoutFixtureNode
@@ -129,9 +127,8 @@ public sealed class LayoutFlexboxTests
                     Box("B", h: 40, grow: 1f, extra: Ext(s => s.Value.FlexBasis = LayoutLength.Px(120)), expected: Rect(155, 0, 145, 40)),
                     Box("C", h: 40, grow: 1f, extra: Ext(s => s.Value.FlexBasis = LayoutLength.Px(120)), expected: Rect(0, 50, 300, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Wrap_04_WrapReverseRowFlowsBottomToTop",
             200f, 160f,
             new LayoutFixtureNode
@@ -152,9 +149,8 @@ public sealed class LayoutFlexboxTests
                     Box("B", w: 90, h: 40, expected: Rect(100, 120, 90, 40)),
                     Box("C", w: 90, h: 40, expected: Rect(0, 70, 90, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Wrap_05_ColumnWrapsIntoMultipleColumns",
             250f, 120f,
             new LayoutFixtureNode
@@ -175,9 +171,8 @@ public sealed class LayoutFlexboxTests
                     Box("C", w: 60, h: 50, expected: Rect(70, 0, 60, 50)),
                     Box("D", w: 60, h: 50, expected: Rect(70, 60, 60, 50))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Wrap_06_AutoHeightWrappingRowInsideColumn",
             400f, 300f,
             new LayoutFixtureNode
@@ -204,11 +199,11 @@ public sealed class LayoutFlexboxTests
                     },
                     Box("Below", h: 30, expected: Rect(0, 90, 400, 30))
                 ]
-            }));
+            }),
 
-        // ---- 2. flex-shrink ----
+            // ---- 2. flex-shrink ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "Shrink_01_WeightedScaledShrinkByBaseSize",
             300f, 100f,
             new LayoutFixtureNode
@@ -221,9 +216,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 200, h: 50, shrink: 1f, expected: Rect(0, 0, 175, 50)),
                     Box("B", w: 200, h: 50, shrink: 3f, expected: Rect(175, 0, 125, 50))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Shrink_02_ZeroShrinkProtectsItem",
             200f, 100f,
             new LayoutFixtureNode
@@ -236,9 +230,8 @@ public sealed class LayoutFlexboxTests
                     Box("Locked", w: 150, h: 50, shrink: 0f, expected: Rect(0, 0, 150, 50)),
                     Box("Yields", w: 150, h: 50, shrink: 1f, expected: Rect(150, 0, 50, 50))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Shrink_03_MinWidthViolationFreezesAndRedistributesOverflow",
             300f, 100f,
             new LayoutFixtureNode
@@ -251,9 +244,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 200, h: 50, shrink: 1f, expected: Rect(0, 0, 150, 50)),
                     Box("B", w: 200, h: 50, shrink: 3f, extra: Ext(s => s.Value.MinWidth = LayoutLength.Px(150)), expected: Rect(150, 0, 150, 50))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Shrink_04_FractionalShrinkSumLessThanOne",
             200f, 100f,
             new LayoutFixtureNode
@@ -266,9 +258,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 150, h: 40, shrink: 0.25f, expected: Rect(0, 0, 125, 40)),
                     Box("B", w: 150, h: 40, shrink: 0.25f, expected: Rect(125, 0, 125, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Shrink_05_ScaledByDifferentFlexBases",
             300f, 100f,
             new LayoutFixtureNode
@@ -282,11 +273,11 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 100, h: 40, shrink: 1f, expected: Rect(0, 0, 75, 40)),
                     Box("B", w: 300, h: 40, shrink: 1f, expected: Rect(75, 0, 225, 40))
                 ]
-            }));
+            }),
 
-        // ---- 3. flex-basis ----
+            // ---- 3. flex-basis ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "FlexBasis_01_OverridesExplicitMainSize",
             300f, 100f,
             new LayoutFixtureNode
@@ -299,9 +290,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 200, h: 50, extra: Ext(s => s.Value.FlexBasis = LayoutLength.Px(80)), expected: Rect(0, 0, 80, 50)),
                     Box("B", w: 100, h: 50, extra: Ext(s => s.Value.FlexBasis = LayoutLength.Px(120)), expected: Rect(80, 0, 120, 50))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "FlexBasis_02_ZeroBasisSplitsSpaceEvenlyRegardlessOfWidth",
             300f, 100f,
             new LayoutFixtureNode
@@ -314,9 +304,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 100, h: 50, grow: 1f, extra: Ext(s => s.Value.FlexBasis = LayoutLength.Px(0)), expected: Rect(0, 0, 150, 50)),
                     Box("B", w: 50, h: 50, grow: 1f, extra: Ext(s => s.Value.FlexBasis = LayoutLength.Px(0)), expected: Rect(150, 0, 150, 50))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "FlexBasis_03_AutoBasisAddsGrowOntoExplicitWidth",
             300f, 100f,
             new LayoutFixtureNode
@@ -329,9 +318,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 100, h: 50, grow: 1f, expected: Rect(0, 0, 175, 50)),
                     Box("B", w: 50, h: 50, grow: 1f, expected: Rect(175, 0, 125, 50))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "FlexBasis_04_PercentageBasisInRow",
             400f, 100f,
             new LayoutFixtureNode
@@ -344,11 +332,11 @@ public sealed class LayoutFlexboxTests
                     Box("A", h: 50, extra: Ext(s => s.Value.FlexBasis = LayoutLength.Percent(25)), expected: Rect(0, 0, 100, 50)),
                     Box("B", h: 50, extra: Ext(s => s.Value.FlexBasis = LayoutLength.Percent(50)), expected: Rect(100, 0, 200, 50))
                 ]
-            }));
+            }),
 
-        // ---- 4. align-self ----
+            // ---- 4. align-self ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "AlignSelf_01_AllOverridesInRow",
             400f, 100f,
             new LayoutFixtureNode
@@ -364,9 +352,8 @@ public sealed class LayoutFlexboxTests
                     Box("End", w: 80, h: 40, extra: Ext(s => s.Value.AlignSelf = AlignSelf.End), expected: Rect(160, 60, 80, 40)),
                     Box("Stretch", w: 80, extra: Ext(s => s.Value.AlignSelf = AlignSelf.Stretch), expected: Rect(240, 0, 80, 100))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AlignSelf_02_AutoCrossTextItemsDoNotStretchWhenNonStretch",
             300f, 100f,
             new LayoutFixtureNode
@@ -396,9 +383,8 @@ public sealed class LayoutFlexboxTests
                         ExpectedBorderBox = Rect(20, 76, 20, 24)
                     }
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AlignSelf_03_OverridesInColumn",
             200f, 200f,
             new LayoutFixtureNode
@@ -412,11 +398,11 @@ public sealed class LayoutFlexboxTests
                     Box("End", w: 60, h: 40, extra: Ext(s => s.Value.AlignSelf = AlignSelf.End), expected: Rect(140, 40, 60, 40)),
                     Box("Stretch", h: 40, extra: Ext(s => s.Value.AlignSelf = AlignSelf.Stretch), expected: Rect(0, 80, 200, 40))
                 ]
-            }));
+            }),
 
-        // ---- 5. align-content (all 7 modes) ----
+            // ---- 5. align-content (all 7 modes) ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "AlignContent_01_StretchDistributesExtraCrossSpaceToLines",
             200f, 200f,
             new LayoutFixtureNode
@@ -438,9 +424,8 @@ public sealed class LayoutFlexboxTests
                     Box("L1Fixed", w: 100, h: 30, expected: Rect(0, 100, 100, 30)),
                     Box("L1Auto", w: 100, expected: Rect(100, 100, 100, 100))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AlignContent_02_Start",
             200f, 200f,
             new LayoutFixtureNode
@@ -459,9 +444,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 120, h: 30, expected: Rect(0, 0, 120, 30)),
                     Box("B", w: 120, h: 30, expected: Rect(0, 30, 120, 30))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AlignContent_03_Center",
             200f, 200f,
             new LayoutFixtureNode
@@ -480,9 +464,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 120, h: 30, expected: Rect(0, 70, 120, 30)),
                     Box("B", w: 120, h: 30, expected: Rect(0, 100, 120, 30))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AlignContent_04_End",
             200f, 200f,
             new LayoutFixtureNode
@@ -501,9 +484,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 120, h: 30, expected: Rect(0, 140, 120, 30)),
                     Box("B", w: 120, h: 30, expected: Rect(0, 170, 120, 30))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AlignContent_05_SpaceBetween",
             200f, 210f,
             new LayoutFixtureNode
@@ -523,9 +505,8 @@ public sealed class LayoutFlexboxTests
                     Box("B", w: 120, h: 30, expected: Rect(0, 90, 120, 30)),
                     Box("C", w: 120, h: 30, expected: Rect(0, 180, 120, 30))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AlignContent_06_SpaceAround",
             200f, 200f,
             new LayoutFixtureNode
@@ -544,9 +525,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 120, h: 40, expected: Rect(0, 30, 120, 40)),
                     Box("B", w: 120, h: 40, expected: Rect(0, 130, 120, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AlignContent_07_SpaceEvenly",
             200f, 170f,
             new LayoutFixtureNode
@@ -565,11 +545,11 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 120, h: 40, expected: Rect(0, 30, 120, 40)),
                     Box("B", w: 120, h: 40, expected: Rect(0, 100, 120, 40))
                 ]
-            }));
+            }),
 
-        // ---- 6. justify-content (SpaceBetween / SpaceAround / SpaceEvenly) + reverse ----
+            // ---- 6. justify-content (SpaceBetween / SpaceAround / SpaceEvenly) + reverse ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "JustifyContent_01_SpaceBetweenRow",
             400f, 80f,
             new LayoutFixtureNode
@@ -584,9 +564,8 @@ public sealed class LayoutFlexboxTests
                     Box("B", w: 60, h: 40, expected: Rect(170, 0, 60, 40)),
                     Box("C", w: 60, h: 40, expected: Rect(340, 0, 60, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "JustifyContent_02_SpaceAroundRow",
             400f, 80f,
             new LayoutFixtureNode
@@ -600,9 +579,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 100, h: 40, expected: Rect(50, 0, 100, 40)),
                     Box("B", w: 100, h: 40, expected: Rect(250, 0, 100, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "JustifyContent_03_SpaceEvenlyRow",
             400f, 80f,
             new LayoutFixtureNode
@@ -617,9 +595,8 @@ public sealed class LayoutFlexboxTests
                     Box("B", w: 40, h: 40, expected: Rect(180, 0, 40, 40)),
                     Box("C", w: 40, h: 40, expected: Rect(290, 0, 40, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "JustifyContent_04_SpaceBetweenColumnWithGap",
             100f, 300f,
             new LayoutFixtureNode
@@ -634,9 +611,8 @@ public sealed class LayoutFlexboxTests
                     Box("B", w: 50, h: 40, expected: Rect(0, 130, 50, 40)),
                     Box("C", w: 50, h: 40, expected: Rect(0, 260, 50, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "FlexDirection_05_RowReverseAndColumnReverse",
             300f, 200f,
             new LayoutFixtureNode
@@ -680,11 +656,11 @@ public sealed class LayoutFlexboxTests
                         ]
                     }
                 ]
-            }));
+            }),
 
-        // ---- 7. order ----
+            // ---- 7. order ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "Order_01_NegativeZeroPositiveAndStableTies",
             400f, 60f,
             new LayoutFixtureNode
@@ -699,9 +675,8 @@ public sealed class LayoutFlexboxTests
                     Box("C", w: 70, h: 40, extra: Ext(s => s.Value.Order = 0), expected: Rect(60, 0, 70, 40)),
                     Box("D", w: 80, h: 40, extra: Ext(s => s.Value.Order = 0), expected: Rect(130, 0, 80, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Order_02_ReordersBeforeWrapLineBreaking",
             200f, 120f,
             new LayoutFixtureNode
@@ -721,11 +696,11 @@ public sealed class LayoutFlexboxTests
                     Box("Early1", w: 90, h: 40, extra: Ext(s => s.Value.Order = 1), expected: Rect(0, 0, 90, 40)),
                     Box("Early2", w: 90, h: 40, extra: Ext(s => s.Value.Order = 1), expected: Rect(90, 0, 90, 40))
                 ]
-            }));
+            }),
 
-        // ---- 8. min/max width & height ----
+            // ---- 8. min/max width & height ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "MinMax_01_MaxWidthClampsGrowAndRedistributes",
             400f, 80f,
             new LayoutFixtureNode
@@ -738,9 +713,8 @@ public sealed class LayoutFlexboxTests
                     Box("Capped", h: 40, grow: 1f, extra: Ext(s => s.Value.MaxWidth = LayoutLength.Px(100)), expected: Rect(0, 0, 100, 40)),
                     Box("Fluid", h: 40, grow: 1f, expected: Rect(100, 0, 300, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "MinMax_02_MinWidthWithUnclampedAutoFlexBase",
             300f, 120f,
             new LayoutFixtureNode
@@ -774,9 +748,8 @@ public sealed class LayoutFlexboxTests
                         ]
                     }
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "MinMax_03_MinWidthTakesPrecedenceOverMaxWidth",
             300f, 100f,
             new LayoutFixtureNode
@@ -793,9 +766,8 @@ public sealed class LayoutFlexboxTests
                         e.MaxWidth = LayoutLength.Px(100);
                     }, expected: Rect(0, 0, 180, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "MinMax_04_CrossAxisPercentMinAndMaxHeight",
             400f, 200f,
             new LayoutFixtureNode
@@ -809,11 +781,11 @@ public sealed class LayoutFlexboxTests
                     Box("MaxHalf", w: 100, extra: Ext(s => s.Value.MaxHeight = LayoutLength.Percent(50)), expected: Rect(0, 0, 100, 100)),
                     Box("MinForty", w: 100, h: 40, extra: Ext(s => s.Value.MinHeight = LayoutLength.Percent(40)), expected: Rect(100, 0, 100, 80))
                 ]
-            }));
+            }),
 
-        // ---- 9. margin: auto ----
+            // ---- 9. margin: auto ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "AutoMargin_01_CenterBothAxes",
             400f, 200f,
             new LayoutFixtureNode
@@ -825,9 +797,8 @@ public sealed class LayoutFlexboxTests
                 [
                     Box("Centered", w: 100, h: 60, extra: Ext(s => s.Value.AutoMargins = AutoMarginEdges.All), expected: Rect(150, 70, 100, 60))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AutoMargin_02_PushRightNavbarOverridesJustifyContent",
             400f, 60f,
             new LayoutFixtureNode
@@ -843,9 +814,8 @@ public sealed class LayoutFlexboxTests
                     Box("Nav", w: 100, h: 40, expected: Rect(90, 0, 100, 40)),
                     Box("User", w: 60, h: 40, extra: Ext(s => s.Value.AutoMargins = AutoMarginEdges.Left), expected: Rect(340, 0, 60, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AutoMargin_03_MultipleAutoMarginsSplitFreeSpaceEqually",
             400f, 60f,
             new LayoutFixtureNode
@@ -859,9 +829,8 @@ public sealed class LayoutFlexboxTests
                     Box("A", w: 80, h: 40, extra: Ext(s => s.Value.AutoMargins = AutoMarginEdges.Right), expected: Rect(0, 0, 80, 40)),
                     Box("B", w: 80, h: 40, extra: Ext(s => s.Value.AutoMargins = AutoMarginEdges.Horizontal), expected: Rect(240, 0, 80, 40))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "AutoMargin_04_ColumnPushBottomAndCenterHorizontally",
             200f, 300f,
             new LayoutFixtureNode
@@ -873,11 +842,11 @@ public sealed class LayoutFlexboxTests
                     Box("Top", w: 100, h: 40, expected: Rect(0, 0, 100, 40)),
                     Box("Bottom", w: 100, h: 50, extra: Ext(s => s.Value.AutoMargins = AutoMarginEdges.Top | AutoMarginEdges.Horizontal), expected: Rect(50, 250, 100, 50))
                 ]
-            }));
+            }),
 
-        // ---- 10. Percentage dimensions (%) ----
+            // ---- 10. Percentage dimensions (%) ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "Percent_01_WidthAndHeightResolveAgainstContentBox",
             440f, 240f,
             new LayoutFixtureNode
@@ -902,9 +871,8 @@ public sealed class LayoutFlexboxTests
                         e.Height = LayoutLength.Percent(100);
                     }, expected: Rect(120, 20, 300, 200))
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Percent_02_NestedPercentageChainWithPadding",
             400f, 200f,
             new LayoutFixtureNode
@@ -937,9 +905,8 @@ public sealed class LayoutFlexboxTests
                         ]
                     }
                 ]
-            }));
-
-        data.Add(new LayoutFixtureCase(
+            }),
+            new LayoutFixtureCase(
             "Percent_03_IndefiniteAxisFallsBackToIntrinsicAuto",
             400f, 300f,
             new LayoutFixtureNode
@@ -972,11 +939,11 @@ public sealed class LayoutFlexboxTests
                         ]
                     }
                 ]
-            }));
+            }),
 
-        // ---- 11. Combined realistic multi-feature fixture ----
+            // ---- 11. Combined realistic multi-feature fixture ----
 
-        data.Add(new LayoutFixtureCase(
+            new LayoutFixtureCase(
             "Combined_01_ResponsiveTagBarAndShrinkingActionStrip",
             320f, 240f,
             new LayoutFixtureNode
@@ -1034,7 +1001,8 @@ public sealed class LayoutFlexboxTests
                         ]
                     }
                 ]
-            }));
+            })
+        };
 
         return data;
     }

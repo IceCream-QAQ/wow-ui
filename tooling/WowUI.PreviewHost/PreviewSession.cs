@@ -23,7 +23,6 @@ namespace WowUI.PreviewHost;
 /// </summary>
 internal sealed class PreviewSession : IDisposable
 {
-    private readonly string _sessionId;
     private readonly SkiaFontManager _sharedFontManager;
     private readonly ReactiveScheduler _scheduler;
     private readonly OverlayExternalFileResolver _resolver;
@@ -34,14 +33,11 @@ internal sealed class PreviewSession : IDisposable
     private readonly Action<Action> _postToSessionThread;
 
     private readonly PreviewSourceMapper _sourceMapper = new();
-    private readonly Dictionary<string, (string FilePath, WowUiDocument Document)> _childDocCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string FilePath, WowUiDocument Document)> _childDocCache = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Stack<NodeId> _nodeCountStack = new(64);
-    private readonly StyleSheetCache _fallbackStyleCache = new();
     private readonly InMemoryClipboard _clipboard = new();
     private readonly InMemoryFileDialogService _fileDialogs = new();
-    private readonly List<IDisposable> _ambientHandles = new(4);
-
-    private string _filePath = string.Empty;
+    private readonly List<IDisposable> _ambientHandles = [with(4)];
     private string _currentSource = string.Empty;
     private string? _workspaceRoot;
     private PreviewOptions _options = new();
@@ -63,18 +59,18 @@ internal sealed class PreviewSession : IDisposable
     private NodeId _mountedRoot = NodeId.None;
     private PreviewAssemblyLoader.LoadedPreviewBundle? _loadedBundle;
     private WowComponent? _liveComponent;
-    private readonly List<WowComponent> _mountedHybridComponents = new();
-    private readonly List<PreviewExtendedLayoutEvaluator.CompiledSheet> _activeExtendedLayoutSheets = new();
-    private readonly Dictionary<string, string> _userPropOverrides = new(StringComparer.Ordinal);
+    private readonly List<WowComponent> _mountedHybridComponents = [];
+    private readonly List<PreviewExtendedLayoutEvaluator.CompiledSheet> _activeExtendedLayoutSheets = [];
+    private readonly Dictionary<string, string> _userPropOverrides = [with(StringComparer.Ordinal)];
     private Dictionary<string, string>? _liveInitialSignalDefaults;
-    private List<PreviewAssemblyLoader.DiscoveredScenario> _scenarios = new();
+    private List<PreviewAssemblyLoader.DiscoveredScenario> _scenarios = [];
     private string _activeScenarioId = "default";
     private WowUiDocument? _lastDocument;
     private ResolvedStyleSheet? _lastGlobalHotSheet;
 
     private string _activeMode = "static-ast";
     private string _statusMessage = "Ready";
-    private IReadOnlyList<PreviewDiagnostic> _diagnostics = Array.Empty<PreviewDiagnostic>();
+    private IReadOnlyList<PreviewDiagnostic> _diagnostics = [];
     private PreviewSourceLocation? _inspectHighlight;
     private uint _lastInspectNodeId;
     private string _lastEmittedCursor = "default";
@@ -103,7 +99,7 @@ internal sealed class PreviewSession : IDisposable
         Action<PreviewRevealSourceNotification> onRevealSource,
         Action<Action> postToSessionThread)
     {
-        _sessionId = sessionId;
+        SessionId = sessionId;
         _sharedFontManager = sharedFontManager;
         _scheduler = sharedScheduler;
         _scheduler.FrameWorkEnqueued += OnAsyncFrameWorkEnqueued;
@@ -116,11 +112,11 @@ internal sealed class PreviewSession : IDisposable
         _theme = PreviewThemeHelper.ResolveTheme(_options.Theme, _options.PrimaryColor);
     }
 
-    public string SessionId => _sessionId;
-    public string FilePath => _filePath;
+    public string SessionId { get; }
+    public string FilePath { get; private set; } = string.Empty;
     public PreviewFrameNotification? LastFrame { get; private set; }
 
-    private StyleSheetCache ActiveStyleCache => _loadedBundle?.StyleCache ?? _fallbackStyleCache;
+    private StyleSheetCache ActiveStyleCache { get => _loadedBundle?.StyleCache ?? field; } = new();
 
     public PreviewFrameNotification Open(
         string filePath,
@@ -130,22 +126,22 @@ internal sealed class PreviewSession : IDisposable
         bool allowBackgroundBuild = true)
     {
         var nextFullPath = Path.GetFullPath(filePath);
-        if (!string.Equals(_filePath, nextFullPath, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(FilePath, nextFullPath, StringComparison.OrdinalIgnoreCase))
         {
             _userPropOverrides.Clear();
         }
-        _filePath = nextFullPath;
+        FilePath = nextFullPath;
         _workspaceRoot = workspaceRoot;
         _options = SanitizeOptions(options ?? _options);
         _theme = PreviewThemeHelper.ResolveTheme(_options.Theme, _options.PrimaryColor);
         _childDocCache.Clear();
 
-        _currentSource = source ?? (File.Exists(_filePath) ? File.ReadAllText(_filePath) : string.Empty);
-        _projectInfo = PreviewAssemblyLoader.TryFindOwningProject(_filePath);
-        _resolver.ProjectRoot = _projectInfo?.ProjectDirectory ?? _workspaceRoot ?? Path.GetDirectoryName(_filePath);
-        _resolver.SetBuffer(_filePath, _currentSource);
+        _currentSource = source ?? (File.Exists(FilePath) ? File.ReadAllText(FilePath) : string.Empty);
+        _projectInfo = PreviewAssemblyLoader.TryFindOwningProject(FilePath);
+        _resolver.ProjectRoot = _projectInfo?.ProjectDirectory ?? _workspaceRoot ?? Path.GetDirectoryName(FilePath);
+        _resolver.SetBuffer(FilePath, _currentSource);
 
-        var parsedDoc = WowUiParser.Parse(_filePath, _currentSource, _resolver);
+        var parsedDoc = WowUiParser.Parse(FilePath, _currentSource, _resolver);
         _lastDocument = parsedDoc;
 
         if (string.Equals(_options.Mode, "static", StringComparison.OrdinalIgnoreCase))
@@ -170,11 +166,11 @@ internal sealed class PreviewSession : IDisposable
         if (_projectInfo is not null && File.Exists(_projectInfo.OutputAssemblyPath))
         {
             var dllWriteUtc = File.GetLastWriteTimeUtc(_projectInfo.OutputAssemblyPath);
-            var fileWriteUtc = File.Exists(_filePath) ? File.GetLastWriteTimeUtc(_filePath) : DateTime.MinValue;
+            var fileWriteUtc = File.Exists(FilePath) ? File.GetLastWriteTimeUtc(FilePath) : DateTime.MinValue;
             var mountedLive = TryMountLiveFromAssembly(_projectInfo.OutputAssemblyPath, parsedDoc, out var liveError);
             if (mountedLive)
             {
-                if (source is not null && File.Exists(_filePath))
+                if (source is not null && File.Exists(FilePath))
                 {
                     TryApplyUnsavedDiffOnOpen(parsedDoc);
                 }
@@ -189,7 +185,7 @@ internal sealed class PreviewSession : IDisposable
 
             var diag = string.IsNullOrEmpty(liveError)
                 ? Array.Empty<PreviewDiagnostic>()
-                : [new PreviewDiagnostic("PRV001", liveError, "info", _filePath, 1, 1)];
+                : [new PreviewDiagnostic("PRV001", liveError, "info", FilePath, 1, 1)];
             MountStaticAst(parsedDoc, diag, statusMessage: "Static AST fallback (building live assembly...)");
             var fallbackFrame = RenderAndEmitFrame(emitNotification: false);
             if (allowBackgroundBuild)
@@ -230,7 +226,7 @@ internal sealed class PreviewSession : IDisposable
 
         var isMainFile = string.Equals(
             OverlayExternalFileResolver.NormalizeKey(fullPath),
-            OverlayExternalFileResolver.NormalizeKey(_filePath),
+            OverlayExternalFileResolver.NormalizeKey(FilePath),
             StringComparison.OrdinalIgnoreCase);
 
         if (isMainFile)
@@ -242,7 +238,7 @@ internal sealed class PreviewSession : IDisposable
             _currentSource = source;
         }
 
-        var nextDoc = WowUiParser.Parse(_filePath, _currentSource, _resolver);
+        var nextDoc = WowUiParser.Parse(FilePath, _currentSource, _resolver);
 
         if (string.Equals(_options.Mode, "static", StringComparison.OrdinalIgnoreCase))
         {
@@ -365,16 +361,16 @@ internal sealed class PreviewSession : IDisposable
         {
             var nextCursor = sanitized.InspectEnabled ? "crosshair" : (_input?.Cursor ?? "default");
             _lastEmittedCursor = nextCursor;
-            _onInspectHighlight(new PreviewInspectHighlightNotification(_sessionId, _filePath, nextCursor, _inspectHighlight));
+            _onInspectHighlight(new PreviewInspectHighlightNotification(SessionId, FilePath, nextCursor, _inspectHighlight));
             LastFrame = LastFrame with { Cursor = nextCursor, InspectHighlight = _inspectHighlight };
             return LastFrame;
         }
 
         _theme = PreviewThemeHelper.ResolveTheme(_options.Theme, _options.PrimaryColor);
 
-        if (modeChanged && !string.IsNullOrEmpty(_filePath))
+        if (modeChanged && !string.IsNullOrEmpty(FilePath))
         {
-            return Open(_filePath, _currentSource, _workspaceRoot, _options, allowBackgroundBuild: true);
+            return Open(FilePath, _currentSource, _workspaceRoot, _options, allowBackgroundBuild: true);
         }
 
         if (scenarioChanged && _loadedBundle is not null && _lastDocument is not null && _scenarios.Count > 0)
@@ -401,7 +397,7 @@ internal sealed class PreviewSession : IDisposable
                 }
                 MountStaticAst(
                     _lastDocument,
-                    string.IsNullOrEmpty(err) ? null : [new PreviewDiagnostic("PRV002", err, "warning", _filePath, 1, 1)],
+                    string.IsNullOrEmpty(err) ? null : [new PreviewDiagnostic("PRV002", err, "warning", FilePath, 1, 1)],
                     "Static AST fallback");
                 return RenderAndEmitFrame(emitNotification: false);
             }
@@ -436,7 +432,7 @@ internal sealed class PreviewSession : IDisposable
                 _lastInspectNodeId = 0;
                 if (_options.VectorInspectOverlay)
                 {
-                    _onInspectHighlight(new PreviewInspectHighlightNotification(_sessionId, _filePath, "crosshair", null));
+                    _onInspectHighlight(new PreviewInspectHighlightNotification(SessionId, FilePath, "crosshair", null));
                     return null;
                 }
                 return RenderAndEmitFrame(emitNotification: true);
@@ -452,11 +448,11 @@ internal sealed class PreviewSession : IDisposable
                 }
                 _lastInspectNodeId = nextNodeId;
                 _inspectHighlight = nextNodeId != 0
-                    ? _sourceMapper.ResolveNodeSource(_arena, hit, _filePath)
+                    ? _sourceMapper.ResolveNodeSource(_arena, hit, FilePath)
                     : null;
                 if (_options.VectorInspectOverlay)
                 {
-                    _onInspectHighlight(new PreviewInspectHighlightNotification(_sessionId, _filePath, "crosshair", _inspectHighlight));
+                    _onInspectHighlight(new PreviewInspectHighlightNotification(SessionId, FilePath, "crosshair", _inspectHighlight));
                     return null;
                 }
                 return RenderAndEmitFrame(emitNotification: true);
@@ -470,17 +466,17 @@ internal sealed class PreviewSession : IDisposable
                 _lastInspectNodeId = nextNodeId;
                 if (nextNodeId != 0)
                 {
-                    _inspectHighlight = _sourceMapper.ResolveNodeSource(_arena, hit, _filePath);
+                    _inspectHighlight = _sourceMapper.ResolveNodeSource(_arena, hit, FilePath);
                     if (_inspectHighlight is not null)
                     {
-                        _onRevealSource(new PreviewRevealSourceNotification(_sessionId, _inspectHighlight));
+                        _onRevealSource(new PreviewRevealSourceNotification(SessionId, _inspectHighlight));
                     }
                 }
                 if (_options.VectorInspectOverlay)
                 {
                     if (changed)
                     {
-                        _onInspectHighlight(new PreviewInspectHighlightNotification(_sessionId, _filePath, "crosshair", _inspectHighlight));
+                        _onInspectHighlight(new PreviewInspectHighlightNotification(SessionId, FilePath, "crosshair", _inspectHighlight));
                     }
                     return null;
                 }
@@ -536,7 +532,7 @@ internal sealed class PreviewSession : IDisposable
             var frame = RenderAndEmitFrame(emitNotification: false);
             if (hadPrev && _lastEncodedPixelHash == prevHash)
             {
-                _onInspectHighlight(new PreviewInspectHighlightNotification(_sessionId, _filePath, frame.Cursor, _inspectHighlight));
+                _onInspectHighlight(new PreviewInspectHighlightNotification(SessionId, FilePath, frame.Cursor, _inspectHighlight));
                 return null;
             }
             _onFrame(frame);
@@ -575,16 +571,16 @@ internal sealed class PreviewSession : IDisposable
             return new PreviewInspectResult(Hit: false);
         }
 
-        var loc = _sourceMapper.ResolveNodeSource(_arena, hit, _filePath);
+        var loc = _sourceMapper.ResolveNodeSource(_arena, hit, FilePath);
         _inspectHighlight = loc;
         if (reveal && loc is not null)
         {
-            _onRevealSource(new PreviewRevealSourceNotification(_sessionId, loc));
+            _onRevealSource(new PreviewRevealSourceNotification(SessionId, loc));
         }
 
         if (_options.VectorInspectOverlay)
         {
-            _onInspectHighlight(new PreviewInspectHighlightNotification(_sessionId, _filePath, "crosshair", _inspectHighlight));
+            _onInspectHighlight(new PreviewInspectHighlightNotification(SessionId, FilePath, "crosshair", _inspectHighlight));
         }
         else
         {
@@ -603,7 +599,7 @@ internal sealed class PreviewSession : IDisposable
         _inspectHighlight = _sourceMapper.FindNodeForSourceLine(_arena, _hostRoot, filePath, line);
         if (_options.VectorInspectOverlay && LastFrame is not null)
         {
-            _onInspectHighlight(new PreviewInspectHighlightNotification(_sessionId, _filePath, LastFrame.Cursor, _inspectHighlight));
+            _onInspectHighlight(new PreviewInspectHighlightNotification(SessionId, FilePath, LastFrame.Cursor, _inspectHighlight));
             LastFrame = LastFrame with { InspectHighlight = _inspectHighlight };
             return LastFrame;
         }
@@ -696,13 +692,13 @@ internal sealed class PreviewSession : IDisposable
     public async Task<PreviewFrameNotification> RebuildAndRenderAsync(CancellationToken ct)
     {
         _onStatus(new PreviewStatusNotification(
-            _sessionId,
-            _filePath,
+            SessionId,
+            FilePath,
             "building",
             _projectInfo is not null ? $"Hot-compiling {_projectInfo.AssemblyName}..." : "Hot-compiling standalone component..."));
 
         // 1. Try fast sub-100ms in-process Roslyn incremental compilation first (works for both .csproj and standalone files!)
-        var hotResult = await Task.Run(() => PreviewRoslynHotCompiler.Compile(_filePath, _projectInfo, _resolver, ct), ct).ConfigureAwait(false);
+        var hotResult = await Task.Run(() => PreviewRoslynHotCompiler.Compile(FilePath, _projectInfo, _resolver, ct), ct).ConfigureAwait(false);
         if (hotResult.Succeeded && hotResult.PeBytes is { Length: > 0 })
         {
             var hotTcs = new TaskCompletionSource<PreviewFrameNotification?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -710,7 +706,7 @@ internal sealed class PreviewSession : IDisposable
             {
                 try
                 {
-                    var doc = _lastDocument ?? WowUiParser.Parse(_filePath, _currentSource, _resolver);
+                    var doc = _lastDocument ?? WowUiParser.Parse(FilePath, _currentSource, _resolver);
                     var sigSnapshot = PreviewPropsInspector.CaptureMutatedSignals(_liveComponent, _liveInitialSignalDefaults);
                     var bundle = PreviewAssemblyLoader.LoadInMemoryBundle(
                         hotResult.PeBytes,
@@ -721,7 +717,7 @@ internal sealed class PreviewSession : IDisposable
                     {
                         _diagnostics = hotResult.Diagnostics;
                         _statusMessage = $"Live (Roslyn hot-compile {hotResult.ElapsedMs:0} ms)";
-                        _onStatus(new PreviewStatusNotification(_sessionId, _filePath, "ready", _statusMessage));
+                        _onStatus(new PreviewStatusNotification(SessionId, FilePath, "ready", _statusMessage));
                         hotTcs.TrySetResult(RenderAndEmitFrame(emitNotification: false));
                         return;
                     }
@@ -746,7 +742,7 @@ internal sealed class PreviewSession : IDisposable
             var tcsStandalone = new TaskCompletionSource<PreviewFrameNotification>(TaskCreationOptions.RunContinuationsAsynchronously);
             _postToSessionThread(() =>
             {
-                var doc = _lastDocument ?? WowUiParser.Parse(_filePath, _currentSource, _resolver);
+                var doc = _lastDocument ?? WowUiParser.Parse(FilePath, _currentSource, _resolver);
                 MountStaticAst(doc, extraDiagnostics: hotResult.Diagnostics, statusMessage: "Static AST fallback");
                 tcsStandalone.TrySetResult(RenderAndEmitFrame(emitNotification: false));
             });
@@ -754,7 +750,7 @@ internal sealed class PreviewSession : IDisposable
         }
 
         // 2. Fallback to external `dotnet build` if project relies on custom MSBuild targets/generators
-        _onStatus(new PreviewStatusNotification(_sessionId, _filePath, "building", $"Building {_projectInfo.AssemblyName}..."));
+        _onStatus(new PreviewStatusNotification(SessionId, FilePath, "building", $"Building {_projectInfo.AssemblyName}..."));
         var build = await PreviewAssemblyLoader.BuildProjectAsync(_projectInfo, ct).ConfigureAwait(false);
 
         var tcs = new TaskCompletionSource<PreviewFrameNotification>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -781,7 +777,7 @@ internal sealed class PreviewSession : IDisposable
         _buildCts = cts;
         var project = _projectInfo;
 
-        _onStatus(new PreviewStatusNotification(_sessionId, _filePath, "building", $"Building {project.AssemblyName}..."));
+        _onStatus(new PreviewStatusNotification(SessionId, FilePath, "building", $"Building {project.AssemblyName}..."));
 
         _ = Task.Run(async () =>
         {
@@ -806,8 +802,8 @@ internal sealed class PreviewSession : IDisposable
                 _postToSessionThread(() =>
                 {
                     if (_disposed) return;
-                    _diagnostics = [new PreviewDiagnostic("BUILD", ex.Message, "error", _filePath, 1, 1)];
-                    _onStatus(new PreviewStatusNotification(_sessionId, _filePath, "fallback", $"Build error: {ex.Message}"));
+                    _diagnostics = [new PreviewDiagnostic("BUILD", ex.Message, "error", FilePath, 1, 1)];
+                    _onStatus(new PreviewStatusNotification(SessionId, FilePath, "fallback", $"Build error: {ex.Message}"));
                     RenderAndEmitFrame(emitNotification: true);
                 });
             }
@@ -816,29 +812,29 @@ internal sealed class PreviewSession : IDisposable
 
     private PreviewFrameNotification ApplyBuildResult(PreviewAssemblyLoader.BuildResult build, bool emitNotification)
     {
-        var doc = _lastDocument ?? WowUiParser.Parse(_filePath, _currentSource, _resolver);
+        var doc = _lastDocument ?? WowUiParser.Parse(FilePath, _currentSource, _resolver);
         if (build.Succeeded && !string.IsNullOrEmpty(build.OutputAssemblyPath))
         {
             if (TryMountLiveFromAssembly(build.OutputAssemblyPath!, doc, out var err))
             {
                 _diagnostics = build.Diagnostics;
                 _statusMessage = $"Live ({build.Summary})";
-                _onStatus(new PreviewStatusNotification(_sessionId, _filePath, "ready", _statusMessage));
+                _onStatus(new PreviewStatusNotification(SessionId, FilePath, "ready", _statusMessage));
                 return RenderAndEmitFrame(emitNotification);
             }
 
             var combined = new List<PreviewDiagnostic>(build.Diagnostics);
             if (!string.IsNullOrEmpty(err))
             {
-                combined.Add(new PreviewDiagnostic("PRV001", err, "warning", _filePath, 1, 1));
+                combined.Add(new PreviewDiagnostic("PRV001", err, "warning", FilePath, 1, 1));
             }
             MountStaticAst(doc, combined, "Static AST fallback (live instantiation unavailable)");
-            _onStatus(new PreviewStatusNotification(_sessionId, _filePath, "fallback", _statusMessage));
+            _onStatus(new PreviewStatusNotification(SessionId, FilePath, "fallback", _statusMessage));
             return RenderAndEmitFrame(emitNotification);
         }
 
         MountStaticAst(doc, build.Diagnostics, $"Static AST fallback — {build.Summary}");
-        _onStatus(new PreviewStatusNotification(_sessionId, _filePath, "fallback", _statusMessage));
+        _onStatus(new PreviewStatusNotification(SessionId, FilePath, "fallback", _statusMessage));
         return RenderAndEmitFrame(emitNotification);
     }
 
@@ -847,7 +843,7 @@ internal sealed class PreviewSession : IDisposable
         IReadOnlyDictionary<string, (string CurrentValue, string? PreviousInitialDefault)>? preservedSignals,
         out IReadOnlyList<PreviewDiagnostic>? diagnostics)
     {
-        var hot = PreviewRoslynHotCompiler.Compile(_filePath, _projectInfo, _resolver);
+        var hot = PreviewRoslynHotCompiler.Compile(FilePath, _projectInfo, _resolver);
         diagnostics = hot.Diagnostics;
         if (!hot.Succeeded || hot.PeBytes is not { Length: > 0 })
         {
@@ -864,7 +860,7 @@ internal sealed class PreviewSession : IDisposable
             bundle.Dispose();
             if (!string.IsNullOrEmpty(mountErr))
             {
-                diagnostics = [.. hot.Diagnostics, new PreviewDiagnostic("PRV001", mountErr, "warning", _filePath, 1, 1)];
+                diagnostics = [.. hot.Diagnostics, new PreviewDiagnostic("PRV001", mountErr, "warning", FilePath, 1, 1)];
             }
             return false;
         }
@@ -904,7 +900,7 @@ internal sealed class PreviewSession : IDisposable
         error = null;
         try
         {
-            var componentType = PreviewAssemblyLoader.ResolveComponentType(nextBundle, doc, _filePath);
+            var componentType = PreviewAssemblyLoader.ResolveComponentType(nextBundle, doc, FilePath);
             if (componentType is null)
             {
                 error = $"Type '{doc.Namespace}.{doc.ComponentName}' not found in '{Path.GetFileName(nextBundle.AssemblyPath)}'.";
@@ -1041,7 +1037,7 @@ internal sealed class PreviewSession : IDisposable
             }
 
             _sourceMapper.Clear();
-            _sourceMapper.IndexLiveComponentTree(instance, _filePath, doc, ResolveChildComponentSource);
+            _sourceMapper.IndexLiveComponentTree(instance, FilePath, doc, ResolveChildComponentSource);
 
             _activeMode = "live";
             _statusMessage = $"Live — {StripArity(instance.GetType().Name)}";
@@ -1361,7 +1357,7 @@ internal sealed class PreviewSession : IDisposable
         var staticResult = StaticAstPreviewRenderer.Render(
             _arena!,
             _hostRoot,
-            _filePath,
+            FilePath,
             _currentSource,
             in _theme,
             _resolver,
@@ -1432,10 +1428,10 @@ internal sealed class PreviewSession : IDisposable
     {
         try
         {
-            var diskSource = File.ReadAllText(_filePath);
+            var diskSource = File.ReadAllText(FilePath);
             if (string.Equals(diskSource, _currentSource, StringComparison.Ordinal)) return;
 
-            var diskDoc = WowUiParser.Parse(_filePath, diskSource, _resolver);
+            var diskDoc = WowUiParser.Parse(FilePath, diskSource, _resolver);
             var cls = HotReloadStyleEvaluator.ClassifyChange(diskDoc, liveBufferDoc);
             if (cls == WowUiChangeClassification.StyleOnly)
             {
@@ -1466,7 +1462,7 @@ internal sealed class PreviewSession : IDisposable
         if (!eval.Succeeded || eval.StyleSheet is null)
         {
             _diagnostics = eval.Diagnostics
-                .Select(d => new PreviewDiagnostic(d.Code, d.Message, "error", d.FilePath ?? _filePath, Math.Max(1, d.Line), Math.Max(1, d.Column)))
+                .Select(d => new PreviewDiagnostic(d.Code, d.Message, "error", d.FilePath ?? FilePath, Math.Max(1, d.Line), Math.Max(1, d.Column)))
                 .ToArray();
             _statusMessage = "Style error — keeping last valid styles";
             return true;
@@ -1492,7 +1488,7 @@ internal sealed class PreviewSession : IDisposable
 
         _activeMode = "hot-patched";
         _statusMessage = $"Hot-patched styles ({eval.ElapsedMs:0.0} ms, state preserved)";
-        _diagnostics = Array.Empty<PreviewDiagnostic>();
+        _diagnostics = [];
         _pipeline?.RequestFrame();
         return true;
     }
@@ -1602,7 +1598,7 @@ internal sealed class PreviewSession : IDisposable
         _diagnostics = ExtractParseDiagnostics(nextDoc);
         if (_liveComponent is not null)
         {
-            _sourceMapper.IndexLiveComponentTree(_liveComponent, _filePath, nextDoc, ResolveChildComponentSource);
+            _sourceMapper.IndexLiveComponentTree(_liveComponent, FilePath, nextDoc, ResolveChildComponentSource);
         }
         _pipeline?.RequestFrame();
         return true;
@@ -1664,7 +1660,7 @@ internal sealed class PreviewSession : IDisposable
                 }
                 else if (pa.Name.StartsWith("data-", StringComparison.OrdinalIgnoreCase))
                 {
-                    (changedDataAttrs ??= new List<(string, string)>()).Add((na.Name, na.Value));
+                    (changedDataAttrs ??= []).Add((na.Name, na.Value));
                 }
                 else
                 {
@@ -1957,7 +1953,7 @@ internal sealed class PreviewSession : IDisposable
         }
         else
         {
-            var pngBytes = _backend.EncodeSnapshotPngBytes() ?? Array.Empty<byte>();
+            var pngBytes = _backend.EncodeSnapshotPngBytes() ?? [];
             base64 = Convert.ToBase64String(pngBytes);
             _hasLastEncodedFrame = true;
             _lastEncodedPixelHash = pixelHash;
@@ -1978,8 +1974,8 @@ internal sealed class PreviewSession : IDisposable
         var props = PreviewPropsInspector.CollectProps(_liveComponent, _lastDocument, _resolver, _userPropOverrides);
 
         var notification = new PreviewFrameNotification(
-            SessionId: _sessionId,
-            FilePath: _filePath,
+            SessionId: SessionId,
+            FilePath: FilePath,
             FrameSequence: seq,
             Mode: _activeMode,
             StatusMessage: _statusMessage,
@@ -1991,7 +1987,7 @@ internal sealed class PreviewSession : IDisposable
             Scale: scale,
             RenderMs: Math.Round(sw.Elapsed.TotalMilliseconds, 2),
             NodeCount: nodeCount,
-            ComponentName: _lastDocument?.ComponentName ?? Path.GetFileNameWithoutExtension(_filePath),
+            ComponentName: _lastDocument?.ComponentName ?? Path.GetFileNameWithoutExtension(FilePath),
             Cursor: cursor,
             Theme: PreviewThemeHelper.NormalizeThemeName(_options.Theme),
             PrimaryColor: _options.PrimaryColor,
@@ -2324,7 +2320,7 @@ internal sealed class PreviewSession : IDisposable
             return cached;
         }
 
-        var searchRoot = _projectInfo?.ProjectDirectory ?? _workspaceRoot ?? Path.GetDirectoryName(_filePath);
+        var searchRoot = _projectInfo?.ProjectDirectory ?? _workspaceRoot ?? Path.GetDirectoryName(FilePath);
         var simpleName = StripArity(componentType.Name);
         var index = _resolver.GetProjectWowUiIndex(searchRoot);
         if (index.TryGetValue(simpleName, out var foundPath) &&
@@ -2353,7 +2349,7 @@ internal sealed class PreviewSession : IDisposable
 
     private PreviewDiagnostic[] ExtractParseDiagnostics(WowUiDocument doc)
     {
-        if (doc.Diagnostics.Count == 0) return Array.Empty<PreviewDiagnostic>();
+        if (doc.Diagnostics.Count == 0) return [];
         var list = new PreviewDiagnostic[doc.Diagnostics.Count];
         for (var i = 0; i < doc.Diagnostics.Count; i++)
         {
@@ -2367,7 +2363,7 @@ internal sealed class PreviewSession : IDisposable
                     WowDiagnosticSeverity.Warning => "warning",
                     _ => "info"
                 },
-                string.IsNullOrEmpty(d.FilePath) ? _filePath : d.FilePath,
+                string.IsNullOrEmpty(d.FilePath) ? FilePath : d.FilePath,
                 Math.Max(1, d.Line),
                 Math.Max(1, d.Column));
         }

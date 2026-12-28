@@ -298,9 +298,9 @@ public sealed class AntdChartsTests
     [Fact]
     public void AllTwentyEightStatisticalPlotFamilies_ProduceValidVectorGeometryHitRegionsAndZeroLeakUnmount()
     {
-        var verifiedTypes = new HashSet<Type>();
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+        var verifiedTypes = new HashSet<Type>
+        {
+            VerifyChartLifecycle(
             "LineChart",
             static () => new LineChart
             {
@@ -309,18 +309,16 @@ public sealed class AntdChartsTests
                 ShowPoints = true,
                 Data = SampleMultiSeriesData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "ColumnChart",
             static () => new ColumnChart
             {
                 Title = "Quarterly Columns",
                 Data = SampleMultiSeriesData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "BarChart",
             static () => new BarChart
             {
@@ -328,9 +326,8 @@ public sealed class AntdChartsTests
                 IsStack = true,
                 Data = SampleMultiSeriesData
             },
-            minExpectedLayers: 9));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 9),
+            VerifyChartLifecycle(
             "AreaChart",
             static () => new AreaChart
             {
@@ -340,9 +337,8 @@ public sealed class AntdChartsTests
                 ShowPoints = true,
                 Data = SampleMultiSeriesData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "PieChart",
             static () => new PieChart
             {
@@ -350,9 +346,8 @@ public sealed class AntdChartsTests
                 InnerRadius = 0.45f,
                 Data = SampleCategoryData
             },
-            minExpectedLayers: 4));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 4),
+            VerifyChartLifecycle(
             "DualAxesChart",
             static () => new DualAxesChart
             {
@@ -362,9 +357,8 @@ public sealed class AntdChartsTests
                 LeftData = SampleCategoryData,
                 RightData = SampleSecondaryData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "ScatterChart",
             static () => new ScatterChart
             {
@@ -372,36 +366,32 @@ public sealed class AntdChartsTests
                 ShowQuadrantLines = true,
                 Data = SampleScatterData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "WordCloudChart",
             static () => new WordCloudChart
             {
                 Title = "Word Cloud",
                 Data = SampleWordData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "FunnelChart",
             static () => new FunnelChart
             {
                 Title = "Conversion Funnel",
                 Data = SampleFunnelData
             },
-            minExpectedLayers: 4));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 4),
+            VerifyChartLifecycle(
             "HeatmapChart",
             static () => new HeatmapChart
             {
                 Title = "Weekly Heatmap",
                 Data = SampleHeatmapData
             },
-            minExpectedLayers: 9));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 9),
+            VerifyChartLifecycle(
             "HistogramChart",
             static () => new HistogramChart
             {
@@ -414,9 +404,8 @@ public sealed class AntdChartsTests
                 var hist = Assert.IsType<HistogramChart>(chart);
                 Assert.NotEmpty(hist.Bins);
                 Assert.True(hist.Bins.Count >= 5, "Freedman-Diaconis binning should produce at least 5 bins.");
-            }));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            }),
+            VerifyChartLifecycle(
             "LiquidChart",
             static () => new LiquidChart
             {
@@ -424,9 +413,8 @@ public sealed class AntdChartsTests
                 Percent = 0.64,
                 WavePhase = 0.5f
             },
-            minExpectedLayers: 4));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 4),
+            VerifyChartLifecycle(
             "BidirectionalBarChart",
             static () => new BidirectionalBarChart
             {
@@ -435,36 +423,32 @@ public sealed class AntdChartsTests
                 RightLabel = "Export",
                 Data = SampleBidirectionalData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "BoxChart",
             static () => new BoxChart
             {
                 Title = "Quartile Latency",
                 Data = SampleBoxData
             },
-            minExpectedLayers: 14));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 14),
+            VerifyChartLifecycle(
             "BulletChart",
             static () => new BulletChart
             {
                 Title = "KPI Bullets",
                 Data = SampleBulletData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "CirclePackingChart",
             static () => new CirclePackingChart
             {
                 Title = "Circle Packing",
                 Root = SampleHierarchyRoot
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "GaugeChart",
             static () => new GaugeChart
             {
@@ -472,118 +456,107 @@ public sealed class AntdChartsTests
                 Percent = 0.72,
                 RangeStops = SampleGaugeStops
             },
-            minExpectedLayers: 6));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 6),
+            VerifyChartLifecycle(
             "RadarChart",
             static () => new RadarChart
             {
                 Title = "Capability Radar",
                 Data = SampleRadarData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "RoseChart",
             static () => new RoseChart
             {
                 Title = "Nightingale Rose",
                 Data = SampleCategoryData
             },
-            minExpectedLayers: 7));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 7),
+            VerifyChartLifecycle(
             "SankeyChart",
             static () => new SankeyChart
             {
                 Title = "Conversion Sankey",
                 Links = SampleSankeyLinks
             },
-            minExpectedLayers: 9));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 9),
+            VerifyChartLifecycle(
             "StockChart",
             static () => new StockChart
             {
                 Title = "OHLC Stock",
                 Data = SampleStockData
             },
-            minExpectedLayers: 10));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 10),
+            VerifyChartLifecycle(
             "SunburstChart",
             static () => new SunburstChart
             {
                 Title = "Architecture Sunburst",
                 Root = SampleHierarchyRoot
             },
-            minExpectedLayers: 9));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 9),
+            VerifyChartLifecycle(
             "TreemapChart",
             static () => new TreemapChart
             {
                 Title = "Architecture Treemap",
                 Root = SampleHierarchyRoot
             },
-            minExpectedLayers: 6));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 6),
+            VerifyChartLifecycle(
             "VennChart",
             static () => new VennChart
             {
                 Title = "Platform Overlap",
                 Sets = SampleVennSets
             },
-            minExpectedLayers: 6));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 6),
+            VerifyChartLifecycle(
             "TinyLineChart",
             static () => new TinyLineChart
             {
                 Data = SampleTinySeries,
                 Smooth = true
             },
-            minExpectedLayers: 1));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 1),
+            VerifyChartLifecycle(
             "TinyAreaChart",
             static () => new TinyAreaChart
             {
                 Data = SampleTinySeries,
                 Smooth = true
             },
-            minExpectedLayers: 2));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 2),
+            VerifyChartLifecycle(
             "TinyColumnChart",
             static () => new TinyColumnChart
             {
                 Data = SampleTinySeries
             },
-            minExpectedLayers: 7));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 7),
+            VerifyChartLifecycle(
             "TinyProgressChart",
             static () => new TinyProgressChart
             {
                 Percent = 0.75
             },
-            minExpectedLayers: 2));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 2),
+            VerifyChartLifecycle(
             "TinyRingChart",
             static () => new TinyRingChart
             {
                 Percent = 0.68
             },
-            minExpectedLayers: 2));
+            minExpectedLayers: 2),
 
-        // Unified TinyChart wrapper across all 5 TinyChartKind variants
-        verifiedTypes.Add(VerifyChartLifecycle(
+            // Unified TinyChart wrapper across all 5 TinyChartKind variants
+            VerifyChartLifecycle(
             "TinyChart(Line)",
             static () => new TinyChart { Kind = TinyChartKind.Line, Data = SampleTinySeries },
-            minExpectedLayers: 1));
+            minExpectedLayers: 1)
+        };
         _ = VerifyChartLifecycle(
             "TinyChart(Area)",
             static () => new TinyChart { Kind = TinyChartKind.Area, Data = SampleTinySeries },
@@ -641,9 +614,9 @@ public sealed class AntdChartsTests
     [Fact]
     public void AllEightRelationGraphsAndDotMap_ProduceValidVectorGeometryHitRegionsAndZeroLeakUnmount()
     {
-        var verifiedTypes = new HashSet<Type>();
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+        var verifiedTypes = new HashSet<Type>
+        {
+            VerifyChartLifecycle(
             "MindMapGraph",
             static () => new MindMapGraph
             {
@@ -651,9 +624,8 @@ public sealed class AntdChartsTests
                 Root = SampleHierarchyRoot,
                 BalancedSides = true
             },
-            minExpectedLayers: 15));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 15),
+            VerifyChartLifecycle(
             "FishboneGraph",
             static () => new FishboneGraph
             {
@@ -661,9 +633,8 @@ public sealed class AntdChartsTests
                 Root = SampleHierarchyRoot,
                 RibAngleDeg = 60f
             },
-            minExpectedLayers: 12));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 12),
+            VerifyChartLifecycle(
             "IndentedTreeGraph",
             static () => new IndentedTreeGraph
             {
@@ -671,9 +642,8 @@ public sealed class AntdChartsTests
                 Root = SampleHierarchyRoot,
                 IndentStep = 28f
             },
-            minExpectedLayers: 20));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 20),
+            VerifyChartLifecycle(
             "DendrogramGraph",
             static () => new DendrogramGraph
             {
@@ -681,18 +651,16 @@ public sealed class AntdChartsTests
                 Root = SampleHierarchyRoot,
                 Horizontal = true
             },
-            minExpectedLayers: 15));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 15),
+            VerifyChartLifecycle(
             "OrganizationChartGraph",
             static () => new OrganizationChartGraph
             {
                 Title = "Engineering Org",
                 Root = SampleHierarchyRoot
             },
-            minExpectedLayers: 20));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 20),
+            VerifyChartLifecycle(
             "FlowGraph",
             static () => new FlowGraph
             {
@@ -700,9 +668,8 @@ public sealed class AntdChartsTests
                 Nodes = SampleGraphNodes,
                 Edges = SampleGraphEdges
             },
-            minExpectedLayers: 20));
-
-        verifiedTypes.Add(VerifyChartLifecycle(
+            minExpectedLayers: 20),
+            VerifyChartLifecycle(
             "FlowDirectionGraph(TopToBottom)",
             static () => new FlowDirectionGraph
             {
@@ -712,7 +679,8 @@ public sealed class AntdChartsTests
                 Direction = ChartFlowDirection.TopToBottom,
                 ShowEdgeLabels = true
             },
-            minExpectedLayers: 25));
+            minExpectedLayers: 25)
+        };
 
         // Verify remaining FlowDirectionGraph orientations also emit valid geometry & zero leaks
         _ = VerifyChartLifecycle(
@@ -878,8 +846,8 @@ public sealed class AntdChartsTests
 
             // 2. HitTest & HandlePointerMove activate ActiveTooltip and mount .wow-chart-tooltip DOM card
             var alphaRegion = FindFirstHitRegionForSeries(line.HitRegions, "Alpha");
-            var hitX = alphaRegion.X + alphaRegion.Width * 0.5f;
-            var hitY = alphaRegion.Y + alphaRegion.Height * 0.5f;
+            var hitX = alphaRegion.X + (alphaRegion.Width * 0.5f);
+            var hitY = alphaRegion.Y + (alphaRegion.Height * 0.5f);
 
             var hitMatch = line.HitTest(hitX, hitY);
             Assert.NotNull(hitMatch);
@@ -991,8 +959,8 @@ public sealed class AntdChartsTests
             // Click remaining "Alpha" column bar -> fires OnElementClick
             var alphaBar = FindFirstHitRegionForSeries(column.HitRegions, "Alpha");
             var barClick = column.HandleCanvasClick(
-                alphaBar.X + alphaBar.Width * 0.5f,
-                alphaBar.Y + alphaBar.Height * 0.5f);
+                alphaBar.X + (alphaBar.Width * 0.5f),
+                alphaBar.Y + (alphaBar.Height * 0.5f));
             Assert.NotNull(barClick);
             Assert.Equal("Alpha", barClick!.Series);
             Assert.Single(columnClicks);
@@ -1211,7 +1179,7 @@ public sealed class AntdChartsTests
             Assert.True(arena.GetLayoutSpec(axisStrip).Padding.Left >= 38f, "X-axis strip must align to PlotBounds.Left.");
 
             var hit = line.HitRegions[0];
-            _ = line.HandlePointerMove(hit.X + hit.Width * 0.5f, hit.Y + hit.Height * 0.5f);
+            _ = line.HandlePointerMove(hit.X + (hit.Width * 0.5f), hit.Y + (hit.Height * 0.5f));
             DrainScheduler(scheduler);
             var tipNode = FindFirstDescendant(arena, line.RootNode, ElementTag.Div, "wow-chart-tooltip");
             Assert.False(tipNode.IsNone);
@@ -1361,7 +1329,7 @@ public sealed class AntdChartsTests
         }
 
         var probe = chart.HitRegions[0];
-        var hit = chart.HitTest(probe.X + probe.Width * 0.5f, probe.Y + probe.Height * 0.5f);
+        var hit = chart.HitTest(probe.X + (probe.Width * 0.5f), probe.Y + (probe.Height * 0.5f));
         Assert.NotNull(hit);
 
         // 4. Verify RenderFramePipeline emits DisplayListCommandKind.DrawPath commands (including nested RepaintBoundary layers)
@@ -1738,8 +1706,8 @@ public sealed class AntdChartsTests
 
         var firstBar = scrolledCol.HitRegions[0];
         var vpBorder = OverlayPositioner.ComputeNodeViewportRect(arena, scrolledCol.CanvasNode);
-        var vpX = vpBorder.X + firstBar.X + firstBar.Width * 0.5f;
-        var vpY = vpBorder.Y + firstBar.Y + firstBar.Height * 0.5f;
+        var vpX = vpBorder.X + firstBar.X + (firstBar.Width * 0.5f);
+        var vpY = vpBorder.Y + firstBar.Y + (firstBar.Height * 0.5f);
         // Sanity check: viewport Y must differ from raw un-scrolled layout Y by ~360px
         Assert.True(arena.GetBoxModel(scrolledCol.CanvasNode).BorderBox.Y - vpBorder.Y > 300f);
 
@@ -1763,7 +1731,7 @@ public sealed class AntdChartsTests
             var cy = 130f;
             var r = MathF.Min(400f - 16f, 260f - 16f) * 0.5f * 0.8f * 0.72f;
             var rad = -75f * (MathF.PI / 180f);
-            var hit = pie.HitTest(cx + r * MathF.Cos(rad), cy + r * MathF.Sin(rad));
+            var hit = pie.HitTest(cx + (r * MathF.Cos(rad)), cy + (r * MathF.Sin(rad)));
             Assert.NotNull(hit);
             Assert.Equal("Desktop", hit!.Value.SeriesKey);
             pie.Unmount(arena);
@@ -1779,9 +1747,9 @@ public sealed class AntdChartsTests
             var outerR = MathF.Max(18f, MathF.Min(plotW, plotH) * 0.46f);
             var innerR = outerR * 0.25f;
             var stepR = (outerR - innerR) / SampleCategoryData.Length;
-            var r0 = innerR + 0.5f * stepR;
+            var r0 = innerR + (0.5f * stepR);
             var rad = -60f * (MathF.PI / 180f);
-            var hit = radial.HitTest(200f + r0 * MathF.Cos(rad), 130f + r0 * MathF.Sin(rad));
+            var hit = radial.HitTest(200f + (r0 * MathF.Cos(rad)), 130f + (r0 * MathF.Sin(rad)));
             Assert.NotNull(hit);
             Assert.Equal("Desktop", hit!.Value.SeriesKey);
             radial.Unmount(arena);
@@ -1794,7 +1762,7 @@ public sealed class AntdChartsTests
             // Probe off-center angle (-70 deg) inside first petal (-90..0 deg)
             var maxR = MathF.Min(400f - 16f, 260f - 16f) * 0.45f;
             var rad = -70f * (MathF.PI / 180f);
-            var hit = rose.HitTest(200f + maxR * 0.6f * MathF.Cos(rad), 130f + maxR * 0.6f * MathF.Sin(rad));
+            var hit = rose.HitTest(200f + (maxR * 0.6f * MathF.Cos(rad)), 130f + (maxR * 0.6f * MathF.Sin(rad)));
             Assert.NotNull(hit);
             Assert.Equal("Desktop", hit!.Value.SeriesKey);
             rose.Unmount(arena);
@@ -1808,9 +1776,9 @@ public sealed class AntdChartsTests
             var outerR = MathF.Max(18f, MathF.Min(400f - 16f, 260f - 16f) * 0.46f);
             var innerR = outerR * 0.22f;
             var ringW = (outerR - innerR) / 2f;
-            var midR = innerR + ringW * 0.5f;
+            var midR = innerR + (ringW * 0.5f);
             var rad = -75f * (MathF.PI / 180f);
-            var hit = sunburst.HitTest(200f + midR * MathF.Cos(rad), 130f + midR * MathF.Sin(rad));
+            var hit = sunburst.HitTest(200f + (midR * MathF.Cos(rad)), 130f + (midR * MathF.Sin(rad)));
             Assert.NotNull(hit);
             Assert.Equal("rendering", hit!.Value.SeriesKey);
             sunburst.Unmount(arena);
@@ -1908,8 +1876,8 @@ public sealed class AntdChartsTests
 
         // 4. Explicit tap/click still inspects the hit data point.
         var firstRegion = area.HitRegions[0];
-        var clickX = vpBorder.X + firstRegion.X + firstRegion.Width * 0.5f;
-        var clickY = vpBorder.Y + firstRegion.Y + firstRegion.Height * 0.5f;
+        var clickX = vpBorder.X + firstRegion.X + (firstRegion.Width * 0.5f);
+        var clickY = vpBorder.Y + firstRegion.Y + (firstRegion.Height * 0.5f);
         _ = arena.DispatchEvent(new RoutedEvent(EventKind.Click, canvas) { PointerId = 5, PointerX = clickX, PointerY = clickY, ClickCount = 1 });
         DrainScheduler(scheduler);
         Assert.NotNull(area.ActiveTooltip.Value);

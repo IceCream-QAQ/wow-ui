@@ -42,7 +42,7 @@ public partial class ArcToggleGroup
         get
         {
             var items = Items;
-            if (items is null || items.Count == 0) return Array.Empty<ToggleItemView>();
+            if (items is null || items.Count == 0) return [];
 
             var selected = SelectedKeys;
             var groupDisabled = EffectiveDisabled;
@@ -97,14 +97,14 @@ public partial class ArcToggleGroup
                     : ContainsKey(current, k);
                 if (include) list.Add(k);
             }
-            next = list.Count == 0 ? Array.Empty<string>() : list.ToArray();
+            next = list.Count == 0 ? [] : list.ToArray();
         }
         else
         {
             if (wasSelected)
             {
                 if (!AllowEmpty) return false;
-                next = Array.Empty<string>();
+                next = [];
             }
             else
             {
@@ -179,7 +179,7 @@ public partial class ArcToggleGroup
 
         for (var attempt = 1; attempt <= items.Count; attempt++)
         {
-            var nextIdx = (curIdx + step * attempt + items.Count * 2) % items.Count;
+            var nextIdx = (curIdx + (step * attempt) + (items.Count * 2)) % items.Count;
             if (!items[nextIdx].Disabled)
             {
                 _ = ToggleKey(items[nextIdx].Key);

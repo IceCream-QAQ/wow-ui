@@ -22,9 +22,8 @@ public partial class ArcGalleryShowcase
     private NodeId _sidebarScrollNode = NodeId.None;
     private NodeId _mainScrollNode = NodeId.None;
     private NodeId _catalogHostNode = NodeId.None;
-    private ArcBarChart? _overviewBarChart;
     private DisposableBag _catalogDisposables;
-    private readonly List<WowComponent> _mountedCatalogCards = new(32);
+    private readonly List<WowComponent> _mountedCatalogCards = [with(32)];
 
     /// <summary>Ambient <see cref="PortalOverlayManager"/> injected by the desktop host for modals, drawers, sheets, and tooltips.</summary>
     public PortalOverlayManager? OverlayManager { get; set; }
@@ -33,7 +32,7 @@ public partial class ArcGalleryShowcase
     public IClipboard? Clipboard { get; set; }
 
     /// <summary>Overview featured <see cref="ArcBarChart"/> instance for smoke verification.</summary>
-    public ArcBarChart? OverviewBarChart => _overviewBarChart;
+    public ArcBarChart? OverviewBarChart { get; private set; }
 
     /// <summary>Total recorded user interactions across all mounted components.</summary>
     public int InteractionCount => _interactions.Value;

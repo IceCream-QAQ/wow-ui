@@ -27,13 +27,13 @@ public partial class AntDescriptions
     internal sealed record DescriptionCell(string Key, AntDescriptionItem Item);
     internal sealed record DescriptionRow(int RowIndex, IReadOnlyList<DescriptionCell> Cells);
 
-    private readonly ScopedState<IReadOnlyList<AntDescriptionItem>> _items = new(Array.Empty<AntDescriptionItem>());
+    private readonly ScopedState<IReadOnlyList<AntDescriptionItem>> _items = new([]);
 
     /// <summary>Key-value entries displayed in the descriptions grid.</summary>
     public IReadOnlyList<AntDescriptionItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<AntDescriptionItem>();
+        set => _items.Value = value ?? [];
     }
 
     internal IReadOnlyList<DescriptionRow> Rows

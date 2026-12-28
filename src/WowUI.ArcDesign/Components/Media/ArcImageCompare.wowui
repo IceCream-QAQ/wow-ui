@@ -16,7 +16,7 @@
   Action<float>? OnSplitChange = null
 ) {
   return (
-    <div ref={_frameNode}
+    <div ref={FrameNode}
          class="arc-image-compare"
          data-orientation={OrientationAttr}
          style:height={SafeHeightPx}
@@ -36,7 +36,7 @@
           </div>
         }
       </div>
-      <div ref={_beforeClipNode} class="arc-compare-layer arc-compare-before">
+      <div ref={BeforeClipNode} class="arc-compare-layer arc-compare-before">
         <div class="arc-compare-slot">
           <slot name="before" />
         </div>
@@ -46,7 +46,7 @@
           </div>
         }
       </div>
-      <div ref={_dividerNode} class="arc-compare-divider">
+      <div ref={DividerNode} class="arc-compare-divider">
         <div class="arc-compare-handle">
           <ArcIcon Name={HandleIcon} Size={14f} />
         </div>

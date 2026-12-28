@@ -10,7 +10,6 @@ namespace WowUI.Platform.Desktop.MacOs;
 /// </summary>
 public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
 {
-    private readonly nint _metalLayer;
     private readonly bool _ownsLayerReference;
     private readonly Func<nint>? _acquireDrawableOverride;
     private readonly Action<nint>? _releaseDrawableOverride;
@@ -31,8 +30,6 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
     private byte[]? _capturedBgra;
     private int _capturedWidth;
     private int _capturedHeight;
-    private string? _lastCaptureFailureReason;
-    private bool _disposed;
 
     /// <summary>Creates a drawable source bound to a live native <c>CAMetalLayer</c> pointer.</summary>
     public MacOsMetalDrawableSource(
@@ -44,7 +41,7 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
     {
         if (metalLayer == 0) throw new ArgumentException("CAMetalLayer handle cannot be zero.", nameof(metalLayer));
 
-        _metalLayer = retainLayer && OperatingSystem.IsMacOS() ? ObjCRuntime.Retain(metalLayer) : metalLayer;
+        MetalLayerHandle = retainLayer && OperatingSystem.IsMacOS() ? ObjCRuntime.Retain(metalLayer) : metalLayer;
         _ownsLayerReference = retainLayer;
         _physicalWidth = Math.Max(0, initialPhysicalWidth);
         _physicalHeight = Math.Max(0, initialPhysicalHeight);
@@ -74,7 +71,7 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
     }
 
     /// <summary>Underlying native <c>CAMetalLayer</c> handle (<c>0</c> in simulated test mode).</summary>
-    public nint MetalLayerHandle => _metalLayer;
+    public nint MetalLayerHandle { get; }
 
     public int PhysicalWidth => Volatile.Read(ref _physicalWidth);
     public int PhysicalHeight => Volatile.Read(ref _physicalHeight);
@@ -83,11 +80,14 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
     public int ReleasedDrawableCount => Volatile.Read(ref _releasedCount);
     public int NullDrawableCount => Volatile.Read(ref _nullDrawableCount);
     public int ResizeCount => Volatile.Read(ref _resizeCount);
-    public bool IsDisposed => _disposed;
-    public bool SupportsFrameCapture => !_disposed && (_captureDrawableOverride is not null || (OperatingSystem.IsMacOS() && _metalLayer != 0));
+    public bool IsDisposed { get; private set; }
+    public bool SupportsFrameCapture => !IsDisposed && (_captureDrawableOverride is not null || (OperatingSystem.IsMacOS() && MetalLayerHandle != 0));
     public bool IsFrameCapturePending => Volatile.Read(ref _captureNextFrame) != 0;
     public bool IsFramebufferReadbackPinned { get { lock (_captureLock) return _framebufferReadbackPinned; } }
-    public string? LastCaptureFailureReason { get { lock (_captureLock) return _lastCaptureFailureReason; } }
+    public string? LastCaptureFailureReason { get { lock (_captureLock) return field; }
+
+        private set;
+    }
 
     /// <summary>
     /// Pins <c>CAMetalLayer.framebufferOnly</c> (<c>NO</c> when <paramref name="enabled"/> is true) so consecutive
@@ -95,7 +95,7 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
     /// </summary>
     public void SetFramebufferReadbackPinned(bool enabled)
     {
-        if (_disposed) return;
+        if (IsDisposed) return;
 
         lock (_captureLock)
         {
@@ -120,14 +120,14 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
     /// </summary>
     public void RequestNextFrameCapture()
     {
-        if (_disposed) return;
+        if (IsDisposed) return;
 
         lock (_captureLock)
         {
             _capturedBgra = null;
             _capturedWidth = 0;
             _capturedHeight = 0;
-            _lastCaptureFailureReason = null;
+            LastCaptureFailureReason = null;
 
             if (!_framebufferReadbackPinned && !_autoRelaxedFramebufferOnly)
             {
@@ -169,7 +169,7 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
         physicalWidth = Volatile.Read(ref _physicalWidth);
         physicalHeight = Volatile.Read(ref _physicalHeight);
 
-        if (_disposed || physicalWidth <= 0 || physicalHeight <= 0)
+        if (IsDisposed || physicalWidth <= 0 || physicalHeight <= 0)
         {
             Interlocked.Increment(ref _nullDrawableCount);
             return false;
@@ -189,7 +189,7 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
             return true;
         }
 
-        if (!OperatingSystem.IsMacOS() || _metalLayer == 0)
+        if (!OperatingSystem.IsMacOS() || MetalLayerHandle == 0)
         {
             Interlocked.Increment(ref _nullDrawableCount);
             return false;
@@ -203,7 +203,7 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
             int actualHeight;
             lock (_captureLock)
             {
-                drawable = ObjCRuntime.SendIntPtr(_metalLayer, ObjCRuntime.Sel("nextDrawable"));
+                drawable = ObjCRuntime.SendIntPtr(MetalLayerHandle, ObjCRuntime.Sel("nextDrawable"));
                 if (drawable == 0)
                 {
                     Interlocked.Increment(ref _nullDrawableCount);
@@ -251,14 +251,14 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
                             _capturedBgra = outcome.Pixels;
                             _capturedWidth = outcome.Width;
                             _capturedHeight = outcome.Height;
-                            _lastCaptureFailureReason = null;
+                            LastCaptureFailureReason = null;
                         }
                         else
                         {
                             _capturedBgra = null;
                             _capturedWidth = 0;
                             _capturedHeight = 0;
-                            _lastCaptureFailureReason = outcome.FailureReason ?? "Metal drawable readback failed.";
+                            LastCaptureFailureReason = outcome.FailureReason ?? "Metal drawable readback failed.";
                         }
                     }
                 }
@@ -303,12 +303,12 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
             return;
         }
 
-        if (!OperatingSystem.IsMacOS() || _metalLayer == 0) return;
+        if (!OperatingSystem.IsMacOS() || MetalLayerHandle == 0) return;
 
         var pool = ObjCRuntime.PushAutoreleasePool();
         try
         {
-            ObjCRuntime.SendVoid(_metalLayer, ObjCRuntime.Sel("setFramebufferOnly:"), framebufferOnly ? (byte)1 : (byte)0);
+            ObjCRuntime.SendVoid(MetalLayerHandle, ObjCRuntime.Sel("setFramebufferOnly:"), framebufferOnly ? (byte)1 : (byte)0);
         }
         finally
         {
@@ -430,7 +430,7 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
                 _capturedBgra = pixels;
                 _capturedWidth = width;
                 _capturedHeight = height;
-                _lastCaptureFailureReason = null;
+                LastCaptureFailureReason = null;
             }
         }
         catch (Exception ex)
@@ -452,14 +452,14 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
             _capturedBgra = null;
             _capturedWidth = 0;
             _capturedHeight = 0;
-            _lastCaptureFailureReason = reason;
+            LastCaptureFailureReason = reason;
         }
     }
 
     /// <inheritdoc />
     public void OnDrawableResize(int physicalWidth, int physicalHeight, float scaleFactor)
     {
-        if (_disposed) return;
+        if (IsDisposed) return;
 
         var clampedW = Math.Max(0, physicalWidth);
         var clampedH = Math.Max(0, physicalHeight);
@@ -479,17 +479,17 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
             return;
         }
 
-        if (unchanged || !OperatingSystem.IsMacOS() || _metalLayer == 0) return;
+        if (unchanged || !OperatingSystem.IsMacOS() || MetalLayerHandle == 0) return;
 
         var pool = ObjCRuntime.PushAutoreleasePool();
         try
         {
             lock (_captureLock)
             {
-                ObjCRuntime.SendVoid(_metalLayer, ObjCRuntime.Sel("setContentsScale:"), clampedScale);
+                ObjCRuntime.SendVoid(MetalLayerHandle, ObjCRuntime.Sel("setContentsScale:"), clampedScale);
                 if (clampedW > 0 && clampedH > 0)
                 {
-                    ObjCRuntime.SendVoid(_metalLayer, ObjCRuntime.Sel("setDrawableSize:"), new CGSize(clampedW, clampedH));
+                    ObjCRuntime.SendVoid(MetalLayerHandle, ObjCRuntime.Sel("setDrawableSize:"), new CGSize(clampedW, clampedH));
                 }
             }
         }
@@ -501,11 +501,11 @@ public sealed class MacOsMetalDrawableSource : INativeMetalDrawableSource
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        if (_ownsLayerReference && _metalLayer != 0 && OperatingSystem.IsMacOS())
+        if (IsDisposed) return;
+        IsDisposed = true;
+        if (_ownsLayerReference && MetalLayerHandle != 0 && OperatingSystem.IsMacOS())
         {
-            ObjCRuntime.Release(_metalLayer);
+            ObjCRuntime.Release(MetalLayerHandle);
         }
     }
 }

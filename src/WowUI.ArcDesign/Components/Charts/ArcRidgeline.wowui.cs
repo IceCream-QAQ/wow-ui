@@ -14,11 +14,10 @@ public partial class ArcRidgeline
     private readonly ArcScopedState<int> _hoveredSeries = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently hovered ridge series index, or <c>-1</c>.</summary>
     public int HoveredSeriesIndex => _hoveredSeries.Value;
@@ -35,7 +34,7 @@ public partial class ArcRidgeline
         {
             _ = _themeRevision.Value;
             var list = Series;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var items = new ArcChartLegendItem[list.Count];
@@ -62,7 +61,7 @@ public partial class ArcRidgeline
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -143,7 +142,7 @@ public partial class ArcRidgeline
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -154,7 +153,7 @@ public partial class ArcRidgeline
         const float padBottom = 10f;
         var w = ResolvedWidth;
         var h = ResolvedHeight;
-        var plotW = MathF.Max(12f, w - padX * 2f);
+        var plotW = MathF.Max(12f, w - (padX * 2f));
         var plotH = MathF.Max(16f, h - padTop - padBottom);
         if (lx < padX || lx > padX + plotW || ly < padTop || ly > h - padBottom)
         {
@@ -190,15 +189,15 @@ public partial class ArcRidgeline
         {
             var vals = list[s].Values;
             if (vals is null || vals.Count == 0) continue;
-            var baselineY = MathF.Min(h - padBottom, padTop + ridgeMaxH + s * rowStep);
+            var baselineY = MathF.Min(h - padBottom, padTop + ridgeMaxH + (s * rowStep));
             var fIdx = vals.Count == 1 ? 0f : tX * (vals.Count - 1);
             var lo = Math.Clamp((int)MathF.Floor(fIdx), 0, vals.Count - 1);
             var hi = Math.Clamp(lo + 1, 0, vals.Count - 1);
             var frac = fIdx - lo;
             var vLo = Math.Max(0.0, ArcChartVectorHelper.Sanitize(vals[lo]));
             var vHi = Math.Max(0.0, ArcChartVectorHelper.Sanitize(vals[hi]));
-            var vInterp = vLo + (vHi - vLo) * frac;
-            var yCurve = baselineY - (float)(vInterp / globalMax) * ridgeMaxH;
+            var vInterp = vLo + ((vHi - vLo) * frac);
+            var yCurve = baselineY - ((float)(vInterp / globalMax) * ridgeMaxH);
             if (ly >= yCurve - 4f && ly <= baselineY + 2f)
             {
                 hitSeries = s;
@@ -254,7 +253,7 @@ public partial class ArcRidgeline
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -265,14 +264,14 @@ public partial class ArcRidgeline
             var baseBuilder = new VectorPathBuilder(4);
             baseBuilder.MoveTo(10f, h - 12f).LineTo(w - 10f, h - 12f);
             var emptyLayer = ArcChartVectorHelper.CreateStrokeLayer(baseBuilder.Build(), w, h, token.AxisLine, 1f);
-            VectorPathTable.For(arena).SetLayer(arena, _canvasNode, in emptyLayer);
+            VectorPathTable.For(arena).SetLayer(arena, CanvasNode, in emptyLayer);
             return;
         }
 
         const float padX = 10f;
         const float padTop = 14f;
         const float padBottom = 10f;
-        var plotW = MathF.Max(12f, w - padX * 2f);
+        var plotW = MathF.Max(12f, w - (padX * 2f));
         var plotH = MathF.Max(16f, h - padTop - padBottom);
         var overlap = float.IsFinite(OverlapRatio) ? Math.Clamp(OverlapRatio, 0f, 0.75f) : 0.35f;
 
@@ -302,7 +301,7 @@ public partial class ArcRidgeline
         // Draw back-to-front (top ridge first, bottom ridge last for crisp occlusion)
         for (var s = 0; s < count; s++)
         {
-            var baselineY = padTop + ridgeMaxH + s * rowStep;
+            var baselineY = padTop + ridgeMaxH + (s * rowStep);
             if (baselineY > h - padBottom) baselineY = h - padBottom;
 
             var color = ArcChartVectorHelper.ResolveSeriesColor(list[s], s, in token);
@@ -321,7 +320,7 @@ public partial class ArcRidgeline
             {
                 var tx = i / (float)(vals.Count - 1);
                 var norm = Math.Max(0.0, ArcChartVectorHelper.Sanitize(vals[i])) / globalMax;
-                pts[i] = (padX + tx * plotW, baselineY - (float)norm * ridgeMaxH);
+                pts[i] = (padX + (tx * plotW), baselineY - ((float)norm * ridgeMaxH));
             }
 
             var fillBuilder = new VectorPathBuilder(pts.Length + 6);
@@ -341,6 +340,6 @@ public partial class ArcRidgeline
                 opacity: isEmphasized ? 1f : 0.4f));
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

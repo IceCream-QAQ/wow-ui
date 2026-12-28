@@ -24,7 +24,7 @@
       }
       <div class="arc-chord-body">
         <div class="arc-chord-stage" style:width={ResolvedSize} style:height={ResolvedSize}>
-          <path ref={_canvasNode}
+          <path ref={CanvasNode}
                 class="arc-chord-canvas"
                 style:width={ResolvedSize}
                 style:height={ResolvedSize}

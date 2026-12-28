@@ -32,14 +32,9 @@ public sealed class BrowserShowcaseHost : IDisposable
     private static readonly string[] PlaygroundCultures = ["en-US", "zh-CN", "ar-SA"];
 
     private readonly WowUIBrowserApplication _app;
-    private readonly WowUIBrowserSession _session;
     private readonly ConfigProvider _configProvider;
-    private readonly IWowLocalizer? _localizer;
     private readonly bool _deterministicTelemetry;
-    private readonly bool _playgroundMode;
-    private bool _isDarkTheme;
     private string _primaryHex = "#1677FF";
-    private string? _lastDropSummary;
     private bool _isDragHovering;
     private bool _disposed;
 
@@ -55,7 +50,7 @@ public sealed class BrowserShowcaseHost : IDisposable
         bool useGpuRenderer = false)
     {
         _deterministicTelemetry = deterministicTelemetry;
-        _playgroundMode = enablePlayground;
+        IsPlaygroundMode = enablePlayground;
         var builder = WowUIBrowserApplication.CreateBuilder();
         builder.ConfigureBrowser(b =>
         {
@@ -90,22 +85,22 @@ public sealed class BrowserShowcaseHost : IDisposable
         });
 
         _app = builder.Build();
-        _session = _app.CreateSession();
+        Session = _app.CreateSession();
         _configProvider = _app.Services.GetRequiredService<ConfigProvider>();
-        _localizer = enablePlayground ? _app.Services.GetService<IWowLocalizer>() : null;
+        Localizer = enablePlayground ? _app.Services.GetService<IWowLocalizer>() : null;
 
-        using (_session.EnterSchedulerScope())
+        using (Session.EnterSchedulerScope())
         {
             App = new ShowcaseApp
             {
                 OnToggleTheme = ToggleTheme,
                 OnToggleInspector = HandleToggleInspector
             };
-            _session.Mount(App, ownsComponent: true);
+            Session.Mount(App, ownsComponent: true);
 
             LucideCard = new BrowserLucideCard
             {
-                OnIconClicked = _ => _session.RequestBrowserRender()
+                OnIconClicked = _ => Session.RequestBrowserRender()
             };
 
             if (!App.RootNode.IsNone && Arena.IsAlive(App.RootNode))
@@ -138,13 +133,13 @@ public sealed class BrowserShowcaseHost : IDisposable
                 }
             }
 
-            if (_playgroundMode)
+            if (IsPlaygroundMode)
             {
                 AttachPlaygroundDragDrop();
             }
         }
 
-        _session.RenderRequested += OnSessionRenderRequested;
+        Session.RenderRequested += OnSessionRenderRequested;
         PlatformHost.Events.KeyEventReceived += OnBrowserKeyEvent;
         ApplyTheme(dark: false, primaryHex: _primaryHex);
     }
@@ -153,31 +148,31 @@ public sealed class BrowserShowcaseHost : IDisposable
     public event Action? RenderRequested;
 
     /// <summary>Underlying unified <see cref="WowUIBrowserSession"/> powering this showcase.</summary>
-    public WowUIBrowserSession Session => _session;
+    public WowUIBrowserSession Session { get; }
 
     /// <summary>Browser platform host managing canvas metrics, rAF, IME, clipboard, fonts, and ARIA.</summary>
-    public BrowserPlatformHost PlatformHost => _session.Platform;
+    public BrowserPlatformHost PlatformHost => Session.Platform;
 
     /// <summary>Active browser render backend attached to this showcase session.</summary>
-    public IRenderBackend Backend => _session.Backend;
+    public IRenderBackend Backend => Session.Backend;
 
     /// <summary>Primary opt-in Skwasm / SkiaSharp render backend (implements <see cref="IRenderBackend"/> and <see cref="IRichTextMeasurer"/>).</summary>
-    public SkiaWasmRenderBackend SkiaBackend => _session.GetSkiaBackend();
+    public SkiaWasmRenderBackend SkiaBackend => Session.GetSkiaBackend();
 
     /// <summary>Rich text measurer backed directly by the active browser render backend.</summary>
-    public IRichTextMeasurer RichTextMeasurer => _session.Backend.RichTextMeasurer ?? _session.GetSkiaBackend();
+    public IRichTextMeasurer RichTextMeasurer => Session.Backend.RichTextMeasurer ?? Session.GetSkiaBackend();
 
     /// <summary>UI node arena for the mounted showcase tree.</summary>
-    public NodeArena Arena => _session.Arena;
+    public NodeArena Arena => Session.Arena;
 
     /// <summary>Pure C# Flexbox layout engine wired to Skia text measurement.</summary>
-    public FlexLayoutEngine Layout => _session.Layout;
+    public FlexLayoutEngine Layout => Session.Layout;
 
     /// <summary>On-demand 6-stage frame pipeline submitting to <see cref="SkiaBackend"/>.</summary>
-    public RenderFramePipeline Pipeline => _session.Pipeline;
+    public RenderFramePipeline Pipeline => Session.Pipeline;
 
     /// <summary>Root node ID of the mounted scene.</summary>
-    public NodeId Root => _session.Context.Root;
+    public NodeId Root => Session.Context.Root;
 
     /// <summary>Mounted <see cref="ShowcaseApp"/> component instance.</summary>
     public ShowcaseApp App { get; }
@@ -186,33 +181,33 @@ public sealed class BrowserShowcaseHost : IDisposable
     public BrowserLucideCard LucideCard { get; }
 
     /// <summary>True when AntD Dark theme is currently active.</summary>
-    public bool IsDarkTheme => _isDarkTheme;
+    public bool IsDarkTheme { get; private set; }
 
     /// <summary>True when interactive Playground features (i18n/RTL, Emoji banner, Drag &amp; Drop) are enabled.</summary>
-    public bool IsPlaygroundMode => _playgroundMode;
+    public bool IsPlaygroundMode { get; }
 
     /// <summary>Active localization service when <see cref="IsPlaygroundMode"/> is enabled; otherwise <see langword="null"/>.</summary>
-    public IWowLocalizer? Localizer => _localizer;
+    public IWowLocalizer? Localizer { get; }
 
     /// <summary>Current active BCP-47 culture tag (<c>"en-US"</c> when localization is not enabled).</summary>
-    public string CurrentCulture => _localizer is not null
-        ? ReactiveScheduler.RunUntracked(() => _localizer.Culture)
+    public string CurrentCulture => Localizer is not null
+        ? ReactiveScheduler.RunUntracked(() => Localizer.Culture)
         : "en-US";
 
     /// <summary>Current resolved layout direction (<see cref="LayoutDirection.Ltr"/> when localization is not enabled).</summary>
-    public LayoutDirection CurrentDirection => _localizer is not null
-        ? ReactiveScheduler.RunUntracked(() => _localizer.Direction)
+    public LayoutDirection CurrentDirection => Localizer is not null
+        ? ReactiveScheduler.RunUntracked(() => Localizer.Direction)
         : LayoutDirection.Ltr;
 
     /// <summary>Summary of the most recent external file or text drop received in Playground mode, if any.</summary>
-    public string? LastDropSummary => _lastDropSummary;
+    public string? LastDropSummary { get; private set; }
 
     /// <summary>Applies AntD Light or Dark theme tokens and marks the scene dirty for re-render.</summary>
     public void ApplyTheme(bool dark, string primaryHex = "#1677FF")
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var scope = _session.EnterSchedulerScope();
-        _isDarkTheme = dark;
+        using var scope = Session.EnterSchedulerScope();
+        IsDarkTheme = dark;
         _primaryHex = string.IsNullOrWhiteSpace(primaryHex) ? "#1677FF" : primaryHex;
 
         _configProvider.UpdateTheme(new ThemeConfig
@@ -222,7 +217,7 @@ public sealed class BrowserShowcaseHost : IDisposable
         });
 
         var theme = _configProvider.Theme.Value;
-        if (_playgroundMode && _localizer is not null)
+        if (IsPlaygroundMode && Localizer is not null)
         {
             RefreshPlaygroundLocalizedText();
         }
@@ -232,38 +227,38 @@ public sealed class BrowserShowcaseHost : IDisposable
                 ? $"Theme: AntD Dark ({_primaryHex}) | Skwasm / SkiaSharp"
                 : $"Theme: AntD Light ({_primaryHex}) | Skwasm / SkiaSharp";
         }
-        _session.ApplyTheme();
+        Session.ApplyTheme();
         LucideCard.ApplyTheme(Arena, theme, _configProvider.StyleCache);
         UpdateTelemetryLine();
         Arena.MarkDirty(Root, DirtyFlags.Layout | DirtyFlags.Paint);
-        _session.RequestBrowserRender();
+        Session.RequestBrowserRender();
     }
 
     /// <summary>Toggles between AntD Light and Dark themes.</summary>
-    public void ToggleTheme() => ApplyTheme(!_isDarkTheme, _primaryHex);
+    public void ToggleTheme() => ApplyTheme(!IsDarkTheme, _primaryHex);
 
     /// <summary>Switches the active Playground culture (for example <c>"en-US"</c>, <c>"zh-CN"</c>, or RTL <c>"ar-SA"</c>).</summary>
     public void SetCulture(string culture)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(culture);
-        if (_localizer is null) return;
+        if (Localizer is null) return;
 
-        using var scope = _session.EnterSchedulerScope();
-        _localizer.SetCulture(culture);
-        _session.Scheduler.FlushFrame();
-        _session.ApplyTheme();
+        using var scope = Session.EnterSchedulerScope();
+        Localizer.SetCulture(culture);
+        Session.Scheduler.FlushFrame();
+        Session.ApplyTheme();
         RefreshPlaygroundLocalizedText();
         UpdateTelemetryLine();
         Arena.MarkDirty(Root, DirtyFlags.Style | DirtyFlags.Layout | DirtyFlags.Paint);
-        _session.RequestBrowserRender();
+        Session.RequestBrowserRender();
     }
 
     /// <summary>Cycles through the Playground showcase cultures (<c>en-US</c> -> <c>zh-CN</c> -> <c>ar-SA</c> RTL) and returns the new culture tag.</summary>
     public string CycleCulture()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_localizer is null) return "en-US";
+        if (Localizer is null) return "en-US";
 
         var current = CurrentCulture;
         var nextIndex = 0;
@@ -285,27 +280,27 @@ public sealed class BrowserShowcaseHost : IDisposable
     public void IncrementCounter()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var scope = _session.EnterSchedulerScope();
+        using var scope = Session.EnterSchedulerScope();
         App.HandleIncrement();
         UpdateTelemetryLine();
-        _session.RequestBrowserRender();
+        Session.RequestBrowserRender();
     }
 
     /// <summary>Resizes the logical browser viewport and <c>devicePixelRatio</c> and marks the scene dirty.</summary>
     public void Resize(float logicalWidth, float logicalHeight, float devicePixelRatio)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _session.Resize(logicalWidth, logicalHeight, devicePixelRatio);
+        Session.Resize(logicalWidth, logicalHeight, devicePixelRatio);
     }
 
     /// <summary>Executes one full pipeline tick (ReactiveFlush -> Style -> Layout -> DisplayList -> SkiaSharp raster).</summary>
     public FrameMetrics TickFrame()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var frame = _session.RenderFrame();
+        var frame = Session.RenderFrame();
         if (!frame.Skipped)
         {
-            using var scope = _session.EnterSchedulerScope();
+            using var scope = Session.EnterSchedulerScope();
             UpdateTelemetryLine(frame);
         }
         return frame;
@@ -371,14 +366,14 @@ public sealed class BrowserShowcaseHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _session.RenderRequested -= OnSessionRenderRequested;
+        Session.RenderRequested -= OnSessionRenderRequested;
         PlatformHost.Events.KeyEventReceived -= OnBrowserKeyEvent;
-        using (_session.EnterSchedulerScope())
+        using (Session.EnterSchedulerScope())
         {
             LucideCard.Unmount(Arena);
             LucideCard.Dispose();
         }
-        _session.Dispose();
+        Session.Dispose();
         _app.Dispose();
     }
 
@@ -387,10 +382,10 @@ public sealed class BrowserShowcaseHost : IDisposable
     private void HandleToggleInspector()
     {
         if (_disposed) return;
-        using var scope = _session.EnterSchedulerScope();
+        using var scope = Session.EnterSchedulerScope();
         UpdateTelemetryLine();
         Arena.MarkDirty(Root, DirtyFlags.Paint);
-        _session.RequestBrowserRender();
+        Session.RequestBrowserRender();
     }
 
     private void OnBrowserKeyEvent(BrowserKeyEvent keyEvent)
@@ -406,14 +401,14 @@ public sealed class BrowserShowcaseHost : IDisposable
             IncrementCounter();
             return;
         }
-        if (_playgroundMode && string.Equals(keyEvent.Code, "KeyL", StringComparison.Ordinal))
+        if (IsPlaygroundMode && string.Equals(keyEvent.Code, "KeyL", StringComparison.Ordinal))
         {
             _ = CycleCulture();
             return;
         }
         if (string.Equals(keyEvent.Code, "F12", StringComparison.Ordinal))
         {
-            using var scope = _session.EnterSchedulerScope();
+            using var scope = Session.EnterSchedulerScope();
             App.HandleToggleInspector();
         }
     }
@@ -455,10 +450,10 @@ public sealed class BrowserShowcaseHost : IDisposable
 
             if (!_isDragHovering)
             {
-                using var scope = _session.EnterSchedulerScope();
+                using var scope = Session.EnterSchedulerScope();
                 _isDragHovering = true;
                 RefreshPlaygroundLocalizedText();
-                _session.RequestBrowserRender();
+                Session.RequestBrowserRender();
             }
         });
 
@@ -466,25 +461,25 @@ public sealed class BrowserShowcaseHost : IDisposable
         {
             if (_isDragHovering)
             {
-                using var scope = _session.EnterSchedulerScope();
+                using var scope = Session.EnterSchedulerScope();
                 _isDragHovering = false;
                 RefreshPlaygroundLocalizedText();
-                _session.RequestBrowserRender();
+                Session.RequestBrowserRender();
             }
         });
 
         Arena.AddEventListener(Root, EventKind.Drop, e =>
         {
-            using var scope = _session.EnterSchedulerScope();
+            using var scope = Session.EnterSchedulerScope();
             _isDragHovering = false;
             if (e.DataTransfer is { } dt)
             {
                 dt.DropEffect = DragDropEffect.Copy;
                 e.PreventDefault();
-                _lastDropSummary = FormatDropSummary(dt);
+                LastDropSummary = FormatDropSummary(dt);
                 RefreshPlaygroundLocalizedText();
                 UpdateTelemetryLine();
-                _session.RequestBrowserRender();
+                Session.RequestBrowserRender();
             }
         });
     }
@@ -515,13 +510,13 @@ public sealed class BrowserShowcaseHost : IDisposable
 
     private void RefreshPlaygroundLocalizedText()
     {
-        if (_localizer is null) return;
-        var culture = ReactiveScheduler.RunUntracked(() => _localizer.Culture);
-        var direction = ReactiveScheduler.RunUntracked(() => _localizer.Direction);
+        if (Localizer is null) return;
+        var culture = ReactiveScheduler.RunUntracked(() => Localizer.Culture);
+        var direction = ReactiveScheduler.RunUntracked(() => Localizer.Direction);
         var dirLabel = direction == LayoutDirection.Rtl ? "RTL" : "LTR";
 
-        App.LiveThemeText.Value = ReactiveScheduler.RunUntracked(() => _localizer.Format(
-            _isDarkTheme ? "theme.dark" : "theme.light",
+        App.LiveThemeText.Value = ReactiveScheduler.RunUntracked(() => Localizer.Format(
+            IsDarkTheme ? "theme.dark" : "theme.light",
             ("primary", _primaryHex),
             ("culture", culture),
             ("dir", dirLabel)));
@@ -530,13 +525,13 @@ public sealed class BrowserShowcaseHost : IDisposable
         {
             if (_isDragHovering)
             {
-                return _localizer.GetString("drop.hover");
+                return Localizer.GetString("drop.hover");
             }
-            if (_lastDropSummary is not null)
+            if (LastDropSummary is not null)
             {
-                return _localizer.Format("drop.received", "summary", _lastDropSummary);
+                return Localizer.Format("drop.received", "summary", LastDropSummary);
             }
-            return _localizer.GetString("drop.ready");
+            return Localizer.GetString("drop.ready");
         });
     }
 
@@ -551,11 +546,11 @@ public sealed class BrowserShowcaseHost : IDisposable
         }
         var stats = SkiaBackend.GetCacheStats();
         var frameMs = lastFrame?.TotalFrameMs ?? SkiaBackend.LastRasterMs;
-        if (_playgroundMode && _localizer is not null)
+        if (IsPlaygroundMode && Localizer is not null)
         {
             var culture = CurrentCulture;
             var dirLabel = CurrentDirection == LayoutDirection.Rtl ? "RTL" : "LTR";
-            var dropSuffix = _lastDropSummary is not null ? $" | Drop: {_lastDropSummary}" : string.Empty;
+            var dropSuffix = LastDropSummary is not null ? $" | Drop: {LastDropSummary}" : string.Empty;
             App.TelemetryLine.Value =
                 $"Backend: {stats.BackendName} | Locale: {culture} ({dirLabel}) | Viewport: {metrics.LogicalWidth:F0}x{metrics.LogicalHeight:F0} @{metrics.ScaleFactor:F1}x | Frame: {frameMs:F2}ms | SKPicture Layers: {stats.CachedDisplayLists} (Hits: {stats.DisplayListCacheHits}){dropSuffix}";
             return;

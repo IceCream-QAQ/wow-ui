@@ -149,9 +149,9 @@ internal static class ArcSpecialVectorHelper
         for (var i = 0; i < count * 2; i++)
         {
             var r = (i & 1) == 0 ? outerRadius : innerRadius;
-            var angle = start + i * step;
-            var px = cx + MathF.Cos(angle) * r;
-            var py = cy + MathF.Sin(angle) * r;
+            var angle = start + (i * step);
+            var px = cx + (MathF.Cos(angle) * r);
+            var py = cy + (MathF.Sin(angle) * r);
             if (i == 0) builder.MoveTo(px, py);
             else builder.LineTo(px, py);
         }

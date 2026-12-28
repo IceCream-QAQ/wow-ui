@@ -74,7 +74,7 @@ public sealed class DragDataTransfer
         Origin = origin;
         SourceNode = sourceNode;
         AllowedEffects = allowedEffects;
-        Files = files is { Count: > 0 } ? files : Array.Empty<DroppedFile>();
+        Files = files is { Count: > 0 } ? files : [];
     }
 
     /// <summary>Whether this drag originated inside the current WowUI tree or from the OS/Browser.</summary>
@@ -109,7 +109,7 @@ public sealed class DragDataTransfer
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(format);
         ArgumentNullException.ThrowIfNull(value);
-        _data ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        _data ??= [with(StringComparer.OrdinalIgnoreCase)];
         _data[format] = value;
     }
 
@@ -225,7 +225,7 @@ public static class DragDropReorder
     {
         ArgumentNullException.ThrowIfNull(items);
         var count = items.Count;
-        if (count == 0) return Array.Empty<T>();
+        if (count == 0) return [];
 
         var src = Math.Clamp(fromIndex, 0, count - 1);
         var dst = Math.Clamp(toIndex, 0, count - 1);
@@ -270,8 +270,8 @@ public static class DragDropReorder
         if (itemCount <= 0) return 0;
         var clampedTarget = Math.Clamp(targetIndex, 0, itemCount - 1);
         var midpoint = horizontal
-            ? targetBox.X + targetBox.Width * 0.5f
-            : targetBox.Y + targetBox.Height * 0.5f;
+            ? targetBox.X + (targetBox.Width * 0.5f)
+            : targetBox.Y + (targetBox.Height * 0.5f);
         var coord = horizontal ? pointerX : pointerY;
         var raw = coord >= midpoint ? clampedTarget + 1 : clampedTarget;
         return Math.Clamp(raw, 0, itemCount);
@@ -288,18 +288,12 @@ public sealed class DragDropCoordinator
     private readonly NodeArena _arena;
     private readonly Func<float, float, NodeId> _hitTest;
     private readonly NodeId _root;
-    private readonly List<NodeId> _dragOverChain = new(16);
+    private readonly List<NodeId> _dragOverChain = [with(16)];
 
     private NodeId _pendingSource = NodeId.None;
     private float _pendingStartX;
     private float _pendingStartY;
-
-    private bool _isDragging;
     private bool _isExternalDrag;
-    private NodeId _dragSource = NodeId.None;
-    private NodeId _currentDropTarget = NodeId.None;
-    private DragDataTransfer? _activeData;
-    private DragDropEffect _currentEffect = DragDropEffect.None;
 
     public DragDropCoordinator(
         NodeArena arena,
@@ -319,31 +313,31 @@ public sealed class DragDropCoordinator
     public float DragThresholdPx { get; set; }
 
     /// <summary>True while either an internal node drag or external OS drag session is active.</summary>
-    public bool IsDragging => _isDragging;
+    public bool IsDragging { get; private set; }
 
     /// <summary>True when the active drag session originated from an external OS/Browser drag source.</summary>
-    public bool IsExternalDrag => _isDragging && _isExternalDrag;
+    public bool IsExternalDrag => IsDragging && _isExternalDrag;
 
     /// <summary>True when a draggable node is armed on pointer-down and waiting to exceed <see cref="DragThresholdPx"/>.</summary>
     public bool HasPendingDrag => !_pendingSource.IsNone;
 
     /// <summary>Active internal drag source node, or <see cref="NodeId.None"/>.</summary>
-    public NodeId DragSourceNode => _dragSource;
+    public NodeId DragSourceNode { get; private set; } = NodeId.None;
 
     /// <summary>Most recently hit node under the drag cursor.</summary>
-    public NodeId CurrentDropTarget => _currentDropTarget;
+    public NodeId CurrentDropTarget { get; private set; } = NodeId.None;
 
     /// <summary>Active <see cref="DragDataTransfer"/> payload while <see cref="IsDragging"/> is true.</summary>
-    public DragDataTransfer? ActiveData => _activeData;
+    public DragDataTransfer? ActiveData { get; private set; }
 
     /// <summary>Most recently negotiated <see cref="DragDropEffect"/> from the hovered drop target.</summary>
-    public DragDropEffect CurrentEffect => _currentEffect;
+    public DragDropEffect CurrentEffect { get; private set; } = DragDropEffect.None;
 
     /// <summary>Arms a potential internal drag when pressing a draggable node or ancestor with a <see cref="EventKind.DragStart"/> listener.</summary>
     public void OnPointerDown(NodeId hitNode, float x, float y, KeyModifiers modifiers = KeyModifiers.None)
     {
         _ = modifiers;
-        if (_isDragging) return;
+        if (IsDragging) return;
 
         var candidate = FindDraggableAncestor(hitNode);
         _pendingSource = candidate;
@@ -357,7 +351,7 @@ public sealed class DragDropCoordinator
     /// </summary>
     public bool OnPointerMove(NodeId hitNode, float x, float y, KeyModifiers modifiers = KeyModifiers.None)
     {
-        if (_isDragging && !_isExternalDrag)
+        if (IsDragging && !_isExternalDrag)
         {
             StepActiveDrag(hitNode, x, y, modifiers);
             return true;
@@ -373,7 +367,7 @@ public sealed class DragDropCoordinator
         var dx = x - _pendingStartX;
         var dy = y - _pendingStartY;
         var threshold = DragThresholdPx;
-        if (dx * dx + dy * dy < threshold * threshold)
+        if ((dx * dx) + (dy * dy) < threshold * threshold)
         {
             return false;
         }
@@ -395,11 +389,11 @@ public sealed class DragDropCoordinator
             return false;
         }
 
-        _isDragging = true;
+        IsDragging = true;
         _isExternalDrag = false;
-        _dragSource = source;
-        _activeData = data;
-        _currentEffect = DragDropEffect.None;
+        DragSourceNode = source;
+        ActiveData = data;
+        CurrentEffect = DragDropEffect.None;
         _arena.SetStateFlag(source, ElementStateFlags.Dragging, true);
 
         StepActiveDrag(hitNode, x, y, modifiers);
@@ -414,16 +408,16 @@ public sealed class DragDropCoordinator
     public bool OnPointerUp(NodeId hitNode, float x, float y, KeyModifiers modifiers = KeyModifiers.None)
     {
         _pendingSource = NodeId.None;
-        if (!_isDragging || _isExternalDrag) return false;
+        if (!IsDragging || _isExternalDrag) return false;
 
-        var source = _dragSource;
-        var data = _activeData!;
+        var source = DragSourceNode;
+        var data = ActiveData!;
         var target = ResolveTargetNode(hitNode);
 
         // Run a final DragOver evaluation at release coordinates so fast drags that jump straight onto a target succeed.
         UpdateDragOverChain(target, x, y, modifiers, data);
         var effect = EvaluateDragOver(target, x, y, modifiers, data);
-        _currentEffect = effect;
+        CurrentEffect = effect;
         data.DropEffect = effect;
 
         if (effect != DragDropEffect.None && !target.IsNone && _arena.IsAlive(target))
@@ -453,11 +447,11 @@ public sealed class DragDropCoordinator
     public bool CancelActiveDrag()
     {
         _pendingSource = NodeId.None;
-        if (!_isDragging) return false;
+        if (!IsDragging) return false;
 
         var wasExternal = _isExternalDrag;
-        var source = _dragSource;
-        var data = _activeData;
+        var source = DragSourceNode;
+        var data = ActiveData;
         if (data is not null)
         {
             data.DropEffect = DragDropEffect.None;
@@ -479,15 +473,15 @@ public sealed class DragDropCoordinator
     public DragDropEffect HandleExternalDragEnter(float x, float y, DragDataTransfer data, KeyModifiers modifiers = KeyModifiers.None)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (_isDragging && !_isExternalDrag)
+        if (IsDragging && !_isExternalDrag)
         {
             _ = CancelActiveDrag();
         }
 
-        _isDragging = true;
+        IsDragging = true;
         _isExternalDrag = true;
-        _dragSource = NodeId.None;
-        _activeData = data;
+        DragSourceNode = NodeId.None;
+        ActiveData = data;
         return StepExternalDrag(x, y, data, modifiers);
     }
 
@@ -495,20 +489,20 @@ public sealed class DragDropCoordinator
     public DragDropEffect HandleExternalDragOver(float x, float y, DragDataTransfer data, KeyModifiers modifiers = KeyModifiers.None)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (!_isDragging || !_isExternalDrag)
+        if (!IsDragging || !_isExternalDrag)
         {
             return HandleExternalDragEnter(x, y, data, modifiers);
         }
 
-        _activeData = data;
+        ActiveData = data;
         return StepExternalDrag(x, y, data, modifiers);
     }
 
     /// <summary>Handles an external OS/Browser drag leaving the window without dropping.</summary>
     public void HandleExternalDragLeave()
     {
-        if (!_isDragging || !_isExternalDrag) return;
-        var data = _activeData;
+        if (!IsDragging || !_isExternalDrag) return;
+        var data = ActiveData;
         if (data is not null)
         {
             data.DropEffect = DragDropEffect.None;
@@ -521,14 +515,14 @@ public sealed class DragDropCoordinator
     public DragDropEffect HandleExternalDrop(float x, float y, DragDataTransfer data, KeyModifiers modifiers = KeyModifiers.None)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (!_isDragging || !_isExternalDrag)
+        if (!IsDragging || !_isExternalDrag)
         {
-            _isDragging = true;
+            IsDragging = true;
             _isExternalDrag = true;
-            _dragSource = NodeId.None;
+            DragSourceNode = NodeId.None;
         }
 
-        _activeData = data;
+        ActiveData = data;
         var hit = _hitTest(x, y);
         var target = ResolveTargetNode(hit);
         UpdateDragOverChain(target, x, y, modifiers, data);
@@ -557,12 +551,12 @@ public sealed class DragDropCoordinator
 
     private void StepActiveDrag(NodeId hitNode, float x, float y, KeyModifiers modifiers)
     {
-        var data = _activeData!;
+        var data = ActiveData!;
         var target = ResolveTargetNode(hitNode);
 
-        if (!_dragSource.IsNone && _arena.IsAlive(_dragSource))
+        if (!DragSourceNode.IsNone && _arena.IsAlive(DragSourceNode))
         {
-            var moveEvt = new RoutedEvent(EventKind.DragMove, _dragSource, bubbles: true, cancelable: false)
+            var moveEvt = new RoutedEvent(EventKind.DragMove, DragSourceNode, bubbles: true, cancelable: false)
             {
                 PointerX = x,
                 PointerY = y,
@@ -573,8 +567,8 @@ public sealed class DragDropCoordinator
         }
 
         UpdateDragOverChain(target, x, y, modifiers, data);
-        _currentEffect = EvaluateDragOver(target, x, y, modifiers, data);
-        data.DropEffect = _currentEffect;
+        CurrentEffect = EvaluateDragOver(target, x, y, modifiers, data);
+        data.DropEffect = CurrentEffect;
     }
 
     private DragDropEffect StepExternalDrag(float x, float y, DragDataTransfer data, KeyModifiers modifiers)
@@ -582,9 +576,9 @@ public sealed class DragDropCoordinator
         var hit = _hitTest(x, y);
         var target = ResolveTargetNode(hit);
         UpdateDragOverChain(target, x, y, modifiers, data);
-        _currentEffect = EvaluateDragOver(target, x, y, modifiers, data);
-        data.DropEffect = _currentEffect;
-        return _currentEffect;
+        CurrentEffect = EvaluateDragOver(target, x, y, modifiers, data);
+        data.DropEffect = CurrentEffect;
+        return CurrentEffect;
     }
 
     private DragDropEffect EvaluateDragOver(NodeId target, float x, float y, KeyModifiers modifiers, DragDataTransfer data)
@@ -608,9 +602,9 @@ public sealed class DragDropCoordinator
 
     private void UpdateDragOverChain(NodeId nextTarget, float x, float y, KeyModifiers modifiers, DragDataTransfer data)
     {
-        if (nextTarget == _currentDropTarget) return;
+        if (nextTarget == CurrentDropTarget) return;
 
-        var previousTarget = _currentDropTarget;
+        var previousTarget = CurrentDropTarget;
         Span<NodeId> stackNext = stackalloc NodeId[64];
         NodeId[]? rentedNext = null;
         try
@@ -651,7 +645,7 @@ public sealed class DragDropCoordinator
             {
                 _dragOverChain.Add(nextSpan[i]);
             }
-            _currentDropTarget = nextTarget;
+            CurrentDropTarget = nextTarget;
 
             // Enter newly entered nodes (top-down: highest to deepest).
             for (var i = newIdx; i >= 0; i--)
@@ -703,7 +697,7 @@ public sealed class DragDropCoordinator
             }
         }
         _dragOverChain.Clear();
-        _currentDropTarget = NodeId.None;
+        CurrentDropTarget = NodeId.None;
     }
 
     private void FinishInternalDrag(NodeId source, float x, float y, KeyModifiers modifiers, DragDataTransfer? data)
@@ -725,12 +719,12 @@ public sealed class DragDropCoordinator
 
     private void ResetSessionState()
     {
-        _isDragging = false;
+        IsDragging = false;
         _isExternalDrag = false;
-        _dragSource = NodeId.None;
-        _currentDropTarget = NodeId.None;
-        _activeData = null;
-        _currentEffect = DragDropEffect.None;
+        DragSourceNode = NodeId.None;
+        CurrentDropTarget = NodeId.None;
+        ActiveData = null;
+        CurrentEffect = DragDropEffect.None;
     }
 
     private NodeId FindDraggableAncestor(NodeId start)

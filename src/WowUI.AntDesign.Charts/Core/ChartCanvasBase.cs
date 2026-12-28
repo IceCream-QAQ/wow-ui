@@ -14,14 +14,14 @@ namespace WowUI.AntDesign.Charts;
 /// </summary>
 public sealed class ChartRenderContext
 {
-    private readonly List<VectorPathLayer> _layers = new(32);
-    private readonly List<ChartHitRegion> _hitRegions = new(32);
-    private readonly List<ChartHitShape> _hitShapes = new(16);
-    private readonly List<ChartLegendItem> _legendItems = new(8);
-    private readonly HashSet<string> _registeredLegendKeys = new(StringComparer.Ordinal);
-    private readonly List<string> _xAxisLabels = new(12);
-    private readonly List<string> _yAxisLabels = new(8);
-    private readonly List<ChartTextAnnotation> _textAnnotations = new(16);
+    private readonly List<VectorPathLayer> _layers = [with(32)];
+    private readonly List<ChartHitRegion> _hitRegions = [with(32)];
+    private readonly List<ChartHitShape> _hitShapes = [with(16)];
+    private readonly List<ChartLegendItem> _legendItems = [with(8)];
+    private readonly HashSet<string> _registeredLegendKeys = [with(StringComparer.Ordinal)];
+    private readonly List<string> _xAxisLabels = [with(12)];
+    private readonly List<string> _yAxisLabels = [with(8)];
+    private readonly List<ChartTextAnnotation> _textAnnotations = [with(16)];
     private readonly HashSet<string> _hiddenSeries;
 
     internal ChartRenderContext(
@@ -295,7 +295,7 @@ internal readonly record struct ChartHitShape(
         {
             var dx = px - A;
             var dy = py - B;
-            var distSq = dx * dx + dy * dy;
+            var distSq = (dx * dx) + (dy * dy);
             var minR = MathF.Max(0f, C - 2f);
             var maxR = D + 2f;
             if (distSq < minR * minR || distSq > maxR * maxR)
@@ -337,9 +337,9 @@ internal readonly record struct ChartHitShape(
         var spanX = D - A;
         var t = MathF.Abs(spanX) > 1e-4f ? Math.Clamp((px - A) / spanX, 0f, 1f) : 0.5f;
         // Smooth cubic Hermite interpolation closely matching the rendered cubic Bezier ribbon.
-        var s = t * t * (3f - 2f * t);
-        var topY = B + (E - B) * s;
-        var botY = C + (F - C) * s;
+        var s = t * t * (3f - (2f * t));
+        var topY = B + ((E - B) * s);
+        var botY = C + ((F - C) * s);
         var lo = MathF.Min(topY, botY) - 4f;
         var hi = MathF.Max(topY, botY) + 4f;
         return py >= lo && py <= hi;
@@ -375,20 +375,14 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
     private readonly Signal<bool> _yAxisIsCategoricalSig = new(false);
     private readonly Signal<bool> _suppressSummarySig = new(false);
     private readonly Signal<string?> _summaryTextSig = new(null);
-    private bool _enablePinchZoom;
-    private float _minZoomScale = 1f;
-    private float _maxZoomScale = 2.5f;
-
-    private readonly HashSet<string> _hiddenSeries = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _hiddenSeries = [with(StringComparer.Ordinal)];
     private readonly NodeRef _stageRef = new();
     private NodeId _tooltipNode = NodeId.None;
-    private ThemeConfig? _themeConfig;
     private bool _hasExplicitTheme;
     private bool _hasExplicitPatch;
     private VectorPathLayer[] _lastRenderedLayers = [];
     private ChartHitRegion[] _hitRegions = [];
     private ChartHitShape[] _hitShapes = [];
-    private NodeId _canvasNode = NodeId.None;
     private NodeArena? _canvasArena;
 
     /// <inheritdoc />
@@ -446,10 +440,10 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
     /// <summary>Optional <see cref="ThemeConfig"/> whose resolution drives light/dark tokens and GPU vector colors.</summary>
     public ThemeConfig? ThemeConfig
     {
-        get => _themeConfig;
+        get;
         set
         {
-            _themeConfig = value;
+            field = value;
             _hasExplicitTheme = value is not null;
             _themeSig.Value = ThemeEngine.Resolve(value);
         }
@@ -508,7 +502,7 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
     public IReadOnlyList<ChartTextAnnotation> TextAnnotations => _textAnnotationsSig.Value;
 
     /// <summary>Mounted GPU <see cref="ElementTag.Path"/> node holding this chart's <see cref="NodeVectorPathSpec"/>.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Applies <paramref name="theme"/> to both chart chrome stylesheets and GPU vector geometry.</summary>
     public new void ApplyTheme(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache)
@@ -581,25 +575,13 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
     }
 
     /// <summary>Enables two-finger <see cref="EventKind.PinchZoom"/> compositor zoom (and double-tap reset) on the chart canvas. Default <see langword="false"/>.</summary>
-    public bool EnablePinchZoom
-    {
-        get => _enablePinchZoom;
-        set => _enablePinchZoom = value;
-    }
+    public bool EnablePinchZoom { get; set; }
 
     /// <summary>Minimum pinch-zoom scale when <see cref="EnablePinchZoom"/> is enabled (default <c>1.0</c>).</summary>
-    public float MinZoomScale
-    {
-        get => _minZoomScale;
-        set => _minZoomScale = MathF.Max(0.5f, value);
-    }
+    public float MinZoomScale { get; set => field = MathF.Max(0.5f, value); } = 1f;
 
     /// <summary>Maximum pinch-zoom scale when <see cref="EnablePinchZoom"/> is enabled (default <c>2.5</c>).</summary>
-    public float MaxZoomScale
-    {
-        get => _maxZoomScale;
-        set => _maxZoomScale = MathF.Max(_minZoomScale, value);
-    }
+    public float MaxZoomScale { get; set => field = MathF.Max(MinZoomScale, value); } = 2.5f;
 
     /// <summary>Current compositor zoom scale applied to the chart canvas (<c>1.0</c> = unzoomed).</summary>
     public Signal<float> ZoomScale { get; } = new(1f);
@@ -610,13 +592,13 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
     /// <summary>Applies an incremental pinch scale factor to <see cref="ZoomScale"/> when <see cref="EnablePinchZoom"/> is enabled.</summary>
     public float ApplyPinchZoom(float scaleDelta)
     {
-        if (!_enablePinchZoom || !float.IsFinite(scaleDelta) || scaleDelta <= 0f)
+        if (!EnablePinchZoom || !float.IsFinite(scaleDelta) || scaleDelta <= 0f)
         {
             return ZoomScale.Peek();
         }
 
         var prev = ZoomScale.Peek();
-        var next = Math.Clamp(prev * scaleDelta, _minZoomScale, MathF.Max(_minZoomScale, _maxZoomScale));
+        var next = Math.Clamp(prev * scaleDelta, MinZoomScale, MathF.Max(MinZoomScale, MaxZoomScale));
         if (MathF.Abs(next - prev) > 0.001f)
         {
             ZoomScale.Value = next;
@@ -641,7 +623,7 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
     private void ApplyCanvasZoomTransform(float zoom)
     {
         var arena = _canvasArena;
-        if (arena is null || _canvasNode.IsNone || !arena.IsAlive(_canvasNode))
+        if (arena is null || CanvasNode.IsNone || !arena.IsAlive(CanvasNode))
         {
             return;
         }
@@ -655,8 +637,8 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
         var transform = MathF.Abs(zoom - 1f) <= 0.001f
             ? NodeCompositorTransform.Identity
             : new NodeCompositorTransform(zoom, zoom, 0f, 0.5f, 0.5f);
-        StyleResolver.SetCompositorTransform(arena, _canvasNode, in transform);
-        arena.MarkDirty(_canvasNode, DirtyFlags.Compositor | DirtyFlags.Paint);
+        StyleResolver.SetCompositorTransform(arena, CanvasNode, in transform);
+        arena.MarkDirty(CanvasNode, DirtyFlags.Compositor | DirtyFlags.Paint);
     }
 
     /// <summary>Hover snapping strategy used by <see cref="HandlePointerMove"/> when the pointer is near plot elements.</summary>
@@ -734,8 +716,8 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
             for (var i = 0; i < regions.Length; i++)
             {
                 var r = regions[i];
-                var cx = r.X + r.Width * 0.5f;
-                var cy = r.Y + r.Height * 0.5f;
+                var cx = r.X + (r.Width * 0.5f);
+                var cy = r.Y + (r.Height * 0.5f);
                 var dx = MathF.Abs(canvasX - cx);
                 var dy = MathF.Abs(canvasY - cy);
                 if (dx > maxDx)
@@ -762,9 +744,9 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
         for (var i = 0; i < regions.Length; i++)
         {
             var r = regions[i];
-            var dx = canvasX - (r.X + r.Width * 0.5f);
-            var dy = canvasY - (r.Y + r.Height * 0.5f);
-            var distSq = dx * dx + dy * dy;
+            var dx = canvasX - (r.X + (r.Width * 0.5f));
+            var dy = canvasY - (r.Y + (r.Height * 0.5f));
+            var distSq = (dx * dx) + (dy * dy);
             if (distSq <= maxDistSq && distSq < nearestDistSq)
             {
                 nearestDistSq = distSq;
@@ -1072,14 +1054,14 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
     internal void AttachCanvas(NodeArena arena, NodeId node)
     {
         _canvasArena = arena;
-        _canvasNode = node;
+        CanvasNode = node;
     }
 
     internal void DetachCanvas(NodeId node)
     {
-        if (_canvasNode == node)
+        if (CanvasNode == node)
         {
-            _canvasNode = NodeId.None;
+            CanvasNode = NodeId.None;
             _canvasArena = null;
             _tooltipNode = NodeId.None;
         }
@@ -1398,12 +1380,12 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
                         float centerY;
                         if (yCategorical)
                         {
-                            centerY = plot.Top + ((i + 0.5f) / yCount) * plot.Height;
+                            centerY = plot.Top + (((i + 0.5f) / yCount) * plot.Height);
                         }
                         else
                         {
                             var frac = yCount > 1 ? i / (float)(yCount - 1) : 0.5f;
-                            centerY = plot.Bottom - frac * plot.Height;
+                            centerY = plot.Bottom - (frac * plot.Height);
                         }
 
                         var topPct = Math.Clamp(centerY / canvasH * 100f, 0f, 100f);
@@ -1447,12 +1429,12 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
                     var boxH = ann.BoxHeight > 0f ? ann.BoxHeight : MathF.Max(14f, ann.FontSize * 1.35f);
                     var estW = ann.MaxWidth > 0f
                         ? ann.MaxWidth
-                        : MathF.Min(canvasW, MathF.Max(20f, ann.Text.Length * ann.FontSize * 0.62f + 8f));
+                        : MathF.Min(canvasW, MathF.Max(20f, (ann.Text.Length * ann.FontSize * 0.62f) + 8f));
                     var leftX = ann.Align switch
                     {
                         ChartTextAlign.Left => ann.X,
                         ChartTextAlign.Right => ann.X - estW,
-                        _ => ann.X - estW * 0.5f
+                        _ => ann.X - (estW * 0.5f)
                     };
                     var leftPct = Math.Clamp(leftX / canvasW * 100f, 0f, 100f);
                     var widthPct = Math.Clamp(estW / canvasW * 100f, 1f, 100f - leftPct);

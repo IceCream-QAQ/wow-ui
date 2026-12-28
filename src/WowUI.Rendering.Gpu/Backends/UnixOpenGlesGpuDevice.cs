@@ -74,8 +74,8 @@ internal sealed unsafe class UnixOpenGlesGpuDevice : IGpuDeviceBackend
     private static readonly string[] s_unixGlesLibraryCandidates = ["libGLESv2.so.2", "libGLESv2.so", "libGLESv3.so"];
 
     private readonly Lock _lock = new();
-    private readonly Dictionary<ulong, GlTextureEntry> _textures = new();
-    private readonly List<GlOffscreenEntry> _offscreenLayers = new();
+    private readonly Dictionary<ulong, GlTextureEntry> _textures = [];
+    private readonly List<GlOffscreenEntry> _offscreenLayers = [];
     private ulong _nextTextureHandle;
 
     private INativeOpenGlesFramebufferProvider? _provider;
@@ -221,9 +221,22 @@ internal sealed unsafe class UnixOpenGlesGpuDevice : IGpuDeviceBackend
         public delegate* unmanaged[Cdecl]<uint, int, int, int, void> DrawArraysInstanced;
     }
 
-    private UnixOpenGlesGpuDevice(bool preferUncappedPresent)
+    internal UnixOpenGlesGpuDevice(bool preferUncappedPresent)
     {
         _preferUncappedPresent = preferUncappedPresent;
+    }
+
+    internal void BindProviderForLifecycleTest(INativeOpenGlesFramebufferProvider provider)
+    {
+        lock (_lock)
+        {
+            if (provider.MakeCurrent())
+            {
+                _provider = provider;
+                _ownsProvider = false;
+                _isAttached = true;
+            }
+        }
     }
 
     public string ApiName => "OpenGL ES 3.0";
@@ -300,14 +313,7 @@ internal sealed unsafe class UnixOpenGlesGpuDevice : IGpuDeviceBackend
     {
         lock (_lock)
         {
-            TeardownGlResourcesLocked();
-            if (_ownsProvider && _provider is not null)
-            {
-                _provider.Dispose();
-            }
-            _provider = null;
-            _ownsProvider = false;
-            _isAttached = false;
+            DetachSurfaceLocked();
         }
     }
 
@@ -350,13 +356,7 @@ internal sealed unsafe class UnixOpenGlesGpuDevice : IGpuDeviceBackend
 
             if (!TryLoadGlDispatchLocked(provider) || !TryInitializeGlPipelineLocked())
             {
-                TeardownGlResourcesLocked();
-                if (_ownsProvider)
-                {
-                    _provider.Dispose();
-                }
-                _provider = null;
-                _ownsProvider = false;
+                DetachSurfaceLocked();
                 return;
             }
 
@@ -849,7 +849,7 @@ internal sealed unsafe class UnixOpenGlesGpuDevice : IGpuDeviceBackend
                 _gl.PixelStorei(GL_UNPACK_ROW_LENGTH, width);
                 fixed (byte* p = fullPixels)
                 {
-                    _gl.TexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, GL_RED, GL_UNSIGNED_BYTE, p + (y0 * width + x0));
+                    _gl.TexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, GL_RED, GL_UNSIGNED_BYTE, p + ((y0 * width) + x0));
                 }
                 _gl.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
             }
@@ -919,7 +919,7 @@ internal sealed unsafe class UnixOpenGlesGpuDevice : IGpuDeviceBackend
                         y1 - y0,
                         GL_RGBA,
                         GL_UNSIGNED_BYTE,
-                        p + (y0 * width + x0) * 4);
+                        p + (((y0 * width) + x0) * 4));
                 }
                 _gl.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
             }
@@ -1067,7 +1067,7 @@ internal sealed unsafe class UnixOpenGlesGpuDevice : IGpuDeviceBackend
                     var loc = _instanceAttribLocs[a];
                     if (loc >= 0)
                     {
-                        _gl.VertexAttribPointer((uint)loc, 4, GL_FLOAT, 0, InstanceStructStride, baseByteOffset + a * 16);
+                        _gl.VertexAttribPointer((uint)loc, 4, GL_FLOAT, 0, InstanceStructStride, baseByteOffset + (a * 16));
                     }
                 }
             }

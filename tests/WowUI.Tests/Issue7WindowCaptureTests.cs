@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using WowUI.Core;
 using WowUI.Desktop;
-using WowUI.Platform.Abstractions;
 using WowUI.Platform.Desktop;
 using WowUI.Rendering.Abstractions;
 using WowUI.Rendering.Impeller;
@@ -106,7 +105,7 @@ public sealed class Issue7WindowCaptureTests
             Assert.True(frame.TrySaveBmp24(tmpPath, out var err));
             Assert.Null(err);
             var bytes = File.ReadAllBytes(tmpPath);
-            Assert.Equal(14 + 40 + 12 * 2, bytes.Length);
+            Assert.Equal(14 + 40 + (12 * 2), bytes.Length);
             Assert.Equal((byte)'B', bytes[0]);
             Assert.Equal((byte)'M', bytes[1]);
             Assert.Equal(3, BitConverter.ToInt32(bytes, 18));

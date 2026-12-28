@@ -117,22 +117,22 @@ public sealed class WordCloudChart : ChartCanvasBase
             var t = (maxW - minW) > 1e-9
                 ? (Math.Max(0.01, datum.Weight) - minW) / weightSpan
                 : 0.6;
-            var fontPx = minSize + (float)t * (maxSize - minSize);
-            var boxW = Math.Clamp(datum.Text.Length * fontPx * 0.54f + 10f, 24f, plot.Width * 0.65f);
-            var boxH = Math.Clamp(fontPx * 1.15f + 4f, 14f, plot.Height * 0.35f);
+            var fontPx = minSize + ((float)t * (maxSize - minSize));
+            var boxW = Math.Clamp((datum.Text.Length * fontPx * 0.54f) + 10f, 24f, plot.Width * 0.65f);
+            var boxH = Math.Clamp((fontPx * 1.15f) + 4f, 14f, plot.Height * 0.35f);
 
             var placedOk = false;
-            var bestX = plot.CenterX - boxW * 0.5f;
-            var bestY = plot.CenterY - boxH * 0.5f;
+            var bestX = plot.CenterX - (boxW * 0.5f);
+            var bestY = plot.CenterY - (boxH * 0.5f);
 
             for (var s = 0; s < steps; s++)
             {
                 var angle = s * 0.35f;
                 var radius = 2.4f * angle;
-                var cx = plot.CenterX + radius * MathF.Cos(angle) * aspect;
-                var cy = plot.CenterY + radius * MathF.Sin(angle);
-                var x = cx - boxW * 0.5f;
-                var y = cy - boxH * 0.5f;
+                var cx = plot.CenterX + (radius * MathF.Cos(angle) * aspect);
+                var cy = plot.CenterY + (radius * MathF.Sin(angle));
+                var x = cx - (boxW * 0.5f);
+                var y = cy - (boxH * 0.5f);
 
                 if (x < plot.Left || y < plot.Top || x + boxW > plot.Right || y + boxH > plot.Bottom)
                 {
@@ -172,7 +172,7 @@ public sealed class WordCloudChart : ChartCanvasBase
                 strokeWidth: 1.1f));
 
             var innerPad = 6f;
-            var innerW = MathF.Max(6f, boxW - innerPad * 2f);
+            var innerW = MathF.Max(6f, boxW - (innerPad * 2f));
             var underlineY = bestY + boxH - 2.5f;
             Span<(float X, float Y)> underlinePts = [(bestX + innerPad, underlineY), (bestX + innerPad + innerW, underlineY)];
             context.AddLayer(ChartPathBuilder.CreateLineLayer(underlinePts, vw, vh, baseColor.WithAlpha(0.7f), strokeWidth: Math.Clamp(fontPx * 0.09f, 1.2f, 2.4f)));
@@ -180,8 +180,8 @@ public sealed class WordCloudChart : ChartCanvasBase
             // Actual GPU-rendered word text sized proportionally to weight
             var renderedFont = Math.Clamp(fontPx * 0.78f, 10f, 22f);
             context.AddTextAnnotation(
-                bestX + boxW * 0.5f,
-                bestY + boxH * 0.48f,
+                bestX + (boxW * 0.5f),
+                bestY + (boxH * 0.48f),
                 datum.Text,
                 renderedFont,
                 baseColor,
@@ -191,7 +191,7 @@ public sealed class WordCloudChart : ChartCanvasBase
                 boxHeight: boxH);
 
             var seriesKey = string.IsNullOrEmpty(datum.Category) ? "Words" : datum.Category!;
-            var tip = new ChartTooltipInfo(datum.Text, seriesKey, LinearScale.FormatValue(datum.Weight), bestX + boxW * 0.5f, bestY);
+            var tip = new ChartTooltipInfo(datum.Text, seriesKey, LinearScale.FormatValue(datum.Weight), bestX + (boxW * 0.5f), bestY);
             context.AddHitRegion(new ChartHitRegion(bestX, bestY, boxW, boxH, tip, seriesKey));
         }
     }

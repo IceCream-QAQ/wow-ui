@@ -17,7 +17,7 @@
            style:height={ResolvedSize}
            onPointerMove={HandleStagePointerMove}
            onPointerLeave={HandleStagePointerLeave}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-activity-rings-canvas"
               style:width={ResolvedSize}
               style:height={ResolvedSize} />

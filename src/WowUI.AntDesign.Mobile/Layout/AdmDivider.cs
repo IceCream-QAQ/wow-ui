@@ -1,6 +1,5 @@
 using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Layout;
 using WowUI.Reactive;
 using WowUI.Style;
 

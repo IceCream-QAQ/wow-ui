@@ -24,7 +24,7 @@ public partial class ArcModelCard
         get
         {
             var src = Tags;
-            if (src is null || src.Count == 0) return Array.Empty<ModelTagEntry>();
+            if (src is null || src.Count == 0) return [];
             var list = new List<ModelTagEntry>(src.Count);
             for (var i = 0; i < src.Count; i++)
             {

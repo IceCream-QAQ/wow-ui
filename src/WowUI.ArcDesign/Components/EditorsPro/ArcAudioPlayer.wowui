@@ -54,7 +54,7 @@
         </button>
 
         <div class="arc-audio-wave-wrap">
-          <path ref={_waveformNode}
+          <path ref={WaveformNode}
                 class="arc-audio-waveform"
                 style:width={WaveformWidthPx}
                 style:height={WaveformHeightPx}

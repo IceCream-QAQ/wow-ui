@@ -10,20 +10,15 @@ namespace WowUI.AntDesign;
 /// <summary>Ant Design v5 Input.TextArea (<c>AntTextArea.wowui</c> + <c>AntTextArea.wowui.cs</c>) backed by <see cref="TextEditModel"/>, <see cref="IClipboard"/>, and <see cref="IImeBridge"/>.</summary>
 public partial class AntTextArea : IAntFormStatusTarget
 {
-    private readonly TextEditModel _editModel = new(isMultiline: true);
     private readonly ScopedState<string> _uncontrolled = new(string.Empty);
     private readonly ScopedState<bool> _focused = new(false);
     private readonly ScopedState<int> _editVersion = new(0);
-    private IClipboard? _clipboard;
-    private IImeBridge? _imeBridge;
     private IImeBridge? _attachedImeBridge;
     private IDisposable? _imeSubscription;
-    private ITextMeasurer? _textMeasurer;
-    private NodeId _inputNode = NodeId.None;
     private bool _suppressModelSync;
 
     /// <summary>Underlying grapheme-safe multiline text editing state machine.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: true);
 
     /// <summary>
     /// Optional callback invoked on explicit paste (Ctrl+V / Cmd+V) when the clipboard holds an image.
@@ -31,44 +26,36 @@ public partial class AntTextArea : IAntFormStatusTarget
     /// </summary>
     public Func<ClipboardImage, bool>? OnPasteImage
     {
-        get => _editModel.OnPasteImage;
-        set => _editModel.OnPasteImage = value;
+        get => EditModel.OnPasteImage;
+        set => EditModel.OnPasteImage = value;
     }
 
     /// <summary>Clipboard integration used by Ctrl+C / Ctrl+X / Ctrl+V shortcuts (defaults to ambient OS clipboard when hosted).</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? AntInput.DefaultSharedClipboard;
-        set => _clipboard = value;
-    }
+    public IClipboard Clipboard { get => field ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? AntInput.DefaultSharedClipboard; set; }
 
     /// <summary>Optional IME bridge wired automatically during mount and focus transitions (defaults to ambient OS IME bridge when hosted).</summary>
     public IImeBridge? ImeBridge
     {
-        get => _imeBridge ?? InputServicesAmbient.TryGetImeBridge(MountedArena);
+        get => field ?? InputServicesAmbient.TryGetImeBridge(MountedArena);
         set
         {
-            if (ReferenceEquals(_imeBridge, value)) return;
-            var prev = _attachedImeBridge ?? _imeBridge;
+            if (ReferenceEquals(field, value)) return;
+            var prev = _attachedImeBridge ?? field;
             if (_focused.Peek()) prev?.EndTextInput();
             _imeSubscription?.Dispose();
             _imeSubscription = null;
             _attachedImeBridge = null;
-            _imeBridge = value;
+            field = value;
             AttachEffectiveImeBridge();
         }
     }
 
     /// <summary>Text measurer used for IME caret rectangle calculation (defaults to ambient GPU text measurer when hosted).</summary>
-    public ITextMeasurer TextMeasurer
-    {
-        get => _textMeasurer ?? InputServicesAmbient.TryGetTextMeasurer(MountedArena) ?? EstimatedTextMeasurer.Instance;
-        set => _textMeasurer = value;
-    }
+    public ITextMeasurer TextMeasurer { get => field ?? InputServicesAmbient.TryGetTextMeasurer(MountedArena) ?? EstimatedTextMeasurer.Instance; set; }
 
     private void AttachEffectiveImeBridge()
     {
-        if (MountedArena is not { } arena || _inputNode.IsNone || !arena.IsAlive(_inputNode)) return;
+        if (MountedArena is not { } arena || InputNode.IsNone || !arena.IsAlive(InputNode)) return;
         var effective = ImeBridge;
         if (ReferenceEquals(_attachedImeBridge, effective) && (_imeSubscription is not null || effective is null)) return;
         _imeSubscription?.Dispose();
@@ -76,20 +63,20 @@ public partial class AntTextArea : IAntFormStatusTarget
         _attachedImeBridge = effective;
         if (effective is not null)
         {
-            var node = _inputNode;
-            _imeSubscription = _editModel.AttachImeBridge(
+            var node = InputNode;
+            _imeSubscription = EditModel.AttachImeBridge(
                 effective,
-                () => AntInputEditHelper.ComputeViewportCaretRect(arena, node, _editModel, TextMeasurer),
+                () => AntInputEditHelper.ComputeViewportCaretRect(arena, node, EditModel, TextMeasurer),
                 isActive: () => _focused.Peek());
             if (_focused.Peek())
             {
-                effective.BeginTextInput(AntInputEditHelper.ComputeViewportCaretRect(arena, node, _editModel, TextMeasurer));
+                effective.BeginTextInput(AntInputEditHelper.ComputeViewportCaretRect(arena, node, EditModel, TextMeasurer));
             }
         }
     }
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node receiving keyboard, focus, and text events.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the inner textarea input holds focus.</summary>
     public bool IsFocused => _focused.Value;
@@ -102,7 +89,7 @@ public partial class AntTextArea : IAntFormStatusTarget
         get
         {
             _ = _editVersion.Value;
-            return _editModel.IsComposing ? _editModel.DisplayText : TextValue;
+            return EditModel.IsComposing ? EditModel.DisplayText : TextValue;
         }
     }
 
@@ -128,7 +115,7 @@ public partial class AntTextArea : IAntFormStatusTarget
         }
     }
 
-    private float EffectiveHeight => Math.Max(1, Rows) * 22f + 12f;
+    private float EffectiveHeight => (Math.Max(1, Rows) * 22f) + 12f;
 
     public string CountLabel => MaxLength.HasValue
         ? $"{TextValue.Length} / {MaxLength.Value}"
@@ -153,14 +140,14 @@ public partial class AntTextArea : IAntFormStatusTarget
 
     private void SyncModelFromCurrent()
     {
-        _editModel.IsReadOnly = Disabled || ReadOnly;
-        _editModel.MaxLength = MaxLength;
+        EditModel.IsReadOnly = Disabled || ReadOnly;
+        EditModel.MaxLength = MaxLength;
         var target = TextValue;
-        if (string.Equals(_editModel.Text, target, StringComparison.Ordinal)) return;
+        if (string.Equals(EditModel.Text, target, StringComparison.Ordinal)) return;
         _suppressModelSync = true;
         try
         {
-            _editModel.SetText(target);
+            EditModel.SetText(target);
         }
         finally
         {
@@ -173,18 +160,18 @@ public partial class AntTextArea : IAntFormStatusTarget
         if (Disabled) return;
         SyncModelFromCurrent();
         _focused.Value = true;
-        if (MountedArena is { } arena && !_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (MountedArena is { } arena && !InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            AntInputEditHelper.SyncCaretState(arena, _inputNode, _editModel, IsShowingPlaceholder, ReadOnly, forceActivityBump: true);
+            AntInputEditHelper.SyncCaretState(arena, InputNode, EditModel, IsShowingPlaceholder, ReadOnly, forceActivityBump: true);
             AttachEffectiveImeBridge();
-            (_attachedImeBridge ?? ImeBridge)?.BeginTextInput(AntInputEditHelper.ComputeViewportCaretRect(arena, _inputNode, _editModel, TextMeasurer));
+            (_attachedImeBridge ?? ImeBridge)?.BeginTextInput(AntInputEditHelper.ComputeViewportCaretRect(arena, InputNode, EditModel, TextMeasurer));
         }
     }
 
     private void HandleBlur()
     {
         _focused.Value = false;
-        _editModel.EndComposition();
+        EditModel.EndComposition();
         (_attachedImeBridge ?? ImeBridge)?.EndTextInput();
     }
 
@@ -193,7 +180,7 @@ public partial class AntTextArea : IAntFormStatusTarget
         if (Disabled || evt.IsDefaultPrevented) return;
         SyncModelFromCurrent();
         var key = (VirtualKey)evt.KeyCode;
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
+        if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -202,15 +189,15 @@ public partial class AntTextArea : IAntFormStatusTarget
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (!_inputNode.IsNone)
+        if (!InputNode.IsNone)
         {
-            var inputNode = _inputNode;
+            var inputNode = InputNode;
             var scheduler = WowUI.Reactive.ReactiveScheduler.Current;
 
             void OnModelTextChanged()
             {
                 if (_suppressModelSync) return;
-                var next = _editModel.Text;
+                var next = EditModel.Text;
                 if (MaxLength.HasValue && MaxLength.Value >= 0)
                 {
                     next = AntInputEditHelper.TruncateGraphemeSafe(next, MaxLength.Value);
@@ -225,32 +212,32 @@ public partial class AntTextArea : IAntFormStatusTarget
                 _editVersion.Value = _editVersion.Peek() + 1;
                 if (arena.IsAlive(inputNode))
                 {
-                    AntInputEditHelper.SyncCaretState(arena, inputNode, _editModel, IsShowingPlaceholder, ReadOnly, forceActivityBump: true);
+                    AntInputEditHelper.SyncCaretState(arena, inputNode, EditModel, IsShowingPlaceholder, ReadOnly, forceActivityBump: true);
                 }
             }
 
-            _editModel.TextChanged += OnModelTextChanged;
-            _editModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
-            _editModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
+            EditModel.TextChanged += OnModelTextChanged;
+            EditModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
+            EditModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
             AttachEffectiveImeBridge();
 
             disposables.Add(new WowUI.Reactive.ReactiveEffect(() =>
             {
                 _ = _editVersion.Value;
-                if (!_editModel.IsComposing) SyncModelFromCurrent();
-                var raw = _editModel.IsComposing ? _editModel.DisplayText : TextValue;
+                if (!EditModel.IsComposing) SyncModelFromCurrent();
+                var raw = EditModel.IsComposing ? EditModel.DisplayText : TextValue;
                 var showingPlaceholder = string.IsNullOrEmpty(raw) && !string.IsNullOrEmpty(Placeholder);
                 var display = string.IsNullOrEmpty(raw) ? (Placeholder ?? string.Empty) : raw;
                 if (arena.IsAlive(inputNode))
                 {
                     arena.SetText(inputNode, display);
-                    AntInputEditHelper.SyncCaretState(arena, inputNode, _editModel, showingPlaceholder, ReadOnly, forceActivityBump: true);
+                    AntInputEditHelper.SyncCaretState(arena, inputNode, EditModel, showingPlaceholder, ReadOnly, forceActivityBump: true);
                     SemanticsTree.SetSemantics(
                         arena,
                         inputNode,
                         role: AriaRole ?? SemanticsRole.TextBox,
                         name: AriaLabel ?? (!string.IsNullOrEmpty(Placeholder) ? Placeholder : "Text Area"),
-                        value: _editModel.Text,
+                        value: EditModel.Text,
                         helpText: AriaHelpText,
                         isEnabled: !Disabled,
                         isFocusable: !Disabled,
@@ -262,7 +249,7 @@ public partial class AntTextArea : IAntFormStatusTarget
             {
                 if (Disabled || ReadOnly || string.IsNullOrEmpty(evt.Text)) return;
                 SyncModelFromCurrent();
-                if (_editModel.HandleTextInput(evt.Text))
+                if (EditModel.HandleTextInput(evt.Text))
                 {
                     evt.PreventDefault();
                 }
@@ -270,9 +257,9 @@ public partial class AntTextArea : IAntFormStatusTarget
             arena.AddEventListener(inputNode, EventKind.TextInput, HandleTextInput);
             disposables.Add(new ActionDisposable(() =>
             {
-                _editModel.TextChanged -= OnModelTextChanged;
-                _editModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
-                _editModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
+                EditModel.TextChanged -= OnModelTextChanged;
+                EditModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
+                EditModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
                 _imeSubscription?.Dispose();
                 _imeSubscription = null;
                 if (_focused.Peek()) (_attachedImeBridge ?? ImeBridge)?.EndTextInput();

@@ -17,11 +17,11 @@
   Action? OnRefresh = null
 ) {
   return (
-    <div ref={_containerNode}
+    <div ref={ContainerNode}
          class="arc-qrcode"
          class:arc-qrcode-borderless={!Bordered}
          data-status={StatusAttr}>
-      <path ref={_qrPathNode}
+      <path ref={QrPathNode}
             class="arc-qrcode-canvas"
             style:width={InnerCanvasSizePx}
             style:height={InnerCanvasSizePx} />

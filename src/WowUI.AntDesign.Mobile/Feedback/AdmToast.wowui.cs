@@ -219,21 +219,16 @@ public partial class AdmToast
 /// Imperative host mounting and managing a single shared <see cref="AdmToast"/> instance with a controllable
 /// <see cref="System.TimeProvider"/> for deterministic testing and zero leaked timers.
 /// </summary>
-public sealed class AdmToastHost : AdmComponentBase
+/// <remarks>Creates an <see cref="AdmToastHost"/> using an optional controllable <paramref name="timeProvider"/>.</remarks>
+public sealed class AdmToastHost(TimeProvider? timeProvider = null) : AdmComponentBase
 {
     /// <summary>Scoped style key for <see cref="AdmToastHost"/>.</summary>
     public static readonly ComponentStyleKey ComponentKey = ComponentStyleKey.Register("WowUI.AntDesign.Mobile.AdmToastHost");
 
     private readonly Signal<AdmToastOptions?> _current = new(null);
     private ITimer? _timer;
-    private TimeProvider _timeProvider;
+    private TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private ReactiveScheduler? _scheduler;
-
-    /// <summary>Creates an <see cref="AdmToastHost"/> using an optional controllable <paramref name="timeProvider"/>.</summary>
-    public AdmToastHost(TimeProvider? timeProvider = null)
-    {
-        _timeProvider = timeProvider ?? TimeProvider.System;
-    }
 
     /// <inheritdoc />
     public override ComponentStyleKey StyleKey => ComponentKey;

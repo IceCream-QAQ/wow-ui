@@ -10,8 +10,7 @@ namespace WowUI.Platform.Browser;
 public sealed class BrowserNotificationCenter : INotificationCenter
 {
     private readonly IBrowserJsHost _jsHost;
-    private readonly HashSet<string> _activeIds = new(StringComparer.Ordinal);
-    private int _badgeCount;
+    private readonly HashSet<string> _activeIds = [with(StringComparer.Ordinal)];
     private bool _disposed;
 
     public BrowserNotificationCenter(IBrowserJsHost jsHost)
@@ -22,7 +21,7 @@ public sealed class BrowserNotificationCenter : INotificationCenter
 
     public bool IsSupported => _jsHost.GetNotificationPermission() != NotificationPermissionStatus.Unsupported;
     public NotificationPermissionStatus PermissionStatus => _jsHost.GetNotificationPermission();
-    public int BadgeCount => _badgeCount;
+    public int BadgeCount { get; private set; }
 
     public event Action<NotificationActivatedEvent>? Activated;
     public event Action<NotificationDismissedEvent>? Dismissed;
@@ -94,8 +93,8 @@ public sealed class BrowserNotificationCenter : INotificationCenter
     public bool SetBadgeCount(int count)
     {
         if (_disposed) return false;
-        _badgeCount = Math.Max(0, count);
-        return _jsHost.SetAppBadgeCount(_badgeCount);
+        BadgeCount = Math.Max(0, count);
+        return _jsHost.SetAppBadgeCount(BadgeCount);
     }
 
     /// <summary>Invoked by JS <c>notification.onclick</c> callback via <c>[JSExport]</c>.</summary>

@@ -8,7 +8,6 @@ using WowUI.Desktop;
 using WowUI.Platform.Desktop;
 using WowUI.Core;
 using WowUI.Reactive.R3;
-using WowUI.Rendering.Abstractions;
 
 // Zero-argument interactive launch: every theme, accent, corner, tab, FPS, render-thread,
 // multi-window, latency, screenshot, and F12 DevTools toggle lives directly in the UI.

@@ -20,16 +20,14 @@ namespace WowUI.Demo.R3Arc;
 /// </summary>
 public partial class R3ArcWorkbench
 {
-    private readonly R3LabViewModel _vm;
     private readonly CatalogSearchService _searchService;
-    private readonly WowUiR3FrameProvider _frameProvider;
     private readonly TimeProvider _timeProvider;
 
     private readonly Subject<double> _smoothedLoadSubject = new();
-    private readonly List<double> _telemetryHistory = new(64);
-    private readonly List<double> _chunkPeakHistory = new(32);
-    private readonly List<ArcTimelineItem> _commandTimeline = new(16);
-    private readonly List<ArcTimelineItem> _lifecycleTimeline = new(16);
+    private readonly List<double> _telemetryHistory = [with(64)];
+    private readonly List<double> _chunkPeakHistory = [with(32)];
+    private readonly List<ArcTimelineItem> _commandTimeline = [with(16)];
+    private readonly List<ArcTimelineItem> _lifecycleTimeline = [with(16)];
 
     private Signal<string>? _searchQuery;
     private Signal<bool>? _streamRunningSignal;
@@ -97,17 +95,17 @@ public partial class R3ArcWorkbench
         TimeProvider timeProvider)
     {
         Config = config;
-        _vm = viewModel;
+        ViewModel = viewModel;
         _searchService = searchService;
-        _frameProvider = frameProvider;
+        FrameProvider = frameProvider;
         _timeProvider = timeProvider;
     }
 
     /// <summary>Underlying pure-R3 ViewModel.</summary>
-    public R3LabViewModel ViewModel => _vm;
+    public R3LabViewModel ViewModel { get; }
 
     /// <summary>Bound per-window R3 frame provider.</summary>
-    public WowUiR3FrameProvider FrameProvider => _frameProvider;
+    public WowUiR3FrameProvider FrameProvider { get; }
 
     /// <summary>Optional notification invoked after theme changes (for host diagnostics).</summary>
     public Action? ThemeChanged { get; set; }
@@ -200,11 +198,11 @@ public partial class R3ArcWorkbench
     public Observable<double> SmoothedLoadStream => _smoothedLoadSubject;
 
     /// <summary>Shared bus exposed to dynamically mounted <see cref="R3LiveChildWidget"/>.</summary>
-    public Observable<string> ViewModelSharedBus => _vm.SharedBus;
+    public Observable<string> ViewModelSharedBus => ViewModel.SharedBus;
 
     /// <summary>Snapshot of recent samples so switching tabs preserves chart history.</summary>
     public IReadOnlyList<double> TelemetryHistorySnapshot => _telemetryHistory.Count == 0
-        ? Array.Empty<double>()
+        ? []
         : _telemetryHistory.ToArray();
 
     /// <summary>Top-level tab definitions for <see cref="ArcTabs"/>.</summary>
@@ -253,13 +251,13 @@ public partial class R3ArcWorkbench
     private string DeployDurationLabelText => string.Create(CultureInfo.InvariantCulture, $"Simulated Deploy Duration: {(int)Math.Round(DeployDelayMsValue)} ms");
 
     // Header & KPI computed properties
-    private bool HasActiveWork => (_workItemsSignal?.Value ?? _frameProvider.ActiveWorkItemCount) > 0;
+    private bool HasActiveWork => (_workItemsSignal?.Value ?? FrameProvider.ActiveWorkItemCount) > 0;
     private ArcStatus FrameWorkBadgeStatus => HasActiveWork ? ArcStatus.Success : ArcStatus.Default;
     private string FrameBadgeText => HasActiveWork
         ? string.Create(CultureInfo.InvariantCulture, $"Frame #{_frameCounterSignal?.Value ?? 0} · {_workItemsSignal?.Value ?? 0} active")
         : string.Create(CultureInfo.InvariantCulture, $"Frame #{_frameCounterSignal?.Value ?? 0} · Idle (0% CPU)");
 
-    private string KpiFrameValue => string.Create(CultureInfo.InvariantCulture, $"#{_frameCounterSignal?.Value ?? _frameProvider.GetFrameCount()}");
+    private string KpiFrameValue => string.Create(CultureInfo.InvariantCulture, $"#{_frameCounterSignal?.Value ?? FrameProvider.GetFrameCount()}");
     private string KpiWorkItemsDelta => string.Create(CultureInfo.InvariantCulture, $"{_workItemsSignal?.Value ?? 0} items");
     private string KpiSamplesValue => (_telemetrySamplesSignal?.Value ?? 0).ToString(CultureInfo.InvariantCulture);
     private string KpiChunkDelta => string.Create(CultureInfo.InvariantCulture, $"{_chunkBatchCountSignal?.Value ?? 0} chunks");
@@ -341,14 +339,14 @@ public partial class R3ArcWorkbench
     private string MatchCountText => string.Create(CultureInfo.InvariantCulture, $"{SearchMatches.Count} / {CatalogSearchService.AllEntries.Count}");
 
     // Tab 3 properties
-    private string ProjectNameValue => _projectNameSignal?.Value ?? _vm.ProjectName.CurrentValue;
-    private double SeatCountValue => _seatCountSignal?.Value ?? _vm.SeatCount.CurrentValue;
-    private bool AnnualBillingValue => _annualBillingSignal?.Value ?? _vm.AnnualBilling.CurrentValue;
-    private bool IncludeSlaValue => _includeSlaSignal?.Value ?? _vm.IncludeSla.CurrentValue;
-    private bool SimulateFailureValue => _simulateFailureSignal?.Value ?? _vm.SimulateCommandFailure.CurrentValue;
+    private string ProjectNameValue => _projectNameSignal?.Value ?? ViewModel.ProjectName.CurrentValue;
+    private double SeatCountValue => _seatCountSignal?.Value ?? ViewModel.SeatCount.CurrentValue;
+    private bool AnnualBillingValue => _annualBillingSignal?.Value ?? ViewModel.AnnualBilling.CurrentValue;
+    private bool IncludeSlaValue => _includeSlaSignal?.Value ?? ViewModel.IncludeSla.CurrentValue;
+    private bool SimulateFailureValue => _simulateFailureSignal?.Value ?? ViewModel.SimulateCommandFailure.CurrentValue;
     private string CommandPolicyValue => _commandPolicySignal?.Value ?? "drop";
-    private PricingSnapshot ActivePricing => _pricingSignal?.Value ?? _vm.Pricing.CurrentValue;
-    private bool CanDeployValue => _canDeploySignal?.Value ?? _vm.CanDeploy.CurrentValue;
+    private PricingSnapshot ActivePricing => _pricingSignal?.Value ?? ViewModel.Pricing.CurrentValue;
+    private bool CanDeployValue => _canDeploySignal?.Value ?? ViewModel.CanDeploy.CurrentValue;
     private string SeatCountLabelText => string.Create(CultureInfo.InvariantCulture, $"Cluster Seats (Two-Way ReactiveProperty<double>): {ActivePricing.Seats} seats");
     private string PricingSummaryTitle => string.Create(CultureInfo.InvariantCulture, $"${ActivePricing.MonthlyTotal:N2} / mo  (${ActivePricing.MonthlyPerSeat:N2}/seat · {ActivePricing.DiscountPercent}% off)");
     private string PricingValidationHint => ActivePricing.ValidationHint;
@@ -392,7 +390,7 @@ public partial class R3ArcWorkbench
     // Tab 4 properties
     private bool ChildMountedValue => _childMountedSignal?.Value ?? true;
     private string ChildSubCountBadge => string.Create(CultureInfo.InvariantCulture, $"Child Subscriptions: {ActiveChildSubs}");
-    private string FrameWorkItemsBadge => string.Create(CultureInfo.InvariantCulture, $"FrameProvider ActiveWorkItems: {_workItemsSignal?.Value ?? _frameProvider.ActiveWorkItemCount}");
+    private string FrameWorkItemsBadge => string.Create(CultureInfo.InvariantCulture, $"FrameProvider ActiveWorkItems: {_workItemsSignal?.Value ?? FrameProvider.ActiveWorkItemCount}");
     private string MergedFeedCountBadge => string.Create(CultureInfo.InvariantCulture, $"Merged Events: {_mergedFeedCountSignal?.Value ?? 0}");
 
     private IReadOnlyList<ArcTimelineItem> LifecycleTimelineItems
@@ -504,26 +502,26 @@ public partial class R3ArcWorkbench
     public void SetStreamRunning(bool running)
     {
         if (_streamRunningSignal is not null) _streamRunningSignal.Value = running;
-        else _vm.StreamRunning.Value = running;
+        else ViewModel.StreamRunning.Value = running;
     }
 
     public void SetCadence(double frames)
     {
         var clamped = Math.Clamp(Math.Round(frames), 1.0, 20.0);
         if (_cadenceSignal is not null) _cadenceSignal.Value = clamped;
-        else _vm.SampleCadenceFrames.Value = clamped;
+        else ViewModel.SampleCadenceFrames.Value = clamped;
     }
 
     public void SetAmplitude(double amp)
     {
         var clamped = Math.Clamp(amp, 4.0, 36.0);
         if (_amplitudeSignal is not null) _amplitudeSignal.Value = clamped;
-        else _vm.NoiseAmplitude.Value = clamped;
+        else ViewModel.NoiseAmplitude.Value = clamped;
     }
 
     public void TriggerBackgroundBurst()
     {
-        var scheduler = _frameProvider.Scheduler;
+        var scheduler = FrameProvider.Scheduler;
         var amp = AmplitudeValue;
         var burstSubject = new Subject<double>();
 
@@ -531,7 +529,7 @@ public partial class R3ArcWorkbench
         burstSubject
             .Take(240)
             .ObserveOnFrame(scheduler)
-            .ChunkFrame(4, _frameProvider)
+            .ChunkFrame(4, FrameProvider)
             .SubscribeWith(
                 onNext: batch =>
                 {
@@ -560,7 +558,7 @@ public partial class R3ArcWorkbench
         {
             for (var i = 0; i < 240; i++)
             {
-                var sample = 48.0 + Math.Sin(i * 0.25) * amp + (i % 7) * 1.4;
+                var sample = 48.0 + (Math.Sin(i * 0.25) * amp) + ((i % 7) * 1.4);
                 burstSubject.OnNext(Math.Clamp(sample, 5.0, 98.0));
             }
             burstSubject.OnCompleted();
@@ -591,7 +589,7 @@ public partial class R3ArcWorkbench
     public void SetSearchMode(string mode)
     {
         if (_searchModeSignal is not null) _searchModeSignal.Value = mode;
-        else _vm.SearchOperatorMode.Value = mode;
+        else ViewModel.SearchOperatorMode.Value = mode;
     }
 
     public void ApplySearchPreset(string query) => HandleSearchInput(query);
@@ -617,7 +615,7 @@ public partial class R3ArcWorkbench
     public void MutateSeatsFromBackground()
     {
         // Mutates the pure R3 ReactiveProperty from a background thread; TwoWayReactivePropertyBinding marshals safely onto UI thread.
-        var prop = _vm.SeatCount;
+        var prop = ViewModel.SeatCount;
         var next = prop.CurrentValue >= 80.0 ? 16.0 : prop.CurrentValue + 12.0;
         _ = Task.Run(() => prop.Value = next);
     }
@@ -628,13 +626,13 @@ public partial class R3ArcWorkbench
     public void SendBusBroadcast()
     {
         var seq = Interlocked.Increment(ref _busSeq);
-        _vm.PublishBusEvent($"Broadcast #{seq} @ Frame #{_frameProvider.GetFrameCount()}");
+        ViewModel.PublishBusEvent($"Broadcast #{seq} @ Frame #{FrameProvider.GetFrameCount()}");
     }
 
     public void SendBusRecoverableError()
     {
         var seq = Interlocked.Increment(ref _busSeq);
-        _vm.PublishRecoverableBusError($"Simulated transient transport glitch #{seq} (stream kept alive via OnErrorResume)");
+        ViewModel.PublishRecoverableBusError($"Simulated transient transport glitch #{seq} (stream kept alive via OnErrorResume)");
     }
 
     private void HandleChildActiveCountChanged(int count)
@@ -646,7 +644,7 @@ public partial class R3ArcWorkbench
         RefreshFrameTelemetry();
         if (count == 0)
         {
-            _frameProvider.Scheduler.PostToFrame(() => _frameProvider.Scheduler.PostToFrame(RefreshFrameTelemetry));
+            FrameProvider.Scheduler.PostToFrame(() => FrameProvider.Scheduler.PostToFrame(RefreshFrameTelemetry));
         }
         AppendLifecycleEvent(
             count > 0 ? "Child Widget Mounted" : "Child Widget Unmounted (0 leaks)",
@@ -657,9 +655,9 @@ public partial class R3ArcWorkbench
     /// <summary>Refreshes frame count & active work-item badges on demand (called by frame callbacks or host tests).</summary>
     public void RefreshFrameTelemetry()
     {
-        if (_frameCounterSignal is not null) _frameCounterSignal.Value = _frameProvider.GetFrameCount();
-        if (_workItemsSignal is not null) _workItemsSignal.Value = _frameProvider.ActiveWorkItemCount;
-        if (_lastDeltaMsSignal is not null) _lastDeltaMsSignal.Value = _frameProvider.LastDeltaMs;
+        if (_frameCounterSignal is not null) _frameCounterSignal.Value = FrameProvider.GetFrameCount();
+        if (_workItemsSignal is not null) _workItemsSignal.Value = FrameProvider.ActiveWorkItemCount;
+        if (_lastDeltaMsSignal is not null) _lastDeltaMsSignal.Value = FrameProvider.LastDeltaMs;
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -668,26 +666,26 @@ public partial class R3ArcWorkbench
         var scheduler = ReactiveScheduler.Current;
 
         // 1. Two-way bind every R3 ReactiveProperty<T> in R3LabViewModel to WowUI Signals (auto-disposed on unmount).
-        _streamRunningSignal = this.UseTwoWayReactiveProperty(_vm.StreamRunning, scheduler);
-        _cadenceSignal = this.UseTwoWayReactiveProperty(_vm.SampleCadenceFrames, scheduler);
-        _amplitudeSignal = this.UseTwoWayReactiveProperty(_vm.NoiseAmplitude, scheduler);
-        _searchModeSignal = this.UseTwoWayReactiveProperty(_vm.SearchOperatorMode, scheduler);
-        _projectNameSignal = this.UseTwoWayReactiveProperty(_vm.ProjectName, scheduler);
-        _seatCountSignal = this.UseTwoWayReactiveProperty(_vm.SeatCount, scheduler);
-        _annualBillingSignal = this.UseTwoWayReactiveProperty(_vm.AnnualBilling, scheduler);
-        _includeSlaSignal = this.UseTwoWayReactiveProperty(_vm.IncludeSla, scheduler);
-        _simulateFailureSignal = this.UseTwoWayReactiveProperty(_vm.SimulateCommandFailure, scheduler);
-        _commandPolicySignal = this.UseTwoWayReactiveProperty(_vm.CommandPolicy, scheduler);
-        _childMountedSignal = this.UseTwoWayReactiveProperty(_vm.ChildSubscriberMounted, scheduler);
+        _streamRunningSignal = this.UseTwoWayReactiveProperty(ViewModel.StreamRunning, scheduler);
+        _cadenceSignal = this.UseTwoWayReactiveProperty(ViewModel.SampleCadenceFrames, scheduler);
+        _amplitudeSignal = this.UseTwoWayReactiveProperty(ViewModel.NoiseAmplitude, scheduler);
+        _searchModeSignal = this.UseTwoWayReactiveProperty(ViewModel.SearchOperatorMode, scheduler);
+        _projectNameSignal = this.UseTwoWayReactiveProperty(ViewModel.ProjectName, scheduler);
+        _seatCountSignal = this.UseTwoWayReactiveProperty(ViewModel.SeatCount, scheduler);
+        _annualBillingSignal = this.UseTwoWayReactiveProperty(ViewModel.AnnualBilling, scheduler);
+        _includeSlaSignal = this.UseTwoWayReactiveProperty(ViewModel.IncludeSla, scheduler);
+        _simulateFailureSignal = this.UseTwoWayReactiveProperty(ViewModel.SimulateCommandFailure, scheduler);
+        _commandPolicySignal = this.UseTwoWayReactiveProperty(ViewModel.CommandPolicy, scheduler);
+        _childMountedSignal = this.UseTwoWayReactiveProperty(ViewModel.ChildSubscriberMounted, scheduler);
 
         // 2. Read-only CombineLatest projections from pure R3 ViewModel.
-        _pricingSignal = this.UseReactiveProperty(_vm.Pricing, scheduler);
-        _canDeploySignal = this.UseReactiveProperty(_vm.CanDeploy, scheduler);
+        _pricingSignal = this.UseReactiveProperty(ViewModel.Pricing, scheduler);
+        _canDeploySignal = this.UseReactiveProperty(ViewModel.CanDeploy, scheduler);
 
         // 3. UI signals driven by R3 streams.
         _searchQuery = new Signal<string>(string.Empty, scheduler);
-        _frameCounterSignal = new Signal<long>(_frameProvider.GetFrameCount(), scheduler);
-        _workItemsSignal = new Signal<int>(_frameProvider.ActiveWorkItemCount, scheduler);
+        _frameCounterSignal = new Signal<long>(FrameProvider.GetFrameCount(), scheduler);
+        _workItemsSignal = new Signal<int>(FrameProvider.ActiveWorkItemCount, scheduler);
         _telemetrySamplesSignal = new Signal<int>(0, scheduler);
         _chunkBatchCountSignal = new Signal<int>(0, scheduler);
         _burstEventsSignal = new Signal<int>(0, scheduler);
@@ -719,7 +717,7 @@ public partial class R3ArcWorkbench
         {
             for (var i = 0; i < 16; i++)
             {
-                var seedVal = 40.0 + Math.Sin(i * 0.45) * 14.0;
+                var seedVal = 40.0 + (Math.Sin(i * 0.45) * 14.0);
                 _telemetryHistory.Add(seedVal);
             }
             _chunkPeakHistory.AddRange([44.0, 51.0, 48.0, 56.0, 52.0, 47.0]);
@@ -770,8 +768,8 @@ public partial class R3ArcWorkbench
             scheduler).AddTo(this);
 
         // 10. Wire Observable.Merge combining SharedBus + Theme switches + Child mount toggles into Lifecycle timeline.
-        var busFeed = _vm.SharedBus.Select(static msg => (Title: "SharedBus Broadcast", Desc: msg, Tone: ArcStatus.Info));
-        var childFeed = _vm.ChildSubscriberMounted
+        var busFeed = ViewModel.SharedBus.Select(static msg => (Title: "SharedBus Broadcast", Desc: msg, Tone: ArcStatus.Info));
+        var childFeed = ViewModel.ChildSubscriberMounted
             .Skip(1)
             .Select(static m => (
                 Title: m ? "Toggle -> Mount Child" : "Toggle -> Unmount Child",
@@ -833,14 +831,14 @@ public partial class R3ArcWorkbench
         }
 
         var localBag = new DisposableBag();
-        var stream = _frameProvider
+        var stream = FrameProvider
             .IntervalFrame(cadenceFrames)
             .Scan(_currentLoadSignal?.Peek() ?? 42.0, (prev, _) =>
             {
                 var step = Interlocked.Increment(ref _sampleTickIndex);
                 var amp = _amplitudeSignal?.Peek() ?? 18.0;
-                var target = 50.0 + Math.Sin(step * 0.34) * amp + Math.Cos(step * 0.13) * (amp * 0.45);
-                var smoothed = prev * 0.45 + target * 0.55;
+                var target = 50.0 + (Math.Sin(step * 0.34) * amp) + (Math.Cos(step * 0.13) * (amp * 0.45));
+                var smoothed = (prev * 0.45) + (target * 0.55);
                 return Math.Clamp(smoothed, 6.0, 96.0);
             })
             .Share();
@@ -853,7 +851,7 @@ public partial class R3ArcWorkbench
         }, ref localBag, scheduler);
 
         // Simultaneously chunk every 4 frames into peak sparkline series.
-        stream.ChunkFrame(4, _frameProvider)
+        stream.ChunkFrame(4, FrameProvider)
             .SubscribeWith(batch =>
             {
                 if (batch.Length == 0) return;
@@ -879,7 +877,7 @@ public partial class R3ArcWorkbench
         var raw = _searchQuery.ToObservable(emitInitialValue: false, scheduler);
         Observable<string> gated = mode switch
         {
-            "debounce-frame" => raw.DebounceFrame(10, _frameProvider),
+            "debounce-frame" => raw.DebounceFrame(10, FrameProvider),
             "throttle-first" => raw.ThrottleFirst(TimeSpan.FromMilliseconds(260), _timeProvider),
             _ => raw.Debounce(TimeSpan.FromMilliseconds(220), _timeProvider)
         };
@@ -915,9 +913,9 @@ public partial class R3ArcWorkbench
     {
         var snap = ActivePricing;
         var runId = Interlocked.Increment(ref _commandEventSeq);
-        var shouldFail = _vm.SimulateCommandFailure.CurrentValue;
+        var shouldFail = ViewModel.SimulateCommandFailure.CurrentValue;
 
-        var scheduler = _frameProvider.Scheduler;
+        var scheduler = FrameProvider.Scheduler;
         scheduler.PostToFrame(() =>
             AppendCommandEvent($"#{runId} Started ({policyName})", $"Deploying '{snap.ProjectName}' ({snap.Seats} seats, ${snap.MonthlyTotal:N2}/mo)", ArcStatus.Info));
 
@@ -981,7 +979,7 @@ public partial class R3ArcWorkbench
             $"cmd-{id}",
             title,
             description,
-            string.Create(CultureInfo.InvariantCulture, $"F#{_frameProvider.GetFrameCount()}"),
+            string.Create(CultureInfo.InvariantCulture, $"F#{FrameProvider.GetFrameCount()}"),
             status,
             status switch
             {
@@ -1004,7 +1002,7 @@ public partial class R3ArcWorkbench
             $"lc-{id}",
             title,
             description,
-            string.Create(CultureInfo.InvariantCulture, $"F#{_frameProvider.GetFrameCount()}"),
+            string.Create(CultureInfo.InvariantCulture, $"F#{FrameProvider.GetFrameCount()}"),
             status,
             status == ArcStatus.Warning ? ArcIconName.TriangleAlert : ArcIconName.Activity));
         if (_lifecycleTimeline.Count > 8)

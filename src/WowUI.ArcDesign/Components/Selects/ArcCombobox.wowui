@@ -22,7 +22,7 @@
       <div class="arc-combobox-control" class:arc-combobox-control-open={Open}>
         <ArcIcon Name={ArcIconName.Search} Size={14f} />
         <div class="arc-combobox-input-wrap">
-          <input ref={_inputNode}
+          <input ref={InputNode}
                  class="arc-combobox-input"
                  state:disabled={Disabled}
                  tabindex={Disabled ? (int?)null : 0}

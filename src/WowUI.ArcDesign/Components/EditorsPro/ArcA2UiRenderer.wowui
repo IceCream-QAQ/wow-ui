@@ -18,7 +18,7 @@
           <text class="arc-a2ui-error-text">{ParseError}</text>
         </div>
       }
-      <div ref={_hostNode} class="arc-a2ui-host" />
+      <div ref={HostNode} class="arc-a2ui-host" />
     </div>
   );
 }

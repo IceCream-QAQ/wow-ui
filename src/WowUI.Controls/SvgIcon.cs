@@ -19,7 +19,7 @@ public sealed class SvgIcon : DeclarativeComponent
     private readonly record struct CachedSvgEntry(string Key, SvgParseResult Result);
 
     private static readonly Lock s_svgCacheLock = new();
-    private static readonly Dictionary<string, LinkedListNode<CachedSvgEntry>> s_svgCacheMap = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, LinkedListNode<CachedSvgEntry>> s_svgCacheMap = [with(StringComparer.Ordinal)];
     private static readonly LinkedList<CachedSvgEntry> s_svgCacheLru = new();
 
     private NodeVectorPathSpec? _spec;

@@ -11,7 +11,7 @@ public sealed class RenderTypographyTests
 {
     private sealed class RecordingRenderBackend : IRenderBackend, IRichTextMeasurer
     {
-        public List<DisplayListCommand> LastCommands { get; } = new();
+        public List<DisplayListCommand> LastCommands { get; } = [];
         public string BackendName => "RecordingTestBackend";
         public RenderExecutionMode ExecutionMode => RenderExecutionMode.SingleThreaded;
         public ITextMeasurer TextMeasurer => EstimatedTextMeasurer.Instance;
@@ -418,7 +418,7 @@ public sealed class RenderTypographyTests
 
     private sealed class CapturingTextMeasurer : ITextMeasurer
     {
-        public List<int> ObservedWeights { get; } = new();
+        public List<int> ObservedWeights { get; } = [];
         public bool IsNativeBacked => false;
 
         public TextMetrics Measure(in TextMeasureRequest request)

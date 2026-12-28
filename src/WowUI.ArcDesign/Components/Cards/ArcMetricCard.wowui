@@ -34,7 +34,7 @@
         }
       </div>
       @if (HasSparkline) {
-        <path ref={_sparklineNode} class="arc-metric-sparkline" />
+        <path ref={SparklineNode} class="arc-metric-sparkline" />
       }
       @if (!string.IsNullOrEmpty(Caption)) {
         <text class="arc-metric-caption">{Caption}</text>

@@ -16,7 +16,7 @@
     <div class="arc-datetime-picker"
          class:arc-datetime-picker-open={Open}
          class:arc-datetime-picker-disabled={Disabled}>
-      <button ref={_triggerNode}
+      <button ref={TriggerNode}
               class="arc-datetime-trigger"
               class:arc-datetime-sm={Size == ArcControlSize.Small}
               class:arc-datetime-lg={Size == ArcControlSize.Large}

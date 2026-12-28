@@ -198,7 +198,7 @@ public sealed partial class AntNotificationHost : IAntdThemedComponent
         public int Count;
     }
 
-    private readonly List<NotificationEntry> _entries = new(4);
+    private readonly List<NotificationEntry> _entries = [with(4)];
     private readonly CornerState[] _corners =
     [
         new CornerState(),
@@ -211,8 +211,6 @@ public sealed partial class AntNotificationHost : IAntdThemedComponent
     private float _cardWidth = 384f;
     private float _edgeMargin = 24f;
     private int _zIndexPopup = 1050;
-    private LayoutRect _viewportRect = new(0f, 0f, 960f, 540f);
-
     private NodeArena? _mountedArena;
     private ReactiveScheduler? _mountedScheduler;
 
@@ -231,13 +229,13 @@ public sealed partial class AntNotificationHost : IAntdThemedComponent
     /// <summary>Viewport rectangle in logical pixels used to anchor the 4 corner notification stacks.</summary>
     public LayoutRect ViewportRect
     {
-        get => _viewportRect;
+        get;
         set
         {
-            _viewportRect = value;
+            field = value;
             RepositionAllCorners();
         }
-    }
+    } = new(0f, 0f, 960f, 540f);
 
     /// <summary>Total number of currently open notifications across all 4 corners.</summary>
     public int ActiveCount => _entries.Count;

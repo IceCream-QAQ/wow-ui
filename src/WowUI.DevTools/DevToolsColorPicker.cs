@@ -15,7 +15,13 @@ namespace WowUI.DevTools;
 /// Supports browser-style live temporary preview during spectrum/slider drags, swatch hovers, and HEX/RGB typing,
 /// committing a single clean Undo/ChangeLedger entry on release or click. Zero node destruction on open/sync.
 /// </summary>
-internal sealed class DevToolsColorPickerPopup
+internal sealed class DevToolsColorPickerPopup(
+    RenderFramePipeline pipeline,
+    ushort scopeId,
+    ushort inputClassAtom,
+    ushort placeholderClassAtom,
+    ushort focusedClassAtom,
+    ushort miniBtnClassAtom)
 {
     private const float SpectrumWidth = 224f;
     private const float SpectrumHeight = 116f;
@@ -29,18 +35,17 @@ internal sealed class DevToolsColorPickerPopup
 
     private static readonly string[] TokenShortNames = ["Primary", "BgCont", "BgLay", "Text", "Border"];
 
-    private readonly RenderFramePipeline _pipeline;
-    private readonly ushort _scopeId;
-    private readonly ushort _inputClassAtom;
-    private readonly ushort _placeholderClassAtom;
-    private readonly ushort _focusedClassAtom;
-    private readonly ushort _miniBtnClassAtom;
+    private readonly RenderFramePipeline _pipeline = pipeline;
+    private readonly ushort _scopeId = scopeId;
+    private readonly ushort _inputClassAtom = inputClassAtom;
+    private readonly ushort _placeholderClassAtom = placeholderClassAtom;
+    private readonly ushort _focusedClassAtom = focusedClassAtom;
+    private readonly ushort _miniBtnClassAtom = miniBtnClassAtom;
     private readonly NodeId[] _tokenButtons = new NodeId[5];
     private readonly string[] _tokenHexes = new string[5];
 
     private NodeArena? _arena;
     private IClipboard _clipboard = new InMemoryClipboard();
-    private NodeId _popupRoot = NodeId.None;
     private NodeId _titleNode = NodeId.None;
     private NodeId _svBaseNode = NodeId.None;
     private NodeId _svThumbNode = NodeId.None;
@@ -72,26 +77,10 @@ internal sealed class DevToolsColorPickerPopup
     private Action? _onPreviewCancel;
     private Action<string>? _onColorCommitted;
 
-    public DevToolsColorPickerPopup(
-        RenderFramePipeline pipeline,
-        ushort scopeId,
-        ushort inputClassAtom,
-        ushort placeholderClassAtom,
-        ushort focusedClassAtom,
-        ushort miniBtnClassAtom)
-    {
-        _pipeline = pipeline;
-        _scopeId = scopeId;
-        _inputClassAtom = inputClassAtom;
-        _placeholderClassAtom = placeholderClassAtom;
-        _focusedClassAtom = focusedClassAtom;
-        _miniBtnClassAtom = miniBtnClassAtom;
-    }
+    public bool IsOpen => _arena is not null && !PopupNode.IsNone && _arena.IsAlive(PopupNode)
+        && LayoutStyleTable.GetStyle(_arena, PopupNode).Display != LayoutDisplayMode.None;
 
-    public bool IsOpen => _arena is not null && !_popupRoot.IsNone && _arena.IsAlive(_popupRoot)
-        && LayoutStyleTable.GetStyle(_arena, _popupRoot).Display != LayoutDisplayMode.None;
-
-    public NodeId PopupNode => _popupRoot;
+    public NodeId PopupNode { get; private set; } = NodeId.None;
 
     public bool IsAnyInputFocused =>
         (_hexInput?.IsActivelyEditing ?? false)
@@ -105,13 +94,13 @@ internal sealed class DevToolsColorPickerPopup
         _arena = arena;
         _clipboard = clipboard;
 
-        _popupRoot = CreateNode(arena, ElementTag.Div, "DevToolsColorPickerPopup");
-        ref var popExt = ref LayoutStyleTable.Edit(arena, _popupRoot);
+        PopupNode = CreateNode(arena, ElementTag.Div, "DevToolsColorPickerPopup");
+        ref var popExt = ref LayoutStyleTable.Edit(arena, PopupNode);
         popExt.Display = LayoutDisplayMode.None;
         popExt.HasFlexShrink = true;
         popExt.FlexShrink = 0f;
 
-        StyleResolver.SetInlineStyle(arena, _popupRoot, new InlineStyleBuilder(new StyleDeclaration())
+        StyleResolver.SetInlineStyle(arena, PopupNode, new InlineStyleBuilder(new StyleDeclaration())
             .FlexColumn()
             .Padding(8f)
             .Gap(6f)
@@ -119,10 +108,10 @@ internal sealed class DevToolsColorPickerPopup
             .Border(1f, new ColorRgba(64, 150, 255, 220))
             .BorderRadius(6f)
             .Declaration);
-        arena.AppendChild(parent, _popupRoot);
+        arena.AppendChild(parent, PopupNode);
 
         // Header: Title + Transparent + Revert + Done
-        var hdr = CreateRow(arena, _popupRoot, "ColorPickerHdr", 4f);
+        var hdr = CreateRow(arena, PopupNode, "ColorPickerHdr", 4f);
         _titleNode = CreateNode(arena, ElementTag.Text, "ColorPickerTitle");
         StyleResolver.SetInlineStyle(arena, _titleNode, new InlineStyleBuilder(new StyleDeclaration())
             .FlexGrow(1f)
@@ -159,7 +148,7 @@ internal sealed class DevToolsColorPickerPopup
             .BorderRadius(4f)
             .Border(1f, new ColorRgba(56, 68, 92, 255))
             .Declaration);
-        arena.AppendChild(_popupRoot, _svBaseNode);
+        arena.AppendChild(PopupNode, _svBaseNode);
 
         var svDarkOverlay = CreateNode(arena, ElementTag.Div, "ColorPickerSvDark");
         arena.SetBoundaries(svDarkOverlay, NodeBoundaryFlags.IgnoreHitTest);
@@ -206,7 +195,7 @@ internal sealed class DevToolsColorPickerPopup
         });
 
         // Before/After split swatch + Hue & Alpha sliders
-        var slidersRow = CreateRow(arena, _popupRoot, "ColorPickerSlidersRow", 8f);
+        var slidersRow = CreateRow(arena, PopupNode, "ColorPickerSlidersRow", 8f);
 
         var compareBox = CreateNode(arena, ElementTag.Div, "ColorPickerCompare");
         ref var cmpExt = ref LayoutStyleTable.Edit(arena, compareBox);
@@ -301,7 +290,7 @@ internal sealed class DevToolsColorPickerPopup
         });
 
         // HEX + RGBA numeric inputs row (live as-you-type preview!)
-        var inputsRow = CreateRow(arena, _popupRoot, "ColorPickerInputsRow", 3f);
+        var inputsRow = CreateRow(arena, PopupNode, "ColorPickerInputsRow", 3f);
         _hexInput = CreateChannelInput(
             arena, inputsRow, "ColorPickerHex", "#1677FF", "HEX", flexGrow: 1.55f, nudge: false,
             onPreview: raw =>
@@ -330,7 +319,7 @@ internal sealed class DevToolsColorPickerPopup
             onCommit: _ => PreviewOrCommitRgbaChannels(commit: true));
 
         // Retained 5 Active Theme AliasToken Semantic Swatches row (NEVER destroyed on sync!)
-        _tokenRowNode = CreateRow(arena, _popupRoot, "ColorPickerTokensRow", 3f);
+        _tokenRowNode = CreateRow(arena, PopupNode, "ColorPickerTokensRow", 3f);
         var tokLbl = CreateNode(arena, ElementTag.Text, "TokenSwLbl");
         StyleResolver.SetInlineStyle(arena, tokLbl, new InlineStyleBuilder(new StyleDeclaration())
             .FontSize(10f)
@@ -358,7 +347,7 @@ internal sealed class DevToolsColorPickerPopup
         }
 
         // 12 Preset swatches row (with live hover preview!)
-        var presetRow = CreateRow(arena, _popupRoot, "ColorPickerPresetsRow", 3f);
+        var presetRow = CreateRow(arena, PopupNode, "ColorPickerPresetsRow", 3f);
         for (var i = 0; i < PresetHexes.Length; i++)
         {
             var hex = PresetHexes[i];
@@ -382,7 +371,7 @@ internal sealed class DevToolsColorPickerPopup
             arena.AppendChild(presetRow, sw);
         }
 
-        return _popupRoot;
+        return PopupNode;
     }
 
     private void AttachSwatchHoverPreview(NodeArena arena, NodeId buttonNode, Func<string> colorGetter)
@@ -418,7 +407,7 @@ internal sealed class DevToolsColorPickerPopup
         Func<string, bool>? onColorPreview = null,
         Action? onPreviewCancel = null)
     {
-        if (_arena is null || _popupRoot.IsNone || !_arena.IsAlive(_popupRoot)) return;
+        if (_arena is null || PopupNode.IsNone || !_arena.IsAlive(PopupNode)) return;
 
         _onColorCommitted = onColorCommitted;
         _onColorPreview = onColorPreview;
@@ -436,10 +425,10 @@ internal sealed class DevToolsColorPickerPopup
         }
 
         SyncTokenSwatchesInPlace(_arena, activeTheme);
-        LayoutStyleTable.Edit(_arena, _popupRoot).Display = LayoutDisplayMode.Flex;
+        LayoutStyleTable.Edit(_arena, PopupNode).Display = LayoutDisplayMode.Flex;
         ApplyRgba(initial, commit: false, previewOnly: false);
-        StyleResolver.ResolveTree(_arena, _popupRoot);
-        _arena.MarkDirty(_popupRoot, DirtyFlags.Layout | DirtyFlags.Paint);
+        StyleResolver.ResolveTree(_arena, PopupNode);
+        _arena.MarkDirty(PopupNode, DirtyFlags.Layout | DirtyFlags.Paint);
         _pipeline.RequestFrame();
     }
 
@@ -447,7 +436,7 @@ internal sealed class DevToolsColorPickerPopup
 
     public void Close(bool cancelPreview)
     {
-        if (_arena is null || _popupRoot.IsNone || !_arena.IsAlive(_popupRoot)) return;
+        if (_arena is null || PopupNode.IsNone || !_arena.IsAlive(PopupNode)) return;
         _draggingSv = false;
         _draggingHue = false;
         _draggingAlpha = false;
@@ -455,11 +444,11 @@ internal sealed class DevToolsColorPickerPopup
         {
             _onPreviewCancel?.Invoke();
         }
-        ref var ext = ref LayoutStyleTable.Edit(_arena, _popupRoot);
+        ref var ext = ref LayoutStyleTable.Edit(_arena, PopupNode);
         if (ext.Display != LayoutDisplayMode.None)
         {
             ext.Display = LayoutDisplayMode.None;
-            _arena.MarkDirty(_popupRoot, DirtyFlags.Layout | DirtyFlags.Paint);
+            _arena.MarkDirty(PopupNode, DirtyFlags.Layout | DirtyFlags.Paint);
             _pipeline.RequestFrame();
         }
     }
@@ -499,7 +488,7 @@ internal sealed class DevToolsColorPickerPopup
         }
     }
 
-    private static bool IsLight(ColorRgba c) => (c.R * 299 + c.G * 587 + c.B * 114) > 145000;
+    private static bool IsLight(ColorRgba c) => ((c.R * 299) + (c.G * 587) + (c.B * 114)) > 145000;
 
     private void UpdateSvFromPointer(float pointerX, float pointerY, bool commitFinal)
     {
@@ -508,7 +497,7 @@ internal sealed class DevToolsColorPickerPopup
         var w = MathF.Max(1f, rect.Width);
         var h = MathF.Max(1f, rect.Height);
         _saturation = Math.Clamp((pointerX - rect.X) / w, 0f, 1f);
-        _value = Math.Clamp(1f - (pointerY - rect.Y) / h, 0f, 1f);
+        _value = Math.Clamp(1f - ((pointerY - rect.Y) / h), 0f, 1f);
         ApplyFromHsva(commit: commitFinal, previewOnly: !commitFinal);
     }
 
@@ -671,9 +660,9 @@ internal sealed class DevToolsColorPickerPopup
         _bInput?.SyncExternalText(_currentColor.B.ToString(CultureInfo.InvariantCulture));
         _aInput?.SyncExternalText(_currentColor.A.ToString(CultureInfo.InvariantCulture));
 
-        if (!_popupRoot.IsNone && _arena.IsAlive(_popupRoot))
+        if (!PopupNode.IsNone && _arena.IsAlive(PopupNode))
         {
-            _arena.MarkDirty(_popupRoot, DirtyFlags.Layout | DirtyFlags.Paint);
+            _arena.MarkDirty(PopupNode, DirtyFlags.Layout | DirtyFlags.Paint);
         }
         _pipeline.RequestFrame();
     }

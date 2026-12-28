@@ -21,11 +21,8 @@ public partial class ArcFluidTabControl
     private NodeId _trackNode = NodeId.None;
     private NodeId _indicatorNode = NodeId.None;
     private float _fromX = TrackInsetPx;
-    private float _targetX = TrackInsetPx;
     private float _fromWidth = 96f;
-    private float _targetWidth = 96f;
     private double _springElapsed;
-    private bool _springSettled = true;
     private bool _hasInitializedIndicator;
 
     /// <summary>Spring preset driving highlight glide calculations (default <see cref="ArcSpring.Snappy"/>).</summary>
@@ -63,13 +60,13 @@ public partial class ArcFluidTabControl
     public float IndicatorWidth => _indicatorWidth.Value;
 
     /// <summary>Target horizontal offset in logical pixels for the active tab.</summary>
-    public float TargetIndicatorX => _targetX;
+    public float TargetIndicatorX { get; private set; } = TrackInsetPx;
 
     /// <summary>Target width in logical pixels for the active tab.</summary>
-    public float TargetIndicatorWidth => _targetWidth;
+    public float TargetIndicatorWidth { get; private set; } = 96f;
 
     /// <summary>True when the indicator spring has settled at the target tab bounds.</summary>
-    public bool IsSpringSettled => _springSettled;
+    public bool IsSpringSettled { get; private set; } = true;
 
     private float IconSizePx => Size switch
     {
@@ -90,7 +87,7 @@ public partial class ArcFluidTabControl
         get
         {
             var src = Items;
-            if (src is null || src.Count == 0) return Array.Empty<IndexedFluidTab>();
+            if (src is null || src.Count == 0) return [];
             var active = EffectiveActiveKey;
             var arr = new IndexedFluidTab[src.Count];
             for (var i = 0; i < src.Count; i++)
@@ -140,7 +137,7 @@ public partial class ArcFluidTabControl
     /// </summary>
     public bool StepSpring(double deltaSeconds)
     {
-        if (_springSettled) return false;
+        if (IsSpringSettled) return false;
         if (deltaSeconds <= 0.0 || !double.IsFinite(deltaSeconds)) return true;
 
         var spec = ArcMotionPresets.Get(SpringPreset);
@@ -154,17 +151,17 @@ public partial class ArcFluidTabControl
             return false;
         }
 
-        _indicatorX.Value = (float)(_fromX + (_targetX - _fromX) * progress);
-        _indicatorWidth.Value = MathF.Max(24f, (float)(_fromWidth + (_targetWidth - _fromWidth) * progress));
+        _indicatorX.Value = (float)(_fromX + ((TargetIndicatorX - _fromX) * progress));
+        _indicatorWidth.Value = MathF.Max(24f, (float)(_fromWidth + ((TargetIndicatorWidth - _fromWidth) * progress)));
         return true;
     }
 
     /// <summary>Immediately snaps the highlight pill to its active target bounds.</summary>
     public void SnapIndicator()
     {
-        _indicatorX.Value = _targetX;
-        _indicatorWidth.Value = _targetWidth;
-        _springSettled = true;
+        _indicatorX.Value = TargetIndicatorX;
+        _indicatorWidth.Value = TargetIndicatorWidth;
+        IsSpringSettled = true;
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -236,8 +233,8 @@ public partial class ArcFluidTabControl
     {
         if (activeIdx < 0)
         {
-            _targetX = TrackInsetPx;
-            _targetWidth = 0f;
+            TargetIndicatorX = TrackInsetPx;
+            TargetIndicatorWidth = 0f;
             SnapIndicator();
             return;
         }
@@ -248,8 +245,8 @@ public partial class ArcFluidTabControl
 
         _fromX = prevX;
         _fromWidth = prevWidth;
-        _targetX = nextX;
-        _targetWidth = nextWidth;
+        TargetIndicatorX = nextX;
+        TargetIndicatorWidth = nextWidth;
         _springElapsed = 0.0;
 
         var motionEnabled = CurrentTheme.Alias.Map.Seed.Motion;
@@ -260,12 +257,12 @@ public partial class ArcFluidTabControl
             return;
         }
 
-        _springSettled = MathF.Abs(_targetX - _fromX) < 0.25f && MathF.Abs(_targetWidth - _fromWidth) < 0.25f;
-        _indicatorX.Value = _targetX;
-        _indicatorWidth.Value = _targetWidth;
+        IsSpringSettled = MathF.Abs(TargetIndicatorX - _fromX) < 0.25f && MathF.Abs(TargetIndicatorWidth - _fromWidth) < 0.25f;
+        _indicatorX.Value = TargetIndicatorX;
+        _indicatorWidth.Value = TargetIndicatorWidth;
 
         var controller = Animations ?? StyleResolver.GetAnimationController(arena);
-        if (controller is not null && !_indicatorNode.IsNone && arena.IsAlive(_indicatorNode) && !_springSettled)
+        if (controller is not null && !_indicatorNode.IsNone && arena.IsAlive(_indicatorNode) && !IsSpringSettled)
         {
             var durationMs = MathF.Max(120f, CurrentArcToken.DurationStandardMs);
             _ = controller.StartTransition(
@@ -328,7 +325,7 @@ public partial class ArcFluidTabControl
         }
 
         var slotW = DefaultSlotWidthPx;
-        x = TrackInsetPx + targetIndex * slotW;
+        x = TrackInsetPx + (targetIndex * slotW);
         width = slotW;
     }
 
@@ -367,10 +364,10 @@ public partial class ArcFluidTabControl
     {
         var count = items.Count;
         var cur = ActiveIndex;
-        var start = cur < 0 ? (delta >= 0 ? 0 : count - 1) : ((cur + delta) % count + count) % count;
+        var start = cur < 0 ? (delta >= 0 ? 0 : count - 1) : (((cur + delta) % count) + count) % count;
         for (var step = 0; step < count; step++)
         {
-            var idx = ((start + step * (delta >= 0 ? 1 : -1)) % count + count) % count;
+            var idx = (((start + (step * (delta >= 0 ? 1 : -1))) % count) + count) % count;
             if (!items[idx].Disabled)
             {
                 SelectTab(items[idx].Key);

@@ -74,7 +74,7 @@ internal static class CssVariableResolver
                 var close = FindMatchingParen(input, i + 3);
                 if (close < 0) return false;
 
-                var inner = input.Substring(i + 4, close - (i + 4));
+                var inner = input[(i + 4)..close];
                 SplitVarArgs(inner, out var varName, out var fallback);
                 varName = varName.Trim();
                 if (!varName.StartsWith("--", StringComparison.Ordinal) || varName.Length <= 2)
@@ -503,7 +503,7 @@ internal static class CssVariableResolver
                 break;
             case "transition-property":
                 if (AnimatableProperties.TryParse(v, out var tp))
-                    transitions = tp == AnimatableProperty.None ? Array.Empty<TransitionSpec>() : UpdateTransitions(transitions, prop: tp);
+                    transitions = tp == AnimatableProperty.None ? [] : UpdateTransitions(transitions, prop: tp);
                 break;
             case "transition-duration":
                 if (CssTransitionParser.TryParseTimeMs(v, out var tdMs) && tdMs >= 0f)

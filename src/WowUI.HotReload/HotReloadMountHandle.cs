@@ -28,22 +28,19 @@ public sealed class HotReloadMountHandle<TComponent> : IHotReloadTarget, IDispos
     private DateTimeOffset _suppressRemountUntilUtc;
     private bool _disposed;
 
-    private TComponent _current;
-    private StyleSheetCache _styleCache;
-
     internal HotReloadMountHandle(HotReloadMountOptions<TComponent> options, HotReloadSession? session)
     {
         _options = options;
         _session = session;
         _timeProvider = options.TimeProvider ?? TimeProvider.System;
-        _styleCache = options.InitialStyleCache ?? new StyleSheetCache();
+        StyleCache = options.InitialStyleCache ?? new StyleSheetCache();
         StateBag = new HotReloadStateBag();
 
         using (options.Scheduler.EnterScope())
         {
-            _current = options.Factory();
-            _current.Mount(options.Arena, options.ParentNode);
-            options.ConfigureAndApplyTheme?.Invoke(_current, options.Arena, _styleCache);
+            Component = options.Factory();
+            Component.Mount(options.Arena, options.ParentNode);
+            options.ConfigureAndApplyTheme?.Invoke(Component, options.Arena, StyleCache);
         }
     }
 
@@ -54,10 +51,10 @@ public sealed class HotReloadMountHandle<TComponent> : IHotReloadTarget, IDispos
     public string Key => _options.Key;
 
     /// <summary>Currently mounted live component instance (replaced on each successful remount).</summary>
-    public TComponent Component => _current;
+    public TComponent Component { get; private set; }
 
     /// <summary>Active stylesheet cache (refreshed on Hot Reload cache invalidation).</summary>
-    public StyleSheetCache StyleCache => _styleCache;
+    public StyleSheetCache StyleCache { get; private set; }
 
     /// <summary>UI frame reactive scheduler associated with this mount.</summary>
     public ReactiveScheduler Scheduler => _options.Scheduler;
@@ -96,12 +93,12 @@ public sealed class HotReloadMountHandle<TComponent> : IHotReloadTarget, IDispos
         if (_disposed) return default;
 
         var arena = _options.Arena;
-        if (_current.RootNode.IsNone || !arena.IsAlive(_current.RootNode))
+        if (Component.RootNode.IsNone || !arena.IsAlive(Component.RootNode))
         {
             return default;
         }
 
-        var stats = HotReloadStyleApplier.ApplySubtree(arena, _current.RootNode, sheet, HotSwappedStyleSheet);
+        var stats = HotReloadStyleApplier.ApplySubtree(arena, Component.RootNode, sheet, HotSwappedStyleSheet);
         HotSwappedStyleSheet = sheet;
         StyleSwapGeneration++;
 
@@ -132,12 +129,12 @@ public sealed class HotReloadMountHandle<TComponent> : IHotReloadTarget, IDispos
         if (_disposed) return default;
 
         var arena = _options.Arena;
-        if (_current.RootNode.IsNone || !arena.IsAlive(_current.RootNode))
+        if (Component.RootNode.IsNone || !arena.IsAlive(Component.RootNode))
         {
             return default;
         }
 
-        var stats = HotReloadTemplatePatcher.Apply(arena, _current.RootNode, plan);
+        var stats = HotReloadTemplatePatcher.Apply(arena, Component.RootNode, plan);
         if (stats.TotalUpdatedNodes == 0)
         {
             return stats;
@@ -240,7 +237,7 @@ public sealed class HotReloadMountHandle<TComponent> : IHotReloadTarget, IDispos
 
             if (updatedTypes is { Length: > 0 })
             {
-                _pendingUpdatedTypes ??= new List<Type>(updatedTypes.Length);
+                _pendingUpdatedTypes ??= [with(updatedTypes.Length)];
                 for (var i = 0; i < updatedTypes.Length; i++)
                 {
                     if (!_pendingUpdatedTypes.Contains(updatedTypes[i]))
@@ -293,11 +290,11 @@ public sealed class HotReloadMountHandle<TComponent> : IHotReloadTarget, IDispos
         var trackedBuildNodes = new List<NodeId>(16);
         try
         {
-            if (_current is IHotReloadState statefulCurrent)
+            if (Component is IHotReloadState statefulCurrent)
             {
                 statefulCurrent.CaptureHotReloadState(StateBag);
             }
-            _options.CaptureState?.Invoke(_current, StateBag);
+            _options.CaptureState?.Invoke(Component, StateBag);
 
             next = _options.Factory();
             if (next is IHotReloadState statefulNext)
@@ -332,7 +329,7 @@ public sealed class HotReloadMountHandle<TComponent> : IHotReloadTarget, IDispos
 
         // Phase B (atomic swap with rollback if theme application throws): detach previous without destroying it yet,
         // attach next in the exact sibling slot, apply theme, and only unmount/dispose previous once theme succeeds.
-        var previous = _current;
+        var previous = Component;
         var prevRoot = previous.RootNode;
         var prevAlive = !prevRoot.IsNone && arena.IsAlive(prevRoot);
         var nextSibling = prevAlive
@@ -377,9 +374,9 @@ public sealed class HotReloadMountHandle<TComponent> : IHotReloadTarget, IDispos
         {
             StyleResolver.RemoveGlobalStyleSheet(arena, prevGlobal);
         }
-        _styleCache = nextStyleCache;
+        StyleCache = nextStyleCache;
         HotSwappedStyleSheet = null;
-        _current = next;
+        Component = next;
         arena.MarkDirty(_options.ParentNode, DirtyFlags.Layout | DirtyFlags.Paint);
 
         ReloadGeneration++;
@@ -436,7 +433,7 @@ public sealed class HotReloadMountHandle<TComponent> : IHotReloadTarget, IDispos
             StyleResolver.RemoveGlobalStyleSheet(_options.Arena, prevGlobal);
         }
         HotSwappedStyleSheet = null;
-        _current.Unmount(_options.Arena);
-        _current.Dispose();
+        Component.Unmount(_options.Arena);
+        Component.Dispose();
     }
 }

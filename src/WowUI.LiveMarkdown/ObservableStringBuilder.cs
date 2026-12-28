@@ -53,7 +53,6 @@ public sealed class ObservableStringBuilder : INotifyPropertyChanged
 
     private readonly StringBuilder _builder;
     private string? _cachedString;
-    private long _version;
     private int _batchDepth;
     private bool _batchDirty;
     private int _batchStartIndex;
@@ -91,7 +90,7 @@ public sealed class ObservableStringBuilder : INotifyPropertyChanged
     public int Length => _builder.Length;
 
     /// <summary>Monotonically increasing mutation version counter.</summary>
-    public long Version => _version;
+    public long Version { get; private set; }
 
     /// <summary>Current string content (cached until the next mutation).</summary>
     public string Text => ToString();
@@ -341,7 +340,7 @@ public sealed class ObservableStringBuilder : INotifyPropertyChanged
                 break;
             }
             var compareLen = Math.Min(span.Length, remaining);
-            if (!span.Slice(0, compareLen).SequenceEqual(prefix.Slice(offset, compareLen)))
+            if (!span[..compareLen].SequenceEqual(prefix.Slice(offset, compareLen)))
             {
                 return false;
             }
@@ -361,7 +360,7 @@ public sealed class ObservableStringBuilder : INotifyPropertyChanged
             _cachedString = null;
         }
 
-        _version++;
+        Version++;
 
         if (_batchDepth > 0)
         {

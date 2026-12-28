@@ -120,8 +120,8 @@ public sealed class HeatmapChart : ChartCanvasBase
             }
 
             var color = diverging ? ChartThemeToken.SampleDiverging(t) : context.Token.SampleSequential(t);
-            var rx = xScale.GetPosition(xi) + gap * 0.5f;
-            var ry = yScale.GetPosition(yi) + gap * 0.5f;
+            var rx = xScale.GetPosition(xi) + (gap * 0.5f);
+            var ry = yScale.GetPosition(yi) + (gap * 0.5f);
 
             context.AddLayer(ChartPathBuilder.CreateRectLayer(rx, ry, cellW, cellH, vw, vh, color, radius));
 
@@ -129,8 +129,8 @@ public sealed class HeatmapChart : ChartCanvasBase
                 $"{cell.X} / {cell.Y}",
                 "Value",
                 LinearScale.FormatValue(cell.Value),
-                rx + cellW * 0.5f,
-                ry + cellH * 0.5f);
+                rx + (cellW * 0.5f),
+                ry + (cellH * 0.5f));
             context.AddHitRegion(new ChartHitRegion(rx, ry, cellW, cellH, tip, bandKey));
         }
     }

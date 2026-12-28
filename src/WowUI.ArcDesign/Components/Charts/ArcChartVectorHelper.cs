@@ -270,9 +270,9 @@ internal static class ArcChartVectorHelper
         for (var i = 0; i < count * 2; i++)
         {
             var r = (i & 1) == 0 ? outerRadius : innerRadius;
-            var angle = start + i * step;
-            var px = cx + MathF.Cos(angle) * r;
-            var py = cy + MathF.Sin(angle) * r;
+            var angle = start + (i * step);
+            var px = cx + (MathF.Cos(angle) * r);
+            var py = cy + (MathF.Sin(angle) * r);
             if (i == 0) builder.MoveTo(px, py);
             else builder.LineTo(px, py);
         }
@@ -290,7 +290,7 @@ internal static class ArcChartVectorHelper
     {
         var dx = x2 - x1;
         var dy = y2 - y1;
-        var dist = MathF.Sqrt(dx * dx + dy * dy);
+        var dist = MathF.Sqrt((dx * dx) + (dy * dy));
         if (dist <= 0.01f || !float.IsFinite(dist)) return;
 
         var ux = dx / dist;
@@ -300,8 +300,8 @@ internal static class ArcChartVectorHelper
         for (var d = 0f; d < dist; d += step)
         {
             var end = MathF.Min(dist, d + dash);
-            builder.MoveTo(x1 + ux * d, y1 + uy * d)
-                .LineTo(x1 + ux * end, y1 + uy * end);
+            builder.MoveTo(x1 + (ux * d), y1 + (uy * d))
+                .LineTo(x1 + (ux * end), y1 + (uy * end));
         }
     }
 
@@ -313,19 +313,19 @@ internal static class ArcChartVectorHelper
         float dirY,
         float size = 6f)
     {
-        var mag = MathF.Sqrt(dirX * dirX + dirY * dirY);
+        var mag = MathF.Sqrt((dirX * dirX) + (dirY * dirY));
         if (mag <= 0.001f) return;
         var ux = dirX / mag;
         var uy = dirY / mag;
         var px = -uy;
         var py = ux;
 
-        var baseX = tipX - ux * size;
-        var baseY = tipY - uy * size;
+        var baseX = tipX - (ux * size);
+        var baseY = tipY - (uy * size);
         var half = size * 0.52f;
         builder.MoveTo(tipX, tipY)
-            .LineTo(baseX + px * half, baseY + py * half)
-            .LineTo(baseX - px * half, baseY - py * half)
+            .LineTo(baseX + (px * half), baseY + (py * half))
+            .LineTo(baseX - (px * half), baseY - (py * half))
             .Close();
     }
 
@@ -360,10 +360,10 @@ internal static class ArcChartVectorHelper
             var p2 = points[i + 1];
             var p3 = points[i + 2 < points.Length ? i + 2 : i + 1];
 
-            var c1x = p1.X + (p2.X - p0.X) * tension;
-            var c1y = p1.Y + (p2.Y - p0.Y) * tension;
-            var c2x = p2.X - (p3.X - p1.X) * tension;
-            var c2y = p2.Y - (p3.Y - p1.Y) * tension;
+            var c1x = p1.X + ((p2.X - p0.X) * tension);
+            var c1y = p1.Y + ((p2.Y - p0.Y) * tension);
+            var c2x = p2.X - ((p3.X - p1.X) * tension);
+            var c2y = p2.Y - ((p3.Y - p1.Y) * tension);
             builder.CubicTo(c1x, c1y, c2x, c2y, p2.X, p2.Y);
         }
     }

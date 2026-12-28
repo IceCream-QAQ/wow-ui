@@ -101,8 +101,8 @@ internal static class GpuAnalyticPathRasterizer
                 var dy = sy1 - sy0;
                 if (dy <= 1e-7f) continue;
 
-                var sx0 = ax + (sy0 - ay) * dxdy;
-                var sx1 = ax + (sy1 - ay) * dxdy;
+                var sx0 = ax + ((sy0 - ay) * dxdy);
+                var sx1 = ax + ((sy1 - ay) * dxdy);
                 var xLeft = MathF.Min(sx0, sx1);
                 var xRight = MathF.Max(sx0, sx1);
 
@@ -139,7 +139,7 @@ internal static class GpuAnalyticPathRasterizer
                 var firstCol = xLeft >= 0f ? (int)MathF.Floor(xLeft) : -1;
                 if (firstCol >= 0 && firstCol < Width && xRight <= firstCol + 1f)
                 {
-                    var cov = signedDy * ((firstCol + 1f) - 0.5f * (xLeft + xRight));
+                    var cov = signedDy * ((firstCol + 1f) - (0.5f * (xLeft + xRight)));
                     Delta[rowBase + firstCol] += cov;
                     Delta[rowBase + firstCol + 1] += signedDy - cov;
                     continue;
@@ -162,7 +162,7 @@ internal static class GpuAnalyticPathRasterizer
                     if (segDx > 0f)
                     {
                         var segSignedDy = segDx * dydx;
-                        var cov = segSignedDy * ((c + 1f) - 0.5f * (curX + nextX));
+                        var cov = segSignedDy * ((c + 1f) - (0.5f * (curX + nextX)));
                         Delta[rowBase + c] += cov;
                         Delta[rowBase + c + 1] += segSignedDy - cov;
                     }
@@ -193,7 +193,7 @@ internal static class GpuAnalyticPathRasterizer
             return false;
         }
 
-        destinationAlpha.Slice(0, maskWidth * maskHeight).Clear();
+        destinationAlpha[..(maskWidth * maskHeight)].Clear();
         var verbs = path.Verbs;
         var points = path.Points;
         if (verbs.IsEmpty) return false;
@@ -232,8 +232,8 @@ internal static class GpuAnalyticPathRasterizer
                         {
                             acc.AddDirectedEdge(curX, curY, startX, startY);
                         }
-                        curX = startX = offsetX + points[pi] * scaleX;
-                        curY = startY = offsetY + points[pi + 1] * scaleY;
+                        curX = startX = offsetX + (points[pi] * scaleX);
+                        curY = startY = offsetY + (points[pi + 1] * scaleY);
                         pi += 2;
                         hasSubpath = true;
                         break;
@@ -241,8 +241,8 @@ internal static class GpuAnalyticPathRasterizer
 
                     case VectorPathVerb.LineTo:
                     {
-                        var nx = offsetX + points[pi] * scaleX;
-                        var ny = offsetY + points[pi + 1] * scaleY;
+                        var nx = offsetX + (points[pi] * scaleX);
+                        var ny = offsetY + (points[pi + 1] * scaleY);
                         pi += 2;
                         if (!hasSubpath)
                         {
@@ -261,10 +261,10 @@ internal static class GpuAnalyticPathRasterizer
 
                     case VectorPathVerb.QuadTo:
                     {
-                        var cx = offsetX + points[pi] * scaleX;
-                        var cy = offsetY + points[pi + 1] * scaleY;
-                        var nx = offsetX + points[pi + 2] * scaleX;
-                        var ny = offsetY + points[pi + 3] * scaleY;
+                        var cx = offsetX + (points[pi] * scaleX);
+                        var cy = offsetY + (points[pi + 1] * scaleY);
+                        var nx = offsetX + (points[pi + 2] * scaleX);
+                        var ny = offsetY + (points[pi + 3] * scaleY);
                         pi += 4;
                         if (!hasSubpath)
                         {
@@ -280,12 +280,12 @@ internal static class GpuAnalyticPathRasterizer
 
                     case VectorPathVerb.CubicTo:
                     {
-                        var c1x = offsetX + points[pi] * scaleX;
-                        var c1y = offsetY + points[pi + 1] * scaleY;
-                        var c2x = offsetX + points[pi + 2] * scaleX;
-                        var c2y = offsetY + points[pi + 3] * scaleY;
-                        var nx = offsetX + points[pi + 4] * scaleX;
-                        var ny = offsetY + points[pi + 5] * scaleY;
+                        var c1x = offsetX + (points[pi] * scaleX);
+                        var c1y = offsetY + (points[pi + 1] * scaleY);
+                        var c2x = offsetX + (points[pi + 2] * scaleX);
+                        var c2y = offsetY + (points[pi + 3] * scaleY);
+                        var nx = offsetX + (points[pi + 4] * scaleX);
+                        var ny = offsetY + (points[pi + 5] * scaleY);
                         pi += 6;
                         if (!hasSubpath)
                         {
@@ -356,7 +356,7 @@ internal static class GpuAnalyticPathRasterizer
             return false;
         }
 
-        destinationAlpha.Slice(0, maskWidth * maskHeight).Clear();
+        destinationAlpha[..(maskWidth * maskHeight)].Clear();
         var verbs = path.Verbs;
         var points = path.Points;
         if (verbs.IsEmpty) return false;
@@ -555,7 +555,7 @@ internal static class GpuAnalyticPathRasterizer
                     var cov = MathF.Min(1f, MathF.Abs(winding));
                     if (cov > (0.5f / 255f))
                     {
-                        var alpha = (byte)Math.Clamp((int)(cov * 255f + 0.5f), 0, 255);
+                        var alpha = (byte)Math.Clamp((int)((cov * 255f) + 0.5f), 0, 255);
                         if (alpha != 0)
                         {
                             destinationAlpha[dstBase + x] = alpha;
@@ -569,11 +569,11 @@ internal static class GpuAnalyticPathRasterizer
                 for (var x = 0; x < width; x++)
                 {
                     winding += delta[srcBase + x];
-                    var mod2 = winding - 2f * MathF.Floor(winding * 0.5f);
+                    var mod2 = winding - (2f * MathF.Floor(winding * 0.5f));
                     var cov = mod2 > 1f ? 2f - mod2 : mod2;
                     if (cov > (0.5f / 255f))
                     {
-                        var alpha = (byte)Math.Clamp((int)(cov * 255f + 0.5f), 0, 255);
+                        var alpha = (byte)Math.Clamp((int)((cov * 255f) + 0.5f), 0, 255);
                         if (alpha != 0)
                         {
                             destinationAlpha[dstBase + x] = alpha;
@@ -663,7 +663,7 @@ internal static class GpuAnalyticPathRasterizer
 
             var d0 = v0 / l0;
             var d1 = v1 / l1;
-            var cross = (d0.X * d1.Y - d0.Y * d1.X) * orientSign;
+            var cross = ((d0.X * d1.Y) - (d0.Y * d1.X)) * orientSign;
             if (MathF.Abs(cross) <= 1e-5f && Vector2.Dot(d0, d1) > 0f)
             {
                 continue;
@@ -729,8 +729,8 @@ internal static class GpuAnalyticPathRasterizer
         float offsetX,
         float offsetY)
     {
-        var b0 = center + n0 * halfW;
-        var b1 = center + n1 * halfW;
+        var b0 = center + (n0 * halfW);
+        var b1 = center + (n1 * halfW);
 
         if (join == VectorStrokeJoin.Round)
         {
@@ -744,9 +744,9 @@ internal static class GpuAnalyticPathRasterizer
             var prev = b0;
             for (var s = 1; s <= steps; s++)
             {
-                var ang = a0 + delta * (s / (float)steps);
+                var ang = a0 + (delta * (s / (float)steps));
                 var (sinA, cosA) = MathF.SinCos(ang);
-                var cur = s == steps ? b1 : center + new Vector2(cosA, sinA) * halfW;
+                var cur = s == steps ? b1 : center + (new Vector2(cosA, sinA) * halfW);
                 if (delta >= 0f)
                 {
                     EmitTransformedTriangle(ref acc, center, prev, cur, scaleX, scaleY, offsetX, offsetY);
@@ -765,7 +765,7 @@ internal static class GpuAnalyticPathRasterizer
             var denom = 1f + Vector2.Dot(n0, n1);
             if (denom > 1e-5f && (2f / denom) <= (miterLimit * miterLimit))
             {
-                var miterPt = center + (n0 + n1) * (halfW / denom);
+                var miterPt = center + ((n0 + n1) * (halfW / denom));
                 if (turnSign > 0f)
                 {
                     // n0 -> n1 sweeps clockwise in screen space (+X right, +Y down) when turnSign < 0; verify winding via signed area!
@@ -815,7 +815,7 @@ internal static class GpuAnalyticPathRasterizer
             var a0 = MathF.Atan2(startN.Y, startN.X);
             var sweep = MathF.PI * orientSign;
             // Verify midpoint of sweep points along +outwardDir; flip sweep direction if needed.
-            var (midSin, midCos) = MathF.SinCos(a0 + sweep * 0.5f);
+            var (midSin, midCos) = MathF.SinCos(a0 + (sweep * 0.5f));
             if (Vector2.Dot(new Vector2(midCos, midSin), outwardDir) < 0f)
             {
                 sweep = -sweep;
@@ -825,9 +825,9 @@ internal static class GpuAnalyticPathRasterizer
             var prev = endpoint + startN;
             for (var s = 1; s <= steps; s++)
             {
-                var ang = a0 + sweep * (s / (float)steps);
+                var ang = a0 + (sweep * (s / (float)steps));
                 var (sinA, cosA) = MathF.SinCos(ang);
-                var cur = s == steps ? (endpoint + n) : (endpoint + new Vector2(cosA, sinA) * halfW);
+                var cur = s == steps ? (endpoint + n) : (endpoint + (new Vector2(cosA, sinA) * halfW));
                 EmitPositiveWindingTriangle(ref acc, endpoint, prev, cur, scaleX, scaleY, offsetX, offsetY);
                 prev = cur;
             }
@@ -862,7 +862,7 @@ internal static class GpuAnalyticPathRasterizer
         {
             var ang = (2f * MathF.PI * s) / steps;
             var (sinA, cosA) = MathF.SinCos(ang);
-            var cur = pt + new Vector2(cosA, sinA) * halfW;
+            var cur = pt + (new Vector2(cosA, sinA) * halfW);
             EmitPositiveWindingTriangle(ref acc, pt, prev, cur, scaleX, scaleY, offsetX, offsetY);
             prev = cur;
         }
@@ -880,12 +880,12 @@ internal static class GpuAnalyticPathRasterizer
         float offsetX,
         float offsetY)
     {
-        var ax = offsetX + a.X * scaleX; var ay = offsetY + a.Y * scaleY;
-        var bx = offsetX + b.X * scaleX; var by = offsetY + b.Y * scaleY;
-        var cx = offsetX + c.X * scaleX; var cy = offsetY + c.Y * scaleY;
-        var dx = offsetX + d.X * scaleX; var dy = offsetY + d.Y * scaleY;
+        var ax = offsetX + (a.X * scaleX); var ay = offsetY + (a.Y * scaleY);
+        var bx = offsetX + (b.X * scaleX); var by = offsetY + (b.Y * scaleY);
+        var cx = offsetX + (c.X * scaleX); var cy = offsetY + (c.Y * scaleY);
+        var dx = offsetX + (d.X * scaleX); var dy = offsetY + (d.Y * scaleY);
 
-        var signedArea2 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        var signedArea2 = ((bx - ax) * (cy - ay)) - ((by - ay) * (cx - ax));
         if (signedArea2 >= 0f)
         {
             acc.AddDirectedEdge(ax, ay, bx, by);
@@ -941,11 +941,11 @@ internal static class GpuAnalyticPathRasterizer
         float offsetX,
         float offsetY)
     {
-        var ax = offsetX + a.X * scaleX; var ay = offsetY + a.Y * scaleY;
-        var bx = offsetX + b.X * scaleX; var by = offsetY + b.Y * scaleY;
-        var cx = offsetX + c.X * scaleX; var cy = offsetY + c.Y * scaleY;
+        var ax = offsetX + (a.X * scaleX); var ay = offsetY + (a.Y * scaleY);
+        var bx = offsetX + (b.X * scaleX); var by = offsetY + (b.Y * scaleY);
+        var cx = offsetX + (c.X * scaleX); var cy = offsetY + (c.Y * scaleY);
 
-        var cross = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        var cross = ((bx - ax) * (cy - ay)) - ((by - ay) * (cx - ax));
         if (MathF.Abs(cross) <= 1e-7f) return;
 
         if (cross > 0f)
@@ -998,9 +998,9 @@ internal static class GpuAnalyticPathRasterizer
         {
             var s = stack[--sp];
             // Distance of midpoint from chord is 0.25 * |P0 - 2*C + P1|
-            var dx = s.X0 - 2f * s.Cx + s.X1;
-            var dy = s.Y0 - 2f * s.Cy + s.Y1;
-            if (s.Depth >= MaxBezierSubdivisionDepth || (dx * dx + dy * dy) <= tolSq)
+            var dx = s.X0 - (2f * s.Cx) + s.X1;
+            var dy = s.Y0 - (2f * s.Cy) + s.Y1;
+            if (s.Depth >= MaxBezierSubdivisionDepth || ((dx * dx) + (dy * dy)) <= tolSq)
             {
                 acc.AddDirectedEdge(s.X0, s.Y0, s.X1, s.Y1);
                 continue;
@@ -1038,10 +1038,10 @@ internal static class GpuAnalyticPathRasterizer
         {
             var s = stack[--sp];
             // Hain-Ahmad cubic flatness bound: max deviation <= (3/4) * max(|2*C1 - P0 - C2|, |2*C2 - C1 - P1|) / 3
-            var ux = 3f * s.C1X - 2f * s.X0 - s.X1;
-            var uy = 3f * s.C1Y - 2f * s.Y0 - s.Y1;
-            var vx = 3f * s.C2X - s.X0 - 2f * s.X1;
-            var vy = 3f * s.C2Y - s.Y0 - 2f * s.Y1;
+            var ux = (3f * s.C1X) - (2f * s.X0) - s.X1;
+            var uy = (3f * s.C1Y) - (2f * s.Y0) - s.Y1;
+            var vx = (3f * s.C2X) - s.X0 - (2f * s.X1);
+            var vy = (3f * s.C2Y) - s.Y0 - (2f * s.Y1);
             var errSq = MathF.Max(ux * ux, vx * vx) + MathF.Max(uy * uy, vy * vy);
             if (s.Depth >= MaxBezierSubdivisionDepth || errSq <= tolSq * 9f)
             {
@@ -1083,9 +1083,9 @@ internal static class GpuAnalyticPathRasterizer
         while (sp > 0)
         {
             var s = stack[--sp];
-            var dx = s.X0 - 2f * s.Cx + s.X1;
-            var dy = s.Y0 - 2f * s.Cy + s.Y1;
-            if (s.Depth >= MaxBezierSubdivisionDepth || (dx * dx + dy * dy) <= tolSq)
+            var dx = s.X0 - (2f * s.Cx) + s.X1;
+            var dy = s.Y0 - (2f * s.Cy) + s.Y1;
+            if (s.Depth >= MaxBezierSubdivisionDepth || ((dx * dx) + (dy * dy)) <= tolSq)
             {
                 AppendSubpathPoint(ref polyBuf, ref polyCount, new Vector2(s.X1, s.Y1));
                 continue;
@@ -1120,10 +1120,10 @@ internal static class GpuAnalyticPathRasterizer
         while (sp > 0)
         {
             var s = stack[--sp];
-            var ux = 3f * s.C1X - 2f * s.X0 - s.X1;
-            var uy = 3f * s.C1Y - 2f * s.Y0 - s.Y1;
-            var vx = 3f * s.C2X - s.X0 - 2f * s.X1;
-            var vy = 3f * s.C2Y - s.Y0 - 2f * s.Y1;
+            var ux = (3f * s.C1X) - (2f * s.X0) - s.X1;
+            var uy = (3f * s.C1Y) - (2f * s.Y0) - s.Y1;
+            var vx = (3f * s.C2X) - s.X0 - (2f * s.X1);
+            var vy = (3f * s.C2Y) - s.Y0 - (2f * s.Y1);
             var errSq = MathF.Max(ux * ux, vx * vx) + MathF.Max(uy * uy, vy * vy);
             if (s.Depth >= MaxBezierSubdivisionDepth || errSq <= tolSq16)
             {

@@ -4,15 +4,12 @@ namespace WowUI.Demo.Shared;
 
 public sealed class CounterViewModel : ObservableObject
 {
-    private int _count;
-    private string _title = "WowUI Token + NImpeller Demo";
-
     public int Count
     {
-        get => _count;
+        get;
         set
         {
-            if (SetProperty(ref _count, value))
+            if (SetProperty(ref field, value))
             {
                 OnPropertyChanged(nameof(Summary));
             }
@@ -21,9 +18,9 @@ public sealed class CounterViewModel : ObservableObject
 
     public string Title
     {
-        get => _title;
-        set => SetProperty(ref _title, value);
-    }
+        get;
+        set => SetProperty(ref field, value);
+    } = "WowUI Token + NImpeller Demo";
 
     public string Summary => $"Count = {Count}";
     public RelayCommand IncrementCommand { get; }

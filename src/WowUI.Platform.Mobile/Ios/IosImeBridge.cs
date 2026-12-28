@@ -23,7 +23,6 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
 {
     private readonly IosSafeAreaObserver? _safeAreaObserver;
     private IIosTextInputResponderAdapter? _responderAdapter;
-    private string _markedText = string.Empty;
     private bool _disposed;
 
     public IosImeBridge(
@@ -59,7 +58,7 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
     public LayoutRect CaretRect { get; private set; }
 
     /// <summary>Current UIKit <c>markedText</c> preedit string (empty when not composing).</summary>
-    public string MarkedText => _markedText;
+    public string MarkedText { get; private set; } = string.Empty;
 
     /// <summary>Selected range start offset inside <see cref="MarkedText"/>.</summary>
     public int MarkedSelectionLocation { get; private set; }
@@ -68,7 +67,7 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
     public int MarkedSelectionLength { get; private set; }
 
     /// <inheritdoc />
-    public bool IsKeyboardVisible => _safeAreaObserver?.IsKeyboardVisible ?? _fallbackKeyboardVisible;
+    public bool IsKeyboardVisible { get => _safeAreaObserver?.IsKeyboardVisible ?? field; private set; }
 
     /// <inheritdoc />
     public float KeyboardHeight => _safeAreaObserver?.KeyboardHeight ?? _fallbackKeyboardHeight;
@@ -100,7 +99,6 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
     /// <summary>Raised when UIKit <c>UIKeyInput</c> return/done or hardware keyboard <c>UIPress</c> dispatches a special key (e.g. Enter, Backspace, Escape).</summary>
     public event Action<VirtualKey, KeyModifiers>? SpecialKeyPressed;
 
-    private bool _fallbackKeyboardVisible;
     private float _fallbackKeyboardHeight;
 
     /// <inheritdoc />
@@ -162,7 +160,7 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
         }
 
         ShowKeyboardRequestCount++;
-        _fallbackKeyboardVisible = true;
+        IsKeyboardVisible = true;
         _responderAdapter?.BecomeFirstResponder();
     }
 
@@ -175,7 +173,7 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
         }
 
         HideKeyboardRequestCount++;
-        _fallbackKeyboardVisible = false;
+        IsKeyboardVisible = false;
         _responderAdapter?.ResignFirstResponder();
         if (_safeAreaObserver is not null)
         {
@@ -203,7 +201,7 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
             CompositionStarted?.Invoke();
         }
 
-        _markedText = markedText;
+        MarkedText = markedText;
         MarkedSelectionLocation = Math.Clamp(selectedLocation, 0, markedText.Length);
         MarkedSelectionLength = Math.Clamp(selectedLength, 0, markedText.Length - MarkedSelectionLocation);
 
@@ -228,7 +226,7 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
             return;
         }
 
-        _markedText = string.Empty;
+        MarkedText = string.Empty;
         MarkedSelectionLocation = 0;
         MarkedSelectionLength = 0;
         CompositionCommitted?.Invoke(text);
@@ -248,8 +246,8 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
             return;
         }
 
-        var committed = _markedText;
-        _markedText = string.Empty;
+        var committed = MarkedText;
+        MarkedText = string.Empty;
         MarkedSelectionLocation = 0;
         MarkedSelectionLength = 0;
 
@@ -270,7 +268,7 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
             return;
         }
 
-        _markedText = string.Empty;
+        MarkedText = string.Empty;
         MarkedSelectionLocation = 0;
         MarkedSelectionLength = 0;
         IsComposing = false;
@@ -319,7 +317,7 @@ public sealed class IosImeBridge : IImeBridge, IVirtualKeyboardController, IDisp
             _safeAreaObserver.KeyboardInsetChanged -= OnObserverKeyboardInsetChanged;
         }
 
-        _markedText = string.Empty;
+        MarkedText = string.Empty;
         IsComposing = false;
         IsTextInputActive = false;
     }

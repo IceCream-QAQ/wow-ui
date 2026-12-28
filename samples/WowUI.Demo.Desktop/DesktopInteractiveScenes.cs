@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Numerics;
 using Sdcb.SimdCodecs.Abstractions;
 using Sdcb.SimdCodecs.Bmp;
@@ -9,7 +8,6 @@ using Sdcb.SimdCodecs.Qoi;
 using Sdcb.SimdCodecs.Webp;
 using WowUI.Core;
 using WowUI.Layout;
-using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;
 using WowUI.Rendering.Impeller;
 using WowUI.Style;
@@ -30,13 +28,12 @@ public sealed class DesktopInteractiveSceneHost
     private static readonly ImageKey KeyBmp = ImageKey.FromUri("demo://interactive-quad.bmp");
     private static readonly ImageKey KeyQoi = ImageKey.FromUri("demo://interactive-tile.qoi");
 
-    private readonly List<NodeId> _decoratedNodes = new(24);
+    private readonly List<NodeId> _decoratedNodes = [with(24)];
     private NodeArena? _arena;
     private RenderFramePipeline? _pipeline;
     private IRenderBackend? _backend;
     private NodeId _hostNode = NodeId.None;
     private NodeId _sceneRoot = NodeId.None;
-    private DesktopSceneMode? _activeMode;
 
     // Typography scene dynamic telemetry refs
     private NodeId _typoBaselineRow = NodeId.None;
@@ -78,9 +75,9 @@ public sealed class DesktopInteractiveSceneHost
     private int _bmpBytesLen;
     private int _qoiBytesLen;
 
-    public DesktopSceneMode? ActiveMode => _activeMode;
+    public DesktopSceneMode? ActiveMode { get; private set; }
     public Action<DisplayList>? OverlayPaint { get; private set; }
-    public bool NeedsContinuousFrame => _activeMode switch
+    public bool NeedsContinuousFrame => ActiveMode switch
     {
         DesktopSceneMode.RepaintBoundary => _rbAutoTick,
         DesktopSceneMode.Animation => _animController is { HasActiveAnimations: true },
@@ -101,7 +98,7 @@ public sealed class DesktopInteractiveSceneHost
         _hostNode = hostNode;
         _pipeline = pipeline;
         _backend = backend;
-        _activeMode = mode;
+        ActiveMode = mode;
 
         switch (mode)
         {
@@ -135,7 +132,7 @@ public sealed class DesktopInteractiveSceneHost
 
     public void ApplyTheme(in ResolvedTheme theme)
     {
-        if (_activeMode is not { } mode || _arena is null || _pipeline is null || _backend is null || _hostNode.IsNone || !_arena.IsAlive(_hostNode))
+        if (ActiveMode is not { } mode || _arena is null || _pipeline is null || _backend is null || _hostNode.IsNone || !_arena.IsAlive(_hostNode))
         {
             return;
         }
@@ -157,7 +154,7 @@ public sealed class DesktopInteractiveSceneHost
 
     public void RefreshFontTelemetry()
     {
-        if (_activeMode != DesktopSceneMode.Typography || _arena is null || _typoTelemetryText.IsNone || !_arena.IsAlive(_typoTelemetryText))
+        if (ActiveMode != DesktopSceneMode.Typography || _arena is null || _typoTelemetryText.IsNone || !_arena.IsAlive(_typoTelemetryText))
         {
             return;
         }
@@ -169,7 +166,7 @@ public sealed class DesktopInteractiveSceneHost
 
     public void Tick()
     {
-        if (_arena is null || _pipeline is null || _activeMode is not { } mode) return;
+        if (_arena is null || _pipeline is null || ActiveMode is not { } mode) return;
 
         if (mode == DesktopSceneMode.RepaintBoundary && _rbAutoTick)
         {
@@ -244,7 +241,7 @@ public sealed class DesktopInteractiveSceneHost
         _animCard = NodeId.None;
         _animThemeCard = NodeId.None;
         _animStatusText = NodeId.None;
-        _activeMode = null;
+        ActiveMode = null;
     }
 
     private void TrackDecorated(NodeId node)
@@ -698,8 +695,8 @@ public sealed class DesktopInteractiveSceneHost
             var scale = MathF.Min(box.Width / 960f, box.Height / 540f);
             var drawW = 960f * scale;
             var drawH = 540f * scale;
-            var offsetX = box.X + (box.Width - drawW) * 0.5f;
-            var offsetY = box.Y + (box.Height - drawH) * 0.5f;
+            var offsetX = box.X + ((box.Width - drawW) * 0.5f);
+            var offsetY = box.Y + ((box.Height - drawH) * 0.5f);
 
             dl.PushClipRect(box, ClipOperation.Intersect);
             dl.PushTransform(Matrix3x2.CreateScale(scale, scale) * Matrix3x2.CreateTranslation(offsetX, offsetY));
@@ -780,8 +777,8 @@ public sealed class DesktopInteractiveSceneHost
         DrawCard(q3, "3. Arbitrary 2D Matrix3x2 Transforms (Rotate / Skew / Scale+Rotate)");
         static Matrix3x2 AroundCenter(LayoutRect r, Matrix3x2 m)
         {
-            var cx = r.X + r.Width * 0.5f;
-            var cy = r.Y + r.Height * 0.5f;
+            var cx = r.X + (r.Width * 0.5f);
+            var cy = r.Y + (r.Height * 0.5f);
             return Matrix3x2.CreateTranslation(-cx, -cy) * m * Matrix3x2.CreateTranslation(cx, cy);
         }
 
@@ -1010,7 +1007,7 @@ public sealed class DesktopInteractiveSceneHost
                 if (col <= 3 && row >= 5) continue;
                 if (((row + col) & 1) == 0)
                 {
-                    dl.DrawRect(new LayoutRect(pngBox.X + col * 20f, pngBox.Y + row * 20f, 20f, 20f), ColorRgba.FromHex("#2A2A2A").Packed);
+                    dl.DrawRect(new LayoutRect(pngBox.X + (col * 20f), pngBox.Y + (row * 20f), 20f, 20f), ColorRgba.FromHex("#2A2A2A").Packed);
                 }
             }
         }
@@ -1322,7 +1319,7 @@ public sealed class DesktopInteractiveSceneHost
         {
             for (var x = 0; x < w; x++)
             {
-                var idx = (y * w + x) * 4;
+                var idx = ((y * w) + x) * 4;
                 if (x >= 12 && x <= 56 && y >= 104 && y <= 148)
                 {
                     rgba[idx] = 255;
@@ -1332,24 +1329,24 @@ public sealed class DesktopInteractiveSceneHost
 
                 var dx = x - cx;
                 var dy = y - cy;
-                var d = MathF.Sqrt(dx * dx + dy * dy);
+                var d = MathF.Sqrt((dx * dx) + (dy * dy));
                 if (d > rOuter + 1.5f) continue;
 
                 var edgeAlpha = Math.Clamp((rOuter - d) / 4f, 0f, 1f);
                 if (d < rInner)
                 {
                     var t = d / rInner;
-                    rgba[idx] = (byte)(22 + 92 * t);
-                    rgba[idx + 1] = (byte)(194 - 75 * t);
+                    rgba[idx] = (byte)(22 + (92 * t));
+                    rgba[idx + 1] = (byte)(194 - (75 * t));
                     rgba[idx + 2] = 255;
-                    rgba[idx + 3] = (byte)MathF.Round(215f * (1f - 0.25f * t));
+                    rgba[idx + 3] = (byte)MathF.Round(215f * (1f - (0.25f * t)));
                 }
                 else
                 {
                     var angle = (MathF.Atan2(dy, dx) + MathF.PI) / (2f * MathF.PI);
-                    rgba[idx] = (byte)MathF.Round(64 + 191 * angle);
-                    rgba[idx + 1] = (byte)MathF.Round(150 * (1f - angle) + 47 * angle);
-                    rgba[idx + 2] = (byte)MathF.Round(255 * (1f - angle) + 150 * angle);
+                    rgba[idx] = (byte)MathF.Round(64 + (191 * angle));
+                    rgba[idx + 1] = (byte)MathF.Round((150 * (1f - angle)) + (47 * angle));
+                    rgba[idx + 2] = (byte)MathF.Round((255 * (1f - angle)) + (150 * angle));
                     rgba[idx + 3] = (byte)MathF.Round(255f * edgeAlpha);
                 }
             }
@@ -1366,23 +1363,23 @@ public sealed class DesktopInteractiveSceneHost
             for (var x = 0; x < w; x++)
             {
                 var tx = (float)x / (w - 1);
-                var idx = (y * w + x) * 3;
-                var ridge = 0.62f + 0.12f * MathF.Sin(tx * MathF.PI * 3f) + 0.05f * MathF.Cos(tx * MathF.PI * 7f);
+                var idx = ((y * w) + x) * 3;
+                var ridge = 0.62f + (0.12f * MathF.Sin(tx * MathF.PI * 3f)) + (0.05f * MathF.Cos(tx * MathF.PI * 7f));
                 if (ty > ridge)
                 {
-                    rgb[idx] = (byte)(28 + 24 * tx);
-                    rgb[idx + 1] = (byte)(36 + 30 * (1f - ty));
-                    rgb[idx + 2] = (byte)(96 + 60 * tx);
+                    rgb[idx] = (byte)(28 + (24 * tx));
+                    rgb[idx + 1] = (byte)(36 + (30 * (1f - ty)));
+                    rgb[idx + 2] = (byte)(96 + (60 * tx));
                 }
                 else
                 {
                     var sdx = (tx - 0.5f) * (w / (float)h);
                     var sdy = ty - 0.36f;
-                    var sd = MathF.Sqrt(sdx * sdx + sdy * sdy);
-                    var sun = Math.Clamp(1f - sd / 0.24f, 0f, 1f);
-                    rgb[idx] = (byte)Math.Clamp(235 + 20 * sun, 0, 255);
-                    rgb[idx + 1] = (byte)Math.Clamp(92 + 125 * (1f - ty) + 60 * sun, 0, 255);
-                    rgb[idx + 2] = (byte)Math.Clamp(36 + 90 * (1f - ty) + 140 * sun, 0, 255);
+                    var sd = MathF.Sqrt((sdx * sdx) + (sdy * sdy));
+                    var sun = Math.Clamp(1f - (sd / 0.24f), 0f, 1f);
+                    rgb[idx] = (byte)Math.Clamp(235 + (20 * sun), 0, 255);
+                    rgb[idx + 1] = (byte)Math.Clamp(92 + (125 * (1f - ty)) + (60 * sun), 0, 255);
+                    rgb[idx + 2] = (byte)Math.Clamp(36 + (90 * (1f - ty)) + (140 * sun), 0, 255);
                 }
             }
         }
@@ -1401,9 +1398,9 @@ public sealed class DesktopInteractiveSceneHost
             {
                 var dx = x - cx;
                 var dy = y - cy;
-                var d = MathF.Sqrt(dx * dx + dy * dy);
+                var d = MathF.Sqrt((dx * dx) + (dy * dy));
                 if (d > rad) continue;
-                var idx = (y * w + x) * 4;
+                var idx = ((y * w) + x) * 4;
                 var a = Math.Clamp((rad - d) / 3f, 0f, 1f);
                 var stripes = ((x + y) / 14) % 2 == 0;
                 rgba[idx] = stripes ? (byte)82 : (byte)19;
@@ -1422,7 +1419,7 @@ public sealed class DesktopInteractiveSceneHost
         {
             for (var x = 0; x < w; x++)
             {
-                var idx = (y * w + x) * 4;
+                var idx = ((y * w) + x) * 4;
                 var right = x >= w / 2;
                 var bottom = y >= h / 2;
                 (byte r, byte g, byte b) = (right, bottom) switch
@@ -1448,9 +1445,9 @@ public sealed class DesktopInteractiveSceneHost
         {
             for (var x = 0; x < w; x++)
             {
-                var idx = (y * w + x) * 4;
-                rgba[idx] = (byte)(40 + x * 200 / w);
-                rgba[idx + 1] = (byte)(200 - y * 140 / h);
+                var idx = ((y * w) + x) * 4;
+                rgba[idx] = (byte)(40 + (x * 200 / w));
+                rgba[idx + 1] = (byte)(200 - (y * 140 / h));
                 rgba[idx + 2] = 220;
                 rgba[idx + 3] = 255;
             }

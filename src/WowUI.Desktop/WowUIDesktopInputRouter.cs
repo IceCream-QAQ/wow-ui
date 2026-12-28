@@ -22,10 +22,6 @@ public sealed class WowUIDesktopInputRouter
     private readonly IReadOnlyList<IWowUIDesignSystem> _designSystems;
     private readonly INativeDesktopWindow _window;
     private readonly ReactiveScheduler? _scopedScheduler;
-    private readonly DragDropCoordinator _dragDrop;
-
-    private NodeId _hoveredNode = NodeId.None;
-    private NodeId _pressedNode = NodeId.None;
     private NodeId _activeStateNode = NodeId.None;
 
     public WowUIDesktopInputRouter(
@@ -53,7 +49,7 @@ public sealed class WowUIDesktopInputRouter
         _window = window;
         _designSystems = designSystems;
         _scopedScheduler = scopedScheduler;
-        _dragDrop = new DragDropCoordinator(context.Arena, (x, y) => context.Layout.HitTest(context.Arena, context.Root, x, y), context.Root);
+        DragDrop = new DragDropCoordinator(context.Arena, (x, y) => context.Layout.HitTest(context.Arena, context.Root, x, y), context.Root);
     }
 
     /// <summary>Optional predicate returning <see langword="true"/> when input to this window is suppressed (e.g. an active modal child window).</summary>
@@ -66,13 +62,13 @@ public sealed class WowUIDesktopInputRouter
     internal IWowUIDeveloperToolsAttachment? DeveloperToolsHook { get; set; }
 
     /// <summary>Most recently hovered node.</summary>
-    public NodeId HoveredNode => _hoveredNode;
+    public NodeId HoveredNode { get; private set; } = NodeId.None;
 
     /// <summary>Node pressed during the active pointer gesture.</summary>
-    public NodeId PressedNode => _pressedNode;
+    public NodeId PressedNode { get; private set; } = NodeId.None;
 
     /// <summary>Per-window drag-and-drop coordinator handling internal cross-node drags and OS external drops.</summary>
-    public DragDropCoordinator DragDrop => _dragDrop;
+    public DragDropCoordinator DragDrop { get; }
 
     private NodeArena Arena => _context.Arena;
     private NodeId Root => _context.Root;
@@ -116,16 +112,16 @@ public sealed class WowUIDesktopInputRouter
     internal void CancelActiveInteraction()
     {
         using var scope = EnterScope();
-        _ = _dragDrop.CancelActiveDrag();
+        _ = DragDrop.CancelActiveDrag();
         var active = _activeStateNode;
-        _pressedNode = NodeId.None;
+        PressedNode = NodeId.None;
         _activeStateNode = NodeId.None;
         _window.ReleasePointer();
         if (IsAlive(active)) Arena.SetStateFlag(active, ElementStateFlags.Active, false);
-        if (IsAlive(_hoveredNode))
+        if (IsAlive(HoveredNode))
         {
             Arena.UpdatePointerHover(NodeId.None, 0f, 0f);
-            _hoveredNode = NodeId.None;
+            HoveredNode = NodeId.None;
             _window.SetCursor(CursorKind.Default);
         }
         Invalidate();
@@ -136,9 +132,9 @@ public sealed class WowUIDesktopInputRouter
         if (IsInputBlocked?.Invoke() == true) return;
         using var scope = EnterScope();
         var hit = _context.Layout.HitTest(Arena, Root, x, y);
-        if (_dragDrop.OnPointerMove(hit, x, y))
+        if (DragDrop.OnPointerMove(hit, x, y))
         {
-            _window.SetCursor(MapDragCursor(_dragDrop.CurrentEffect));
+            _window.SetCursor(MapDragCursor(DragDrop.CurrentEffect));
             Invalidate();
             return;
         }
@@ -146,9 +142,9 @@ public sealed class WowUIDesktopInputRouter
         var notificationsBefore = _context.Scheduler.TotalNotifications;
         var activeCountBefore = Arena.ActiveCount;
         var modifiers = _window.CurrentModifiers;
-        if (IsAlive(_pressedNode))
+        if (IsAlive(PressedNode))
         {
-            Arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, _pressedNode) { PointerX = x, PointerY = y, Modifiers = modifiers });
+            Arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, PressedNode) { PointerX = x, PointerY = y, Modifiers = modifiers });
             Invalidate();
         }
         else if (IsAlive(hit))
@@ -157,10 +153,10 @@ public sealed class WowUIDesktopInputRouter
         }
 
         var effectiveHover = IsAlive(hit) ? hit : NodeId.None;
-        if (effectiveHover != _hoveredNode)
+        if (effectiveHover != HoveredNode)
         {
             Arena.UpdatePointerHover(effectiveHover, x, y);
-            _hoveredNode = effectiveHover;
+            HoveredNode = effectiveHover;
             _window.SetCursor(!effectiveHover.IsNone ? ResolveCursor(effectiveHover) : CursorKind.Default);
             var stats = StyleResolver.ResolveDirtyTree(Arena, Root);
             if (stats.Impact != StyleChangeImpact.None)
@@ -187,9 +183,9 @@ public sealed class WowUIDesktopInputRouter
     {
         if (IsInputBlocked?.Invoke() == true) return;
         using var scope = EnterScope();
-        if (!IsAlive(_hoveredNode)) return;
+        if (!IsAlive(HoveredNode)) return;
         Arena.UpdatePointerHover(NodeId.None, -1f, -1f);
-        _hoveredNode = NodeId.None;
+        HoveredNode = NodeId.None;
         _window.SetCursor(CursorKind.Default);
         Invalidate();
     }
@@ -216,7 +212,7 @@ public sealed class WowUIDesktopInputRouter
         }
 
         var hit = _context.Layout.HitTest(Arena, Root, x, y);
-        _pressedNode = hit;
+        PressedNode = hit;
         if (!IsAlive(hit)) return;
 
         _window.CapturePointer();
@@ -230,10 +226,10 @@ public sealed class WowUIDesktopInputRouter
         if (!IsAlive(hit))
         {
             hit = _context.Layout.HitTest(Arena, Root, x, y);
-            _pressedNode = hit;
+            PressedNode = hit;
             if (!IsAlive(hit))
             {
-                _pressedNode = NodeId.None;
+                PressedNode = NodeId.None;
                 _activeStateNode = NodeId.None;
                 _window.ReleasePointer();
                 Invalidate();
@@ -251,7 +247,7 @@ public sealed class WowUIDesktopInputRouter
         Arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, hit) { PointerX = x, PointerY = y, PointerButton = 0, Modifiers = modifiers });
         if (IsAlive(hit))
         {
-            _dragDrop.OnPointerDown(hit, x, y);
+            DragDrop.OnPointerDown(hit, x, y);
         }
         Invalidate();
     }
@@ -342,12 +338,12 @@ public sealed class WowUIDesktopInputRouter
             return;
         }
         // Clear capture state before ReleasePointer(): Win32 ReleaseCapture() synchronously raises PointerCaptureLost.
-        var released = _pressedNode;
+        var released = PressedNode;
         var active = _activeStateNode;
-        _pressedNode = NodeId.None;
+        PressedNode = NodeId.None;
         _activeStateNode = NodeId.None;
         var hit = _context.Layout.HitTest(Arena, Root, x, y);
-        var endedDrag = _dragDrop.OnPointerUp(hit, x, y);
+        var endedDrag = DragDrop.OnPointerUp(hit, x, y);
         _window.ReleasePointer();
 
         if (IsAlive(active)) Arena.SetStateFlag(active, ElementStateFlags.Active, false);
@@ -379,10 +375,10 @@ public sealed class WowUIDesktopInputRouter
     public void OnPointerCaptureLost()
     {
         using var scope = EnterScope();
-        _ = _dragDrop.CancelActiveDrag();
-        var captured = _pressedNode;
+        _ = DragDrop.CancelActiveDrag();
+        var captured = PressedNode;
         var active = _activeStateNode;
-        _pressedNode = NodeId.None;
+        PressedNode = NodeId.None;
         _activeStateNode = NodeId.None;
         if (IsAlive(active)) Arena.SetStateFlag(active, ElementStateFlags.Active, false);
         if (!IsAlive(captured)) return;
@@ -428,7 +424,7 @@ public sealed class WowUIDesktopInputRouter
             Invalidate();
             return;
         }
-        if (key == VirtualKey.Escape && _dragDrop.CancelActiveDrag())
+        if (key == VirtualKey.Escape && DragDrop.CancelActiveDrag())
         {
             _window.SetCursor(CursorKind.Default);
             Invalidate();
@@ -497,17 +493,17 @@ public sealed class WowUIDesktopInputRouter
         switch (args.Phase)
         {
             case ExternalDragPhase.Enter:
-                args.ResultEffect = _dragDrop.HandleExternalDragEnter(args.LogicalX, args.LogicalY, args.Data, args.Modifiers);
+                args.ResultEffect = DragDrop.HandleExternalDragEnter(args.LogicalX, args.LogicalY, args.Data, args.Modifiers);
                 break;
             case ExternalDragPhase.Over:
-                args.ResultEffect = _dragDrop.HandleExternalDragOver(args.LogicalX, args.LogicalY, args.Data, args.Modifiers);
+                args.ResultEffect = DragDrop.HandleExternalDragOver(args.LogicalX, args.LogicalY, args.Data, args.Modifiers);
                 break;
             case ExternalDragPhase.Leave:
-                _dragDrop.HandleExternalDragLeave();
+                DragDrop.HandleExternalDragLeave();
                 args.ResultEffect = DragDropEffect.None;
                 break;
             case ExternalDragPhase.Drop:
-                args.ResultEffect = _dragDrop.HandleExternalDrop(args.LogicalX, args.LogicalY, args.Data, args.Modifiers);
+                args.ResultEffect = DragDrop.HandleExternalDrop(args.LogicalX, args.LogicalY, args.Data, args.Modifiers);
                 break;
         }
         Invalidate();

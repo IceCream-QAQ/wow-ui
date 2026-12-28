@@ -80,7 +80,7 @@ public partial class ArcLightboxGallery
         {
             _ = _themeRev.Value;
             var items = Items;
-            if (items is null || items.Count == 0) return Array.Empty<GalleryThumbView>();
+            if (items is null || items.Count == 0) return [];
 
             var active = NormalizedActiveIndex;
             var token = ResolveCurrentSpecialToken();

@@ -98,8 +98,8 @@ public partial class ArcToastStack
         public ITimer? Timer { get; set; }
     }
 
-    private readonly List<ToastEntry> _entries = new(6);
-    private readonly ArcScopedState<IReadOnlyList<ArcToastItem>> _visibleToasts = new(Array.Empty<ArcToastItem>());
+    private readonly List<ToastEntry> _entries = [with(6)];
+    private readonly ArcScopedState<IReadOnlyList<ArcToastItem>> _visibleToasts = new([]);
     private ReactiveScheduler? _mountedScheduler;
     private long _nextSeq = 1;
 
@@ -313,7 +313,7 @@ public partial class ArcToastStack
     {
         if (_entries.Count == 0)
         {
-            _visibleToasts.Value = Array.Empty<ArcToastItem>();
+            _visibleToasts.Value = [];
             return;
         }
         var snapshot = new ArcToastItem[_entries.Count];

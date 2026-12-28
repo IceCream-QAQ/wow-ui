@@ -64,18 +64,18 @@ public sealed class MarkdownStreamingParser
 
     private readonly StringBuilder _source = new();
     private readonly StringBuilder _partial = new();
-    private readonly List<SourceLine> _lines = new();
-    private readonly List<string> _lineTexts = new();
-    private readonly List<int> _lineOffsets = new();
+    private readonly List<SourceLine> _lines = [];
+    private readonly List<string> _lineTexts = [];
+    private readonly List<int> _lineOffsets = [];
     private readonly ListWithOptionalTailView<SourceLine> _linesView;
     private readonly ListWithOptionalTailView<string> _lineTextsView;
     private readonly ListWithOptionalTailView<int> _lineOffsetsView;
 
-    private readonly List<CachedTopLevelBlock> _cachedBlocks = new();
-    private readonly Dictionary<string, MarkdownLinkDefinition> _committedLinkDefs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, MarkdownLinkDefinition> _linkDefs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, MarkdownFootnoteDefinition> _footnotes = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, int> _footnoteIndices = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<CachedTopLevelBlock> _cachedBlocks = [];
+    private readonly Dictionary<string, MarkdownLinkDefinition> _committedLinkDefs = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, MarkdownLinkDefinition> _linkDefs = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, MarkdownFootnoteDefinition> _footnotes = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, int> _footnoteIndices = [with(StringComparer.OrdinalIgnoreCase)];
 
     private int _refScanLineCursor;
     private bool _refScanInFence;
@@ -86,9 +86,7 @@ public sealed class MarkdownStreamingParser
     private IReadOnlyDictionary<string, MarkdownFootnoteDefinition> _cachedFootnotesDict = MarkdownDocument.Empty.Footnotes;
 
     private MarkdownPipeline _pipeline;
-    private MarkdownDocument _document = MarkdownDocument.Empty;
     private int _partialStartOffset;
-    private long _sourceVersion;
 
     /// <summary>Initializes a new streaming parser using <paramref name="pipeline"/> (or <see cref="MarkdownPipeline.Default"/>).</summary>
     public MarkdownStreamingParser(MarkdownPipeline? pipeline = null)
@@ -118,10 +116,10 @@ public sealed class MarkdownStreamingParser
     }
 
     /// <summary>Latest immutable parsed document snapshot.</summary>
-    public MarkdownDocument Document => _document;
+    public MarkdownDocument Document { get; private set; } = MarkdownDocument.Empty;
 
     /// <summary>Monotonically increasing source version corresponding to <see cref="Document"/>.</summary>
-    public long SourceVersion => _sourceVersion;
+    public long SourceVersion { get; private set; }
 
     /// <summary>UTF-16 range modified by the most recent streaming or reset operation.</summary>
     public MarkdownSourceSpan LastChangeSpan { get; private set; } = MarkdownSourceSpan.Empty;
@@ -285,14 +283,14 @@ public sealed class MarkdownStreamingParser
         if (_partial.Length == 0)
         {
             var firstContentLen = firstNewline > 0 && chunk[firstNewline - 1] == '\r' ? firstNewline - 1 : firstNewline;
-            firstLineText = firstContentLen == 0 ? string.Empty : new string(chunk.Slice(0, firstContentLen));
+            firstLineText = firstContentLen == 0 ? string.Empty : new string(chunk[..firstContentLen]);
         }
         else
         {
             if (firstNewline > 0)
             {
                 var sliceLen = chunk[firstNewline - 1] == '\r' ? firstNewline - 1 : firstNewline;
-                if (sliceLen > 0) _partial.Append(chunk.Slice(0, sliceLen));
+                if (sliceLen > 0) _partial.Append(chunk[..sliceLen]);
             }
             else if (_partial[^1] == '\r')
             {
@@ -309,10 +307,10 @@ public sealed class MarkdownStreamingParser
         var pos = firstNewline + 1;
         while (pos < chunk.Length)
         {
-            var relNl = chunk.Slice(pos).IndexOf('\n');
+            var relNl = chunk[pos..].IndexOf('\n');
             if (relNl < 0)
             {
-                _partial.Append(chunk.Slice(pos));
+                _partial.Append(chunk[pos..]);
                 break;
             }
 
@@ -506,18 +504,18 @@ public sealed class MarkdownStreamingParser
 
         ReusedPrefixBlockCount = reusedBlocks;
         LastChangeSpan = changeSpan;
-        _sourceVersion++;
+        SourceVersion++;
 
         var fullSource = knownFullSource ?? _source.ToString();
-        _document = new MarkdownDocument(blocks.ToImmutable(), fullSource)
+        Document = new MarkdownDocument(blocks.ToImmutable(), fullSource)
         {
             Span = new MarkdownSourceSpan(0, fullSource.Length),
-            SourceVersion = _sourceVersion,
+            SourceVersion = SourceVersion,
             LinkDefinitions = _cachedLinkDefsDict,
             Footnotes = _cachedFootnotesDict
         };
 
-        DocumentChanged?.Invoke(_document);
+        DocumentChanged?.Invoke(Document);
     }
 
     private void AdvanceCommittedReferenceScan()
@@ -875,7 +873,7 @@ public sealed class MarkdownStreamingParser
                 {
                     var alertBodyLines = quoteLines.Count > 1
                         ? quoteLines.GetRange(1, quoteLines.Count - 1)
-                        : new List<SourceLine>(0);
+                        : [];
                     var innerBlocks = ParseSubBlocks(ctx, alertBodyLines);
                     result.Add(new CachedTopLevelBlock(
                         new MarkdownAlertBlock(alertKind, alertTitle, innerBlocks) { Span = span },
@@ -1183,11 +1181,11 @@ public sealed class MarkdownStreamingParser
     {
         if (subLines.Count == 0)
         {
-            return ImmutableArray<MarkdownBlock>.Empty;
+            return [];
         }
 
-        string[] texts = Array.Empty<string>();
-        int[] offsets = Array.Empty<int>();
+        string[] texts = [];
+        int[] offsets = [];
         if (parentCtx.Pipeline.CustomBlockParsers.Length > 0)
         {
             texts = new string[subLines.Count];
@@ -1290,7 +1288,7 @@ public sealed class MarkdownStreamingParser
         while (pos < line.Length && pos < 3 && line[pos] == ' ') pos++;
         if (pos >= line.Length) return false;
         var ch = line[pos];
-        if (ch != '=' && ch != '-') return false;
+        if (ch is not '=' and not '-') return false;
 
         var count = 0;
         while (pos < line.Length && line[pos] == ch)
@@ -1317,7 +1315,7 @@ public sealed class MarkdownStreamingParser
         if (pos >= line.Length) return false;
 
         var ch = line[pos];
-        if (ch != '`' && ch != '~') return false;
+        if (ch is not '`' and not '~') return false;
 
         var start = pos;
         while (pos < line.Length && line[pos] == ch) pos++;
@@ -1422,7 +1420,7 @@ public sealed class MarkdownStreamingParser
         for (var i = pos; i < line.Length; i++)
         {
             if (line[i] == ch) count++;
-            else if (line[i] != ' ' && line[i] != '\t') return false;
+            else if (line[i] is not ' ' and not '\t') return false;
         }
         return count >= 3;
     }
@@ -1676,7 +1674,7 @@ public sealed class MarkdownStreamingParser
 
     private static bool TryParseTableSeparator(string line, out MarkdownTableAlignment[] alignments)
     {
-        alignments = Array.Empty<MarkdownTableAlignment>();
+        alignments = [];
         if (!line.Contains('-') || !line.Contains('|'))
         {
             return false;
@@ -1889,7 +1887,7 @@ public sealed class MarkdownStreamingParser
         {
             if (string.IsNullOrEmpty(text))
             {
-                return ImmutableArray<MarkdownInline>.Empty;
+                return [];
             }
             return ParseRange(text, 0, text.Length, baseOffset, ctx, depth: 0).ToImmutableArray();
         }
@@ -2729,7 +2727,7 @@ public sealed class MarkdownStreamingParser
                 && !IsCjkUrlTerminator(text[pos]))
             {
                 // Stop before CJK ideographs directly following an ASCII URL without spaces (e.g. "访问https://wowui.dev了解")
-                if (text[pos] >= 0x4E00 && text[pos] <= 0x9FFF)
+                if (text[pos] is >= (char)0x4E00 and <= (char)0x9FFF)
                 {
                     break;
                 }
@@ -2965,8 +2963,6 @@ public sealed class MarkdownStreamingParser
 /// </summary>
 public sealed class MarkdownEditor : IDisposable
 {
-    private readonly MarkdownStreamingParser _parser;
-    private readonly ObservableStringBuilder _builder;
     private bool _syncing;
 
     /// <summary>Underlying grapheme-safe multiline text model.</summary>
@@ -2976,23 +2972,23 @@ public sealed class MarkdownEditor : IDisposable
     public TextEditModel EditModel => Text;
 
     /// <summary>Observable string builder synced with this editor for binding directly to <see cref="MarkdownRenderer.MarkdownBuilder"/>.</summary>
-    public ObservableStringBuilder MarkdownBuilder => _builder;
+    public ObservableStringBuilder MarkdownBuilder { get; }
 
     /// <summary>Parser used to publish live immutable document snapshots.</summary>
-    public MarkdownStreamingParser Parser => _parser;
+    public MarkdownStreamingParser Parser { get; }
 
     /// <summary>Active Markdown parsing pipeline.</summary>
     public MarkdownPipeline Pipeline
     {
-        get => _parser.Pipeline;
-        set => _parser.Pipeline = value;
+        get => Parser.Pipeline;
+        set => Parser.Pipeline = value;
     }
 
     /// <summary>Syntax highlighter used for fenced code blocks, including unknown languages.</summary>
     public SyntaxHighlighter Highlighter { get; }
 
     /// <summary>Latest immutable parsed document.</summary>
-    public MarkdownDocument Document => _parser.Document;
+    public MarkdownDocument Document => Parser.Document;
 
     /// <summary>Raised whenever the parsed <see cref="MarkdownDocument"/> changes.</summary>
     public event Action<MarkdownDocument>? DocumentChanged;
@@ -3004,15 +3000,15 @@ public sealed class MarkdownEditor : IDisposable
         MarkdownPipeline? pipeline = null)
     {
         var initial = initialText ?? string.Empty;
-        _parser = new MarkdownStreamingParser(pipeline);
-        _builder = new ObservableStringBuilder(initial);
+        Parser = new MarkdownStreamingParser(pipeline);
+        MarkdownBuilder = new ObservableStringBuilder(initial);
         Text = new TextEditModel(initial, isMultiline: true);
         Highlighter = new SyntaxHighlighter(syntaxRegistry);
 
         Text.TextChanged += OnTextChanged;
-        _builder.Changed += OnBuilderChanged;
-        _parser.DocumentChanged += OnDocumentChanged;
-        _parser.Reset(Text.Text);
+        MarkdownBuilder.Changed += OnBuilderChanged;
+        Parser.DocumentChanged += OnDocumentChanged;
+        Parser.Reset(Text.Text);
     }
 
     /// <summary>Highlights a fenced code block with its language or generic fallback rules.</summary>
@@ -3030,9 +3026,9 @@ public sealed class MarkdownEditor : IDisposable
         _syncing = true;
         try
         {
-            _builder.Append(chunk);
-            var full = _builder.ToString();
-            _parser.AppendChunkCore(chunk.AsSpan(), knownFullSource: full);
+            MarkdownBuilder.Append(chunk);
+            var full = MarkdownBuilder.ToString();
+            Parser.AppendChunkCore(chunk.AsSpan(), knownFullSource: full);
             Text.SetText(full);
         }
         finally
@@ -3044,14 +3040,14 @@ public sealed class MarkdownEditor : IDisposable
     /// <summary>Asynchronously loads Markdown content from a UTF-8 stream.</summary>
     public async ValueTask LoadAsync(Stream stream, CancellationToken cancellationToken = default)
     {
-        await _parser.LoadAsync(stream, cancellationToken).ConfigureAwait(false);
+        await Parser.LoadAsync(stream, cancellationToken).ConfigureAwait(false);
         SyncFromParser();
     }
 
     /// <summary>Asynchronously loads Markdown chunks from an <see cref="IAsyncEnumerable{T}"/>.</summary>
     public async ValueTask LoadAsync(IAsyncEnumerable<string> chunks, CancellationToken cancellationToken = default)
     {
-        await _parser.LoadAsync(chunks, cancellationToken).ConfigureAwait(false);
+        await Parser.LoadAsync(chunks, cancellationToken).ConfigureAwait(false);
         SyncFromParser();
     }
 
@@ -3060,9 +3056,9 @@ public sealed class MarkdownEditor : IDisposable
         _syncing = true;
         try
         {
-            var source = _parser.Document.Source;
+            var source = Parser.Document.Source;
             Text.SetText(source);
-            _builder.SetText(source);
+            MarkdownBuilder.SetText(source);
         }
         finally
         {
@@ -3077,16 +3073,16 @@ public sealed class MarkdownEditor : IDisposable
         try
         {
             var next = Text.Text;
-            var prev = _parser.Document.Source;
+            var prev = Parser.Document.Source;
             if (prev.Length > 0 && next.Length > prev.Length && next.AsSpan().StartsWith(prev, StringComparison.Ordinal))
             {
-                _parser.AppendChunkCore(next.AsSpan(prev.Length), knownFullSource: next);
+                Parser.AppendChunkCore(next.AsSpan(prev.Length), knownFullSource: next);
             }
             else
             {
-                _parser.Reset(next);
+                Parser.Reset(next);
             }
-            _builder.SetText(next);
+            MarkdownBuilder.SetText(next);
         }
         finally
         {
@@ -3100,7 +3096,7 @@ public sealed class MarkdownEditor : IDisposable
         _syncing = true;
         try
         {
-            _parser.ApplyChange(in e);
+            Parser.ApplyChange(in e);
             Text.SetText(e.NewString);
         }
         finally
@@ -3115,7 +3111,7 @@ public sealed class MarkdownEditor : IDisposable
     public void Dispose()
     {
         Text.TextChanged -= OnTextChanged;
-        _builder.Changed -= OnBuilderChanged;
-        _parser.DocumentChanged -= OnDocumentChanged;
+        MarkdownBuilder.Changed -= OnBuilderChanged;
+        Parser.DocumentChanged -= OnDocumentChanged;
     }
 }

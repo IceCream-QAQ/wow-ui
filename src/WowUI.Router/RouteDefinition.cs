@@ -163,7 +163,7 @@ public sealed class RouteEntryBuilder
     public RouteEntryBuilder Meta(string key, object? value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        _meta ??= new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        _meta ??= [with(StringComparer.OrdinalIgnoreCase)];
         _meta[key] = value;
         return this;
     }
@@ -265,7 +265,6 @@ public sealed class RouteEntryBuilder
 public sealed class RouteTableBuilder
 {
     private readonly bool _isNested;
-    private readonly List<RouteEntryBuilder> _entries = [];
     private RouteComponentFactory? _fallbackFactory;
 
     /// <summary>Creates a new root <see cref="RouteTableBuilder"/>.</summary>
@@ -279,7 +278,7 @@ public sealed class RouteTableBuilder
         _isNested = isNested;
     }
 
-    internal List<RouteEntryBuilder> Entries => _entries;
+    internal List<RouteEntryBuilder> Entries { get; } = [];
 
     /// <summary>Maps <paramref name="pattern"/> to a component factory receiving <see cref="RouteActivationContext"/>.</summary>
     public RouteTableBuilder Map(string pattern, RouteComponentFactory factory, Action<RouteEntryBuilder>? configure = null)
@@ -287,7 +286,7 @@ public sealed class RouteTableBuilder
         ArgumentNullException.ThrowIfNull(factory);
         var entry = new RouteEntryBuilder(pattern ?? string.Empty, factory, redirectTo: null);
         configure?.Invoke(entry);
-        _entries.Add(entry);
+        Entries.Add(entry);
         return this;
     }
 
@@ -309,7 +308,7 @@ public sealed class RouteTableBuilder
         ArgumentException.ThrowIfNullOrWhiteSpace(redirectTo);
         var entry = new RouteEntryBuilder(pattern ?? string.Empty, componentFactory: null, redirectTo: redirectTo);
         configure?.Invoke(entry);
-        _entries.Add(entry);
+        Entries.Add(entry);
         return this;
     }
 
@@ -341,10 +340,10 @@ public sealed class RouteTableBuilder
     public RouteTable Build()
     {
         var named = new Dictionary<string, RouteDefinition>(StringComparer.OrdinalIgnoreCase);
-        var roots = new RouteDefinition[_entries.Count];
-        for (var i = 0; i < _entries.Count; i++)
+        var roots = new RouteDefinition[Entries.Count];
+        for (var i = 0; i < Entries.Count; i++)
         {
-            roots[i] = _entries[i].Build("/", named);
+            roots[i] = Entries[i].Build("/", named);
         }
 
         RouteDefinition? fallback = null;
@@ -358,9 +357,9 @@ public sealed class RouteTableBuilder
                 redirectTo: null,
                 isFallback: true,
                 caseSensitive: false,
-                children: Array.Empty<RouteDefinition>(),
-                canActivateGuards: Array.Empty<IRouteCanActivateGuard>(),
-                canDeactivateGuards: Array.Empty<IRouteCanDeactivateGuard>(),
+                children: [],
+                canActivateGuards: [],
+                canDeactivateGuards: [],
                 meta: null);
         }
 
@@ -376,20 +375,19 @@ public sealed class RouteTable
 {
     private readonly RouteDefinition[] _routes;
     private readonly Dictionary<string, RouteDefinition> _namedRoutes;
-    private readonly RouteDefinition? _fallback;
 
     internal RouteTable(RouteDefinition[] routes, Dictionary<string, RouteDefinition> namedRoutes, RouteDefinition? fallback)
     {
         _routes = routes;
         _namedRoutes = namedRoutes;
-        _fallback = fallback;
+        Fallback = fallback;
     }
 
     /// <summary>Top-level routes registered in this table.</summary>
     public IReadOnlyList<RouteDefinition> Routes => _routes;
 
     /// <summary>Optional fallback route rendered when no pattern matches.</summary>
-    public RouteDefinition? Fallback => _fallback;
+    public RouteDefinition? Fallback { get; }
 
     /// <summary>Attempts to look up a named route registered via <see cref="RouteEntryBuilder.Name"/>.</summary>
     public bool TryGetByName(string name, out RouteDefinition? route)
@@ -413,7 +411,7 @@ public sealed class RouteTable
         ArgumentNullException.ThrowIfNull(location);
 
         var pathSegments = location.Path == "/"
-            ? Array.Empty<string>()
+            ? []
             : location.Path[1..].Split('/', StringSplitOptions.RemoveEmptyEntries);
 
         List<MatchedRouteSegment>? bestChain = null;
@@ -442,13 +440,13 @@ public sealed class RouteTable
             return new RouteMatch(location, bestChain, finalParams, IsNotFound: false, RedirectTo: bestRedirect);
         }
 
-        if (_fallback is not null)
+        if (Fallback is not null)
         {
-            var fallbackChain = new[] { new MatchedRouteSegment(_fallback, location.Path, RouteParameters.Empty) };
+            var fallbackChain = new[] { new MatchedRouteSegment(Fallback, location.Path, RouteParameters.Empty) };
             return new RouteMatch(location, fallbackChain, RouteParameters.Empty, IsNotFound: true);
         }
 
-        return new RouteMatch(location, Array.Empty<MatchedRouteSegment>(), RouteParameters.Empty, IsNotFound: true);
+        return new RouteMatch(location, [], RouteParameters.Empty, IsNotFound: true);
     }
 
     private static void MatchLevel(
@@ -521,7 +519,7 @@ public sealed class RouteTable
             if (canTerminate && terminalScore > bestScore)
             {
                 bestScore = terminalScore;
-                bestChain = new List<MatchedRouteSegment>(workingChain);
+                bestChain = [with(workingChain)];
                 bestParams = new Dictionary<string, string>(workingParams, StringComparer.OrdinalIgnoreCase);
                 bestRedirect = route.RedirectTo;
             }

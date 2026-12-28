@@ -34,11 +34,11 @@ public partial class ArcCommentThread
         int LikeCount,
         string LikeCountText);
 
-    private readonly ArcScopedState<IReadOnlyList<ArcCommentItem>> _comments = new(Array.Empty<ArcCommentItem>());
+    private readonly ArcScopedState<IReadOnlyList<ArcCommentItem>> _comments = new([]);
     private readonly ArcScopedState<string?> _activeReplyParentId = new(null);
     private readonly ArcScopedState<string> _replyDraft = new(string.Empty);
     private readonly ArcScopedState<int> _likeVersion = new(0);
-    private readonly Dictionary<string, bool> _likeOverrides = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _likeOverrides = [with(StringComparer.Ordinal)];
     private NodeId _composerInputNode = NodeId.None;
     private NodeId _placeholderNode = NodeId.None;
 
@@ -51,7 +51,7 @@ public partial class ArcCommentThread
         set
         {
             _likeOverrides.Clear();
-            _comments.Value = value ?? Array.Empty<ArcCommentItem>();
+            _comments.Value = value ?? [];
         }
     }
 
@@ -89,7 +89,7 @@ public partial class ArcCommentThread
         {
             _ = _likeVersion.Value;
             var src = _comments.Value;
-            if (src.Count == 0) return Array.Empty<FlattenedCommentRow>();
+            if (src.Count == 0) return [];
 
             var list = new List<FlattenedCommentRow>(src.Count * 2);
             var visited = new HashSet<string>(StringComparer.Ordinal);

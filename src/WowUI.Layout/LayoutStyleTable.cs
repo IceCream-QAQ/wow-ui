@@ -742,7 +742,7 @@ public delegate void ScrollBoundsChangedCallback(ScrollBounds bounds, bool scrol
 public sealed class LayoutStyleTable
 {
     private const float ScrollChangeEpsilon = 0.0001f;
-    private static readonly ConditionalWeakTable<NodeArena, LayoutStyleTable> Tables = new();
+    private static readonly ConditionalWeakTable<NodeArena, LayoutStyleTable> Tables = [];
 
     // Pay-for-play abstract hooks: the concrete Impl is only constructed when AddScrollBoundsListener is called,
     // so Native AOT sees 0 constructed subclasses and trims all observer/listener/queue code in apps without listeners.

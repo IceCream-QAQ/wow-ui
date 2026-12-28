@@ -34,7 +34,7 @@ public partial class ArcBillingToggle
                 ArcControlSize.Large => (token.SwitchWidthLG, token.SwitchThumbLG),
                 _ => (token.SwitchWidthMD, token.SwitchThumbMD)
             };
-            return MathF.Max(0f, trackW - thumbW - token.SwitchPadding * 2f);
+            return MathF.Max(0f, trackW - thumbW - (token.SwitchPadding * 2f));
         }
     }
 

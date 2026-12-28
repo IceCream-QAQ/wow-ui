@@ -23,10 +23,8 @@ public enum AntFloatButtonShape : byte
 /// </summary>
 public partial class AntFloatButton
 {
-    private AntIcon? _iconRef;
-
     /// <summary>Mounted icon child component, if rendered.</summary>
-    public AntIcon? IconRef => _iconRef;
+    public AntIcon? IconRef { get; private set; }
 
     /// <summary>Optional hyperlink target metadata.</summary>
     public string? Href { get; set; }

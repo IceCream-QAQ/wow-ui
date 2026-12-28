@@ -56,19 +56,18 @@ public readonly record struct LinuxAtspiNode(
 /// </summary>
 public sealed class LinuxAccessibilityBridge : IAccessibilityBridge
 {
-    private readonly List<NodeId> _focusNotifications = new();
-    private readonly List<AccessibilityPropertyChange> _propertyNotifications = new();
+    private readonly List<NodeId> _focusNotifications = [];
+    private readonly List<AccessibilityPropertyChange> _propertyNotifications = [];
     private NodeArena? _arena;
     private NodeId _root = NodeId.None;
     private Func<NodeId, LayoutRect>? _screenBoundsMapper;
     private SemanticsSnapshot? _snapshot;
     private LinuxAtspiNode[]? _projected;
     private bool _dirty = true;
-    private bool _clientActive;
     private bool _disposed;
 
     public bool IsAttached => _arena is not null && !_root.IsNone;
-    public bool IsClientActive => _clientActive;
+    public bool IsClientActive { get; private set; }
     public int SnapshotBuildCount { get; private set; }
     public int TreeChangeCount { get; private set; }
     public IReadOnlyList<NodeId> FocusNotifications => _focusNotifications;
@@ -111,7 +110,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge
     /// <summary>Activates or deactivates AT-SPI2 projection (e.g. when Orca or a D-Bus client queries the root).</summary>
     public void SetClientActive(bool active)
     {
-        _clientActive = active;
+        IsClientActive = active;
         if (active)
         {
             _dirty = true;
@@ -145,7 +144,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge
     {
         if (_disposed || !IsAttached) return;
         _dirty = true;
-        if (_clientActive)
+        if (IsClientActive)
         {
             TreeChangeCount++;
         }
@@ -153,7 +152,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge
 
     public void NotifyFocusChanged(NodeId focusedNode)
     {
-        if (_disposed || !IsAttached || !_clientActive) return;
+        if (_disposed || !IsAttached || !IsClientActive) return;
         _focusNotifications.Add(focusedNode);
         _dirty = true;
     }
@@ -164,7 +163,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge
         string? oldValue = null,
         string? newValue = null)
     {
-        if (_disposed || !IsAttached || !_clientActive) return;
+        if (_disposed || !IsAttached || !IsClientActive) return;
         _propertyNotifications.Add(new AccessibilityPropertyChange(node, property, oldValue, newValue));
         _dirty = true;
     }

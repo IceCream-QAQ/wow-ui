@@ -19,13 +19,12 @@ public partial class ArcChordDiagram
     private readonly ArcScopedState<int> _hoveredGroup = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private readonly List<ChordArcHit> _arcHits = new(8);
-    private readonly List<ChordRibbonHit> _ribbonHits = new(16);
-    private NodeId _canvasNode = NodeId.None;
+    private readonly List<ChordArcHit> _arcHits = [with(8)];
+    private readonly List<ChordRibbonHit> _ribbonHits = [with(16)];
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently focused group index, or <c>-1</c> when all chords are equally shown.</summary>
     public int SelectedGroupIndex => _selectedGroup.Value;
@@ -59,7 +58,7 @@ public partial class ArcChordDiagram
             _ = _themeRevision.Value;
             var totals = ComputeGroupTotals(Matrix);
             var n = totals.Length;
-            if (n == 0) return Array.Empty<ArcChartLegendItem>();
+            if (n == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var selected = _selectedGroup.Value;
@@ -101,7 +100,7 @@ public partial class ArcChordDiagram
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -178,7 +177,7 @@ public partial class ArcChordDiagram
 
     private void HandleCanvasPointerDown(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             return;
         }
@@ -193,7 +192,7 @@ public partial class ArcChordDiagram
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -271,7 +270,7 @@ public partial class ArcChordDiagram
         var arcThickness = MathF.Max(6f, outerR * 0.13f);
         var dx = lx - cx;
         var dy = ly - cy;
-        var dist = MathF.Sqrt(dx * dx + dy * dy);
+        var dist = MathF.Sqrt((dx * dx) + (dy * dy));
         if (dist < outerR - arcThickness - 3f || dist > outerR + 3f) return -1;
 
         var deg = ArcChartHoverTooltipHost.NormalizePolarDegreesFromTop(dx, dy);
@@ -289,37 +288,37 @@ public partial class ArcChordDiagram
     {
         const int arcSteps = 4;
         const int bezSteps = 8;
-        var pts = new List<(float X, float Y)>(arcSteps * 2 + bezSteps * 2 + 2);
+        var pts = new List<(float X, float Y)>((arcSteps * 2) + (bezSteps * 2) + 2);
         for (var k = 0; k <= arcSteps; k++)
         {
-            var a = a1 + (a2 - a1) * (k / (float)arcSteps);
-            pts.Add((cx + chordR * MathF.Cos(a), cy + chordR * MathF.Sin(a)));
+            var a = a1 + ((a2 - a1) * (k / (float)arcSteps));
+            pts.Add((cx + (chordR * MathF.Cos(a)), cy + (chordR * MathF.Sin(a))));
         }
-        var ax2 = cx + chordR * MathF.Cos(a2);
-        var ay2 = cy + chordR * MathF.Sin(a2);
-        var bx1 = cx + chordR * MathF.Cos(b1);
-        var by1 = cy + chordR * MathF.Sin(b1);
-        var c1x = ax2 + (cx - ax2) * pull;
-        var c1y = ay2 + (cy - ay2) * pull;
-        var c2x = bx1 + (cx - bx1) * pull;
-        var c2y = by1 + (cy - by1) * pull;
+        var ax2 = cx + (chordR * MathF.Cos(a2));
+        var ay2 = cy + (chordR * MathF.Sin(a2));
+        var bx1 = cx + (chordR * MathF.Cos(b1));
+        var by1 = cy + (chordR * MathF.Sin(b1));
+        var c1x = ax2 + ((cx - ax2) * pull);
+        var c1y = ay2 + ((cy - ay2) * pull);
+        var c2x = bx1 + ((cx - bx1) * pull);
+        var c2y = by1 + ((cy - by1) * pull);
         for (var k = 1; k < bezSteps; k++)
         {
             pts.Add(EvalCubic(ax2, ay2, c1x, c1y, c2x, c2y, bx1, by1, k / (float)bezSteps));
         }
         for (var k = 0; k <= arcSteps; k++)
         {
-            var b = b1 + (b2 - b1) * (k / (float)arcSteps);
-            pts.Add((cx + chordR * MathF.Cos(b), cy + chordR * MathF.Sin(b)));
+            var b = b1 + ((b2 - b1) * (k / (float)arcSteps));
+            pts.Add((cx + (chordR * MathF.Cos(b)), cy + (chordR * MathF.Sin(b))));
         }
-        var bx2 = cx + chordR * MathF.Cos(b2);
-        var by2 = cy + chordR * MathF.Sin(b2);
-        var ax1 = cx + chordR * MathF.Cos(a1);
-        var ay1 = cy + chordR * MathF.Sin(a1);
-        var d1x = bx2 + (cx - bx2) * pull;
-        var d1y = by2 + (cy - by2) * pull;
-        var d2x = ax1 + (cx - ax1) * pull;
-        var d2y = ay1 + (cy - ay1) * pull;
+        var bx2 = cx + (chordR * MathF.Cos(b2));
+        var by2 = cy + (chordR * MathF.Sin(b2));
+        var ax1 = cx + (chordR * MathF.Cos(a1));
+        var ay1 = cy + (chordR * MathF.Sin(a1));
+        var d1x = bx2 + ((cx - bx2) * pull);
+        var d1y = by2 + ((cy - by2) * pull);
+        var d2x = ax1 + ((cx - ax1) * pull);
+        var d2y = ay1 + ((cy - ay1) * pull);
         for (var k = 1; k < bezSteps; k++)
         {
             pts.Add(EvalCubic(bx2, by2, d1x, d1y, d2x, d2y, ax1, ay1, k / (float)bezSteps));
@@ -333,8 +332,8 @@ public partial class ArcChordDiagram
         var uu = u * u;
         var tt = t * t;
         return (
-            uu * u * x0 + 3f * uu * t * x1 + 3f * u * tt * x2 + tt * t * x3,
-            uu * u * y0 + 3f * uu * t * y1 + 3f * u * tt * y2 + tt * t * y3);
+            (uu * u * x0) + (3f * uu * t * x1) + (3f * u * tt * x2) + (tt * t * x3),
+            (uu * u * y0) + (3f * uu * t * y1) + (3f * u * tt * y2) + (tt * t * y3));
     }
 
     private static bool PointInPolygon(float px, float py, (float X, float Y)[] poly)
@@ -344,7 +343,7 @@ public partial class ArcChordDiagram
         {
             var xi = poly[i].X; var yi = poly[i].Y;
             var xj = poly[j].X; var yj = poly[j].Y;
-            if (((yi > py) != (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi + 1e-6f) + xi))
+            if (((yi > py) != (yj > py)) && (px < ((xj - xi) * (py - yi) / (yj - yi + 1e-6f)) + xi))
             {
                 inside = !inside;
             }
@@ -354,7 +353,7 @@ public partial class ArcChordDiagram
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var size = ResolvedSize;
         var token = ResolveCurrentChartToken();
@@ -362,12 +361,12 @@ public partial class ArcChordDiagram
         var cy = size * 0.5f;
         var outerR = MathF.Max(20f, size * 0.45f);
         var arcThickness = MathF.Max(6f, outerR * 0.13f);
-        var outerMidR = outerR - arcThickness * 0.5f;
+        var outerMidR = outerR - (arcThickness * 0.5f);
         var chordR = MathF.Max(8f, outerR - arcThickness - 3f);
 
         var mat = Matrix;
         var n = mat?.Count ?? 0;
-        var layers = new List<VectorPathLayer>(Math.Max(4, n * n + n + 1));
+        var layers = new List<VectorPathLayer>(Math.Max(4, (n * n) + n + 1));
         _arcHits.Clear();
         _ribbonHits.Clear();
 
@@ -389,7 +388,7 @@ public partial class ArcChordDiagram
             if (grandTotal > 1e-9 && activeGroups > 0)
             {
                 var gapDeg = activeGroups > 1 ? MathF.Min(5f, 40f / activeGroups) : 0f;
-                var availDeg = MathF.Max(1f, 360f - activeGroups * gapDeg);
+                var availDeg = MathF.Max(1f, 360f - (activeGroups * gapDeg));
 
                 var groupStart = new float[n];
                 var groupSweep = new float[n];
@@ -455,31 +454,31 @@ public partial class ArcChordDiagram
                         var b1 = b1Deg * ArcAdvancedChartGeometry.DegToRad;
                         var b2 = b2Deg * ArcAdvancedChartGeometry.DegToRad;
 
-                        var ax1 = cx + chordR * MathF.Cos(a1);
-                        var ay1 = cy + chordR * MathF.Sin(a1);
-                        var ax2 = cx + chordR * MathF.Cos(a2);
-                        var ay2 = cy + chordR * MathF.Sin(a2);
-                        var bx1 = cx + chordR * MathF.Cos(b1);
-                        var by1 = cy + chordR * MathF.Sin(b1);
-                        var bx2 = cx + chordR * MathF.Cos(b2);
-                        var by2 = cy + chordR * MathF.Sin(b2);
+                        var ax1 = cx + (chordR * MathF.Cos(a1));
+                        var ay1 = cy + (chordR * MathF.Sin(a1));
+                        var ax2 = cx + (chordR * MathF.Cos(a2));
+                        var ay2 = cy + (chordR * MathF.Sin(a2));
+                        var bx1 = cx + (chordR * MathF.Cos(b1));
+                        var by1 = cy + (chordR * MathF.Sin(b1));
+                        var bx2 = cx + (chordR * MathF.Cos(b2));
+                        var by2 = cy + (chordR * MathF.Sin(b2));
 
                         const float pull = 0.72f;
                         var builder = new VectorPathBuilder(12);
                         ArcAdvancedChartGeometry.AppendCircularArc(builder, cx, cy, chordR, a1, a2, moveToStart: true);
                         builder.CubicTo(
-                            ax2 + (cx - ax2) * pull,
-                            ay2 + (cy - ay2) * pull,
-                            bx1 + (cx - bx1) * pull,
-                            by1 + (cy - by1) * pull,
+                            ax2 + ((cx - ax2) * pull),
+                            ay2 + ((cy - ay2) * pull),
+                            bx1 + ((cx - bx1) * pull),
+                            by1 + ((cy - by1) * pull),
                             bx1,
                             by1);
                         ArcAdvancedChartGeometry.AppendCircularArc(builder, cx, cy, chordR, b1, b2, moveToStart: false);
                         builder.CubicTo(
-                            bx2 + (cx - bx2) * pull,
-                            by2 + (cy - by2) * pull,
-                            ax1 + (cx - ax1) * pull,
-                            ay1 + (cy - ay1) * pull,
+                            bx2 + ((cx - bx2) * pull),
+                            by2 + ((cy - by2) * pull),
+                            ax1 + ((cx - ax1) * pull),
+                            ay1 + ((cy - ay1) * pull),
                             ax1,
                             ay1);
                         builder.Close();
@@ -524,7 +523,7 @@ public partial class ArcChordDiagram
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static double GetCell(IReadOnlyList<IReadOnlyList<double>> mat, int row, int col)
@@ -537,7 +536,7 @@ public partial class ArcChordDiagram
 
     private static double[] ComputeGroupTotals(IReadOnlyList<IReadOnlyList<double>>? mat)
     {
-        if (mat is null || mat.Count == 0) return Array.Empty<double>();
+        if (mat is null || mat.Count == 0) return [];
         var n = mat.Count;
         var totals = new double[n];
         for (var i = 0; i < n; i++)

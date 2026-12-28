@@ -219,12 +219,12 @@ public sealed class PlatformWin32InputTests
 
         // Empty string encodes single NUL and decodes to empty.
         var emptyBuf = new char[2];
-        Assert.Equal(1, Win32ClipboardCodec.EncodeUtf16NullTerminated(ReadOnlySpan<char>.Empty, emptyBuf));
+        Assert.Equal(1, Win32ClipboardCodec.EncodeUtf16NullTerminated([], emptyBuf));
         Assert.Equal(string.Empty, Win32ClipboardCodec.DecodeUtf16NullTerminated(emptyBuf));
 
         // Unterminated bounded buffer decodes safely without reading past span bounds.
         Assert.Equal("ABC", Win32ClipboardCodec.DecodeUtf16NullTerminated(['A', 'B', 'C']));
-        Assert.Equal(string.Empty, Win32ClipboardCodec.DecodeUtf16NullTerminated(ReadOnlySpan<char>.Empty));
+        Assert.Equal(string.Empty, Win32ClipboardCodec.DecodeUtf16NullTerminated([]));
 
         // Headless DesktopPlatformHost exposes deterministic InMemoryClipboard.
         using var host = new DesktopPlatformHost();
@@ -283,7 +283,7 @@ public sealed class PlatformWin32InputTests
         Array.Copy(utf16Bytes, oddBytes, utf16Bytes.Length);
         oddBytes[^1] = 0xAB;
         Assert.Equal(sample, Win32ImeDecoder.DecodeCompositionString(oddBytes));
-        Assert.Equal(string.Empty, Win32ImeDecoder.DecodeCompositionString(ReadOnlySpan<byte>.Empty));
+        Assert.Equal(string.Empty, Win32ImeDecoder.DecodeCompositionString([]));
 
         // Cursor decoding: normal, upper-word flags masked, clamping, and negative IMM error fallback.
         Assert.Equal(2, Win32ImeDecoder.DecodeCompositionCursor(2, 5));

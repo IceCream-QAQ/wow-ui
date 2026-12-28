@@ -8,7 +8,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using WowUI.Core;
 using WowUI.Hosting;
-using WowUI.Platform.Abstractions;
 using WowUI.Platform.Desktop;
 using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;

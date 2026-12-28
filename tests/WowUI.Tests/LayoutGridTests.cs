@@ -39,8 +39,8 @@ public sealed class LayoutGridTests
         Padding = padding ?? EdgeInsets.Zero,
         ConfigureExtra = extra,
         ExpectedBorderBox = expected,
-        Children = children ?? Array.Empty<LayoutFixtureNode>()
-    };
+        Children = children ?? []
+        };
 
     [Fact]
     public void GridTrackListParser_ParsesPxFrPercentAutoMinMaxRepeat_AndRejectsInvalidSyntax()
@@ -102,10 +102,10 @@ public sealed class LayoutGridTests
 
     public static TheoryData<LayoutFixtureCase> GridFixtures()
     {
-        var data = new TheoryData<LayoutFixtureCase>();
-
-        // 1. Fixed px tracks + border-box padding/border + child margins
-        data.Add(new LayoutFixtureCase(
+        var data = new TheoryData<LayoutFixtureCase>
+        {
+            // 1. Fixed px tracks + border-box padding/border + child margins
+            new LayoutFixtureCase(
             "Grid_01_FixedPxTracksAndBorderBoxInsets",
             400f, 300f,
             new LayoutFixtureNode
@@ -128,10 +128,10 @@ public sealed class LayoutGridTests
                     Box("C11", expected: Rect(120, 64, 150, 70))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 2. fr proportional weights + distinct row-gap & column-gap
-        data.Add(new LayoutFixtureCase(
+            // 2. fr proportional weights + distinct row-gap & column-gap
+            new LayoutFixtureCase(
             "Grid_02_FrWeightsAndDistinctGaps",
             420f, 220f,
             new LayoutFixtureNode
@@ -155,10 +155,10 @@ public sealed class LayoutGridTests
                     Box("R1C2", expected: Rect(320, 70, 100, 150))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 3. Fractional < 1fr rule (sum(fr) = 0.75 < 1 -> effective sum = 1.0 -> 25% and 50%)
-        data.Add(new LayoutFixtureCase(
+            // 3. Fractional < 1fr rule (sum(fr) = 0.75 < 1 -> effective sum = 1.0 -> 25% and 50%)
+            new LayoutFixtureCase(
             "Grid_03_FractionalLessThanOneFrRule",
             400f, 100f,
             new LayoutFixtureNode
@@ -177,10 +177,10 @@ public sealed class LayoutGridTests
                     Box("Half", expected: Rect(100, 0, 200, 50))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 4. fr min-content protection vs minmax(0px, 1fr)
-        data.Add(new LayoutFixtureCase(
+            // 4. fr min-content protection vs minmax(0px, 1fr)
+            new LayoutFixtureCase(
             "Grid_04_FrMinContentProtectionAndMinMaxZero",
             300f, 120f,
             new LayoutFixtureNode
@@ -227,10 +227,10 @@ public sealed class LayoutGridTests
                     }
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 5. minmax() floor freeze, bounded expansion, and auto-cap
-        data.Add(new LayoutFixtureCase(
+            // 5. minmax() floor freeze, bounded expansion, and auto-cap
+            new LayoutFixtureCase(
             "Grid_05_MinMaxBoundsFreezeAndCap",
             240f, 160f,
             new LayoutFixtureNode
@@ -295,10 +295,10 @@ public sealed class LayoutGridTests
                     }
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 6. auto intrinsic sizing + wrapped text driving auto row height via ITextMeasurer
-        data.Add(new LayoutFixtureCase(
+            // 6. auto intrinsic sizing + wrapped text driving auto row height via ITextMeasurer
+            new LayoutFixtureCase(
             "Grid_06_AutoIntrinsicSizingAndWrappedTextRowHeight",
             260f, 300f,
             new LayoutFixtureNode
@@ -333,10 +333,10 @@ public sealed class LayoutGridTests
                     Box("Row1Right", h: 30, expected: Rect(60, 52, 200, 30))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 7. Spanning items sizing auto tracks (both auto+auto and fixed+auto)
-        data.Add(new LayoutFixtureCase(
+            // 7. Spanning items sizing auto tracks (both auto+auto and fixed+auto)
+            new LayoutFixtureCase(
             "Grid_07_SpanningItemsSizeAutoTracks",
             400f, 200f,
             new LayoutFixtureNode
@@ -410,10 +410,10 @@ public sealed class LayoutGridTests
                     }
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 8. repeat() expansion (single & multi-track) and percentage tracks
-        data.Add(new LayoutFixtureCase(
+            // 8. repeat() expansion (single & multi-track) and percentage tracks
+            new LayoutFixtureCase(
             "Grid_08_RepeatExpansionAndPercentTracks",
             400f, 150f,
             new LayoutFixtureNode
@@ -436,10 +436,10 @@ public sealed class LayoutGridTests
                     Box("P11", expected: Rect(50, 60, 150, 90))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 9. Explicit placement, spans, and negative lines (dashboard shell with internal gaps included)
-        data.Add(new LayoutFixtureCase(
+            // 9. Explicit placement, spans, and negative lines (dashboard shell with internal gaps included)
+            new LayoutFixtureCase(
             "Grid_09_ExplicitPlacementSpansAndNegativeLines",
             420f, 290f,
             new LayoutFixtureNode
@@ -494,10 +494,10 @@ public sealed class LayoutGridTests
                     }, expected: Rect(0, 240, 420, 50))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 10. Auto-placement skipping occupied cells + span wrapping + implicit rows with grid-auto-rows
-        data.Add(new LayoutFixtureCase(
+            // 10. Auto-placement skipping occupied cells + span wrapping + implicit rows with grid-auto-rows
+            new LayoutFixtureCase(
             "Grid_10_AutoPlacementAroundExplicitOccupiedCellsAndImplicitRows",
             300f, 250f,
             new LayoutFixtureNode
@@ -527,10 +527,10 @@ public sealed class LayoutGridTests
                     Box("AutoE", expected: Rect(200, 100, 100, 40))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 11. grid-auto-flow: column creating implicit columns with grid-auto-columns
-        data.Add(new LayoutFixtureCase(
+            // 11. grid-auto-flow: column creating implicit columns with grid-auto-columns
+            new LayoutFixtureCase(
             "Grid_11_ColumnAutoFlowAndImplicitColumns",
             400f, 100f,
             new LayoutFixtureNode
@@ -554,10 +554,10 @@ public sealed class LayoutGridTests
                     Box("I4", expected: Rect(140, 0, 60, 50))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 12. Item alignment inside grid areas (justify-items/align-items/justify-self/align-self/margin: auto) + track justify-content/align-content
-        data.Add(new LayoutFixtureCase(
+            // 12. Item alignment inside grid areas (justify-items/align-items/justify-self/align-self/margin: auto) + track justify-content/align-content
+            new LayoutFixtureCase(
             "Grid_12_AreaAlignmentMarginAutoAndTrackDistribution",
             360f, 260f,
             new LayoutFixtureNode
@@ -602,10 +602,10 @@ public sealed class LayoutGridTests
                     }, expected: Rect(250, 180, 30, 30))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 13. Seamless nesting: Grid inside Flex, Flex inside Grid, and Grid inside Grid
-        data.Add(new LayoutFixtureCase(
+            // 13. Seamless nesting: Grid inside Flex, Flex inside Grid, and Grid inside Grid
+            new LayoutFixtureCase(
             "Grid_13_FlexInGrid_GridInFlex_GridInGrid_Nesting",
             400f, 300f,
             new LayoutFixtureNode
@@ -670,10 +670,10 @@ public sealed class LayoutGridTests
                     Box("FlexFooter", h: 30, expected: Rect(10, 160, 380, 30))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 14. Positioned elements (relative, absolute in padding-box & grid-area, fixed) + CSS order inside Grid
-        data.Add(new LayoutFixtureCase(
+            // 14. Positioned elements (relative, absolute in padding-box & grid-area, fixed) + CSS order inside Grid
+            new LayoutFixtureCase(
             "Grid_14_PositioningAndOrderInsideGrid",
             300f, 200f,
             new LayoutFixtureNode
@@ -719,10 +719,10 @@ public sealed class LayoutGridTests
                     }, expected: Rect(242, 162, 50, 30))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution),
 
-        // 15. Indefinite-width Grid inside auto-sized Flex row (fr intrinsic sizing §11.7)
-        data.Add(new LayoutFixtureCase(
+            // 15. Indefinite-width Grid inside auto-sized Flex row (fr intrinsic sizing §11.7)
+            new LayoutFixtureCase(
             "Grid_15_IndefiniteGridInsideFlexRowIntrinsicFrSizing",
             500f, 200f,
             new LayoutFixtureNode
@@ -753,7 +753,8 @@ public sealed class LayoutGridTests
                     Box("AfterGrid", w: 50, h: 40, expected: Rect(180, 0, 50, 40))
                 ]
             },
-            Attribution: GridAttribution));
+            Attribution: GridAttribution)
+        };
 
         return data;
     }

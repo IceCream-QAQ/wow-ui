@@ -14,8 +14,6 @@ namespace WowUI.ArcDesign;
 public partial class ArcVideoPlayer
 {
     private static readonly double[] PlaybackRates = [0.5d, 1.0d, 1.25d, 1.5d, 2.0d];
-
-    private TimeProvider _timeProvider = TimeProvider.System;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _playbackTimer;
     private NodeId _scrubTrackNode = NodeId.None;
@@ -26,9 +24,9 @@ public partial class ArcVideoPlayer
     /// <summary>Controllable clock driving playback timer ticks (defaults to <see cref="TimeProvider.System"/>).</summary>
     public TimeProvider TimeProvider
     {
-        get => _timeProvider;
-        set => _timeProvider = value ?? TimeProvider.System;
-    }
+        get;
+        set => field = value ?? TimeProvider.System;
+    } = TimeProvider.System;
 
     /// <summary>Normalized playback progress ratio in <c>[0, 1]</c>.</summary>
     public double ProgressRatio
@@ -88,7 +86,7 @@ public partial class ArcVideoPlayer
     public void Advance(double deltaSeconds)
     {
         if (!Playing || !double.IsFinite(deltaSeconds) || deltaSeconds <= 0d) return;
-        var next = SafePosition + deltaSeconds * SafeRate;
+        var next = SafePosition + (deltaSeconds * SafeRate);
         var dur = SafeDuration;
         if (dur > 0d && next >= dur)
         {
@@ -204,7 +202,7 @@ public partial class ArcVideoPlayer
             if (_playbackTimer is null)
             {
                 var interval = TimeSpan.FromMilliseconds(100);
-                _playbackTimer = _timeProvider.CreateTimer(
+                _playbackTimer = TimeProvider.CreateTimer(
                     static state =>
                     {
                         var self = (ArcVideoPlayer)state!;

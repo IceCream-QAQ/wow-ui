@@ -73,6 +73,9 @@ public partial class MobileShowcaseApp : IThemeableComponent
     /// <summary>True when a second-level detail route (<c>/detail/:topic</c>) is currently active.</summary>
     public Signal<bool> IsDetailRoute { get; } = new(false);
 
+    /// <summary>True when the full-bleed immersive system-bars showcase route (<c>/immersive</c>) is currently active.</summary>
+    public Signal<bool> IsImmersiveRoute { get; } = new(false);
+
     /// <summary>Active route parameter for <c>/detail/:topic</c>.</summary>
     public Signal<string> DetailTopic { get; } = new("impeller");
 
@@ -226,8 +229,24 @@ public partial class MobileShowcaseApp : IThemeableComponent
         }
 
         DetailTopic.Value = normalized;
+        IsImmersiveRoute.Value = false;
         IsDetailRoute.Value = true;
         CurrentRoutePath.Value = $"/detail/{normalized}";
+        NotifyBackStateChanged();
+    }
+
+    /// <summary>Pushes the full-bleed immersive system-bars showcase route (<c>/immersive</c>) onto the router history stack.</summary>
+    public void OpenImmersiveDemo()
+    {
+        if (_router is not null)
+        {
+            ObserveNavigation(_router.NavigateAsync("/immersive"));
+            return;
+        }
+
+        IsDetailRoute.Value = false;
+        IsImmersiveRoute.Value = true;
+        CurrentRoutePath.Value = "/immersive";
         NotifyBackStateChanged();
     }
 
@@ -251,9 +270,10 @@ public partial class MobileShowcaseApp : IThemeableComponent
             return true;
         }
 
-        if (IsDetailRoute.Value)
+        if (IsDetailRoute.Value || IsImmersiveRoute.Value)
         {
             IsDetailRoute.Value = false;
+            IsImmersiveRoute.Value = false;
             CurrentRoutePath.Value = $"/{ActiveTab.Value}";
             NotifyBackStateChanged();
             return true;
@@ -639,6 +659,7 @@ public partial class MobileShowcaseApp : IThemeableComponent
 
         ToastVisible.Value = false;
         IsDetailRoute.Value = false;
+        IsImmersiveRoute.Value = false;
         ActiveTab.Value = key;
         CurrentRoutePath.Value = "/" + key;
         ResetScrollOffset();
@@ -650,8 +671,13 @@ public partial class MobileShowcaseApp : IThemeableComponent
 
     private NavigationGuardResult OnRouterBeforeNavigate(NavigationContext ctx)
     {
-        var isDetailTransition = IsDetailPath(ctx.From.Location.Path) || IsDetailPath(ctx.To.Location.Path);
-        var durationMs = isDetailTransition ? 200f : 0f;
+        var bothImmersive = IsImmersivePath(ctx.From.Location.Path) && IsImmersivePath(ctx.To.Location.Path);
+        var isPushTransition = !bothImmersive && (
+            IsDetailPath(ctx.From.Location.Path)
+            || IsDetailPath(ctx.To.Location.Path)
+            || IsImmersivePath(ctx.From.Location.Path)
+            || IsImmersivePath(ctx.To.Location.Path));
+        var durationMs = isPushTransition ? 200f : 0f;
         RouteTransitionMs.Value = durationMs;
         if (_routerOutlet is not null)
         {
@@ -675,16 +701,23 @@ public partial class MobileShowcaseApp : IThemeableComponent
         ToastVisible.Value = false;
         CurrentRoutePath.Value = path;
 
-        if (IsDetailPath(path))
+        if (IsImmersivePath(path))
+        {
+            IsDetailRoute.Value = false;
+            IsImmersiveRoute.Value = true;
+        }
+        else if (IsDetailPath(path))
         {
             var topic = match.Params.GetString("topic", "impeller");
             DetailTopic.Value = string.IsNullOrWhiteSpace(topic) ? "impeller" : topic;
+            IsImmersiveRoute.Value = false;
             IsDetailRoute.Value = true;
         }
         else
         {
             var tabKey = MapPathToTabKey(path);
             IsDetailRoute.Value = false;
+            IsImmersiveRoute.Value = false;
             ActiveTab.Value = tabKey;
             RefreshPageSignalsForTab(tabKey);
         }
@@ -721,6 +754,10 @@ public partial class MobileShowcaseApp : IThemeableComponent
     private static bool IsDetailPath(string path)
         => path.StartsWith("/detail/", StringComparison.OrdinalIgnoreCase)
         || string.Equals(path, "/detail", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsImmersivePath(string path)
+        => path.StartsWith("/immersive/", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(path, "/immersive", StringComparison.OrdinalIgnoreCase);
 
     private static string MapPathToTabKey(string path) => path.ToLowerInvariant() switch
     {

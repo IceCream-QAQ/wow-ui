@@ -107,12 +107,6 @@ public sealed partial class AntCheckbox
 {
     private bool _checked;
     private bool _indeterminate;
-    private bool _disabled;
-    private string _label = string.Empty;
-
-    private NodeId _boxNode = NodeId.None;
-    private NodeId _indicatorNode = NodeId.None;
-    private NodeId _labelNode = NodeId.None;
 
     /// <summary>Wave ripple effect triggered around <see cref="BoxNode"/> when toggled.</summary>
     public AntWaveEffect Wave { get; } = new();
@@ -140,34 +134,34 @@ public sealed partial class AntCheckbox
     /// <summary>Disables click and keyboard toggling.</summary>
     public bool Disabled
     {
-        get => _disabled;
-        set { if (_disabled == value) return; _disabled = value; SyncVisuals(); }
+        get;
+        set { if (field == value) return; field = value; SyncVisuals(); }
     }
 
     /// <summary>Text label displayed beside the checkbox indicator.</summary>
     public string Label
     {
-        get => _label;
+        get;
         set
         {
             var next = value ?? string.Empty;
-            if (string.Equals(_label, next, StringComparison.Ordinal)) return;
-            _label = next;
-            if (MountedArena is { } arena && !_labelNode.IsNone && arena.IsAlive(_labelNode))
+            if (string.Equals(field, next, StringComparison.Ordinal)) return;
+            field = next;
+            if (MountedArena is { } arena && !LabelNode.IsNone && arena.IsAlive(LabelNode))
             {
-                arena.SetText(_labelNode, _label);
+                arena.SetText(LabelNode, field);
             }
         }
-    }
+    } = string.Empty;
 
     /// <summary>Square checkbox indicator node.</summary>
-    public NodeId BoxNode => _boxNode;
+    public NodeId BoxNode { get; private set; } = NodeId.None;
 
     /// <summary>Inner checkmark / indeterminate glyph text node.</summary>
-    public NodeId IndicatorNode => _indicatorNode;
+    public NodeId IndicatorNode { get; private set; } = NodeId.None;
 
     /// <summary>Label text node.</summary>
-    public NodeId LabelNode => _labelNode;
+    public NodeId LabelNode { get; private set; } = NodeId.None;
 
     /// <summary>Callback invoked whenever the user toggles <see cref="Checked"/>.</summary>
     public Action<bool>? CheckedChanged { get; set; }
@@ -175,15 +169,15 @@ public sealed partial class AntCheckbox
     /// <summary>Toggles <see cref="Checked"/> (clearing <see cref="Indeterminate"/>) when enabled.</summary>
     public bool Toggle()
     {
-        if (_disabled) return false;
+        if (Disabled) return false;
         _indeterminate = false;
         _checked = !_checked;
         SyncVisuals();
 
-        if (IsMountedAlive && MountedArena is not null && !_boxNode.IsNone && MountedArena.IsAlive(_boxNode))
+        if (IsMountedAlive && MountedArena is not null && !BoxNode.IsNone && MountedArena.IsAlive(BoxNode))
         {
             var theme = CurrentTheme;
-            _ = Wave.Trigger(MountedArena, _boxNode, in theme, theme.Alias.ColorPrimary, Animations, _disabled);
+            _ = Wave.Trigger(MountedArena, BoxNode, in theme, theme.Alias.ColorPrimary, Animations, Disabled);
         }
 
         CheckedChanged?.Invoke(_checked);
@@ -218,31 +212,31 @@ public sealed partial class AntCheckbox
     {
         var wrapper = rootNode;
         var arena = ctx.Arena;
-        _boxNode = ctx.CreateElement(ElementTag.Div, "ant-checkbox-inner");
-        StyleResolver.SetNodeScope(arena, _boxNode, AntCheckboxStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_boxNode, AntCheckboxStyles.ClassBox, true);
-        arena.AppendChild(wrapper, _boxNode);
+        BoxNode = ctx.CreateElement(ElementTag.Div, "ant-checkbox-inner");
+        StyleResolver.SetNodeScope(arena, BoxNode, AntCheckboxStyles.StyleKey.ScopeId);
+        arena.ToggleClass(BoxNode, AntCheckboxStyles.ClassBox, true);
+        arena.AppendChild(wrapper, BoxNode);
 
-        _indicatorNode = ctx.CreateText(_boxNode, string.Empty, "ant-checkbox-indicator");
-        StyleResolver.SetNodeScope(arena, _indicatorNode, AntCheckboxStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_indicatorNode, AntCheckboxStyles.ClassIndicator, true);
+        IndicatorNode = ctx.CreateText(BoxNode, string.Empty, "ant-checkbox-indicator");
+        StyleResolver.SetNodeScope(arena, IndicatorNode, AntCheckboxStyles.StyleKey.ScopeId);
+        arena.ToggleClass(IndicatorNode, AntCheckboxStyles.ClassIndicator, true);
 
-        _labelNode = ctx.CreateText(wrapper, _label, "ant-checkbox-label");
-        StyleResolver.SetNodeScope(arena, _labelNode, AntCheckboxStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_labelNode, AntCheckboxStyles.ClassLabel, true);
+        LabelNode = ctx.CreateText(wrapper, Label, "ant-checkbox-label");
+        StyleResolver.SetNodeScope(arena, LabelNode, AntCheckboxStyles.StyleKey.ScopeId);
+        arena.ToggleClass(LabelNode, AntCheckboxStyles.ClassLabel, true);
 
         ApplyVisuals(arena, wrapper);
 
         void HandleClick(RoutedEvent evt)
         {
-            if (_disabled) return;
+            if (Disabled) return;
             evt.StopPropagation();
             _ = Toggle();
         }
 
         void HandleKeyDown(RoutedEvent evt)
         {
-            if (_disabled) return;
+            if (Disabled) return;
             if ((VirtualKey)evt.KeyCode == VirtualKey.Space)
             {
                 evt.PreventDefault();
@@ -287,9 +281,9 @@ public sealed partial class AntCheckbox
             Wave.Cancel(MountedArena, Animations);
         }
         Wave.Detach();
-        _boxNode = NodeId.None;
-        _indicatorNode = NodeId.None;
-        _labelNode = NodeId.None;
+        BoxNode = NodeId.None;
+        IndicatorNode = NodeId.None;
+        LabelNode = NodeId.None;
         base.OnUnmounting();
     }
 
@@ -302,38 +296,38 @@ public sealed partial class AntCheckbox
 
     private void ApplyVisuals(NodeArena arena, NodeId wrapper)
     {
-        arena.SetTabIndex(wrapper, _disabled ? null : 0);
+        arena.SetTabIndex(wrapper, Disabled ? null : 0);
         arena.SetStateFlag(wrapper, ElementStateFlags.Checked, _checked);
-        arena.SetStateFlag(wrapper, ElementStateFlags.Disabled, _disabled);
+        arena.SetStateFlag(wrapper, ElementStateFlags.Disabled, Disabled);
         arena.ToggleClass(wrapper, AntCheckboxStyles.ClassChecked, _checked);
         arena.ToggleClass(wrapper, AntCheckboxStyles.ClassIndeterminate, _indeterminate && !_checked);
-        arena.ToggleClass(wrapper, AntCheckboxStyles.ClassDisabled, _disabled);
+        arena.ToggleClass(wrapper, AntCheckboxStyles.ClassDisabled, Disabled);
         StyleResolver.SetDataAttribute(arena, wrapper, "data-indeterminate", _indeterminate && !_checked ? "true" : null);
 
-        if (!_boxNode.IsNone && arena.IsAlive(_boxNode))
+        if (!BoxNode.IsNone && arena.IsAlive(BoxNode))
         {
-            arena.SetStateFlag(_boxNode, ElementStateFlags.Checked, _checked);
-            arena.SetStateFlag(_boxNode, ElementStateFlags.Disabled, _disabled);
-            arena.ToggleClass(_boxNode, AntCheckboxStyles.ClassChecked, _checked);
-            arena.ToggleClass(_boxNode, AntCheckboxStyles.ClassIndeterminate, _indeterminate && !_checked);
-            arena.ToggleClass(_boxNode, AntCheckboxStyles.ClassDisabled, _disabled);
+            arena.SetStateFlag(BoxNode, ElementStateFlags.Checked, _checked);
+            arena.SetStateFlag(BoxNode, ElementStateFlags.Disabled, Disabled);
+            arena.ToggleClass(BoxNode, AntCheckboxStyles.ClassChecked, _checked);
+            arena.ToggleClass(BoxNode, AntCheckboxStyles.ClassIndeterminate, _indeterminate && !_checked);
+            arena.ToggleClass(BoxNode, AntCheckboxStyles.ClassDisabled, Disabled);
         }
 
-        if (!_indicatorNode.IsNone && arena.IsAlive(_indicatorNode))
+        if (!IndicatorNode.IsNone && arena.IsAlive(IndicatorNode))
         {
             var glyph = _checked ? "✓" : (_indeterminate ? "−" : string.Empty);
-            arena.SetText(_indicatorNode, glyph);
-            SemanticsTree.SetSemantics(arena, _indicatorNode, isHidden: true);
+            arena.SetText(IndicatorNode, glyph);
+            SemanticsTree.SetSemantics(arena, IndicatorNode, isHidden: true);
         }
 
         ApplyRootSemantics(
             arena,
             wrapper,
             role: SemanticsRole.CheckBox,
-            name: _label,
+            name: Label,
             helpText: _indeterminate && !_checked ? "Indeterminate" : null,
-            isEnabled: !_disabled,
-            isFocusable: !_disabled,
+            isEnabled: !Disabled,
+            isFocusable: !Disabled,
             isChecked: _checked);
     }
 }
@@ -343,19 +337,15 @@ public sealed partial class AntCheckbox
 /// </summary>
 public sealed partial class AntCheckboxGroup
 {
-    private readonly List<AntCheckbox> _checkboxes = new();
-    private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
-    private IReadOnlyList<AntCheckboxOption> _options = Array.Empty<AntCheckboxOption>();
-    private bool _disabled;
-    private AntSpaceDirection _direction = AntSpaceDirection.Horizontal;
-    private float _gap = 8f;
+    private readonly List<AntCheckbox> _checkboxes = [];
+    private readonly HashSet<string> _selected = [with(StringComparer.Ordinal)];
 
     /// <summary>Checkbox options rendered in this group.</summary>
     public IReadOnlyList<AntCheckboxOption> Options
     {
-        get => _options;
-        set => _options = value ?? Array.Empty<AntCheckboxOption>();
-    }
+        get;
+        set => field = value ?? [];
+    } = [];
 
     /// <summary>Currently selected option values.</summary>
     public IReadOnlyList<string> SelectedValues
@@ -363,9 +353,9 @@ public sealed partial class AntCheckboxGroup
         get
         {
             var list = new List<string>(_selected.Count);
-            for (var i = 0; i < _options.Count; i++)
+            for (var i = 0; i < Options.Count; i++)
             {
-                var val = _options[i].Value;
+                var val = Options[i].Value;
                 if (_selected.Contains(val)) list.Add(val);
             }
             return list;
@@ -387,23 +377,23 @@ public sealed partial class AntCheckboxGroup
     /// <summary>Disables every checkbox in this group when <see langword="true"/>.</summary>
     public bool Disabled
     {
-        get => _disabled;
-        set { if (_disabled == value) return; _disabled = value; SyncChildStates(); }
+        get;
+        set { if (field == value) return; field = value; SyncChildStates(); }
     }
 
     /// <summary>Layout flow direction for options (default <see cref="AntSpaceDirection.Horizontal"/>).</summary>
     public AntSpaceDirection Direction
     {
-        get => _direction;
-        set { if (_direction == value) return; _direction = value; SyncLayout(); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncLayout(); }
+    } = AntSpaceDirection.Horizontal;
 
     /// <summary>Spacing gap between options in logical pixels.</summary>
     public float Gap
     {
-        get => _gap;
-        set { var next = MathF.Max(0f, value); if (_gap == next) return; _gap = next; SyncLayout(); }
-    }
+        get;
+        set { var next = MathF.Max(0f, value); if (field == next) return; field = next; SyncLayout(); }
+    } = 8f;
 
     /// <summary>Mounted child <see cref="AntCheckbox"/> instances.</summary>
     public IReadOnlyList<AntCheckbox> Checkboxes => _checkboxes;
@@ -418,19 +408,19 @@ public sealed partial class AntCheckboxGroup
         var groupNode = rootNode;
         var arena = ctx.Arena;
         ApplyLayout(arena, groupNode);
-        ApplyRootSemantics(arena, groupNode, role: SemanticsRole.Group, name: "Checkbox Group", isEnabled: !_disabled);
+        ApplyRootSemantics(arena, groupNode, role: SemanticsRole.Group, name: "Checkbox Group", isEnabled: !Disabled);
 
         _checkboxes.Clear();
         var childCtx = ctx.ForChildContainer();
-        for (var i = 0; i < _options.Count; i++)
+        for (var i = 0; i < Options.Count; i++)
         {
-            var opt = _options[i];
+            var opt = Options[i];
             var cb = new AntCheckbox
             {
                 Value = opt.Value,
                 Label = opt.Label,
                 Checked = _selected.Contains(opt.Value),
-                Disabled = _disabled || opt.Disabled
+                Disabled = Disabled || opt.Disabled
             };
             var capturedValue = opt.Value;
             cb.CheckedChanged = isChecked =>
@@ -479,11 +469,11 @@ public sealed partial class AntCheckboxGroup
 
     private void SyncChildStates()
     {
-        for (var i = 0; i < _checkboxes.Count && i < _options.Count; i++)
+        for (var i = 0; i < _checkboxes.Count && i < Options.Count; i++)
         {
-            var opt = _options[i];
+            var opt = Options[i];
             _checkboxes[i].Checked = _selected.Contains(opt.Value);
-            _checkboxes[i].Disabled = _disabled || opt.Disabled;
+            _checkboxes[i].Disabled = Disabled || opt.Disabled;
         }
     }
 
@@ -498,8 +488,8 @@ public sealed partial class AntCheckboxGroup
         var table = LayoutStyleTable.For(arena);
         ref var ext = ref table.GetMut(arena, node);
         ext.HasFlexDirection = true;
-        ext.FlexDirection = _direction == AntSpaceDirection.Horizontal ? FlexDirection.Row : FlexDirection.Column;
+        ext.FlexDirection = Direction == AntSpaceDirection.Horizontal ? FlexDirection.Row : FlexDirection.Column;
         ext.FlexWrap = FlexWrap.Wrap;
-        ext.SetGap(_gap);
+        ext.SetGap(Gap);
     }
 }

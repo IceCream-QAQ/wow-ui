@@ -175,7 +175,7 @@ public interface IAntFormField
 /// </summary>
 public sealed class AntFormController
 {
-    private readonly List<IAntFormField> _fields = new();
+    private readonly List<IAntFormField> _fields = [];
 
     /// <summary>Number of currently registered form fields.</summary>
     public int FieldCount => _fields.Count;
@@ -378,40 +378,20 @@ internal interface IAntFormItemHostTarget
 /// Ant Design v5 Form container coordinating <see cref="AntFormController"/>, layout orientation,
 /// validation submission (<see cref="Submit"/>), and resetting (<see cref="ResetFields"/>).
 /// </summary>
-public sealed partial class AntForm
+public sealed partial class AntForm(AntFormController? controller = null)
 {
-    private AntFormLayout _layout = AntFormLayout.Horizontal;
-    private bool _colon = true;
-    private float _labelWidth = 120f;
-
-    public AntForm(AntFormController? controller = null)
-    {
-        Controller = controller ?? new AntFormController();
-    }
 
     /// <summary>Form validation and reset controller shared with all mounted <see cref="AntFormItem{TValue}"/> children.</summary>
-    public AntFormController Controller { get; }
+    public AntFormController Controller { get; } = controller ?? new AntFormController();
 
     /// <summary>Form layout orientation (<c>Horizontal</c>, <c>Vertical</c>, or <c>Inline</c>).</summary>
-    public AntFormLayout Layout
-    {
-        get => _layout;
-        set { if (_layout == value) return; _layout = value; SyncLayoutAndItems(); }
-    }
+    public AntFormLayout Layout { get; set { if (field == value) return; field = value; SyncLayoutAndItems(); } } = AntFormLayout.Horizontal;
 
     /// <summary>Appends a colon (<c>:</c>) after horizontal labels when <see langword="true"/>.</summary>
-    public bool Colon
-    {
-        get => _colon;
-        set { if (_colon == value) return; _colon = value; SyncLayoutAndItems(); }
-    }
+    public bool Colon { get; set { if (field == value) return; field = value; SyncLayoutAndItems(); } } = true;
 
     /// <summary>Default fixed label column width (in logical pixels) for horizontal form layouts.</summary>
-    public float LabelWidth
-    {
-        get => _labelWidth;
-        set { var next = MathF.Max(0f, value); if (_labelWidth == next) return; _labelWidth = next; SyncLayoutAndItems(); }
-    }
+    public float LabelWidth { get; set { var next = MathF.Max(0f, value); if (field == next) return; field = next; SyncLayoutAndItems(); } } = 120f;
 
     /// <summary>Declarative form items mounted inside this form.</summary>
     public IReadOnlyList<WowComponent>? Children { get; set; }
@@ -422,8 +402,8 @@ public sealed partial class AntForm
     /// <summary>Callback invoked when <see cref="Submit"/> fails validation, receiving field error messages.</summary>
     public Action<IReadOnlyDictionary<string, string>>? OnFinishFailed { get; set; }
 
-    internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NodeArena, Stack<AntForm>> AmbientFormStacks = new();
-    private readonly List<IAntFormItemHostTarget> _attachedSlotItems = new();
+    internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NodeArena, Stack<AntForm>> AmbientFormStacks = [];
+    private readonly List<IAntFormItemHostTarget> _attachedSlotItems = [];
 
     internal static AntForm? TryGetAmbientForm(NodeArena arena)
         => AmbientFormStacks.TryGetValue(arena, out var stack) && stack.Count > 0 ? stack.Peek() : null;
@@ -434,7 +414,7 @@ public sealed partial class AntForm
         {
             _attachedSlotItems.Add(item);
         }
-        item.AttachFormContext(Controller, _layout, _colon, _labelWidth);
+        item.AttachFormContext(Controller, Layout, Colon, LabelWidth);
     }
 
     internal void UnregisterAmbientItem(IAntFormItemHostTarget item)
@@ -473,13 +453,13 @@ public sealed partial class AntForm
             {
                 if (Children[i] is IAntFormItemHostTarget item)
                 {
-                    item.AttachFormContext(Controller, _layout, _colon, _labelWidth);
+                    item.AttachFormContext(Controller, Layout, Colon, LabelWidth);
                 }
             }
         }
         for (var i = 0; i < _attachedSlotItems.Count; i++)
         {
-            _attachedSlotItems[i].AttachFormContext(Controller, _layout, _colon, _labelWidth);
+            _attachedSlotItems[i].AttachFormContext(Controller, Layout, Colon, LabelWidth);
         }
 
         var childCtx = ctx.ForChildContainer();
@@ -527,24 +507,24 @@ public sealed partial class AntForm
             {
                 if (Children[i] is IAntFormItemHostTarget item)
                 {
-                    item.AttachFormContext(Controller, _layout, _colon, _labelWidth);
+                    item.AttachFormContext(Controller, Layout, Colon, LabelWidth);
                 }
             }
         }
         for (var i = 0; i < _attachedSlotItems.Count; i++)
         {
-            _attachedSlotItems[i].AttachFormContext(Controller, _layout, _colon, _labelWidth);
+            _attachedSlotItems[i].AttachFormContext(Controller, Layout, Colon, LabelWidth);
         }
     }
 
     private void ApplyLayout(NodeArena arena, NodeId formNode)
     {
-        arena.ToggleClass(formNode, AntFormStyles.ClassFormInline, _layout == AntFormLayout.Inline);
+        arena.ToggleClass(formNode, AntFormStyles.ClassFormInline, Layout == AntFormLayout.Inline);
         var table = LayoutStyleTable.For(arena);
         ref var ext = ref table.GetMut(arena, formNode);
         ext.HasFlexDirection = true;
-        ext.FlexDirection = _layout == AntFormLayout.Inline ? FlexDirection.Row : FlexDirection.Column;
-        ext.FlexWrap = _layout == AntFormLayout.Inline ? FlexWrap.Wrap : FlexWrap.NoWrap;
+        ext.FlexDirection = Layout == AntFormLayout.Inline ? FlexDirection.Row : FlexDirection.Column;
+        ext.FlexWrap = Layout == AntFormLayout.Inline ? FlexWrap.Wrap : FlexWrap.NoWrap;
     }
 }
 
@@ -560,15 +540,8 @@ public sealed partial class AntFormItem<TValue> : IAntFormField, IAntFormItemHos
     private bool _colon = true;
     private float _labelWidth = 120f;
     private bool _hasExplicitLayout;
-    private AntFormStatus _status = AntFormStatus.Default;
-    private string? _errorMessage;
-    private string? _help;
-
     private NodeId _labelWrapNode = NodeId.None;
-    private NodeId _requiredMarkNode = NodeId.None;
-    private NodeId _labelTextNode = NodeId.None;
     private NodeId _controlWrapNode = NodeId.None;
-    private NodeId _explainNode = NodeId.None;
 
     /// <summary>Unique field name used by <see cref="AntFormController.ValidateField"/> and error maps.</summary>
     public string Name { get; set; } = string.Empty;
@@ -622,24 +595,24 @@ public sealed partial class AntFormItem<TValue> : IAntFormField, IAntFormItemHos
     /// <summary>Optional custom help text shown when no validation error or warning is active.</summary>
     public string? Help
     {
-        get => _help;
-        set { _help = value; SyncExplainText(); }
+        get;
+        set { field = value; SyncExplainText(); }
     }
 
     /// <summary>Current validation status.</summary>
-    public AntFormStatus Status => _status;
+    public AntFormStatus Status { get; private set; } = AntFormStatus.Default;
 
     /// <summary>Current error or warning text, or <see langword="null"/> when valid.</summary>
-    public string? ErrorMessage => _errorMessage;
+    public string? ErrorMessage { get; private set; }
 
     /// <summary>Explain / error message text node.</summary>
-    public NodeId ExplainNode => _explainNode;
+    public NodeId ExplainNode { get; private set; } = NodeId.None;
 
     /// <summary>Label text node.</summary>
-    public NodeId LabelTextNode => _labelTextNode;
+    public NodeId LabelTextNode { get; private set; } = NodeId.None;
 
     /// <summary>Required asterisk (<c>*</c>) node if rendered.</summary>
-    public NodeId RequiredMarkNode => _requiredMarkNode;
+    public NodeId RequiredMarkNode { get; private set; } = NodeId.None;
 
     void IAntFormItemHostTarget.AttachFormContext(AntFormController controller, AntFormLayout layout, bool colon, float labelWidth)
     {
@@ -714,25 +687,25 @@ public sealed partial class AntFormItem<TValue> : IAntFormField, IAntFormItemHos
 
             if (IsEffectivelyRequired)
             {
-                _requiredMarkNode = ctx.CreateText(_labelWrapNode, "*", "ant-form-item-required");
-                StyleResolver.SetNodeScope(arena, _requiredMarkNode, AntFormStyles.StyleKey.ScopeId);
-                arena.ToggleClass(_requiredMarkNode, AntFormStyles.ClassRequiredMark, true);
+                RequiredMarkNode = ctx.CreateText(_labelWrapNode, "*", "ant-form-item-required");
+                StyleResolver.SetNodeScope(arena, RequiredMarkNode, AntFormStyles.StyleKey.ScopeId);
+                arena.ToggleClass(RequiredMarkNode, AntFormStyles.ClassRequiredMark, true);
             }
             else
             {
-                _requiredMarkNode = NodeId.None;
+                RequiredMarkNode = NodeId.None;
             }
 
             var labelFormatted = _colon && _layout == AntFormLayout.Horizontal ? $"{Label}:" : Label;
-            _labelTextNode = ctx.CreateText(_labelWrapNode, labelFormatted, "ant-form-item-label-text");
-            StyleResolver.SetNodeScope(arena, _labelTextNode, AntFormStyles.StyleKey.ScopeId);
-            arena.ToggleClass(_labelTextNode, AntFormStyles.ClassLabelText, true);
+            LabelTextNode = ctx.CreateText(_labelWrapNode, labelFormatted, "ant-form-item-label-text");
+            StyleResolver.SetNodeScope(arena, LabelTextNode, AntFormStyles.StyleKey.ScopeId);
+            arena.ToggleClass(LabelTextNode, AntFormStyles.ClassLabelText, true);
         }
         else
         {
             _labelWrapNode = NodeId.None;
-            _requiredMarkNode = NodeId.None;
-            _labelTextNode = NodeId.None;
+            RequiredMarkNode = NodeId.None;
+            LabelTextNode = NodeId.None;
         }
 
         _controlWrapNode = ctx.CreateElement(ElementTag.Div, "ant-form-item-control");
@@ -747,9 +720,9 @@ public sealed partial class AntFormItem<TValue> : IAntFormField, IAntFormItemHos
         }
         MountSlot(ref childCtx, _controlWrapNode, ref disposables);
 
-        _explainNode = ctx.CreateText(_controlWrapNode, string.Empty, "ant-form-item-explain");
-        StyleResolver.SetNodeScope(arena, _explainNode, AntFormStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_explainNode, AntFormStyles.ClassExplain, true);
+        ExplainNode = ctx.CreateText(_controlWrapNode, string.Empty, "ant-form-item-explain");
+        StyleResolver.SetNodeScope(arena, ExplainNode, AntFormStyles.StyleKey.ScopeId);
+        arena.ToggleClass(ExplainNode, AntFormStyles.ClassExplain, true);
 
         ApplyLayout(arena, itemNode);
         ApplyExplainText(arena);
@@ -782,17 +755,17 @@ public sealed partial class AntFormItem<TValue> : IAntFormField, IAntFormItemHos
     protected override void OnUnmounting()
     {
         _labelWrapNode = NodeId.None;
-        _requiredMarkNode = NodeId.None;
-        _labelTextNode = NodeId.None;
+        RequiredMarkNode = NodeId.None;
+        LabelTextNode = NodeId.None;
         _controlWrapNode = NodeId.None;
-        _explainNode = NodeId.None;
+        ExplainNode = NodeId.None;
         base.OnUnmounting();
     }
 
     private void ApplyValidationState(AntFormStatus status, string? message)
     {
-        _status = status;
-        _errorMessage = message;
+        Status = status;
+        ErrorMessage = message;
 
         if (Control is IAntFormStatusTarget statusTarget)
         {
@@ -833,25 +806,25 @@ public sealed partial class AntFormItem<TValue> : IAntFormField, IAntFormItemHos
             lblExt.Width = !isVertical && _labelWidth > 0f ? LayoutLength.Px(_labelWidth) : LayoutLength.Auto;
         }
 
-        if (!_labelTextNode.IsNone && arena.IsAlive(_labelTextNode) && !string.IsNullOrEmpty(Label))
+        if (!LabelTextNode.IsNone && arena.IsAlive(LabelTextNode) && !string.IsNullOrEmpty(Label))
         {
-            arena.SetText(_labelTextNode, _colon && _layout == AntFormLayout.Horizontal ? $"{Label}:" : Label);
+            arena.SetText(LabelTextNode, _colon && _layout == AntFormLayout.Horizontal ? $"{Label}:" : Label);
         }
     }
 
     private void ApplyExplainText(NodeArena arena)
     {
-        if (_explainNode.IsNone || !arena.IsAlive(_explainNode)) return;
-        var text = !string.IsNullOrEmpty(_errorMessage) ? _errorMessage : (_help ?? string.Empty);
-        arena.SetText(_explainNode, text);
-        arena.ToggleClass(_explainNode, AntFormStyles.ClassExplainError, _status == AntFormStatus.Error);
-        arena.ToggleClass(_explainNode, AntFormStyles.ClassExplainWarning, _status == AntFormStatus.Warning);
-        StyleResolver.SetDataAttribute(arena, _explainNode, "data-status", _status switch
+        if (ExplainNode.IsNone || !arena.IsAlive(ExplainNode)) return;
+        var text = !string.IsNullOrEmpty(ErrorMessage) ? ErrorMessage : (Help ?? string.Empty);
+        arena.SetText(ExplainNode, text);
+        arena.ToggleClass(ExplainNode, AntFormStyles.ClassExplainError, Status == AntFormStatus.Error);
+        arena.ToggleClass(ExplainNode, AntFormStyles.ClassExplainWarning, Status == AntFormStatus.Warning);
+        StyleResolver.SetDataAttribute(arena, ExplainNode, "data-status", Status switch
         {
             AntFormStatus.Error => "error",
             AntFormStatus.Warning => "warning",
             _ => null
         });
-        StyleResolver.ResolveNode(arena, _explainNode);
+        StyleResolver.ResolveNode(arena, ExplainNode);
     }
 }

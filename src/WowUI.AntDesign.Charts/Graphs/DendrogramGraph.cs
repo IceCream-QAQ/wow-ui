@@ -128,11 +128,11 @@ public sealed class DendrogramGraph : ChartCanvasBase
             if (horizontal)
             {
                 x = plot.Right;
-                y = plot.Top + frac * plot.Height;
+                y = plot.Top + (frac * plot.Height);
             }
             else
             {
-                x = plot.Left + frac * plot.Width;
+                x = plot.Left + (frac * plot.Width);
                 y = plot.Bottom;
             }
         }
@@ -155,13 +155,13 @@ public sealed class DendrogramGraph : ChartCanvasBase
             var depthFrac = depth / (float)maxDepth;
             if (horizontal)
             {
-                x = plot.Left + depthFrac * plot.Width;
+                x = plot.Left + (depthFrac * plot.Width);
                 y = (minCross + maxCross) * 0.5f;
             }
             else
             {
                 x = (minCross + maxCross) * 0.5f;
-                y = plot.Top + depthFrac * plot.Height;
+                y = plot.Top + (depthFrac * plot.Height);
             }
 
             // Orthogonal dendrogram elbow connectors from this cluster to each child
@@ -171,13 +171,13 @@ public sealed class DendrogramGraph : ChartCanvasBase
                 var edgeColor = context.Token.GetSeriesColor(visibleChildren[i].ChildColor);
                 if (horizontal)
                 {
-                    var midX = x + (cx - x) * 0.5f;
+                    var midX = x + ((cx - x) * 0.5f);
                     Span<(float X, float Y)> elbow = [(x, y), (midX, y), (midX, cy), (cx, cy)];
                     context.AddLayer(ChartPathBuilder.CreateLineLayer(elbow, vw, vh, edgeColor, strokeWidth: 1.5f));
                 }
                 else
                 {
-                    var midY = y + (cy - y) * 0.5f;
+                    var midY = y + ((cy - y) * 0.5f);
                     Span<(float X, float Y)> elbow = [(x, y), (x, midY), (cx, midY), (cx, cy)];
                     context.AddLayer(ChartPathBuilder.CreateLineLayer(elbow, vw, vh, edgeColor, strokeWidth: 1.5f));
                 }

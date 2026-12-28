@@ -57,4 +57,10 @@ public sealed class WowUIMobileOptions
 
     /// <summary>Enables rubber-band edge overscroll damping and VSync spring-back on scrollable containers. Default <see langword="true"/>.</summary>
     public bool EnableOverscrollBounce { get; set; } = true;
+
+    /// <summary>
+    /// Top status-bar and bottom gesture/navigation-bar safe-area coloring, immersive penetration, and OS icon contrast policy.
+    /// Defaults to <see cref="MobileSystemBarsStyle.Auto"/> (zero-config edge color sampling + automatic WCAG luminance icon contrast).
+    /// </summary>
+    public MobileSystemBarsStyle SystemBars { get; set; } = MobileSystemBarsStyle.Auto;
 }

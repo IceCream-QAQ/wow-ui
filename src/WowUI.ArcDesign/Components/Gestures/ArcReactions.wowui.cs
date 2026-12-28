@@ -25,9 +25,9 @@ public partial class ArcReactions
         int DisplayCount,
         string CountText);
 
-    private readonly ArcScopedState<IReadOnlyList<ArcReactionItem>> _items = new(Array.Empty<ArcReactionItem>());
+    private readonly ArcScopedState<IReadOnlyList<ArcReactionItem>> _items = new([]);
     private readonly ArcScopedState<int> _toggleVersion = new(0);
-    private readonly Dictionary<string, bool> _activeOverrides = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _activeOverrides = [with(StringComparer.Ordinal)];
 
     /// <summary>Reaction chips rendered in the bar.</summary>
     public IReadOnlyList<ArcReactionItem> Items
@@ -36,7 +36,7 @@ public partial class ArcReactions
         set
         {
             _activeOverrides.Clear();
-            _items.Value = value ?? Array.Empty<ArcReactionItem>();
+            _items.Value = value ?? [];
         }
     }
 
@@ -46,7 +46,7 @@ public partial class ArcReactions
         {
             _ = _toggleVersion.Value;
             var src = _items.Value;
-            if (src.Count == 0) return Array.Empty<ResolvedReaction>();
+            if (src.Count == 0) return [];
 
             var res = new ResolvedReaction[src.Count];
             for (var i = 0; i < src.Count; i++)
@@ -132,7 +132,7 @@ public partial class ArcReactions
     private void HandleChipKeyDown(RoutedEvent evt, string key)
     {
         var vk = (VirtualKey)evt.KeyCode;
-        if (vk == VirtualKey.Enter || vk == VirtualKey.Space)
+        if (vk is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             ToggleReaction(key);
@@ -144,7 +144,7 @@ public partial class ArcReactions
     private void HandleAddKeyDown(RoutedEvent evt)
     {
         var vk = (VirtualKey)evt.KeyCode;
-        if (vk == VirtualKey.Enter || vk == VirtualKey.Space)
+        if (vk is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             OnAddReaction?.Invoke();

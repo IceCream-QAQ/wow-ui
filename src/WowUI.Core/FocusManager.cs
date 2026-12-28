@@ -241,10 +241,8 @@ public readonly record struct KeyGesture(VirtualKey Key, KeyModifiers Modifiers 
 public sealed class FocusManager
 {
     private readonly NodeArena _arena;
-    private readonly Dictionary<KeyGesture, Action<RoutedEvent>> _globalShortcuts = new();
-    private readonly Dictionary<NodeId, Dictionary<KeyGesture, Action<RoutedEvent>>> _scopedShortcuts = new();
-    private NodeId _focusedNode = NodeId.None;
-    private FocusOrigin _lastFocusOrigin = FocusOrigin.Programmatic;
+    private readonly Dictionary<KeyGesture, Action<RoutedEvent>> _globalShortcuts = [];
+    private readonly Dictionary<NodeId, Dictionary<KeyGesture, Action<RoutedEvent>>> _scopedShortcuts = [];
     private int _focusTransitionVersion;
     private bool _subscribedToNodeDestroy;
 
@@ -259,20 +257,22 @@ public sealed class FocusManager
     {
         get
         {
-            if (!_focusedNode.IsNone && !_arena.IsFocusable(_focusedNode))
+            if (!field.IsNone && !_arena.IsFocusable(field))
             {
-                if (_arena.IsAlive(_focusedNode))
+                if (_arena.IsAlive(field))
                 {
-                    _arena.SetStateFlag(_focusedNode, ElementStateFlags.Focus | ElementStateFlags.FocusVisible, false);
+                    _arena.SetStateFlag(field, ElementStateFlags.Focus | ElementStateFlags.FocusVisible, false);
                 }
-                _focusedNode = NodeId.None;
+                field = NodeId.None;
             }
-            return _focusedNode;
+            return field;
         }
-    }
+
+        private set;
+    } = NodeId.None;
 
     /// <summary>Origin modality of the most recent focus change.</summary>
-    public FocusOrigin LastFocusOrigin => _lastFocusOrigin;
+    public FocusOrigin LastFocusOrigin { get; private set; } = FocusOrigin.Programmatic;
 
     /// <summary>Raised whenever focus transitions from <c>(previous, next, origin)</c>.</summary>
     public event Action<NodeId, NodeId, FocusOrigin>? FocusChanged;
@@ -295,7 +295,7 @@ public sealed class FocusManager
 
         if (previous == node)
         {
-            _lastFocusOrigin = origin;
+            LastFocusOrigin = origin;
             _arena.SetStateFlag(node, ElementStateFlags.Focus, true);
             _arena.SetStateFlag(node, ElementStateFlags.FocusVisible, focusVisible);
             return true;
@@ -309,8 +309,8 @@ public sealed class FocusManager
         // Clear _focusedNode before dispatching Blur so any re-entrant Focus()/ClearFocus() call
         // inside a Blur handler never observes the not-yet-focused target or fires phantom Blur events.
         var transitionVersion = ++_focusTransitionVersion;
-        _focusedNode = NodeId.None;
-        _lastFocusOrigin = origin;
+        FocusedNode = NodeId.None;
+        LastFocusOrigin = origin;
 
         if (!previous.IsNone && _arena.IsAlive(previous))
         {
@@ -337,8 +337,8 @@ public sealed class FocusManager
             return false;
         }
 
-        _focusedNode = node;
-        _lastFocusOrigin = origin;
+        FocusedNode = node;
+        LastFocusOrigin = origin;
         _arena.SetStateFlag(node, ElementStateFlags.Focus, true);
         _arena.SetStateFlag(node, ElementStateFlags.FocusVisible, focusVisible);
 
@@ -365,7 +365,7 @@ public sealed class FocusManager
         }
 
         var transitionVersion = ++_focusTransitionVersion;
-        _focusedNode = NodeId.None;
+        FocusedNode = NodeId.None;
         if (_arena.IsAlive(previous))
         {
             _arena.SetStateFlag(previous, ElementStateFlags.Focus | ElementStateFlags.FocusVisible, false);
@@ -455,7 +455,7 @@ public sealed class FocusManager
 
         if (!_scopedShortcuts.TryGetValue(scopeNode, out var map))
         {
-            map = new Dictionary<KeyGesture, Action<RoutedEvent>>();
+            map = [];
             _scopedShortcuts[scopeNode] = map;
             EnsureNodeDestroySubscription();
         }
@@ -511,7 +511,7 @@ public sealed class FocusManager
         {
             if (!_arena.IsAlive(node))
             {
-                deadNodes ??= new List<NodeId>();
+                deadNodes ??= [];
                 deadNodes.Add(node);
             }
         }

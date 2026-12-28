@@ -39,7 +39,7 @@ public sealed class XConversations : XDeclarativeComponentBase
     public XConversations(ReactiveScheduler? scheduler = null)
     {
         var sched = scheduler ?? ReactiveScheduler.Current;
-        _items = new Signal<IReadOnlyList<XConversationItem>>(Array.Empty<XConversationItem>(), sched);
+        _items = new Signal<IReadOnlyList<XConversationItem>>([], sched);
         _controlledActiveKey = new Signal<string?>(null, sched);
         _uncontrolledActiveKey = new Signal<string?>(null, sched);
         _groupable = new Signal<bool>(false, sched);
@@ -54,7 +54,7 @@ public sealed class XConversations : XDeclarativeComponentBase
     public IReadOnlyList<XConversationItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<XConversationItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Controlled active conversation key; when <see langword="null"/>, selection uses uncontrolled state.</summary>

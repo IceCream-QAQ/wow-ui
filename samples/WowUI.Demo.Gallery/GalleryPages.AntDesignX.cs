@@ -1,10 +1,7 @@
 using System.Globalization;
 using WowUI.AntDesign;
 using WowUI.AntDesign.X;
-using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Layout;
-using WowUI.Style;
 
 namespace WowUI.Demo.Gallery;
 
@@ -120,7 +117,7 @@ public sealed partial class GalleryApp
                 ])
         ];
 
-        _xChatController = TrackDisposable(new XChatController(agent, seedMessages, _clock, _scheduler));
+        XChat = TrackDisposable(new XChatController(agent, seedMessages, _clock, _scheduler));
 
         var conversationsData = new List<XConversationItem>
         {
@@ -138,24 +135,24 @@ public sealed partial class GalleryApp
 
         void SendPromptToChat(string prompt)
         {
-            if (string.IsNullOrWhiteSpace(prompt) || _xChatController is null) return;
+            if (string.IsNullOrWhiteSpace(prompt) || XChat is null) return;
             var attached = attachmentItems.Count > 0 ? attachmentItems.ToArray() : null;
             using (_scheduler.EnterScope())
             {
-                _ = _xChatController.SendAsync(prompt, attached);
+                _ = XChat.SendAsync(prompt, attached);
                 _scheduler.FlushFrame();
             }
-            if (_xSenderDemo is not null)
+            if (XSenderDemo is not null)
             {
-                _xSenderDemo.Clear();
+                XSenderDemo.Clear();
             }
             ThemeChanged?.Invoke();
         }
 
         // Wrap entire Ant Design X showcase inside XProvider sharing Gallery's live ConfigProvider
-        _xProviderDemo = Track(new XProvider
+        XProviderDemo = Track(new XProvider
         {
-            Provider = _config,
+            Provider = Config,
             Locale = XLocale.EnUS,
             Direction = AntDirection.Ltr,
             DefaultBubbleAvatar = "AI",
@@ -163,7 +160,7 @@ public sealed partial class GalleryApp
             DefaultSlot = (ref ComponentMountContext pctx, NodeId pparent, NodeId pbefore, ref DisposableBag pdisp) =>
             {
                 // Top XNotification banner
-                _xNotificationDemo = Track(new XNotification
+                XNotificationDemo = Track(new XNotification
                 {
                     Title = "Ant Design X Streaming Runtime Active",
                     Description = "XProvider inherits live Light / Dark / Compact theme switches from Gallery ConfigProvider. Type / or @ in XSender to trigger XSuggestion.",
@@ -195,7 +192,7 @@ public sealed partial class GalleryApp
                                     Size = AntCardSize.Small,
                                     DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                                     {
-                                        _xConversationsDemo = Track(new XConversations(_scheduler)
+                                        XConversationsDemo = Track(new XConversations(_scheduler)
                                         {
                                             Groupable = true,
                                             ActiveKey = "conv-arch",
@@ -216,11 +213,11 @@ public sealed partial class GalleryApp
                                                         break;
                                                     }
                                                 }
-                                                if (_xConversationsDemo is not null)
+                                                if (XConversationsDemo is not null)
                                                 {
                                                     using (_scheduler.EnterScope())
                                                     {
-                                                        _xConversationsDemo.Items = conversationsData.ToArray();
+                                                        XConversationsDemo.Items = conversationsData.ToArray();
                                                         _scheduler.FlushFrame();
                                                     }
                                                 }
@@ -229,11 +226,11 @@ public sealed partial class GalleryApp
                                             OnDelete = key =>
                                             {
                                                 conversationsData.RemoveAll(c => string.Equals(c.Key, key, StringComparison.Ordinal));
-                                                if (_xConversationsDemo is not null)
+                                                if (XConversationsDemo is not null)
                                                 {
                                                     using (_scheduler.EnterScope())
                                                     {
-                                                        _xConversationsDemo.Items = conversationsData.ToArray();
+                                                        XConversationsDemo.Items = conversationsData.ToArray();
                                                         _scheduler.FlushFrame();
                                                     }
                                                 }
@@ -244,12 +241,12 @@ public sealed partial class GalleryApp
                                             {
                                                 var id = $"conv-new-{nextConvId++}";
                                                 conversationsData.Insert(0, new XConversationItem(id, $"New AI Chat #{nextConvId - 1}", Group: "Today", Timestamp: "Now"));
-                                                if (_xConversationsDemo is not null)
+                                                if (XConversationsDemo is not null)
                                                 {
                                                     using (_scheduler.EnterScope())
                                                     {
-                                                        _xConversationsDemo.Items = conversationsData.ToArray();
-                                                        _xConversationsDemo.ActiveKey = id;
+                                                        XConversationsDemo.Items = conversationsData.ToArray();
+                                                        XConversationsDemo.ActiveKey = id;
                                                         _scheduler.FlushFrame();
                                                     }
                                                 }
@@ -257,7 +254,7 @@ public sealed partial class GalleryApp
                                                 ThemeChanged?.Invoke();
                                             }
                                         });
-                                        _xConversationsDemo.Mount(ctx.Arena, parent, before);
+                                        XConversationsDemo.Mount(ctx.Arena, parent, before);
                                     }
                                 })
                             ]
@@ -287,7 +284,7 @@ public sealed partial class GalleryApp
                                                     {
                                                         using (_scheduler.EnterScope())
                                                         {
-                                                            _ = _xChatController.RegenerateLastAsync();
+                                                            _ = XChat.RegenerateLastAsync();
                                                             _scheduler.FlushFrame();
                                                         }
                                                         _messageApi?.Info("Regenerated last assistant turn");
@@ -302,7 +299,7 @@ public sealed partial class GalleryApp
                                                     {
                                                         using (_scheduler.EnterScope())
                                                         {
-                                                            _xChatController.Clear();
+                                                            XChat.Clear();
                                                             _scheduler.FlushFrame();
                                                         }
                                                         _messageApi?.Info("Chat history cleared");
@@ -345,14 +342,14 @@ public sealed partial class GalleryApp
                                             OnItemClick = item => SendPromptToChat(item.Label)
                                         });
 
-                                        _xBubbleListDemo = Track(new XBubbleList(_scheduler)
+                                        XBubbleListDemo = Track(new XBubbleList(_scheduler)
                                         {
-                                            Controller = _xChatController,
+                                            Controller = XChat,
                                             AutoScroll = true,
                                             OnSourceClick = src => _messageApi?.Info($"Citation: {src.Title} ({src.Url})")
                                         });
 
-                                        _xActionsDemo = Track(new XActions
+                                        XActionsDemo = Track(new XActions
                                         {
                                             Items = XActions.CreateDefaultPresets(),
                                             Variant = XActionVariant.Filled,
@@ -360,7 +357,7 @@ public sealed partial class GalleryApp
                                             {
                                                 if (string.Equals(key, XActions.CopyKey, StringComparison.Ordinal))
                                                 {
-                                                    var msgs = _xChatController.Messages.Peek();
+                                                    var msgs = XChat.Messages.Peek();
                                                     if (msgs.Count > 0)
                                                     {
                                                         _clipboard.SetText(msgs[msgs.Count - 1].Content);
@@ -371,7 +368,7 @@ public sealed partial class GalleryApp
                                                 {
                                                     using (_scheduler.EnterScope())
                                                     {
-                                                        _ = _xChatController.RegenerateLastAsync();
+                                                        _ = XChat.RegenerateLastAsync();
                                                         _scheduler.FlushFrame();
                                                     }
                                                     _messageApi?.Info("Retried assistant response");
@@ -384,7 +381,7 @@ public sealed partial class GalleryApp
                                             }
                                         });
 
-                                        _xSuggestionDemo = Track(new XSuggestion(_scheduler)
+                                        XSuggestionDemo = Track(new XSuggestion(_scheduler)
                                         {
                                             TriggerChars = ['/', '@'],
                                             Items =
@@ -396,37 +393,37 @@ public sealed partial class GalleryApp
                                             ],
                                             OnSelect = item =>
                                             {
-                                                if (_xSenderDemo is not null)
+                                                if (XSenderDemo is not null)
                                                 {
-                                                    _xSenderDemo.TextValue = $"{item.Extra ?? item.Label} ";
+                                                    XSenderDemo.TextValue = $"{item.Extra ?? item.Label} ";
                                                 }
                                                 _messageApi?.Info($"Command inserted: {item.Label}");
                                                 ThemeChanged?.Invoke();
                                             },
                                             DefaultSlot = (ref ComponentMountContext sctx, NodeId sparent, NodeId sbefore, ref DisposableBag sdisp) =>
                                             {
-                                                _xSenderDemo = Track(new XSender
+                                                XSenderDemo = Track(new XSender
                                                 {
                                                     Clipboard = _clipboard,
                                                     Placeholder = "Ask WowUI AI or type /plan, /diagram, @docs...",
                                                     AllowSpeech = true,
                                                     OnChange = text =>
                                                     {
-                                                        _ = _xSuggestionDemo?.EvaluateInput(text);
+                                                        _ = XSuggestionDemo?.EvaluateInput(text);
                                                         ThemeChanged?.Invoke();
                                                     },
                                                     OnSubmit = SendPromptToChat,
                                                     OnCancel = () =>
                                                     {
-                                                        _xChatController.Abort();
-                                                        if (_xSenderDemo is not null) _xSenderDemo.Loading = false;
+                                                        XChat.Abort();
+                                                        if (XSenderDemo is not null) XSenderDemo.Loading = false;
                                                         _messageApi?.Warning("Streaming aborted");
                                                         ThemeChanged?.Invoke();
                                                     },
                                                     OnSpeechToggle = rec => _messageApi?.Info(rec ? "Voice capture started" : "Voice capture stopped"),
                                                     HeaderSlot = (ref ComponentMountContext hctx, NodeId hparent, NodeId hbefore, ref DisposableBag hdisp) =>
                                                     {
-                                                        _xAttachmentsDemo = Track(new XAttachments(_scheduler)
+                                                        XAttachmentsDemo = Track(new XAttachments(_scheduler)
                                                         {
                                                             Overflow = XAttachmentOverflow.Wrap,
                                                             PlaceholderTitle = "Attach Context File",
@@ -439,11 +436,11 @@ public sealed partial class GalleryApp
                                                             OnAdd = item =>
                                                             {
                                                                 attachmentItems.Add(item);
-                                                                if (_xAttachmentsDemo is not null)
+                                                                if (XAttachmentsDemo is not null)
                                                                 {
                                                                     using (_scheduler.EnterScope())
                                                                     {
-                                                                        _xAttachmentsDemo.Items = attachmentItems.ToArray();
+                                                                        XAttachmentsDemo.Items = attachmentItems.ToArray();
                                                                         _scheduler.FlushFrame();
                                                                     }
                                                                 }
@@ -453,11 +450,11 @@ public sealed partial class GalleryApp
                                                             OnRemove = item =>
                                                             {
                                                                 attachmentItems.RemoveAll(a => string.Equals(a.Uid, item.Uid, StringComparison.Ordinal));
-                                                                if (_xAttachmentsDemo is not null)
+                                                                if (XAttachmentsDemo is not null)
                                                                 {
                                                                     using (_scheduler.EnterScope())
                                                                     {
-                                                                        _xAttachmentsDemo.Items = attachmentItems.ToArray();
+                                                                        XAttachmentsDemo.Items = attachmentItems.ToArray();
                                                                         _scheduler.FlushFrame();
                                                                     }
                                                                 }
@@ -466,10 +463,10 @@ public sealed partial class GalleryApp
                                                             },
                                                             OnItemClick = item => _messageApi?.Info($"Attachment: {item.Name} ({XFileCard.FormatFileSize(item.SizeBytes)})")
                                                         });
-                                                        _xAttachmentsDemo.Mount(hctx.Arena, hparent, hbefore);
+                                                        XAttachmentsDemo.Mount(hctx.Arena, hparent, hbefore);
                                                     }
                                                 });
-                                                _xSenderDemo.Mount(sctx.Arena, sparent, sbefore);
+                                                XSenderDemo.Mount(sctx.Arena, sparent, sbefore);
                                             }
                                         });
 
@@ -481,9 +478,9 @@ public sealed partial class GalleryApp
                                             [
                                                 welcome,
                                                 prompts,
-                                                _xBubbleListDemo,
-                                                _xActionsDemo,
-                                                _xSuggestionDemo
+                                                XBubbleListDemo,
+                                                XActionsDemo,
+                                                XSuggestionDemo
                                             ]
                                         });
                                         chatCol.Mount(ctx.Arena, parent, before);
@@ -513,7 +510,7 @@ public sealed partial class GalleryApp
                                     Size = AntCardSize.Small,
                                     DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                                     {
-                                        _xThinkDemo = Track(new XThink
+                                        XThinkDemo = Track(new XThink
                                         {
                                             Title = "Deep Reasoning (Click pill to collapse)",
                                             Content = "Evaluating Signal dependency graph, confirming zero heap allocations in StyleResolver hot path, and validating GPU DrawPath tessellation.",
@@ -527,7 +524,7 @@ public sealed partial class GalleryApp
                                             }
                                         });
 
-                                        _xThoughtChainDemo = Track(new XThoughtChain(_scheduler)
+                                        XThoughtChainDemo = Track(new XThoughtChain(_scheduler)
                                         {
                                             Collapsible = true,
                                             Size = XThoughtChainSize.Middle,
@@ -544,7 +541,7 @@ public sealed partial class GalleryApp
                                             }
                                         });
 
-                                        _xSourcesDemo = Track(new XSources(_scheduler)
+                                        XSourcesDemo = Track(new XSources(_scheduler)
                                         {
                                             Items =
                                             [
@@ -565,10 +562,10 @@ public sealed partial class GalleryApp
                                             Size = AntSpaceSize.Small,
                                             Children =
                                             [
-                                                _xThinkDemo,
-                                                _xThoughtChainDemo,
+                                                XThinkDemo,
+                                                XThoughtChainDemo,
                                                 Track(new AntDivider { Text = "XSources · Click citations to expand preview", Orientation = AntDividerOrientation.Left, Plain = true }),
-                                                _xSourcesDemo
+                                                XSourcesDemo
                                             ]
                                         });
                                         stack.Mount(ctx.Arena, parent, before);
@@ -595,11 +592,11 @@ public sealed partial class GalleryApp
                                             Size = AntButtonSize.Small,
                                             OnClick = () =>
                                             {
-                                                if (_xTypingBubbleDemo is null) return;
+                                                if (XTypingBubbleDemo is null) return;
                                                 using (_scheduler.EnterScope())
                                                 {
-                                                    _xTypingBubbleDemo.Typing = true;
-                                                    _xTypingBubbleDemo.Content = "Progressive typing stream rendered natively on Vulkan GPU!";
+                                                    XTypingBubbleDemo.Typing = true;
+                                                    XTypingBubbleDemo.Content = "Progressive typing stream rendered natively on Vulkan GPU!";
                                                     _scheduler.FlushFrame();
                                                 }
                                                 ThemeChanged?.Invoke();
@@ -608,7 +605,7 @@ public sealed partial class GalleryApp
                                     },
                                     DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                                     {
-                                        _xTypingBubbleDemo = Track(new XBubble
+                                        XTypingBubbleDemo = Track(new XBubble
                                         {
                                             Placement = XBubblePlacement.Start,
                                             Variant = XBubbleVariant.Shadow,
@@ -668,7 +665,7 @@ public sealed partial class GalleryApp
                                             Size = AntSpaceSize.Small,
                                             Children =
                                             [
-                                                _xTypingBubbleDemo,
+                                                XTypingBubbleDemo,
                                                 userBubble,
                                                 Track(new AntDivider { Text = "XFileCard States (Done · Uploading · Error)", Orientation = AntDividerOrientation.Left, Plain = true }),
                                                 fileCards
@@ -713,11 +710,11 @@ public sealed partial class GalleryApp
                                             ],
                                             OnChange = lang =>
                                             {
-                                                if (_xCodeHighlighterDemo is null) return;
+                                                if (XCodeHighlighterDemo is null) return;
                                                 using (_scheduler.EnterScope())
                                                 {
-                                                    _xCodeHighlighterDemo.Language = lang;
-                                                    _xCodeHighlighterDemo.Code = lang switch
+                                                    XCodeHighlighterDemo.Language = lang;
+                                                    XCodeHighlighterDemo.Code = lang switch
                                                     {
                                                         "typescript" => SampleTypeScriptCode,
                                                         "json" => SampleJsonCode,
@@ -733,7 +730,7 @@ public sealed partial class GalleryApp
                                     },
                                     DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                                     {
-                                        _xCodeHighlighterDemo = Track(new XCodeHighlighter(_scheduler)
+                                        XCodeHighlighterDemo = Track(new XCodeHighlighter(_scheduler)
                                         {
                                             Language = "csharp",
                                             Code = SampleCSharpCode,
@@ -742,11 +739,11 @@ public sealed partial class GalleryApp
                                             OnCopy = payload =>
                                             {
                                                 _clipboard.SetText(payload);
-                                                _messageApi?.Success($"Copied {_xCodeHighlighterDemo?.Language} snippet");
+                                                _messageApi?.Success($"Copied {XCodeHighlighterDemo?.Language} snippet");
                                                 ThemeChanged?.Invoke();
                                             }
                                         });
-                                        _xCodeHighlighterDemo.Mount(ctx.Arena, parent, before);
+                                        XCodeHighlighterDemo.Mount(ctx.Arena, parent, before);
                                     }
                                 })
                             ]
@@ -774,16 +771,16 @@ public sealed partial class GalleryApp
                                             ],
                                             OnChange = key =>
                                             {
-                                                if (_xMermaidDemo is null) return;
+                                                if (XMermaidDemo is null) return;
                                                 using (_scheduler.EnterScope())
                                                 {
-                                                    _xMermaidDemo.HeaderTitle = key switch
+                                                    XMermaidDemo.HeaderTitle = key switch
                                                     {
                                                         "lr" => "Chat Pipeline (LR)",
                                                         "seq" => "SSE Sequence",
                                                         _ => "Agent Flow (TD)"
                                                     };
-                                                    _xMermaidDemo.Content = key switch
+                                                    XMermaidDemo.Content = key switch
                                                     {
                                                         "lr" => SampleFlowchartLr,
                                                         "seq" => SampleSequenceDsl,
@@ -798,7 +795,7 @@ public sealed partial class GalleryApp
                                     },
                                     DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                                     {
-                                        _xMermaidDemo = Track(new XMermaid(_scheduler)
+                                        XMermaidDemo = Track(new XMermaid(_scheduler)
                                         {
                                             HeaderTitle = "Agent Flow (TD)",
                                             Content = SampleFlowchartTd,
@@ -813,7 +810,7 @@ public sealed partial class GalleryApp
                                                 ThemeChanged?.Invoke();
                                             }
                                         });
-                                        _xMermaidDemo.Mount(ctx.Arena, parent, before);
+                                        XMermaidDemo.Mount(ctx.Arena, parent, before);
                                     }
                                 })
                             ]
@@ -825,11 +822,11 @@ public sealed partial class GalleryApp
                 {
                     Direction = AntSpaceDirection.Vertical,
                     Size = AntSpaceSize.Middle,
-                    Children = [_xNotificationDemo, workspaceRow, row2, row3]
+                    Children = [XNotificationDemo, workspaceRow, row2, row3]
                 });
                 pageStack.Mount(pctx.Arena, pparent, pbefore);
             }
         });
-        _xProviderDemo.Mount(_arena, host);
+        XProviderDemo.Mount(_arena, host);
     }
 }

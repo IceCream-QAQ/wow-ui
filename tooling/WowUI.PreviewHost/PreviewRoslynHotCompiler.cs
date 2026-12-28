@@ -1132,7 +1132,7 @@ internal static class PreviewRoslynHotCompiler
                     var top = slash > 0 ? seg[..slash] : seg;
                     if (!string.IsNullOrWhiteSpace(top) && !top.Contains('*', StringComparison.Ordinal))
                     {
-                        (set ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(top);
+                        (set ??= [with(StringComparer.OrdinalIgnoreCase)]).Add(top);
                     }
                 }
             }
@@ -1319,7 +1319,7 @@ internal static class PreviewRoslynHotCompiler
         else
         {
             // Project has never been built to bin/ yet: resolve ProjectReferences from sibling bin/ directories
-            ResolveUnbuiltProjectReferences(project.ProjectPath, project.TargetFramework, merged, ref hc, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            ResolveUnbuiltProjectReferences(project.ProjectPath, project.TargetFramework, merged, ref hc, [with(StringComparer.OrdinalIgnoreCase)]);
         }
 
         // Also resolve external NuGet dependencies from .deps.json if present (e.g. Microsoft.Extensions.Hosting, etc.)

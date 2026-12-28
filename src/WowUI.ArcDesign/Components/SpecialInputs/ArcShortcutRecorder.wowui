@@ -16,7 +16,7 @@
   Action<bool>? OnRecordingChange = null
 ) {
   return (
-    <div ref={_boxNode}
+    <div ref={BoxNode}
          class="arc-shortcut-recorder"
          class:arc-shortcut-sm={Size == ArcControlSize.Small}
          class:arc-shortcut-lg={Size == ArcControlSize.Large}

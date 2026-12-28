@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.DevTools.Protocol;
@@ -79,7 +78,8 @@ public enum DevToolsDockPosition : byte
 /// 4-edge inline <c>BoxModel</c>, 2D HSV + Design Token color picker, zero-reflection <c>.wowui</c> component <c>@param</c>
 /// editing, virtualized Hybrid/Components/Nodes tree, Live Change Ledger, and runtime popup/animation freeze controls.
 /// </summary>
-public sealed partial class InAppDevToolsPanel : WowComponent
+/// <remarks>Creates an unmounted native DevTools panel bound to <paramref name="agent"/>.</remarks>
+public sealed partial class InAppDevToolsPanel(DevToolsAgent agent, Func<NodeId> inspectedRootProvider) : WowComponent
 {
     /// <summary>Component CSS scope key isolating DevTools panel styles from the inspected application.</summary>
     public static readonly ComponentStyleKey StyleKey = ComponentStyleKey.Register("WowUI.InAppDevToolsPanel");
@@ -202,25 +202,21 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         public uint TargetNodeId;
     }
 
-    private readonly DevToolsAgent _agent;
-    private readonly Func<NodeId> _inspectedRootProvider;
-    private readonly List<NodeId> _elementRowNodes = new(64);
-    private readonly List<uint> _elementRowTargetIds = new(64);
-    private readonly List<FlatTreeEntry> _flatTreeEntries = new(128);
-    private readonly List<PooledTreeRow> _treeRowPool = new(64);
-    private readonly List<PooledBreadcrumbSlot> _breadcrumbPool = new(10);
+    private readonly DevToolsAgent _agent = agent ?? throw new ArgumentNullException(nameof(agent));
+    private readonly Func<NodeId> _inspectedRootProvider = inspectedRootProvider ?? throw new ArgumentNullException(nameof(inspectedRootProvider));
+    private readonly List<NodeId> _elementRowNodes = [with(64)];
+    private readonly List<uint> _elementRowTargetIds = [with(64)];
+    private readonly List<FlatTreeEntry> _flatTreeEntries = [with(128)];
+    private readonly List<PooledTreeRow> _treeRowPool = [with(64)];
+    private readonly List<PooledBreadcrumbSlot> _breadcrumbPool = [with(10)];
     private readonly HashSet<uint> _collapsedNodeIds = [];
     private readonly HashSet<NodeId> _scrubLabelNodes = [];
-    private readonly List<NodeId> _trackedVectorNodes = new(16);
+    private readonly List<NodeId> _trackedVectorNodes = [with(16)];
     private readonly NodeId[] _tabButtons = new NodeId[5];
     private readonly NodeId[] _elementsSubTabButtons = new NodeId[4];
     private readonly NodeId[] _treeModeButtons = new NodeId[3];
-
-    private IClipboard _clipboard = new InMemoryClipboard();
-    private RenderFramePipeline? _panelPipeline;
     private NodeArena? _arena;
     private ResolvedStyleSheet? _panelSheet;
-    private NodeId _splitterNode = NodeId.None;
     private NodeId _mainShell = NodeId.None;
     private NodeId _bodyContainer = NodeId.None;
     private NodeId _statusBarText = NodeId.None;
@@ -253,39 +249,18 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     private NodeId _contentPaneHost = NodeId.None;
 
     // Header buttons
-    private NodeId _pickerButton = NodeId.None;
-    private NodeId _undoButton = NodeId.None;
-    private NodeId _redoButton = NodeId.None;
-    private NodeId _boundsButton = NodeId.None;
-    private NodeId _repaintButton = NodeId.None;
-    private NodeId _freezePopupsButton = NodeId.None;
-    private NodeId _clockSpeedButton = NodeId.None;
-    private NodeId _clockFreezeButton = NodeId.None;
-    private NodeId _clockStepButton = NodeId.None;
-    private NodeId _splitButton = NodeId.None;
-    private NodeId _dockButton = NodeId.None;
-    private NodeId _undockButton = NodeId.None;
     private NodeId _webButton = NodeId.None;
-    private NodeId _closeButton = NodeId.None;
 
     // Tab controls
     private NodeId _themeLightButton = NodeId.None;
     private NodeId _themeDarkButton = NodeId.None;
     private NodeId _themeCompactButton = NodeId.None;
-    private NodeId _opacityDownButton = NodeId.None;
-    private NodeId _opacityUpButton = NodeId.None;
-    private NodeId _resetStyleButton = NodeId.None;
-    private NodeId _copyCssButton = NodeId.None;
-    private NodeId _forceGcButton = NodeId.None;
-    private NodeId _takeMemorySnapshotButton = NodeId.None;
 
     // Native live inputs
     private DevToolsInlineInput? _searchInput;
     private DevToolsInlineInput? _cssPropInput;
     private DevToolsInlineInput? _cssValInput;
-    private NodeId _cssApplyButton = NodeId.None;
     private DevToolsInlineInput? _textContentInput;
-    private NodeId _textApplyButton = NodeId.None;
     private DevToolsInlineInput? _nameInput;
     private DevToolsInlineInput? _addClassInput;
     private DevToolsInlineInput? _attrNameInput;
@@ -297,7 +272,6 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     private string _cssValDraft = "#722ED1";
     private string _attrNameDraft = "data-state";
     private string _attrValDraft = "active";
-    private string _statusMessage = "Ready — F12 DevTools (Live preview as you type/hover, Esc revert, Enter/Blur commit)";
     private RuleEditTarget? _activeRuleEditTarget;
 
     // Resize drag state
@@ -306,9 +280,6 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     private float _dragStartSize;
 
     // Optional viewport-split root padding restoration state
-    private bool _splitViewport;
-    private bool _isUndockedWindow;
-    private bool _isRefreshPaused;
     private bool _hasAppliedSplitPadding;
     private NodeId _splitRootNode = NodeId.None;
     private StyleDeclaration? _savedRootInlineBeforeSplit;
@@ -319,86 +290,59 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     private bool _lastObservedPicker;
     private bool _isRefreshing;
     private bool _overlaySubscribed;
-    private DevToolsTab _activeTab = DevToolsTab.Elements;
-    private DevToolsElementsSubTab _activeElementsSubTab = DevToolsElementsSubTab.Properties;
-    private DevToolsTreeMode _treeMode = DevToolsTreeMode.Hybrid;
-    private DevToolsDockPosition _dockPosition = DevToolsDockPosition.Right;
     private float _panelSize = DefaultRightWidth;
-    private MemoryTelemetryDto? _baselineMemorySnapshot;
-
-    /// <summary>Creates an unmounted native DevTools panel bound to <paramref name="agent"/>.</summary>
-    public InAppDevToolsPanel(DevToolsAgent agent, Func<NodeId> inspectedRootProvider)
-    {
-        _agent = agent ?? throw new ArgumentNullException(nameof(agent));
-        _inspectedRootProvider = inspectedRootProvider ?? throw new ArgumentNullException(nameof(inspectedRootProvider));
-    }
 
     /// <summary>True while this panel is mounted inside a <see cref="NodeArena"/>.</summary>
     public bool IsOpen => !RootNode.IsNone && _arena is not null && _arena.IsAlive(RootNode);
 
     /// <summary>Currently active top-level tab inside the panel.</summary>
-    public DevToolsTab ActiveTab => _activeTab;
+    public DevToolsTab ActiveTab { get; private set; } = DevToolsTab.Elements;
 
     /// <summary>Currently active inspector sub-tab inside the Elements workspace.</summary>
-    public DevToolsElementsSubTab ActiveElementsSubTab => _activeElementsSubTab;
+    public DevToolsElementsSubTab ActiveElementsSubTab { get; private set; } = DevToolsElementsSubTab.Properties;
 
     /// <summary>Current hierarchy projection mode (<c>Hybrid</c>, <c>Components</c>, or <c>Nodes</c>) of the Elements tree.</summary>
-    public DevToolsTreeMode TreeMode
-    {
-        get => _treeMode;
-        set
+    public DevToolsTreeMode TreeMode { get; set
         {
-            if (_treeMode == value) return;
-            _treeMode = value;
+            if (field == value) return;
+            field = value;
             _savedTreeScrollY = 0f;
-            if (IsOpen && _activeTab == DevToolsTab.Elements)
+            if (IsOpen && ActiveTab == DevToolsTab.Elements)
             {
                 UpdateTreeModeButtonStates();
                 RebuildTreeRowsOnly();
             }
-        }
-    }
+        } } = DevToolsTreeMode.Hybrid;
 
     /// <summary>
     /// Optional render pipeline owning this panel's own window when undocked into an independent secondary window.
     /// Defaults to <see cref="DevToolsAgent.Pipeline"/> when docked in-app.
     /// </summary>
-    public RenderFramePipeline? PanelPipeline
-    {
-        get => _panelPipeline;
-        set => _panelPipeline = value;
-    }
+    public RenderFramePipeline? PanelPipeline { get; set; }
 
     /// <summary>
     /// True when this panel is mounted as the full-bleed root of an independent secondary DevTools window
     /// rather than docked along an edge of the inspected host window.
     /// </summary>
-    public bool IsUndockedWindow
-    {
-        get => _isUndockedWindow;
-        set
+    public bool IsUndockedWindow { get; set
         {
-            if (_isUndockedWindow == value) return;
-            _isUndockedWindow = value;
+            if (field == value) return;
+            field = value;
             if (IsOpen && _arena is not null)
             {
                 ApplyRootPositioning(_arena, RootNode);
                 SyncViewportSplitPadding();
                 ForceRebuildBody();
             }
-        }
-    }
+        } }
 
     /// <summary>
     /// Task-Manager-style live refresh pause (toggled while holding <c>Ctrl</c> or clicking the status bar pause chip).
     /// </summary>
-    public bool IsRefreshPaused
-    {
-        get => _isRefreshPaused;
-        set
+    public bool IsRefreshPaused { get; set
         {
-            if (_isRefreshPaused == value) return;
-            _isRefreshPaused = value;
+            if (field == value) return;
+            field = value;
             UpdatePauseIndicator();
             if (!value && IsOpen)
             {
@@ -408,18 +352,13 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             {
                 RequestPanelFrame();
             }
-        }
-    }
+        } }
 
     /// <summary>Pinned baseline memory snapshot used for live leak/growth diffing in the Memory tab.</summary>
-    public MemoryTelemetryDto? BaselineMemorySnapshot => _baselineMemorySnapshot;
+    public MemoryTelemetryDto? BaselineMemorySnapshot { get; private set; }
 
     /// <summary>Clipboard integration used by Copy CSS, Change Ledger export, and input Copy/Cut/Paste shortcuts.</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard;
-        set => _clipboard = value ?? new InMemoryClipboard();
-    }
+    public IClipboard Clipboard { get; set => field = value ?? new InMemoryClipboard(); } = new InMemoryClipboard();
 
     /// <summary>Optional loopback HTTP URL of an active <see cref="DevToolsRemoteServer"/> shown in the header.</summary>
     public string? RemoteEndpointUrl { get; set; }
@@ -437,13 +376,10 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     public Func<string, int, bool>? OpenSourceHandler { get; set; }
 
     /// <summary>Dock edge (<see cref="DevToolsDockPosition.Right"/> or <see cref="DevToolsDockPosition.Bottom"/>).</summary>
-    public DevToolsDockPosition DockPosition
-    {
-        get => _dockPosition;
-        set
+    public DevToolsDockPosition DockPosition { get; set
         {
-            if (_dockPosition == value) return;
-            _dockPosition = value;
+            if (field == value) return;
+            field = value;
             _panelSize = value == DevToolsDockPosition.Right ? DefaultRightWidth : DefaultBottomHeight;
             if (IsOpen && _arena is not null)
             {
@@ -451,33 +387,28 @@ public sealed partial class InAppDevToolsPanel : WowComponent
                 SyncViewportSplitPadding();
                 Refresh();
             }
-        }
-    }
+        } } = DevToolsDockPosition.Right;
 
     /// <summary>
     /// When <see langword="true"/>, reserves matching right/bottom padding on the inspected root so the application
     /// reflows alongside the docked DevTools panel instead of being overlapped.
     /// </summary>
-    public bool SplitViewport
-    {
-        get => _splitViewport;
-        set
+    public bool SplitViewport { get; set
         {
-            if (_splitViewport == value) return;
-            _splitViewport = value;
+            if (field == value) return;
+            field = value;
             if (IsOpen)
             {
                 SyncViewportSplitPadding();
                 UpdateHeaderToggleStates();
-                if (_arena is not null && !_splitButton.IsNone && _arena.IsAlive(_splitButton))
+                if (_arena is not null && !SplitToggleButtonNode.IsNone && _arena.IsAlive(SplitToggleButtonNode))
                 {
-                    StyleResolver.ResolveNode(_arena, _splitButton);
+                    StyleResolver.ResolveNode(_arena, SplitToggleButtonNode);
                 }
                 _agent.Pipeline.RequestFrame();
                 RequestPanelFrame();
             }
-        }
-    }
+        } }
 
     /// <summary>Width (for right dock) or height (for bottom dock) in logical pixels.</summary>
     public float PanelSize
@@ -485,7 +416,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         get => _panelSize;
         set
         {
-            var clamped = _dockPosition == DevToolsDockPosition.Right
+            var clamped = DockPosition == DevToolsDockPosition.Right
                 ? Math.Clamp(value, 260f, 980f)
                 : Math.Clamp(value, 220f, 680f);
             if (MathF.Abs(_panelSize - clamped) < 0.5f) return;
@@ -495,7 +426,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             {
                 ApplyRootPositioning(_arena, RootNode);
                 SyncViewportSplitPadding();
-                if (_activeTab == DevToolsTab.Elements && wasHorizontal != UseHorizontalElementsSplit)
+                if (ActiveTab == DevToolsTab.Elements && wasHorizontal != UseHorizontalElementsSplit)
                 {
                     ForceRebuildBody();
                 }
@@ -512,7 +443,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     public DevToolsFullSnapshotDto? LastSnapshot { get; private set; }
 
     /// <summary>Most recent feedback message displayed in the panel status bar.</summary>
-    public string LastStatusMessage => _statusMessage;
+    public string LastStatusMessage { get; private set; } = "Ready — F12 DevTools (Live preview as you type/hover, Esc revert, Enter/Blur commit)";
 
     /// <summary>Clickable tree row <see cref="NodeId"/>s currently rendered in the Elements tab.</summary>
     public IReadOnlyList<NodeId> ElementRowNodes => _elementRowNodes;
@@ -521,58 +452,58 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     public IReadOnlyList<uint> ElementRowTargetIds => _elementRowTargetIds;
 
     /// <summary>Node handle for the header Element Picker toggle button when mounted.</summary>
-    public NodeId PickerButtonNode => _pickerButton;
+    public NodeId PickerButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Undo button when mounted.</summary>
-    public NodeId UndoButtonNode => _undoButton;
+    public NodeId UndoButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Redo button when mounted.</summary>
-    public NodeId RedoButtonNode => _redoButton;
+    public NodeId RedoButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Dock position toggle button when mounted.</summary>
-    public NodeId DockToggleButtonNode => _dockButton;
+    public NodeId DockToggleButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Undock / Dock Window toggle button when mounted.</summary>
-    public NodeId UndockToggleButtonNode => _undockButton;
+    public NodeId UndockToggleButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Popup Freeze toggle button when mounted.</summary>
-    public NodeId PopupFreezeButtonNode => _freezePopupsButton;
+    public NodeId PopupFreezeButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Animation Clock speed button when mounted.</summary>
-    public NodeId ClockSpeedButtonNode => _clockSpeedButton;
+    public NodeId ClockSpeedButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Animation Clock freeze/pause button when mounted.</summary>
-    public NodeId ClockFreezeButtonNode => _clockFreezeButton;
+    public NodeId ClockFreezeButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Animation Clock single-frame step (<c>+16.7ms</c>) button when mounted.</summary>
-    public NodeId ClockStepButtonNode => _clockStepButton;
+    public NodeId ClockStepButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Split/Float viewport toggle button when mounted.</summary>
-    public NodeId SplitToggleButtonNode => _splitButton;
+    public NodeId SplitToggleButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header close (<c>×</c>) button when mounted.</summary>
-    public NodeId CloseButtonNode => _closeButton;
+    public NodeId CloseButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Layout Bounds toggle button when mounted.</summary>
-    public NodeId LayoutBoundsButtonNode => _boundsButton;
+    public NodeId LayoutBoundsButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the header Repaint Boundaries toggle button when mounted.</summary>
-    public NodeId RepaintBoundariesButtonNode => _repaintButton;
+    public NodeId RepaintBoundariesButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the drag-to-resize splitter strip when mounted.</summary>
-    public NodeId ResizeSplitterNode => _splitterNode;
+    public NodeId ResizeSplitterNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the Elements tab <c>-Op</c> button when mounted.</summary>
-    public NodeId OpacityDownButtonNode => _opacityDownButton;
+    public NodeId OpacityDownButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the Elements tab <c>+Op</c> button when mounted.</summary>
-    public NodeId OpacityUpButtonNode => _opacityUpButton;
+    public NodeId OpacityUpButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the Elements tab <c>Reset</c> inline style button when mounted.</summary>
-    public NodeId ResetStyleButtonNode => _resetStyleButton;
+    public NodeId ResetStyleButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the Copy CSS button when mounted.</summary>
-    public NodeId CopyCssButtonNode => _copyCssButton;
+    public NodeId CopyCssButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the Elements tree search filter <see cref="ElementTag.Input"/>.</summary>
     public NodeId SearchInputNode => _searchInput?.Node ?? NodeId.None;
@@ -584,22 +515,22 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     public NodeId CssValueInputNode => _cssValInput?.Node ?? NodeId.None;
 
     /// <summary>Node handle for the Apply CSS button.</summary>
-    public NodeId CssApplyButtonNode => _cssApplyButton;
+    public NodeId CssApplyButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the element text content <see cref="ElementTag.Input"/>.</summary>
     public NodeId TextContentInputNode => _textContentInput?.Node ?? NodeId.None;
 
     /// <summary>Node handle for the Set Text button.</summary>
-    public NodeId TextApplyButtonNode => _textApplyButton;
+    public NodeId TextApplyButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the Add Class <see cref="ElementTag.Input"/>.</summary>
     public NodeId AddClassInputNode => _addClassInput?.Node ?? NodeId.None;
 
     /// <summary>Node handle for the Memory tab <c>Force GC</c> button when the Memory tab is active.</summary>
-    public NodeId ForceGcButtonNode => _forceGcButton;
+    public NodeId ForceGcButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Node handle for the Memory tab <c>Snapshot</c> button when the Memory tab is active.</summary>
-    public NodeId TakeMemorySnapshotButtonNode => _takeMemorySnapshotButton;
+    public NodeId TakeMemorySnapshotButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Invoked when the user clicks the panel's <c>×</c> close button.</summary>
     public Action? OnCloseRequested { get; set; }
@@ -630,12 +561,12 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     /// <summary>Switches to <paramref name="tab"/> and immediately refreshes its rendered native UI.</summary>
     public void SelectTab(DevToolsTab tab)
     {
-        var changed = _activeTab != tab;
+        var changed = ActiveTab != tab;
         if (changed)
         {
             BlurAllPanelInputs();
             _agent.CancelActivePreview();
-            _activeTab = tab;
+            ActiveTab = tab;
             OnTabChanged?.Invoke(tab);
         }
 
@@ -653,16 +584,16 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     /// <summary>Switches the active Elements inspector sub-tab (<c>Properties</c> / <c>Layout</c> / <c>Styles</c> / <c>Content</c>) without destroying retained inputs.</summary>
     public void SelectElementsSubTab(DevToolsElementsSubTab subTab)
     {
-        if (_activeElementsSubTab != subTab)
+        if (ActiveElementsSubTab != subTab)
         {
             BlurAllPanelInputs();
             _agent.CancelActivePreview();
-            _activeElementsSubTab = subTab;
+            ActiveElementsSubTab = subTab;
             _savedInspectorScrollY = 0f;
             CloseDropdownPopup();
             _colorPickerPopup?.Close();
         }
-        if (IsOpen && _activeTab == DevToolsTab.Elements && _arena is not null)
+        if (IsOpen && ActiveTab == DevToolsTab.Elements && _arena is not null)
         {
             if (_hasRetainedElementsWorkspace)
             {
@@ -683,9 +614,9 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     public CursorKind? ResolveCursorForNode(NodeId hitNode)
     {
         if (!IsOpen || _arena is null || hitNode.IsNone || !_arena.IsAlive(hitNode)) return null;
-        if (!_splitterNode.IsNone && hitNode == _splitterNode && !_isUndockedWindow)
+        if (!ResizeSplitterNode.IsNone && hitNode == ResizeSplitterNode && !IsUndockedWindow)
         {
-            return _dockPosition == DevToolsDockPosition.Right ? CursorKind.ResizeEW : CursorKind.ResizeNS;
+            return DockPosition == DevToolsDockPosition.Right ? CursorKind.ResizeEW : CursorKind.ResizeNS;
         }
         if (_scrubLabelNodes.Contains(hitNode)) return CursorKind.ResizeEW;
         if (_arena.GetTag(hitNode) == ElementTag.Input) return CursorKind.Text;
@@ -728,9 +659,9 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         var ctrl = (modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         var shift = (modifiers & KeyModifiers.Shift) != 0;
 
-        if (ctrl && !shift && key == VirtualKey.F && _activeTab == DevToolsTab.Elements)
+        if (ctrl && !shift && key == VirtualKey.F && ActiveTab == DevToolsTab.Elements)
         {
-            if (_activeElementsSubTab == DevToolsElementsSubTab.Properties && _propFilterInput is not null && !(_searchInput?.IsFocused ?? false))
+            if (ActiveElementsSubTab == DevToolsElementsSubTab.Properties && _propFilterInput is not null && !(_searchInput?.IsFocused ?? false))
             {
                 _propFilterInput.FocusProgrammatically(selectAll: true);
             }
@@ -763,7 +694,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             return true;
         }
 
-        if (!ctrl && modifiers == KeyModifiers.None && _activeTab == DevToolsTab.Elements)
+        if (!ctrl && modifiers == KeyModifiers.None && ActiveTab == DevToolsTab.Elements)
         {
             var sel = _agent.Overlay.SelectedNode;
             if (key == VirtualKey.H && !sel.IsNone && _agent.Arena.IsAlive(sel))
@@ -881,7 +812,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         {
             return;
         }
-        if (_isRefreshPaused && !ignorePause)
+        if (IsRefreshPaused && !ignorePause)
         {
             return;
         }
@@ -927,9 +858,9 @@ public sealed partial class InAppDevToolsPanel : WowComponent
 
     private void RequestPanelFrame()
     {
-        if (_panelPipeline is not null && !ReferenceEquals(_panelPipeline, _agent.Pipeline))
+        if (PanelPipeline is not null && !ReferenceEquals(PanelPipeline, _agent.Pipeline))
         {
-            _panelPipeline.RequestFrame();
+            PanelPipeline.RequestFrame();
         }
         _agent.Pipeline.RequestFrame();
     }
@@ -945,40 +876,40 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         var root = CreateScopedNode(arena, ElementTag.Overlay, "InAppDevToolsPanel", ClassPanel);
         arena.SetBoundaries(root, NodeBoundaryFlags.RepaintBoundary | NodeBoundaryFlags.RelayoutBoundary);
 
-        _splitterNode = CreateScopedNode(arena, ElementTag.Div, "DevToolsSplitter", ClassSplitter);
-        ref var splitExt = ref LayoutStyleTable.Edit(arena, _splitterNode);
+        ResizeSplitterNode = CreateScopedNode(arena, ElementTag.Div, "DevToolsSplitter", ClassSplitter);
+        ref var splitExt = ref LayoutStyleTable.Edit(arena, ResizeSplitterNode);
         splitExt.HasFlexShrink = true;
         splitExt.FlexShrink = 0f;
-        arena.AddEventListener(_splitterNode, EventKind.PointerDown, evt =>
+        arena.AddEventListener(ResizeSplitterNode, EventKind.PointerDown, evt =>
         {
-            if (_isUndockedWindow) return;
+            if (IsUndockedWindow) return;
             _isDraggingSplitter = true;
-            _dragStartPointer = _dockPosition == DevToolsDockPosition.Right ? evt.PointerX : evt.PointerY;
+            _dragStartPointer = DockPosition == DevToolsDockPosition.Right ? evt.PointerX : evt.PointerY;
             _dragStartSize = _panelSize;
-            arena.ToggleClass(_splitterNode, ClassSplitterActive, true);
-            StyleResolver.ResolveNode(arena, _splitterNode);
+            arena.ToggleClass(ResizeSplitterNode, ClassSplitterActive, true);
+            StyleResolver.ResolveNode(arena, ResizeSplitterNode);
             evt.StopPropagation();
         });
-        arena.AddEventListener(_splitterNode, EventKind.PointerMove, evt =>
+        arena.AddEventListener(ResizeSplitterNode, EventKind.PointerMove, evt =>
         {
             if (!_isDraggingSplitter) return;
-            var curPos = _dockPosition == DevToolsDockPosition.Right ? evt.PointerX : evt.PointerY;
+            var curPos = DockPosition == DevToolsDockPosition.Right ? evt.PointerX : evt.PointerY;
             var delta = _dragStartPointer - curPos;
             PanelSize = _dragStartSize + delta;
             evt.StopPropagation();
         });
-        arena.AddEventListener(_splitterNode, EventKind.PointerUp, evt =>
+        arena.AddEventListener(ResizeSplitterNode, EventKind.PointerUp, evt =>
         {
             if (!_isDraggingSplitter) return;
             _isDraggingSplitter = false;
-            if (arena.IsAlive(_splitterNode))
+            if (arena.IsAlive(ResizeSplitterNode))
             {
-                arena.ToggleClass(_splitterNode, ClassSplitterActive, false);
-                StyleResolver.ResolveNode(arena, _splitterNode);
+                arena.ToggleClass(ResizeSplitterNode, ClassSplitterActive, false);
+                StyleResolver.ResolveNode(arena, ResizeSplitterNode);
             }
             evt.StopPropagation();
         });
-        arena.AppendChild(root, _splitterNode);
+        arena.AppendChild(root, ResizeSplitterNode);
 
         _mainShell = CreateScopedNode(arena, ElementTag.Div, "DevToolsMainShell", ClassMainShell);
         arena.AppendChild(root, _mainShell);
@@ -989,55 +920,55 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         var header = CreateScopedNode(arena, ElementTag.Div, "DevToolsHeader", ClassHeader);
         arena.AppendChild(_mainShell, header);
 
-        _pickerButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsPickBtn", ClassToolBtn);
-        arena.SetText(_pickerButton, "Pick");
-        arena.BindEvent(_pickerButton, EventKind.Click, () =>
+        PickerButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsPickBtn", ClassToolBtn);
+        arena.SetText(PickerButtonNode, "Pick");
+        arena.BindEvent(PickerButtonNode, EventKind.Click, () =>
         {
             ExecuteAndReport(new DevToolsCommandDto("setPickerMode", PickerMode: !_agent.Overlay.IsPickerActive));
         });
-        arena.AppendChild(header, _pickerButton);
+        arena.AppendChild(header, PickerButtonNode);
 
         var title = CreateScopedNode(arena, ElementTag.Text, "DevToolsTitle", ClassTitle);
         arena.SetText(title, "WowUI F12");
         arena.AppendChild(header, title);
 
-        _undoButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsUndoBtn", ClassToolBtn);
-        arena.SetText(_undoButton, "↶");
-        arena.BindEvent(_undoButton, EventKind.Click, () => ExecuteAndReport(new DevToolsCommandDto("undo")));
-        arena.AppendChild(header, _undoButton);
+        UndoButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsUndoBtn", ClassToolBtn);
+        arena.SetText(UndoButtonNode, "↶");
+        arena.BindEvent(UndoButtonNode, EventKind.Click, () => ExecuteAndReport(new DevToolsCommandDto("undo")));
+        arena.AppendChild(header, UndoButtonNode);
 
-        _redoButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsRedoBtn", ClassToolBtn);
-        arena.SetText(_redoButton, "↷");
-        arena.BindEvent(_redoButton, EventKind.Click, () => ExecuteAndReport(new DevToolsCommandDto("redo")));
-        arena.AppendChild(header, _redoButton);
+        RedoButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsRedoBtn", ClassToolBtn);
+        arena.SetText(RedoButtonNode, "↷");
+        arena.BindEvent(RedoButtonNode, EventKind.Click, () => ExecuteAndReport(new DevToolsCommandDto("redo")));
+        arena.AppendChild(header, RedoButtonNode);
 
-        _boundsButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsBoundsBtn", ClassToolBtn);
-        arena.SetText(_boundsButton, "Bounds");
-        arena.BindEvent(_boundsButton, EventKind.Click, () =>
+        LayoutBoundsButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsBoundsBtn", ClassToolBtn);
+        arena.SetText(LayoutBoundsButtonNode, "Bounds");
+        arena.BindEvent(LayoutBoundsButtonNode, EventKind.Click, () =>
         {
             ExecuteAndReport(new DevToolsCommandDto("setOverlayFlags", ShowLayoutBounds: !_agent.Overlay.ShowLayoutBounds));
         });
-        arena.AppendChild(header, _boundsButton);
+        arena.AppendChild(header, LayoutBoundsButtonNode);
 
-        _repaintButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsRepaintBtn", ClassToolBtn);
-        arena.SetText(_repaintButton, "RB");
-        arena.BindEvent(_repaintButton, EventKind.Click, () =>
+        RepaintBoundariesButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsRepaintBtn", ClassToolBtn);
+        arena.SetText(RepaintBoundariesButtonNode, "RB");
+        arena.BindEvent(RepaintBoundariesButtonNode, EventKind.Click, () =>
         {
             ExecuteAndReport(new DevToolsCommandDto("setOverlayFlags", ShowRepaintBoundaries: !_agent.Overlay.ShowRepaintBoundaries));
         });
-        arena.AppendChild(header, _repaintButton);
+        arena.AppendChild(header, RepaintBoundariesButtonNode);
 
-        _freezePopupsButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsFreezePopupsBtn", ClassToolBtn);
-        arena.SetText(_freezePopupsButton, "Pop");
-        arena.BindEvent(_freezePopupsButton, EventKind.Click, () =>
+        PopupFreezeButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsFreezePopupsBtn", ClassToolBtn);
+        arena.SetText(PopupFreezeButtonNode, "Pop");
+        arena.BindEvent(PopupFreezeButtonNode, EventKind.Click, () =>
         {
             ExecuteAndReport(new DevToolsCommandDto("setPopupFreeze", Enabled: !_agent.IsPopupFreezeEnabled));
         });
-        arena.AppendChild(header, _freezePopupsButton);
+        arena.AppendChild(header, PopupFreezeButtonNode);
 
-        _clockSpeedButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsClockSpeedBtn", ClassToolBtn);
-        arena.SetText(_clockSpeedButton, "1x");
-        arena.BindEvent(_clockSpeedButton, EventKind.Click, () =>
+        ClockSpeedButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsClockSpeedBtn", ClassToolBtn);
+        arena.SetText(ClockSpeedButtonNode, "1x");
+        arena.BindEvent(ClockSpeedButtonNode, EventKind.Click, () =>
         {
             var cur = _agent.ClockTimeScale;
             var next = 1.0;
@@ -1051,46 +982,46 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             }
             ExecuteAndReport(new DevToolsCommandDto("setAnimationClock", TimeScale: next));
         });
-        arena.AppendChild(header, _clockSpeedButton);
+        arena.AppendChild(header, ClockSpeedButtonNode);
 
-        _clockFreezeButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsClockFreezeBtn", ClassToolBtn);
-        arena.SetText(_clockFreezeButton, "||");
-        arena.BindEvent(_clockFreezeButton, EventKind.Click, () =>
+        ClockFreezeButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsClockFreezeBtn", ClassToolBtn);
+        arena.SetText(ClockFreezeButtonNode, "||");
+        arena.BindEvent(ClockFreezeButtonNode, EventKind.Click, () =>
         {
             ExecuteAndReport(new DevToolsCommandDto("setAnimationClock", Enabled: !_agent.IsClockFrozen));
         });
-        arena.AppendChild(header, _clockFreezeButton);
+        arena.AppendChild(header, ClockFreezeButtonNode);
 
-        _clockStepButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsClockStepBtn", ClassToolBtn);
-        SetDisplayVisible(arena, _clockStepButton, false);
-        arena.SetText(_clockStepButton, "+16ms");
-        arena.BindEvent(_clockStepButton, EventKind.Click, () =>
+        ClockStepButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsClockStepBtn", ClassToolBtn);
+        SetDisplayVisible(arena, ClockStepButtonNode, false);
+        arena.SetText(ClockStepButtonNode, "+16ms");
+        arena.BindEvent(ClockStepButtonNode, EventKind.Click, () =>
         {
             ExecuteAndReport(new DevToolsCommandDto("stepAnimationClock", StepMs: 16.6667));
         });
-        arena.AppendChild(header, _clockStepButton);
+        arena.AppendChild(header, ClockStepButtonNode);
 
-        _splitButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsSplitBtn", ClassToolBtn);
-        arena.SetText(_splitButton, _splitViewport ? "Split" : "Float");
-        arena.BindEvent(_splitButton, EventKind.Click, () => SplitViewport = !SplitViewport);
-        arena.AppendChild(header, _splitButton);
+        SplitToggleButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsSplitBtn", ClassToolBtn);
+        arena.SetText(SplitToggleButtonNode, SplitViewport ? "Split" : "Float");
+        arena.BindEvent(SplitToggleButtonNode, EventKind.Click, () => SplitViewport = !SplitViewport);
+        arena.AppendChild(header, SplitToggleButtonNode);
 
-        _dockButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsDockBtn", ClassToolBtn);
-        arena.SetText(_dockButton, _dockPosition == DevToolsDockPosition.Right ? "Dock:B" : "Dock:R");
-        arena.BindEvent(_dockButton, EventKind.Click, () =>
+        DockToggleButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsDockBtn", ClassToolBtn);
+        arena.SetText(DockToggleButtonNode, DockPosition == DevToolsDockPosition.Right ? "Dock:B" : "Dock:R");
+        arena.BindEvent(DockToggleButtonNode, EventKind.Click, () =>
         {
-            DockPosition = _dockPosition == DevToolsDockPosition.Right
+            DockPosition = DockPosition == DevToolsDockPosition.Right
                 ? DevToolsDockPosition.Bottom
                 : DevToolsDockPosition.Right;
         });
-        arena.AppendChild(header, _dockButton);
+        arena.AppendChild(header, DockToggleButtonNode);
 
         if (OnUndockToggleRequested is not null)
         {
-            _undockButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsUndockBtn", ClassToolBtn);
-            arena.SetText(_undockButton, _isUndockedWindow ? "DockIn" : "Win↗");
-            arena.BindEvent(_undockButton, EventKind.Click, () => OnUndockToggleRequested?.Invoke());
-            arena.AppendChild(header, _undockButton);
+            UndockToggleButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsUndockBtn", ClassToolBtn);
+            arena.SetText(UndockToggleButtonNode, IsUndockedWindow ? "DockIn" : "Win↗");
+            arena.BindEvent(UndockToggleButtonNode, EventKind.Click, () => OnUndockToggleRequested?.Invoke());
+            arena.AppendChild(header, UndockToggleButtonNode);
         }
 
         if (!string.IsNullOrWhiteSpace(RemoteEndpointUrl) || OnOpenRemoteRequested is not null)
@@ -1106,16 +1037,16 @@ public sealed partial class InAppDevToolsPanel : WowComponent
                 }
                 else if (!string.IsNullOrWhiteSpace(RemoteEndpointUrl))
                 {
-                    _clipboard.SetText(RemoteEndpointUrl);
+                    Clipboard.SetText(RemoteEndpointUrl);
                     SetStatus($"Copied remote F12 URL: {RemoteEndpointUrl}");
                 }
             });
             arena.AppendChild(header, _webButton);
         }
 
-        _closeButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsCloseBtn", ClassCloseBtn);
-        arena.SetText(_closeButton, "×");
-        arena.BindEvent(_closeButton, EventKind.Click, () =>
+        CloseButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsCloseBtn", ClassCloseBtn);
+        arena.SetText(CloseButtonNode, "×");
+        arena.BindEvent(CloseButtonNode, EventKind.Click, () =>
         {
             _agent.CancelActivePreview();
             _agent.Overlay.IsPickerActive = false;
@@ -1129,7 +1060,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
                 Unmount(_arena);
             }
         });
-        arena.AppendChild(header, _closeButton);
+        arena.AppendChild(header, CloseButtonNode);
 
         // 5 interactive top-level tabs
         var tabBar = CreateScopedNode(arena, ElementTag.Div, "DevToolsTabBar", ClassTabBar);
@@ -1153,13 +1084,13 @@ public sealed partial class InAppDevToolsPanel : WowComponent
 
         _statusBarText = CreateScopedNode(arena, ElementTag.Text, "DevToolsStatusText", ClassMutedText);
         StyleResolver.SetInlineStyle(arena, _statusBarText, new StyleDeclaration { FlexGrow = 1f });
-        arena.SetText(_statusBarText, _statusMessage);
+        arena.SetText(_statusBarText, LastStatusMessage);
         arena.AppendChild(statusBar, _statusBarText);
 
         _pauseBadgeButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsRefreshPauseBtn", ClassMiniBtn);
         StyleResolver.SetInlineStyle(arena, _pauseBadgeButton, new StyleDeclaration { Height = 15f, FontSize = 9f, Padding = new EdgeInsets(0f, 4f, 0f, 4f) });
         arena.SetText(_pauseBadgeButton, "Live");
-        arena.BindEvent(_pauseBadgeButton, EventKind.Click, () => IsRefreshPaused = !_isRefreshPaused);
+        arena.BindEvent(_pauseBadgeButton, EventKind.Click, () => IsRefreshPaused = !IsRefreshPaused);
         arena.AppendChild(statusBar, _pauseBadgeButton);
 
         return root;
@@ -1210,25 +1141,25 @@ public sealed partial class InAppDevToolsPanel : WowComponent
 
         ClearTransientControlHandles();
         _hasRetainedElementsWorkspace = false;
-        _splitterNode = NodeId.None;
+        ResizeSplitterNode = NodeId.None;
         _mainShell = NodeId.None;
         _bodyContainer = NodeId.None;
         _statusBarText = NodeId.None;
         _pauseBadgeButton = NodeId.None;
-        _pickerButton = NodeId.None;
-        _undoButton = NodeId.None;
-        _redoButton = NodeId.None;
-        _boundsButton = NodeId.None;
-        _repaintButton = NodeId.None;
-        _freezePopupsButton = NodeId.None;
-        _clockSpeedButton = NodeId.None;
-        _clockFreezeButton = NodeId.None;
-        _clockStepButton = NodeId.None;
-        _splitButton = NodeId.None;
-        _dockButton = NodeId.None;
-        _undockButton = NodeId.None;
+        PickerButtonNode = NodeId.None;
+        UndoButtonNode = NodeId.None;
+        RedoButtonNode = NodeId.None;
+        LayoutBoundsButtonNode = NodeId.None;
+        RepaintBoundariesButtonNode = NodeId.None;
+        PopupFreezeButtonNode = NodeId.None;
+        ClockSpeedButtonNode = NodeId.None;
+        ClockFreezeButtonNode = NodeId.None;
+        ClockStepButtonNode = NodeId.None;
+        SplitToggleButtonNode = NodeId.None;
+        DockToggleButtonNode = NodeId.None;
+        UndockToggleButtonNode = NodeId.None;
         _webButton = NodeId.None;
-        _closeButton = NodeId.None;
+        CloseButtonNode = NodeId.None;
         _collapsedNodeIds.Clear();
         _activeRuleEditTarget = null;
         Array.Clear(_tabButtons);
@@ -1296,14 +1227,14 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         _themeLightButton = NodeId.None;
         _themeDarkButton = NodeId.None;
         _themeCompactButton = NodeId.None;
-        _opacityDownButton = NodeId.None;
-        _opacityUpButton = NodeId.None;
-        _resetStyleButton = NodeId.None;
-        _copyCssButton = NodeId.None;
-        _forceGcButton = NodeId.None;
-        _takeMemorySnapshotButton = NodeId.None;
-        _cssApplyButton = NodeId.None;
-        _textApplyButton = NodeId.None;
+        OpacityDownButtonNode = NodeId.None;
+        OpacityUpButtonNode = NodeId.None;
+        ResetStyleButtonNode = NodeId.None;
+        CopyCssButtonNode = NodeId.None;
+        ForceGcButtonNode = NodeId.None;
+        TakeMemorySnapshotButtonNode = NodeId.None;
+        CssApplyButtonNode = NodeId.None;
+        TextApplyButtonNode = NodeId.None;
         _searchInput = null;
         _cssPropInput = null;
         _cssValInput = null;
@@ -1361,7 +1292,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
 
     private void SetStatus(string message)
     {
-        _statusMessage = message;
+        LastStatusMessage = message;
         UpdateStatusBarText();
     }
 
@@ -1369,15 +1300,15 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     {
         if (_arena is not null && !_statusBarText.IsNone && _arena.IsAlive(_statusBarText))
         {
-            _arena.SetText(_statusBarText, Truncate(_statusMessage, _isUndockedWindow ? 120 : 72));
+            _arena.SetText(_statusBarText, Truncate(LastStatusMessage, IsUndockedWindow ? 120 : 72));
         }
     }
 
     private void UpdatePauseIndicator()
     {
         if (_arena is null || _pauseBadgeButton.IsNone || !_arena.IsAlive(_pauseBadgeButton)) return;
-        _arena.SetText(_pauseBadgeButton, _isRefreshPaused ? "Paused (Ctrl)" : "Live");
-        _arena.ToggleClass(_pauseBadgeButton, ClassActionBtnWarn, _isRefreshPaused);
+        _arena.SetText(_pauseBadgeButton, IsRefreshPaused ? "Paused (Ctrl)" : "Live");
+        _arena.ToggleClass(_pauseBadgeButton, ClassActionBtnWarn, IsRefreshPaused);
         StyleResolver.ResolveNode(_arena, _pauseBadgeButton);
     }
 
@@ -1390,7 +1321,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         }
         if (!string.IsNullOrWhiteSpace(res.Message))
         {
-            _statusMessage = (res.Success ? "[OK] " : "[ERR] ") + res.Message;
+            LastStatusMessage = (res.Success ? "[OK] " : "[ERR] ") + res.Message;
         }
         if (refreshAfter)
         {
@@ -1414,7 +1345,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             return true;
         }
 
-        _clipboard.SetText(line > 0 ? $"{filePath}:{line}" : filePath);
+        Clipboard.SetText(line > 0 ? $"{filePath}:{line}" : filePath);
         try
         {
             if (File.Exists(filePath))
@@ -1434,12 +1365,12 @@ public sealed partial class InAppDevToolsPanel : WowComponent
 
     private void SyncViewportSplitPadding()
     {
-        if (_arena is null || _isUndockedWindow || !ReferenceEquals(_arena, _agent.Arena))
+        if (_arena is null || IsUndockedWindow || !ReferenceEquals(_arena, _agent.Arena))
         {
             RestoreViewportSplitPadding();
             return;
         }
-        if (!_splitViewport)
+        if (!SplitViewport)
         {
             RestoreViewportSplitPadding();
             return;
@@ -1461,7 +1392,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
 
         var baseDecl = _savedRootInlineBeforeSplit?.Clone() ?? new StyleDeclaration();
         var curPad = baseDecl.Padding.HasValue ? baseDecl.Padding.Value : _agent.Arena.GetBoxModel(inspectedRoot).Padding;
-        if (_dockPosition == DevToolsDockPosition.Right)
+        if (DockPosition == DevToolsDockPosition.Right)
         {
             baseDecl.Padding = curPad with { Right = curPad.Right + _panelSize };
         }
@@ -1506,7 +1437,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             _colorPickerPopup?.Close(cancelPreview: false);
         }
 
-        if (selChanged && _activeTab == DevToolsTab.Elements)
+        if (selChanged && ActiveTab == DevToolsTab.Elements)
         {
             Refresh(ignorePause: true);
             return;
@@ -1519,11 +1450,11 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         UpdateHeaderToggleStates();
         if (_arena is not null && !RootNode.IsNone && _arena.IsAlive(RootNode))
         {
-            ResolveIfAlive(_arena, _pickerButton);
-            ResolveIfAlive(_arena, _boundsButton);
-            ResolveIfAlive(_arena, _repaintButton);
-            ResolveIfAlive(_arena, _undoButton);
-            ResolveIfAlive(_arena, _redoButton);
+            ResolveIfAlive(_arena, PickerButtonNode);
+            ResolveIfAlive(_arena, LayoutBoundsButtonNode);
+            ResolveIfAlive(_arena, RepaintBoundariesButtonNode);
+            ResolveIfAlive(_arena, UndoButtonNode);
+            ResolveIfAlive(_arena, RedoButtonNode);
         }
         RequestPanelFrame();
     }
@@ -1554,53 +1485,53 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     private void UpdateHeaderToggleStates()
     {
         if (_arena is null) return;
-        if (!_pickerButton.IsNone && _arena.IsAlive(_pickerButton))
+        if (!PickerButtonNode.IsNone && _arena.IsAlive(PickerButtonNode))
         {
-            _arena.ToggleClass(_pickerButton, ClassToolBtnCyan, _agent.Overlay.IsPickerActive);
+            _arena.ToggleClass(PickerButtonNode, ClassToolBtnCyan, _agent.Overlay.IsPickerActive);
             var layerCount = _agent.Overlay.HitLayerCount;
-            _arena.SetText(_pickerButton, _agent.Overlay.IsPickerActive && layerCount > 1
+            _arena.SetText(PickerButtonNode, _agent.Overlay.IsPickerActive && layerCount > 1
                 ? FormattableString.Invariant($"Pick {(_agent.Overlay.HitLayerIndex + 1)}/{layerCount}")
                 : "Pick");
         }
-        if (!_boundsButton.IsNone && _arena.IsAlive(_boundsButton))
-            _arena.ToggleClass(_boundsButton, ClassToolBtnActive, _agent.Overlay.ShowLayoutBounds);
-        if (!_repaintButton.IsNone && _arena.IsAlive(_repaintButton))
-            _arena.ToggleClass(_repaintButton, ClassToolBtnMagenta, _agent.Overlay.ShowRepaintBoundaries);
-        if (!_freezePopupsButton.IsNone && _arena.IsAlive(_freezePopupsButton))
-            _arena.ToggleClass(_freezePopupsButton, ClassToolBtnAmber, _agent.IsPopupFreezeEnabled);
-        if (!_clockSpeedButton.IsNone && _arena.IsAlive(_clockSpeedButton))
+        if (!LayoutBoundsButtonNode.IsNone && _arena.IsAlive(LayoutBoundsButtonNode))
+            _arena.ToggleClass(LayoutBoundsButtonNode, ClassToolBtnActive, _agent.Overlay.ShowLayoutBounds);
+        if (!RepaintBoundariesButtonNode.IsNone && _arena.IsAlive(RepaintBoundariesButtonNode))
+            _arena.ToggleClass(RepaintBoundariesButtonNode, ClassToolBtnMagenta, _agent.Overlay.ShowRepaintBoundaries);
+        if (!PopupFreezeButtonNode.IsNone && _arena.IsAlive(PopupFreezeButtonNode))
+            _arena.ToggleClass(PopupFreezeButtonNode, ClassToolBtnAmber, _agent.IsPopupFreezeEnabled);
+        if (!ClockSpeedButtonNode.IsNone && _arena.IsAlive(ClockSpeedButtonNode))
         {
             var scale = _agent.ClockTimeScale;
-            _arena.SetText(_clockSpeedButton, FormattableString.Invariant($"{scale:0.##}x"));
-            _arena.ToggleClass(_clockSpeedButton, ClassToolBtnAmber, Math.Abs(scale - 1.0) > 0.01);
+            _arena.SetText(ClockSpeedButtonNode, FormattableString.Invariant($"{scale:0.##}x"));
+            _arena.ToggleClass(ClockSpeedButtonNode, ClassToolBtnAmber, Math.Abs(scale - 1.0) > 0.01);
         }
-        if (!_clockFreezeButton.IsNone && _arena.IsAlive(_clockFreezeButton))
+        if (!ClockFreezeButtonNode.IsNone && _arena.IsAlive(ClockFreezeButtonNode))
         {
             var frozen = _agent.IsClockFrozen;
-            _arena.SetText(_clockFreezeButton, frozen ? "▶" : "||");
-            _arena.ToggleClass(_clockFreezeButton, ClassToolBtnAmber, frozen);
-            SetDisplayVisible(_arena, _clockStepButton, frozen);
+            _arena.SetText(ClockFreezeButtonNode, frozen ? "▶" : "||");
+            _arena.ToggleClass(ClockFreezeButtonNode, ClassToolBtnAmber, frozen);
+            SetDisplayVisible(_arena, ClockStepButtonNode, frozen);
         }
-        if (!_splitButton.IsNone && _arena.IsAlive(_splitButton))
+        if (!SplitToggleButtonNode.IsNone && _arena.IsAlive(SplitToggleButtonNode))
         {
-            SetDisplayVisible(_arena, _splitButton, !_isUndockedWindow);
-            _arena.ToggleClass(_splitButton, ClassToolBtnActive, _splitViewport);
-            _arena.SetText(_splitButton, _splitViewport ? "Split" : "Float");
+            SetDisplayVisible(_arena, SplitToggleButtonNode, !IsUndockedWindow);
+            _arena.ToggleClass(SplitToggleButtonNode, ClassToolBtnActive, SplitViewport);
+            _arena.SetText(SplitToggleButtonNode, SplitViewport ? "Split" : "Float");
         }
-        if (!_dockButton.IsNone && _arena.IsAlive(_dockButton))
+        if (!DockToggleButtonNode.IsNone && _arena.IsAlive(DockToggleButtonNode))
         {
-            SetDisplayVisible(_arena, _dockButton, !_isUndockedWindow);
-            _arena.SetText(_dockButton, _dockPosition == DevToolsDockPosition.Right ? "Dock:B" : "Dock:R");
+            SetDisplayVisible(_arena, DockToggleButtonNode, !IsUndockedWindow);
+            _arena.SetText(DockToggleButtonNode, DockPosition == DevToolsDockPosition.Right ? "Dock:B" : "Dock:R");
         }
-        if (!_undockButton.IsNone && _arena.IsAlive(_undockButton))
+        if (!UndockToggleButtonNode.IsNone && _arena.IsAlive(UndockToggleButtonNode))
         {
-            _arena.ToggleClass(_undockButton, ClassToolBtnCyan, _isUndockedWindow);
-            _arena.SetText(_undockButton, _isUndockedWindow ? "DockIn" : "Win↗");
+            _arena.ToggleClass(UndockToggleButtonNode, ClassToolBtnCyan, IsUndockedWindow);
+            _arena.SetText(UndockToggleButtonNode, IsUndockedWindow ? "DockIn" : "Win↗");
         }
-        if (!_undoButton.IsNone && _arena.IsAlive(_undoButton))
-            _arena.ToggleClass(_undoButton, ClassToolBtnActive, _agent.CanUndo);
-        if (!_redoButton.IsNone && _arena.IsAlive(_redoButton))
-            _arena.ToggleClass(_redoButton, ClassToolBtnActive, _agent.CanRedo);
+        if (!UndoButtonNode.IsNone && _arena.IsAlive(UndoButtonNode))
+            _arena.ToggleClass(UndoButtonNode, ClassToolBtnActive, _agent.CanUndo);
+        if (!RedoButtonNode.IsNone && _arena.IsAlive(RedoButtonNode))
+            _arena.ToggleClass(RedoButtonNode, ClassToolBtnActive, _agent.CanRedo);
     }
 
     private void UpdateTabButtonStates()
@@ -1611,7 +1542,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             var btn = _tabButtons[i];
             if (!btn.IsNone && _arena.IsAlive(btn))
             {
-                _arena.ToggleClass(btn, ClassTabBtnActive, i == (int)_activeTab);
+                _arena.ToggleClass(btn, ClassTabBtnActive, i == (int)ActiveTab);
             }
         }
     }
@@ -1621,7 +1552,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         if (_bodyContainer.IsNone || !arena.IsAlive(_bodyContainer)) return;
 
         var horizontal = UseHorizontalElementsSplit;
-        if (_activeTab == DevToolsTab.Elements)
+        if (ActiveTab == DevToolsTab.Elements)
         {
             if (!_hasRetainedElementsWorkspace
                 || _retainedHorizontalSplit != horizontal
@@ -1644,7 +1575,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         ClearChildren(arena, _bodyContainer);
         ClearTransientControlHandles();
 
-        switch (_activeTab)
+        switch (ActiveTab)
         {
             case DevToolsTab.Changes:
                 BuildChangesTab(arena, _bodyContainer, snapshot);
@@ -1673,7 +1604,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         }
     }
 
-    private bool UseHorizontalElementsSplit => _isUndockedWindow || _dockPosition == DevToolsDockPosition.Bottom || _panelSize >= 640f;
+    private bool UseHorizontalElementsSplit => IsUndockedWindow || DockPosition == DevToolsDockPosition.Bottom || _panelSize >= 640f;
 
     private ElementNodeDto? ResolveCurrentSelectedDto()
     {
@@ -1887,7 +1818,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         });
         arena.AppendChild(idRow, _selectedSourceButton);
 
-        _copyCssButton = AddMiniActionButton(arena, idRow, "DevToolsCopyCss", "Copy CSS", () =>
+        CopyCssButtonNode = AddMiniActionButton(arena, idRow, "DevToolsCopyCss", "Copy CSS", () =>
         {
             var selId = _agent.Overlay.SelectedNode.RawValue;
             if (selId == 0u)
@@ -1898,7 +1829,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             var res = _agent.ExecuteCommand(new DevToolsCommandDto("exportCss", NodeId: selId));
             if (res.Success && !string.IsNullOrWhiteSpace(res.ExportedCss))
             {
-                _clipboard.SetText(res.ExportedCss);
+                Clipboard.SetText(res.ExportedCss);
                 SetStatus("Copied live CSS diff to clipboard!");
             }
             else
@@ -1964,7 +1895,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             var b = _treeModeButtons[i];
             if (!b.IsNone && _arena.IsAlive(b))
             {
-                _arena.ToggleClass(b, ClassToolBtnActive, i == (int)_treeMode);
+                _arena.ToggleClass(b, ClassToolBtnActive, i == (int)TreeMode);
             }
         }
     }
@@ -1976,14 +1907,14 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             var btn = _elementsSubTabButtons[i];
             if (!btn.IsNone && arena.IsAlive(btn))
             {
-                arena.ToggleClass(btn, ClassSubTabBtnActive, i == (int)_activeElementsSubTab);
+                arena.ToggleClass(btn, ClassSubTabBtnActive, i == (int)ActiveElementsSubTab);
             }
         }
 
-        SetDisplayVisible(arena, _propertiesPaneHost, _activeElementsSubTab == DevToolsElementsSubTab.Properties);
-        SetDisplayVisible(arena, _computedPaneHost, _activeElementsSubTab == DevToolsElementsSubTab.Computed);
-        SetDisplayVisible(arena, _stylesPaneHost, _activeElementsSubTab == DevToolsElementsSubTab.Styles);
-        SetDisplayVisible(arena, _contentPaneHost, _activeElementsSubTab == DevToolsElementsSubTab.Content);
+        SetDisplayVisible(arena, _propertiesPaneHost, ActiveElementsSubTab == DevToolsElementsSubTab.Properties);
+        SetDisplayVisible(arena, _computedPaneHost, ActiveElementsSubTab == DevToolsElementsSubTab.Computed);
+        SetDisplayVisible(arena, _stylesPaneHost, ActiveElementsSubTab == DevToolsElementsSubTab.Styles);
+        SetDisplayVisible(arena, _contentPaneHost, ActiveElementsSubTab == DevToolsElementsSubTab.Content);
     }
 
     private void SyncRetainedElementsWorkspace(NodeArena arena, DevToolsFullSnapshotDto snapshot)
@@ -2043,7 +1974,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         var nm = !string.IsNullOrEmpty(selectedDto.Name) && !selectedDto.Name.Equals(selectedDto.Tag, StringComparison.OrdinalIgnoreCase)
             ? $" #{selectedDto.Name}"
             : string.Empty;
-        arena.SetText(_selectedIdentityText, Truncate($"{compPrefix}<{selectedDto.Tag}>{nm}{cls}", _isUndockedWindow ? 64 : 38));
+        arena.SetText(_selectedIdentityText, Truncate($"{compPrefix}<{selectedDto.Tag}>{nm}{cls}", IsUndockedWindow ? 64 : 38));
 
         var srcFile = selectedDto.ComponentSourceFile;
         var srcLine = selectedDto.ComponentSourceLine;
@@ -2118,7 +2049,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         }
 
         SetDisplayVisible(arena, _breadcrumbHintNode, false);
-        var startIdx = Math.Max(0, chain.Count - (_isUndockedWindow ? 7 : 4));
+        var startIdx = Math.Max(0, chain.Count - (IsUndockedWindow ? 7 : 4));
         SetDisplayVisible(arena, _breadcrumbEllipsisNode, startIdx > 0);
 
         var visibleCount = chain.Count - startIdx;
@@ -2217,7 +2148,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         if (_flatTreeEntries.Count == 0)
         {
             arena.SetText(_treeEmptyLabelNode,
-                _treeMode == DevToolsTreeMode.Components && q.Length == 0
+                TreeMode == DevToolsTreeMode.Components && q.Length == 0
                     ? "(No mounted .wowui components found — switch to Hybrid or Nodes)"
                     : $"(No elements matching \"{q}\")");
             SetDisplayVisible(arena, _treeEmptyLabelNode, true);
@@ -2357,7 +2288,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     {
         var node = entry.Node;
         var isSelected = node.NodeId == selectedId;
-        var isComp = _treeMode != DevToolsTreeMode.Nodes && node.IsComponentRoot && !string.IsNullOrEmpty(node.ComponentName);
+        var isComp = TreeMode != DevToolsTreeMode.Nodes && node.IsComponentRoot && !string.IsNullOrEmpty(node.ComponentName);
 
         slot.TargetNodeId = node.NodeId;
         slot.HasChildren = entry.HasChildren;
@@ -2379,7 +2310,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         var hid = node.IsHidden ? " [hidden]" : string.Empty;
         var rb = node.BoundaryFlags.Contains("RepaintBoundary", StringComparison.Ordinal) ? " [RB]" : string.Empty;
         var mod = node.InlineOverrides is { Length: > 0 } ? " *" : string.Empty;
-        var maxChars = _isUndockedWindow ? 78 : 56;
+        var maxChars = IsUndockedWindow ? 78 : 56;
         var label = Truncate($"{indent}{arrow}<{primaryTag}>{cls}{dbg}{txt}{hid}{rb}{mod}", maxChars);
         arena.SetText(slot.RowNode, label);
 
@@ -2419,7 +2350,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             return;
         }
 
-        var includeSelf = _treeMode != DevToolsTreeMode.Components
+        var includeSelf = TreeMode != DevToolsTreeMode.Components
             || node.IsComponentRoot
             || depth == 0;
 
@@ -2469,7 +2400,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
     private void AddElementsSubTabButton(NodeArena arena, NodeId bar, DevToolsElementsSubTab subTab, string label)
     {
         var btn = CreateScopedNode(arena, ElementTag.Button, $"DevToolsSubTab_{label}", ClassSubTabBtn);
-        if (_activeElementsSubTab == subTab) arena.ToggleClass(btn, ClassSubTabBtnActive, true);
+        if (ActiveElementsSubTab == subTab) arena.ToggleClass(btn, ClassSubTabBtnActive, true);
         arena.SetText(btn, label);
         arena.BindEvent(btn, EventKind.Click, () => SelectElementsSubTab(subTab));
         arena.AppendChild(bar, btn);
@@ -2502,12 +2433,12 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         arena.AppendChild(parent, node);
 
         var ctrl = new DevToolsInlineInput(
-            _panelPipeline ?? _agent.Pipeline,
+            PanelPipeline ?? _agent.Pipeline,
             initialValue,
             placeholder,
             ClassInputPlaceholder,
             ClassInputFocused,
-            _clipboard,
+            Clipboard,
             enableNumericNudge,
             onTextChanged,
             onCommit,
@@ -2548,7 +2479,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
         var decl = new StyleDeclaration();
         var builder = new InlineStyleBuilder(decl);
 
-        if (_isUndockedWindow)
+        if (IsUndockedWindow)
         {
             ext.SetInset(
                 top: LayoutLength.Px(0f),
@@ -2559,7 +2490,7 @@ public sealed partial class InAppDevToolsPanel : WowComponent
             decl.Width = Optional<float>.None;
             decl.Height = Optional<float>.None;
         }
-        else if (_dockPosition == DevToolsDockPosition.Right)
+        else if (DockPosition == DevToolsDockPosition.Right)
         {
             ext.SetInset(
                 top: LayoutLength.Px(0f),
@@ -2582,13 +2513,13 @@ public sealed partial class InAppDevToolsPanel : WowComponent
 
         StyleResolver.SetInlineStyle(arena, root, decl);
 
-        if (!_splitterNode.IsNone && arena.IsAlive(_splitterNode))
+        if (!ResizeSplitterNode.IsNone && arena.IsAlive(ResizeSplitterNode))
         {
-            SetDisplayVisible(arena, _splitterNode, !_isUndockedWindow);
+            SetDisplayVisible(arena, ResizeSplitterNode, !IsUndockedWindow);
             var sDecl = new StyleDeclaration();
-            if (_dockPosition == DevToolsDockPosition.Right) sDecl.Width = 5f;
+            if (DockPosition == DevToolsDockPosition.Right) sDecl.Width = 5f;
             else sDecl.Height = 5f;
-            StyleResolver.SetInlineStyle(arena, _splitterNode, sDecl);
+            StyleResolver.SetInlineStyle(arena, ResizeSplitterNode, sDecl);
         }
     }
 

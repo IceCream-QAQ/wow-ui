@@ -19,16 +19,15 @@ public sealed record ArcSignatureStroke(IReadOnlyList<ArcStrokePoint> Points);
 /// </summary>
 public partial class ArcSignaturePad
 {
-    private readonly List<ArcSignatureStroke> _strokes = new();
-    private readonly List<ArcStrokePoint> _activePoints = new();
+    private readonly List<ArcSignatureStroke> _strokes = [];
+    private readonly List<ArcStrokePoint> _activePoints = [];
     private readonly ArcScopedState<int> _strokeRevision = new(0);
     private IReadOnlyList<ArcSignatureStroke>? _lastSyncedStrokes;
-    private NodeId _canvasNode = NodeId.None;
     private bool _isDrawing;
     private int _capturedPointerId = -1;
 
     /// <summary>Underlying <see cref="ElementTag.Path"/> canvas node hosting rendered GPU vector strokes.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Snapshot of all committed strokes.</summary>
     public IReadOnlyList<ArcSignatureStroke> CurrentStrokes
@@ -87,7 +86,7 @@ public partial class ArcSignaturePad
             var prev = _activePoints[^1];
             var dx = pt.X - prev.X;
             var dy = pt.Y - prev.Y;
-            if (dx * dx + dy * dy < 1f) return;
+            if ((dx * dx) + (dy * dy) < 1f) return;
         }
         _activePoints.Add(pt);
         _strokeRevision.Value = _strokeRevision.Peek() + 1;
@@ -141,7 +140,7 @@ public partial class ArcSignaturePad
         _strokes.Clear();
         _strokeRevision.Value = _strokeRevision.Peek() + 1;
         SyncVectorCanvas();
-        OnStrokesChanged?.Invoke(Array.Empty<ArcSignatureStroke>());
+        OnStrokesChanged?.Invoke([]);
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -181,9 +180,9 @@ public partial class ArcSignaturePad
             SyncVectorCanvas();
         }));
 
-        if (!_canvasNode.IsNone && arena.IsAlive(_canvasNode))
+        if (!CanvasNode.IsNone && arena.IsAlive(CanvasNode))
         {
-            var canvas = _canvasNode;
+            var canvas = CanvasNode;
             void OnLostCapture(RoutedEvent _) => EndStroke();
             arena.AddEventListener(canvas, EventKind.LostPointerCapture, OnLostCapture);
             disposables.Add(new ActionDisposable(() =>
@@ -232,7 +231,7 @@ public partial class ArcSignaturePad
 
     private void SyncVectorCanvas()
     {
-        if (MountedArena is not { } arena || _canvasNode.IsNone || !arena.IsAlive(_canvasNode))
+        if (MountedArena is not { } arena || CanvasNode.IsNone || !arena.IsAlive(CanvasNode))
         {
             return;
         }
@@ -240,7 +239,7 @@ public partial class ArcSignaturePad
         var path = BuildCombinedVectorPath();
         if (path.VerbCount == 0)
         {
-            VectorPathTable.TryGetFor(arena)?.Clear(arena, _canvasNode);
+            VectorPathTable.TryGetFor(arena)?.Clear(arena, CanvasNode);
             return;
         }
 
@@ -261,7 +260,7 @@ public partial class ArcSignaturePad
             StrokeCap: VectorStrokeCap.Round,
             StrokeJoin: VectorStrokeJoin.Round);
 
-        VectorPathTable.For(arena).SetLayer(arena, _canvasNode, in layer);
+        VectorPathTable.For(arena).SetLayer(arena, CanvasNode, in layer);
     }
 
     private VectorPath BuildCombinedVectorPath()
@@ -321,10 +320,10 @@ public partial class ArcSignaturePad
         if (Disabled) return;
         var (lx, ly) = ToCanvasLocal(evt.PointerX, evt.PointerY);
         BeginStroke(lx, ly);
-        if (MountedArena is { } arena && !_canvasNode.IsNone && arena.IsAlive(_canvasNode))
+        if (MountedArena is { } arena && !CanvasNode.IsNone && arena.IsAlive(CanvasNode))
         {
             _capturedPointerId = evt.PointerId;
-            arena.SetPointerCapture(_canvasNode, evt.PointerId);
+            arena.SetPointerCapture(CanvasNode, evt.PointerId);
         }
     }
 
@@ -340,18 +339,18 @@ public partial class ArcSignaturePad
 
     private void ReleaseCaptureIfNeeded()
     {
-        if (_capturedPointerId >= 0 && MountedArena is { } arena && !_canvasNode.IsNone && arena.IsAlive(_canvasNode))
+        if (_capturedPointerId >= 0 && MountedArena is { } arena && !CanvasNode.IsNone && arena.IsAlive(CanvasNode))
         {
-            arena.ReleasePointerCapture(_canvasNode, _capturedPointerId);
+            arena.ReleasePointerCapture(CanvasNode, _capturedPointerId);
             _capturedPointerId = -1;
         }
     }
 
     private (float X, float Y) ToCanvasLocal(float windowX, float windowY)
     {
-        if (MountedArena is { } arena && !_canvasNode.IsNone && arena.IsAlive(_canvasNode))
+        if (MountedArena is { } arena && !CanvasNode.IsNone && arena.IsAlive(CanvasNode))
         {
-            var rect = OverlayPositioner.ComputeNodeViewportRect(arena, _canvasNode);
+            var rect = OverlayPositioner.ComputeNodeViewportRect(arena, CanvasNode);
             return (windowX - rect.X, windowY - rect.Y);
         }
         return (windowX, windowY);

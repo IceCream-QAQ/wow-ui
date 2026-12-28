@@ -54,13 +54,13 @@ public partial class AntSteps
         bool IsClickable,
         AntStepItem Item);
 
-    private readonly ScopedState<IReadOnlyList<AntStepItem>> _items = new(Array.Empty<AntStepItem>());
+    private readonly ScopedState<IReadOnlyList<AntStepItem>> _items = new([]);
 
     /// <summary>Ordered list of step definitions.</summary>
     public IReadOnlyList<AntStepItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<AntStepItem>();
+        set => _items.Value = value ?? [];
     }
 
     internal IReadOnlyList<ResolvedStepEntry> ResolvedSteps

@@ -17,7 +17,7 @@
   AntSkeletonVariant Variant = AntSkeletonVariant.Default
 ) {
   return (
-    <div ref={_skeletonRoot} class="ant-skeleton" class:ant-skeleton-active={Active} class:ant-skeleton-round={Round}>
+    <div ref={SkeletonRoot} class="ant-skeleton" class:ant-skeleton-active={Active} class:ant-skeleton-round={Round}>
       @if (!Loading) {
         <slot />
       } @else if (Variant == AntSkeletonVariant.Button) {

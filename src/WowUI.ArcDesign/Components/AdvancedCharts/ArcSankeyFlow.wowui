@@ -25,7 +25,7 @@
         </div>
       }
       <div class="arc-sankey-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-sankey-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight}

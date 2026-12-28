@@ -83,7 +83,6 @@ public static class AntDesignXHostingExtensions
 public sealed class AntDesignXDesignSystem : IWowUIDesignSystem
 {
     private readonly ConfigProvider _provider;
-    private readonly XConfigContext _xContext;
     private readonly AntDesignXOptions? _options;
 
     /// <summary>Creates a new <see cref="AntDesignXDesignSystem"/> sharing <paramref name="provider"/> and <paramref name="xContext"/>.</summary>
@@ -92,7 +91,7 @@ public sealed class AntDesignXDesignSystem : IWowUIDesignSystem
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(xContext);
         _provider = provider;
-        _xContext = xContext;
+        Context = xContext;
         _options = options;
     }
 
@@ -100,22 +99,22 @@ public sealed class AntDesignXDesignSystem : IWowUIDesignSystem
     public string Name => "Ant Design X";
 
     /// <summary>Shared ambient <see cref="XConfigContext"/> published for the hosted window.</summary>
-    public XConfigContext Context => _xContext;
+    public XConfigContext Context { get; }
 
     /// <inheritdoc />
     public IDisposable? Attach(WowUIContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var mountScope = XConfigContext.PushMountScope(context.Arena, _xContext);
-        var subtreeScope = XConfigContext.RegisterSubtreeScope(context.Arena, context.Root, _xContext);
+        var mountScope = XConfigContext.PushMountScope(context.Arena, Context);
+        var subtreeScope = XConfigContext.RegisterSubtreeScope(context.Arena, context.Root, Context);
         Func<ushort, ResolvedStyleSheet?> lazyResolver = ResolveLazyScopedSheet;
         StyleResolver.RegisterLazyScopedSheetResolver(context.Arena, lazyResolver);
 
-        var patchScheduler = (_xContext.XTokenPatchSignal as Signal<XThemeTokenPatch>)?.Scheduler ?? context.Scheduler;
+        var patchScheduler = (Context.XTokenPatchSignal as Signal<XThemeTokenPatch>)?.Scheduler ?? context.Scheduler;
         var initialized = false;
         var patchEffect = new ReactiveEffect(() =>
         {
-            _ = _xContext.XTokenPatchSignal.Value;
+            _ = Context.XTokenPatchSignal.Value;
             if (initialized)
             {
                 context.InvalidateTheme();
@@ -137,7 +136,7 @@ public sealed class AntDesignXDesignSystem : IWowUIDesignSystem
     {
         ArgumentNullException.ThrowIfNull(context);
         var theme = ReactiveScheduler.RunUntracked(() => _provider.Theme.Value);
-        var patch = _xContext.XTokenPatch;
+        var patch = Context.XTokenPatch;
         if (_options?.EagerRegisterAllStyleSheets == true)
         {
             _ = XThemeRegistry.ApplyTheme(context.Arena, NodeId.None, in theme, _provider.StyleCache, in patch);
@@ -167,7 +166,7 @@ public sealed class AntDesignXDesignSystem : IWowUIDesignSystem
         }
 
         var theme = ReactiveScheduler.RunUntracked(() => _provider.Theme.Value);
-        var patch = _xContext.XTokenPatch;
+        var patch = Context.XTokenPatch;
         var token = XThemeToken.FromAlias(theme.Alias, in patch);
         var handle = _provider.StyleCache.GetOrCreate(in theme, key, in token, patch.GetHash(), factory);
         return _provider.StyleCache.TryGetSheet(handle, out var sheet) ? sheet : null;

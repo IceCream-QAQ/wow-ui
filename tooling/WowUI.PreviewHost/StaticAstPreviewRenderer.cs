@@ -86,8 +86,8 @@ internal static class StaticAstPreviewRenderer
             Resolver = resolver,
             SourceMapper = sourceMapper,
             Diagnostics = diagnostics,
-            ExtendedLayoutSheets = new List<PreviewExtendedLayoutEvaluator.CompiledSheet>(4),
-            MountedHybridComponents = new List<WowComponent>(4),
+            ExtendedLayoutSheets = [with(4)],
+            MountedHybridComponents = [with(4)],
             Bundle = bundle,
             StyleCache = styleCache,
             Ambient = ambient
@@ -100,7 +100,7 @@ internal static class StaticAstPreviewRenderer
             propOverrides: rootPropOverrides,
             projectedDefaultSlot: null,
             projectedNamedSlots: null,
-            ancestry: new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            ancestry: [with(StringComparer.OrdinalIgnoreCase)],
             depth: 0);
 
         // Apply themes to any hybrid real library components mounted inside this Static AST tree
@@ -1644,7 +1644,7 @@ internal static class StaticAstPreviewRenderer
         for (var i = 0; i < el.ChildNodes.Count; i++)
         {
             var kind = el.ChildNodes[i].Kind;
-            if (kind != WowTemplateNodeKind.Text && kind != WowTemplateNodeKind.Interpolation)
+            if (kind is not WowTemplateNodeKind.Text and not WowTemplateNodeKind.Interpolation)
             {
                 return false;
             }
@@ -1865,8 +1865,8 @@ internal static class StaticAstPreviewRenderer
         out List<WowTemplateNode> defaultSlot,
         out Dictionary<string, List<WowTemplateNode>> namedSlots)
     {
-        defaultSlot = new List<WowTemplateNode>();
-        namedSlots = new Dictionary<string, List<WowTemplateNode>>(StringComparer.Ordinal);
+        defaultSlot = [];
+        namedSlots = [with(StringComparer.Ordinal)];
 
         for (var i = 0; i < el.ChildNodes.Count; i++)
         {
@@ -1877,7 +1877,7 @@ internal static class StaticAstPreviewRenderer
             {
                 if (!namedSlots.TryGetValue(slotName, out var list))
                 {
-                    list = new List<WowTemplateNode>();
+                    list = [];
                     namedSlots[slotName] = list;
                 }
 

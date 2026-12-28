@@ -60,17 +60,15 @@ public sealed class RamBasedAsyncImageLoaderCache : IAsyncImageLoaderCache
 {
     private readonly record struct CacheNode(string Key, byte[] Data);
 
-    private static RamBasedAsyncImageLoaderCache? s_shared;
-
     private readonly Lock _lock = new();
-    private readonly Dictionary<string, LinkedListNode<CacheNode>> _map = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LinkedListNode<CacheNode>> _map = [with(StringComparer.Ordinal)];
     private readonly LinkedList<CacheNode> _lru = new();
     private readonly long _maxBytes;
     private long _currentBytes;
 
     /// <summary>Shared process-wide in-memory cache (64 MiB default budget, lazily allocated).</summary>
     public static RamBasedAsyncImageLoaderCache Shared
-        => s_shared ?? Interlocked.CompareExchange(ref s_shared, new RamBasedAsyncImageLoaderCache(64L * 1024L * 1024L), null) ?? s_shared!;
+        => field ?? Interlocked.CompareExchange(ref field, new RamBasedAsyncImageLoaderCache(64L * 1024L * 1024L), null) ?? field!;
 
     /// <summary>Creates a RAM cache bounded to <paramref name="maxBytes"/> bytes.</summary>
     public RamBasedAsyncImageLoaderCache(long maxBytes = 64L * 1024L * 1024L)
@@ -169,14 +167,12 @@ public sealed class RamBasedAsyncImageLoaderCache : IAsyncImageLoaderCache
 /// <summary>Persistent SHA-256 disk cache for remote Markdown images.</summary>
 public sealed class FileBasedAsyncImageLoaderCache : IAsyncImageLoaderCache
 {
-    private static FileBasedAsyncImageLoaderCache? s_shared;
-
     /// <summary>Shared file-based cache storing images in the OS temporary directory.</summary>
     public static FileBasedAsyncImageLoaderCache Shared
-        => s_shared ?? Interlocked.CompareExchange(
-            ref s_shared,
+        => field ?? Interlocked.CompareExchange(
+            ref field,
             new FileBasedAsyncImageLoaderCache(Path.Combine(Path.GetTempPath(), "WowUI.LiveMarkdown.ImageCache")),
-            null) ?? s_shared!;
+            null) ?? field!;
 
     /// <summary>Directory where cached image blobs are stored.</summary>
     public string CacheDirectory { get; }
@@ -313,7 +309,7 @@ public sealed class DataUriAsyncImageLoaderHandler : IAsyncImageLoaderHandler
 
     internal static bool TryDecodeRawDataUri(ReadOnlySpan<char> raw, out byte[] bytes, out bool declaredSvgMediaType)
     {
-        bytes = Array.Empty<byte>();
+        bytes = [];
         declaredSvgMediaType = false;
 
         raw = raw.Trim();
@@ -328,9 +324,9 @@ public sealed class DataUriAsyncImageLoaderHandler : IAsyncImageLoaderHandler
             return false;
         }
 
-        var meta = raw.Slice(5, comma - 5);
+        var meta = raw[5..comma];
         declaredSvgMediaType = meta.Contains("image/svg+xml", StringComparison.OrdinalIgnoreCase);
-        var payload = raw.Slice(comma + 1);
+        var payload = raw[(comma + 1)..];
         var isBase64 = meta.Contains(";base64", StringComparison.OrdinalIgnoreCase);
 
         if (isBase64)
@@ -373,7 +369,7 @@ public sealed class DataUriAsyncImageLoaderHandler : IAsyncImageLoaderHandler
             if (input[i] == '%' && i + 2 < input.Length
                 && TryParseHexByte(input[i + 1], input[i + 2], out var firstByte))
             {
-                utf8Scratch ??= new byte[Math.Min(input.Length / 3 + 4, 4096)];
+                utf8Scratch ??= new byte[Math.Min((input.Length / 3) + 4, 4096)];
                 var count = 0;
                 utf8Scratch[count++] = firstByte;
                 i += 3;
@@ -426,15 +422,10 @@ public sealed class DataUriAsyncImageLoaderHandler : IAsyncImageLoaderHandler
 /// the platform's Native-AOT-friendly default HTTP transport (OS <c>winhttp.dll</c> on Windows, avoiding
 /// ~2.9 MiB <c>SocketsHttpHandler</c> binary bloat).
 /// </summary>
-public sealed class HttpAsyncImageLoaderHandler : IAsyncImageLoaderHandler
+/// <remarks>Creates a handler backed by <paramref name="httpClient"/> (or the zero-bloat platform transport when <see langword="null"/>).</remarks>
+public sealed class HttpAsyncImageLoaderHandler(HttpClient? httpClient = null) : IAsyncImageLoaderHandler
 {
-    private readonly HttpClient? _client;
-
-    /// <summary>Creates a handler backed by <paramref name="httpClient"/> (or the zero-bloat platform transport when <see langword="null"/>).</summary>
-    public HttpAsyncImageLoaderHandler(HttpClient? httpClient = null)
-    {
-        _client = httpClient;
-    }
+    private readonly HttpClient? _client = httpClient;
 
     /// <inheritdoc />
     public int Priority => 0;
@@ -532,20 +523,18 @@ public sealed class MarkdownAsyncImageLoader : IAsyncImageLoader
 
     private readonly record struct SvgCacheEntry(string Key, MarkdownImageData Data);
 
-    private static MarkdownAsyncImageLoader? s_default;
-
     private readonly Lock _handlerLock = new();
     private readonly Lock _inFlightLock = new();
     private readonly Lock _svgCacheLock = new();
-    private readonly List<IAsyncImageLoaderHandler> _handlers = new(4);
-    private readonly Dictionary<string, InFlightSlot> _inFlight = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, LinkedListNode<SvgCacheEntry>> _decodedSvgMap = new(StringComparer.Ordinal);
+    private readonly List<IAsyncImageLoaderHandler> _handlers = [with(4)];
+    private readonly Dictionary<string, InFlightSlot> _inFlight = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, LinkedListNode<SvgCacheEntry>> _decodedSvgMap = [with(StringComparer.Ordinal)];
     private readonly LinkedList<SvgCacheEntry> _decodedSvgLru = new();
     private readonly IImageDecoder _decoder;
 
     /// <summary>Shared default image loader configured with Data URI, File, and HTTP handlers plus shared RAM cache.</summary>
     public static MarkdownAsyncImageLoader Default
-        => s_default ?? Interlocked.CompareExchange(ref s_default, new MarkdownAsyncImageLoader(), null) ?? s_default!;
+        => field ?? Interlocked.CompareExchange(ref field, new MarkdownAsyncImageLoader(), null) ?? field!;
 
     /// <summary>Creates a new <see cref="MarkdownAsyncImageLoader"/> with default handlers and optional custom decoder/cache.</summary>
     public MarkdownAsyncImageLoader(
@@ -1112,7 +1101,7 @@ public sealed class MarkdownAsyncImageLoader : IAsyncImageLoader
 
         var doctypeSlice = xml.AsSpan(doctypeIdx, closeAngle - doctypeIdx + 1);
         // Reject any internal DTD subset `[ ... ]` or nested `<` inside DOCTYPE
-        if (doctypeSlice.IndexOf('[') >= 0 || doctypeSlice.Slice(9).IndexOf('<') >= 0)
+        if (doctypeSlice.IndexOf('[') >= 0 || doctypeSlice[9..].IndexOf('<') >= 0)
         {
             return false;
         }
@@ -1157,17 +1146,17 @@ public sealed class MarkdownAsyncImageLoader : IAsyncImageLoader
                 return false;
             }
 
-            var rem = bytes.Slice(i);
+            var rem = bytes[i..];
             if (rem.StartsWith("<!--"u8))
             {
-                var closeComment = rem.Slice(4).IndexOf("-->"u8);
+                var closeComment = rem[4..].IndexOf("-->"u8);
                 if (closeComment < 0) return false;
                 i += 4 + closeComment + 3;
                 continue;
             }
             if (rem.StartsWith("<?"u8))
             {
-                var closePi = rem.Slice(2).IndexOf("?>"u8);
+                var closePi = rem[2..].IndexOf("?>"u8);
                 if (closePi < 0) return false;
                 i += 2 + closePi + 2;
                 continue;
@@ -1205,7 +1194,7 @@ public sealed class MarkdownAsyncImageLoader : IAsyncImageLoader
             }
 
             var probeLen = Math.Min(rem.Length, 256);
-            var head = Encoding.UTF8.GetString(rem.Slice(0, probeLen));
+            var head = Encoding.UTF8.GetString(rem[..probeLen]);
             return head.Contains("<svg", StringComparison.OrdinalIgnoreCase);
         }
 

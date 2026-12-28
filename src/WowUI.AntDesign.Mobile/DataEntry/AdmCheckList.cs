@@ -102,7 +102,7 @@ public sealed class AdmCheckList : AdmComponentBase
     private bool _multiple;
     private Signal<bool>? _multipleSig;
 
-    private IReadOnlyList<string> _value = Array.Empty<string>();
+    private IReadOnlyList<string> _value = [];
     private Signal<IReadOnlyList<string>>? _valueSig;
 
     private IReadOnlyList<AdmCheckListItem> _items = EmptyItems;
@@ -134,7 +134,7 @@ public sealed class AdmCheckList : AdmComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            var next = value ?? Array.Empty<string>();
+            var next = value ?? [];
             if (_valueSig is not null) _valueSig.Value = next;
             _value = next;
         }
@@ -210,7 +210,7 @@ public sealed class AdmCheckList : AdmComponentBase
         if (Multiple)
         {
             var current = Value;
-            next = new List<string>(current.Count + 1);
+            next = [with(current.Count + 1)];
             for (var i = 0; i < current.Count; i++)
             {
                 if (!string.Equals(current[i], itemValue, StringComparison.Ordinal))

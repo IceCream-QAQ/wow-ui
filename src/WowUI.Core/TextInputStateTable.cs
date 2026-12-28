@@ -28,9 +28,9 @@ public readonly record struct NodeTextInputState(
 /// </summary>
 public sealed class TextInputStateTable
 {
-    private static readonly ConditionalWeakTable<NodeArena, TextInputStateTable> Tables = new();
+    private static readonly ConditionalWeakTable<NodeArena, TextInputStateTable> Tables = [];
 
-    private readonly Dictionary<int, (byte Generation, NodeTextInputState State)> _entries = new();
+    private readonly Dictionary<int, (byte Generation, NodeTextInputState State)> _entries = [];
     private NodeId _customCaretHost = NodeId.None;
 
     /// <summary>Gets or creates the <see cref="TextInputStateTable"/> associated with <paramref name="arena"/>.</summary>

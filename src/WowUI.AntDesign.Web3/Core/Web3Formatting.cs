@@ -35,7 +35,7 @@ public static class Web3Formatting
         }
 
         var span = trimmed.AsSpan();
-        return string.Concat(span.Slice(0, head), "...", span.Slice(span.Length - tail));
+        return string.Concat(span[..head], "...", span[^tail..]);
     }
 
     /// <summary>
@@ -82,7 +82,7 @@ public static class Web3Formatting
         string fracText;
         if (safeFixed < safeDecimals)
         {
-            fracText = remainderText.Substring(0, safeFixed);
+            fracText = remainderText[..safeFixed];
         }
         else if (safeFixed > safeDecimals)
         {
@@ -132,7 +132,7 @@ public static class Web3Formatting
         // Preserve up to 18 fractional digits cleanly inside System.Decimal's 28-29 digit precision.
         var fracStr = remainder.ToString(CultureInfo.InvariantCulture).PadLeft(safeDecimals, '0');
         var keepDigits = Math.Min(safeDecimals, 18);
-        var truncatedFrac = fracStr.Substring(0, keepDigits);
+        var truncatedFrac = fracStr[..keepDigits];
 
         var combinedText = string.Concat(
             isNegative ? "-" : string.Empty,
@@ -168,8 +168,8 @@ public static class Web3Formatting
         string fracPart;
         if (dot >= 0)
         {
-            wholePart = absText.Substring(0, dot);
-            fracPart = absText.Substring(dot + 1);
+            wholePart = absText[..dot];
+            fracPart = absText[(dot + 1)..];
         }
         else
         {
@@ -179,7 +179,7 @@ public static class Web3Formatting
 
         if (fracPart.Length > safeDecimals)
         {
-            fracPart = fracPart.Substring(0, safeDecimals);
+            fracPart = fracPart[..safeDecimals];
         }
         else if (fracPart.Length < safeDecimals)
         {

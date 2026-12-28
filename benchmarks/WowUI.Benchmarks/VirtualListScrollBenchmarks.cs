@@ -50,7 +50,7 @@ public class VirtualListScrollBenchmarks : IDisposable
         for (var i = 0; i < TotalItems; i++)
         {
             items[i] = new BenchListItem(i, $"Row #{i}");
-            variableHeights[i] = 28f + (i % 5) * 12f; // 28, 40, 52, 64, 76 px
+            variableHeights[i] = 28f + ((i % 5) * 12f); // 28, 40, 52, 64, 76 px
         }
 
         // 1. Fixed-height 100,000-item virtual list (4,000,000 px logical height)

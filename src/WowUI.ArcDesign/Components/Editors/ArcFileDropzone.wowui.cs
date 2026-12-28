@@ -20,7 +20,7 @@ public sealed record ArcUploadedFile(
 /// </summary>
 public partial class ArcFileDropzone
 {
-    private readonly ArcScopedState<ArcUploadedFile[]> _localFiles = new(Array.Empty<ArcUploadedFile>());
+    private readonly ArcScopedState<ArcUploadedFile[]> _localFiles = new([]);
     private readonly ArcScopedState<bool> _dragActive = new(false);
     private readonly ArcScopedState<string?> _validationError = new(null);
     private IReadOnlyList<ArcUploadedFile>? _lastSyncedFiles;
@@ -74,7 +74,7 @@ public partial class ArcFileDropzone
         ArgumentNullException.ThrowIfNull(incoming);
         if (Disabled || incoming.Count == 0)
         {
-            return Array.Empty<ArcUploadedFile>();
+            return [];
         }
 
         var accepted = new List<ArcUploadedFile>(incoming.Count);
@@ -105,7 +105,7 @@ public partial class ArcFileDropzone
 
         if (accepted.Count == 0)
         {
-            return Array.Empty<ArcUploadedFile>();
+            return [];
         }
 
         ArcUploadedFile[] nextList;
@@ -158,7 +158,7 @@ public partial class ArcFileDropzone
     /// <summary>Clears all files and validation error messages.</summary>
     public void ClearFiles()
     {
-        _localFiles.Value = Array.Empty<ArcUploadedFile>();
+        _localFiles.Value = [];
         _validationError.Value = null;
     }
 
@@ -166,7 +166,7 @@ public partial class ArcFileDropzone
     {
         AttachArena(ctx.Arena);
         _lastSyncedFiles = Files;
-        _localFiles.Value = Files is not null ? [.. Files] : Array.Empty<ArcUploadedFile>();
+        _localFiles.Value = Files is not null ? [.. Files] : [];
         _localFiles.Attach(ref disposables);
         _dragActive.Attach(ref disposables);
         _validationError.Attach(ref disposables);
@@ -183,7 +183,7 @@ public partial class ArcFileDropzone
             if (!ReferenceEquals(next, _lastSyncedFiles))
             {
                 _lastSyncedFiles = next;
-                _localFiles.Value = next is not null ? [.. next] : Array.Empty<ArcUploadedFile>();
+                _localFiles.Value = next is not null ? [.. next] : [];
             }
         }, scheduler));
 

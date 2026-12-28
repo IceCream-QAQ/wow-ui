@@ -100,7 +100,7 @@ public partial class ArcPadlockToggle
     private void HandleKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Space || key == VirtualKey.Enter)
+        if (key is VirtualKey.Space or VirtualKey.Enter)
         {
             evt.PreventDefault();
             Toggle();

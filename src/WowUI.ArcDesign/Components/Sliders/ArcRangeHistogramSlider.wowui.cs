@@ -15,7 +15,6 @@ public partial class ArcRangeHistogramSlider
 {
     private readonly ArcScopedState<int> _activeThumb = new(-1);
     private NodeId _rootNode = NodeId.None;
-    private NodeId _histogramNode = NodeId.None;
     private NodeId _railNode = NodeId.None;
     private int _capturedPointerId = -1;
 
@@ -32,7 +31,7 @@ public partial class ArcRangeHistogramSlider
     public int ActiveThumb => _activeThumb.Value;
 
     /// <summary>GPU histogram vector path node.</summary>
-    public NodeId HistogramNode => _histogramNode;
+    public NodeId HistogramNode { get; private set; } = NodeId.None;
 
     private double EffectiveMin => Math.Min(Min, Max);
     private double EffectiveMax => Math.Max(Min, Max);
@@ -81,7 +80,7 @@ public partial class ArcRangeHistogramSlider
         var clamped = Math.Clamp(raw, lo, hi);
         if (Step > 0.0)
         {
-            clamped = lo + Math.Round((clamped - lo) / Step) * Step;
+            clamped = lo + (Math.Round((clamped - lo) / Step) * Step);
             clamped = Math.Clamp(clamped, lo, hi);
         }
         return clamped;
@@ -95,7 +94,7 @@ public partial class ArcRangeHistogramSlider
         var box = OverlayPositioner.ComputeNodeViewportRect(arena, target);
         var w = box.Width > 1f ? box.Width : RailWidth;
         var ratio = Math.Clamp((evt.PointerX - box.X) / w, 0.0, 1.0);
-        return EffectiveMin + ratio * Span;
+        return EffectiveMin + (ratio * Span);
     }
 
     private void HandlePointerDown(RoutedEvent evt)
@@ -205,10 +204,10 @@ public partial class ArcRangeHistogramSlider
         {
             var rawVal = double.IsFinite(buckets[i]) ? Math.Max(0.0, buckets[i]) : 0.0;
             var h = MathF.Max(2f, (float)(rawVal / maxBucket) * (vh - 2f));
-            var x = i * slotW + gap * 0.5f;
+            var x = (i * slotW) + (gap * 0.5f);
             var y = vh - h;
 
-            var bucketCenter = lo + ((i + 0.5) / buckets.Count) * span;
+            var bucketCenter = lo + (((i + 0.5) / buckets.Count) * span);
             var inRange = bucketCenter >= startVal - 1e-6 && bucketCenter <= endVal + 1e-6;
             var targetBuilder = inRange ? activeBuilder : inactiveBuilder;
             targetBuilder
@@ -263,7 +262,7 @@ public partial class ArcRangeHistogramSlider
     {
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
-        var histNode = _histogramNode;
+        var histNode = HistogramNode;
 
         if (!_rootNode.IsNone && arena.IsAlive(_rootNode))
         {
@@ -316,9 +315,9 @@ public partial class ArcRangeHistogramSlider
         var globalToken = ResolveArcToken(in theme, config, out var patchHash);
         var token = ArcSliderToken.FromGlobal(in globalToken);
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
-        if (!_histogramNode.IsNone && arena.IsAlive(_histogramNode))
+        if (!HistogramNode.IsNone && arena.IsAlive(HistogramNode))
         {
-            SyncHistogramVector(arena, _histogramNode);
+            SyncHistogramVector(arena, HistogramNode);
         }
     }
 }

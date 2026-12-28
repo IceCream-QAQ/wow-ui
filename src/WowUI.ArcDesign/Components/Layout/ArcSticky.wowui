@@ -13,7 +13,7 @@
 ) {
   return (
     <div class="arc-sticky-wrapper" data-stuck={IsStuck ? "true" : "false"}>
-      <div ref={_contentNode} class="arc-sticky-content" class:arc-sticky-stuck={IsStuck}>
+      <div ref={ContentNode} class="arc-sticky-content" class:arc-sticky-stuck={IsStuck}>
         <slot />
       </div>
     </div>

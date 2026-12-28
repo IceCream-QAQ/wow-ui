@@ -19,10 +19,8 @@ public enum ArcPaymentStage : byte
 /// </summary>
 public partial class ArcPaymentFlow
 {
-    private NodeId _canvasNode = NodeId.None;
-
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     private float ResolvedWidth => ArcChartVectorHelper.SanitizeDimension(WidthPx, 360f, 140f);
     private float ResolvedHeight => ArcChartVectorHelper.SanitizeDimension(HeightPx, 156f, 72f);
@@ -51,7 +49,7 @@ public partial class ArcPaymentFlow
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -111,7 +109,7 @@ public partial class ArcPaymentFlow
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -129,7 +127,7 @@ public partial class ArcPaymentFlow
         var cardW = Math.Clamp(w * 0.22f, 56f, 84f);
         var cardH = Math.Clamp(h * 0.42f, 40f, 64f);
         var leftX = w * 0.06f;
-        var rightX = w - w * 0.06f - cardW;
+        var rightX = w - (w * 0.06f) - cardW;
         var centerCx = w * 0.5f;
         var shieldR = Math.Clamp(MathF.Min(w, h) * 0.22f, 20f, 32f);
 
@@ -188,7 +186,7 @@ public partial class ArcPaymentFlow
         layers.Add(ArcChartVectorHelper.CreateFillLayer(raBuilder.Build(), w, h, rightColor));
 
         // Node 1: Payment Card
-        var cardY = midY - cardH * 0.5f;
+        var cardY = midY - (cardH * 0.5f);
         var cardBuilder = new VectorPathBuilder(12);
         ArcChartVectorHelper.AppendRoundedRect(cardBuilder, leftX, cardY, cardW, cardH, token.RadiusPanel);
         layers.Add(ArcChartVectorHelper.CreateFillLayer(
@@ -201,11 +199,11 @@ public partial class ArcPaymentFlow
 
         // Card magnetic stripe + chip
         var stripeBuilder = new VectorPathBuilder(6);
-        ArcChartVectorHelper.AppendRoundedRect(stripeBuilder, leftX + 2f, cardY + cardH * 0.22f, cardW - 4f, cardH * 0.16f, 0f);
+        ArcChartVectorHelper.AppendRoundedRect(stripeBuilder, leftX + 2f, cardY + (cardH * 0.22f), cardW - 4f, cardH * 0.16f, 0f);
         layers.Add(ArcChartVectorHelper.CreateFillLayer(stripeBuilder.Build(), w, h, token.BorderStrong, opacity: 0.55f));
 
         var chipBuilder = new VectorPathBuilder(10);
-        ArcChartVectorHelper.AppendRoundedRect(chipBuilder, leftX + 9f, cardY + cardH * 0.52f, 12f, 9f, 2f);
+        ArcChartVectorHelper.AppendRoundedRect(chipBuilder, leftX + 9f, cardY + (cardH * 0.52f), 12f, 9f, 2f);
         layers.Add(ArcChartVectorHelper.CreateFillLayer(chipBuilder.Build(), w, h, token.Warning, opacity: 0.85f));
 
         // Node 2: Authorization Shield Gateway
@@ -226,11 +224,11 @@ public partial class ArcPaymentFlow
 
         var shieldBuilder = new VectorPathBuilder(8);
         shieldBuilder.MoveTo(centerCx, midY - shieldR)
-            .LineTo(centerCx + shieldR * 0.86f, midY - shieldR * 0.52f)
-            .LineTo(centerCx + shieldR * 0.72f, midY + shieldR * 0.34f)
+            .LineTo(centerCx + (shieldR * 0.86f), midY - (shieldR * 0.52f))
+            .LineTo(centerCx + (shieldR * 0.72f), midY + (shieldR * 0.34f))
             .LineTo(centerCx, midY + shieldR)
-            .LineTo(centerCx - shieldR * 0.72f, midY + shieldR * 0.34f)
-            .LineTo(centerCx - shieldR * 0.86f, midY - shieldR * 0.52f)
+            .LineTo(centerCx - (shieldR * 0.72f), midY + (shieldR * 0.34f))
+            .LineTo(centerCx - (shieldR * 0.86f), midY - (shieldR * 0.52f))
             .Close();
         layers.Add(ArcChartVectorHelper.CreateFillLayer(shieldBuilder.Build(), w, h, shieldFill, shieldStroke, 1.85f));
 
@@ -285,9 +283,9 @@ public partial class ArcPaymentFlow
         var ledgerLines = new VectorPathBuilder(10);
         var lx1 = rightX + 12f;
         var lx2 = rightX + cardW - 12f;
-        ledgerLines.MoveTo(lx1, cardY + cardH * 0.30f).LineTo(lx2, cardY + cardH * 0.30f)
-            .MoveTo(lx1, cardY + cardH * 0.50f).LineTo(lx2 - 10f, cardY + cardH * 0.50f)
-            .MoveTo(lx1, cardY + cardH * 0.70f).LineTo(lx2 - 5f, cardY + cardH * 0.70f);
+        ledgerLines.MoveTo(lx1, cardY + (cardH * 0.30f)).LineTo(lx2, cardY + (cardH * 0.30f))
+            .MoveTo(lx1, cardY + (cardH * 0.50f)).LineTo(lx2 - 10f, cardY + (cardH * 0.50f))
+            .MoveTo(lx1, cardY + (cardH * 0.70f)).LineTo(lx2 - 5f, cardY + (cardH * 0.70f));
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(
             ledgerLines.Build(),
             w,
@@ -295,6 +293,6 @@ public partial class ArcPaymentFlow
             rightSolid ? token.Success : token.TextMuted,
             2f));
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

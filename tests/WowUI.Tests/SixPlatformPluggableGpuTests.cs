@@ -6,7 +6,6 @@ using WowUI.AntDesign.Mobile;
 using WowUI.Browser;
 using WowUI.Core;
 using WowUI.Hosting;
-using WowUI.Layout;
 using WowUI.Mobile;
 using WowUI.Platform.Abstractions;
 using WowUI.Platform.Browser;
@@ -322,7 +321,7 @@ public sealed class SixPlatformPluggableGpuTests
         for (var g = 0; g < 4; g++)
         {
             BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(g * 4, 2), 900); // advanceWidth = 900
-            BinaryPrimitives.WriteInt16BigEndian(hmtx.AsSpan(g * 4 + 2, 2), 0);
+            BinaryPrimitives.WriteInt16BigEndian(hmtx.AsSpan((g * 4) + 2, 2), 0);
         }
 
         // Glyphs: g0 = empty, g1 = box(0,0..800,800), g2 = box(200,200..600,600), g3 = box(0,0..800,800)
@@ -342,7 +341,7 @@ public sealed class SixPlatformPluggableGpuTests
         BinaryPrimitives.WriteUInt16BigEndian(loca.AsSpan(8, 2), (ushort)(glyf.Length / 2));
 
         // cmap with format 12 subtable mapping 'A' (0x41) -> glyph 1 and U+1F680 -> glyph 3
-        var cmap = new byte[4 + 8 + 16 + 2 * 12];
+        var cmap = new byte[4 + 8 + 16 + (2 * 12)];
         BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(0, 2), 0);
         BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(2, 2), 1);
         BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(4, 2), 3);  // platform 3 (Windows)
@@ -396,9 +395,9 @@ public sealed class SixPlatformPluggableGpuTests
         using var ms = new MemoryStream();
         const int ttcHeaderLen = 20;
         const int dir0Offset = ttcHeaderLen;
-        const int dir0Len = 12 + 8 * 16;
+        const int dir0Len = 12 + (8 * 16);
         const int dir1Offset = dir0Offset + dir0Len;
-        const int dir1Len = 12 + 10 * 16;
+        const int dir1Len = 12 + (10 * 16);
         var curOffset = dir1Offset + dir1Len;
 
         (uint Tag, byte[] Data)[] allPayloads =
@@ -475,7 +474,7 @@ public sealed class SixPlatformPluggableGpuTests
         BinaryPrimitives.WriteUInt16BigEndian(dest.Slice(4, 2), (ushort)tables.Length);
         for (var i = 0; i < tables.Length; i++)
         {
-            var rec = dest.Slice(12 + i * 16, 16);
+            var rec = dest.Slice(12 + (i * 16), 16);
             BinaryPrimitives.WriteUInt32BigEndian(rec[..4], tables[i].Tag);
             BinaryPrimitives.WriteUInt32BigEndian(rec.Slice(4, 4), 0u);
             BinaryPrimitives.WriteUInt32BigEndian(rec.Slice(8, 4), (uint)tables[i].Entry.Offset);

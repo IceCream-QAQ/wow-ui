@@ -42,13 +42,13 @@ public partial class ArcDockLayout
         get
         {
             var groups = Groups;
-            if (groups is null || groups.Count == 0) return Array.Empty<ArcDockPaneModel>();
+            if (groups is null || groups.Count == 0) return [];
             var total = 0;
             for (var i = 0; i < groups.Count; i++)
             {
                 total += groups[i].Panes?.Count ?? 0;
             }
-            if (total == 0) return Array.Empty<ArcDockPaneModel>();
+            if (total == 0) return [];
             var list = new ArcDockPaneModel[total];
             var idx = 0;
             for (var i = 0; i < groups.Count; i++)
@@ -71,7 +71,7 @@ public partial class ArcDockLayout
         get
         {
             var groups = Groups;
-            if (groups is null || groups.Count == 0) return Array.Empty<IndexedGroup>();
+            if (groups is null || groups.Count == 0) return [];
             var activeGroup = EffectiveActiveGroupId;
             var arr = new IndexedGroup[groups.Count];
             for (var i = 0; i < groups.Count; i++)
@@ -472,7 +472,7 @@ public partial class ArcDockLayout
             : srcGroup.ActivePaneId;
 
         var dstGroup = groups[dstGroupIdx];
-        var dstPanes = dstGroup.Panes ?? Array.Empty<ArcDockPaneModel>();
+        var dstPanes = dstGroup.Panes ?? [];
         var insertAt = Math.Clamp(targetIndex ?? dstPanes.Count, 0, dstPanes.Count);
         var updatedDst = new ArcDockPaneModel[dstPanes.Count + 1];
         for (var i = 0; i < insertAt; i++) updatedDst[i] = dstPanes[i];
@@ -698,7 +698,7 @@ public partial class ArcDockLayout
                 }
                 else
                 {
-                    _switcherIndex.Value = ((_switcherIndex.Peek() + step) % all.Length + all.Length) % all.Length;
+                    _switcherIndex.Value = (((_switcherIndex.Peek() + step) % all.Length) + all.Length) % all.Length;
                 }
                 evt.PreventDefault();
                 evt.StopPropagation();

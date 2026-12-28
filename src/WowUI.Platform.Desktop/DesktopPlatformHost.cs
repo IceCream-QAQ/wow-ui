@@ -12,14 +12,6 @@ namespace WowUI.Platform.Desktop;
 /// </summary>
 public sealed class DesktopPlatformHost : IPlatformHost
 {
-    private readonly INativeDesktopWindow? _nativeWindow;
-    private readonly Win32NativeWindow? _win32Window;
-    private readonly IClipboard _clipboard;
-    private readonly IImeBridge _imeBridge;
-    private readonly IAccessibilityBridge _accessibilityBridge;
-    private readonly ISystemTrayIcon _systemTray;
-    private readonly INotificationCenter _notifications;
-    private readonly IFileDialogService _fileDialogs;
     private readonly UiDispatcher _dispatcher;
     private readonly IDisposable? _disposableImeBridge;
     private IDisposable? _surfaceProvider;
@@ -35,12 +27,12 @@ public sealed class DesktopPlatformHost : IPlatformHost
 
     public DesktopPlatformHost(float width = 1280f, float height = 720f, float scaleFactor = 1f)
     {
-        _clipboard = new InMemoryClipboard();
-        _imeBridge = new InMemoryImeBridge();
-        _accessibilityBridge = new InMemoryAccessibilityBridge();
-        _systemTray = new InMemorySystemTrayIcon();
-        _notifications = new InMemoryNotificationCenter();
-        _fileDialogs = new InMemoryFileDialogService();
+        Clipboard = new InMemoryClipboard();
+        ImeBridge = new InMemoryImeBridge();
+        AccessibilityBridge = new InMemoryAccessibilityBridge();
+        SystemTray = new InMemorySystemTrayIcon();
+        Notifications = new InMemoryNotificationCenter();
+        FileDialogs = new InMemoryFileDialogService();
         _dispatcher = new UiDispatcher();
         CurrentMetrics = new WindowMetrics(width, height, scaleFactor, new SafeAreaInsets(0, 0, 0, 0));
     }
@@ -54,14 +46,14 @@ public sealed class DesktopPlatformHost : IPlatformHost
         INotificationCenter notifications,
         IFileDialogService fileDialogs)
     {
-        _nativeWindow = window;
-        _win32Window = window as Win32NativeWindow;
-        _clipboard = clipboard;
-        _imeBridge = imeBridge;
-        _accessibilityBridge = accessibilityBridge;
-        _systemTray = systemTray;
-        _notifications = notifications;
-        _fileDialogs = fileDialogs;
+        NativeWindow = window;
+        Window = window as Win32NativeWindow;
+        Clipboard = clipboard;
+        ImeBridge = imeBridge;
+        AccessibilityBridge = accessibilityBridge;
+        SystemTray = systemTray;
+        Notifications = notifications;
+        FileDialogs = fileDialogs;
         _dispatcher = new UiDispatcher(wakeUiLoop: window.PostWakeUp, uiThreadId: window.UiThreadId);
         _disposableImeBridge = imeBridge as IDisposable;
 
@@ -71,7 +63,7 @@ public sealed class DesktopPlatformHost : IPlatformHost
             CurrentMetrics = new WindowMetrics(window.LogicalWidth, window.LogicalHeight, scale, new SafeAreaInsets(0, 0, 0, 0));
             if (_attachedBackend is { } backend)
             {
-                if (_win32Window is { IsDirectCompositionActive: true } win32)
+                if (Window is { IsDirectCompositionActive: true } win32)
                 {
                     backend.OnSurfaceChanged(physW, physH, scale, win32.BackingPhysicalWidth, win32.BackingPhysicalHeight);
                 }
@@ -186,24 +178,24 @@ public sealed class DesktopPlatformHost : IPlatformHost
     }
 
     /// <summary>Win32 window instance when running on Windows (preserved for Win32 API backwards compatibility).</summary>
-    public Win32NativeWindow? Window => _win32Window;
+    public Win32NativeWindow? Window { get; }
 
     /// <summary>Unified cross-platform native desktop window instance across Windows, macOS, and Linux.</summary>
-    public INativeDesktopWindow? NativeWindow => _nativeWindow;
+    public INativeDesktopWindow? NativeWindow { get; }
 
     /// <summary>Active macOS <see cref="MacOsMetalDrawableSource"/> once <see cref="CreateRenderBackend"/> attaches Metal.</summary>
     public MacOsMetalDrawableSource? MetalDrawableSource => _surfaceProvider as MacOsMetalDrawableSource;
 
-    public IClipboard Clipboard => _clipboard;
-    public IImeBridge ImeBridge => _imeBridge;
-    public IAccessibilityBridge AccessibilityBridge => _accessibilityBridge;
+    public IClipboard Clipboard { get; }
+    public IImeBridge ImeBridge { get; }
+    public IAccessibilityBridge AccessibilityBridge { get; }
     public IUiDispatcher Dispatcher => _dispatcher;
-    public ISystemTrayIcon SystemTray => _systemTray;
-    public INotificationCenter Notifications => _notifications;
-    public IFileDialogService FileDialogs => _fileDialogs;
+    public ISystemTrayIcon SystemTray { get; }
+    public INotificationCenter Notifications { get; }
+    public IFileDialogService FileDialogs { get; }
 
     public TargetPlatformKind Platform =>
-        _nativeWindow is not null ? _nativeWindow.Platform :
+        NativeWindow is not null ? NativeWindow.Platform :
         OperatingSystem.IsMacOS() ? TargetPlatformKind.MacOS :
         OperatingSystem.IsLinux() ? TargetPlatformKind.Linux :
         TargetPlatformKind.Windows;
@@ -224,9 +216,9 @@ public sealed class DesktopPlatformHost : IPlatformHost
         if (factory is null)
         {
             var fallback = new UnconfiguredHeadlessBackend(executionMode);
-            if (_nativeWindow is not null)
+            if (NativeWindow is not null)
             {
-                fallback.OnSurfaceChanged(_nativeWindow.PhysicalWidth, _nativeWindow.PhysicalHeight, _nativeWindow.ScaleFactor);
+                fallback.OnSurfaceChanged(NativeWindow.PhysicalWidth, NativeWindow.PhysicalHeight, NativeWindow.ScaleFactor);
                 _attachedBackend = fallback;
             }
             return fallback;
@@ -277,24 +269,24 @@ public sealed class DesktopPlatformHost : IPlatformHost
 
         NativeRenderSurface surface;
         var forwardInitialSizeForCustomWindow = false;
-        if (_win32Window is not null && OperatingSystem.IsWindows())
+        if (Window is not null && OperatingSystem.IsWindows())
         {
-            var backingW = _win32Window.IsDirectCompositionActive ? _win32Window.BackingPhysicalWidth : 0;
-            var backingH = _win32Window.IsDirectCompositionActive ? _win32Window.BackingPhysicalHeight : 0;
+            var backingW = Window.IsDirectCompositionActive ? Window.BackingPhysicalWidth : 0;
+            var backingH = Window.IsDirectCompositionActive ? Window.BackingPhysicalHeight : 0;
             var win32Desc = new Win32RenderSurface(
-                _win32Window.HInstance,
-                _win32Window.Hwnd,
-                _win32Window.PresentationHwnd,
-                _win32Window.IsDirectCompositionActive);
+                Window.HInstance,
+                Window.Hwnd,
+                Window.PresentationHwnd,
+                Window.IsDirectCompositionActive);
             surface = NativeRenderSurface.CreateWin32(
                 in win32Desc,
-                _win32Window.PhysicalWidth,
-                _win32Window.PhysicalHeight,
-                _win32Window.ScaleFactor,
+                Window.PhysicalWidth,
+                Window.PhysicalHeight,
+                Window.ScaleFactor,
                 backingW,
                 backingH);
         }
-        else if (_nativeWindow is MacOsNativeWindow macWindow && OperatingSystem.IsMacOS())
+        else if (NativeWindow is MacOsNativeWindow macWindow && OperatingSystem.IsMacOS())
         {
             var drawableSource = macWindow.CreateMetalDrawableSource();
             _surfaceProvider?.Dispose();
@@ -305,7 +297,7 @@ public sealed class DesktopPlatformHost : IPlatformHost
                 macWindow.PhysicalHeight,
                 macWindow.ScaleFactor);
         }
-        else if (_nativeWindow is LinuxWaylandWindow wlWindow && OperatingSystem.IsLinux())
+        else if (NativeWindow is LinuxWaylandWindow wlWindow && OperatingSystem.IsLinux())
         {
             var vkProvider = wlWindow.CreateVulkanSurfaceProvider();
             _surfaceProvider?.Dispose();
@@ -316,7 +308,7 @@ public sealed class DesktopPlatformHost : IPlatformHost
                 wlWindow.PhysicalHeight,
                 wlWindow.ScaleFactor);
         }
-        else if (_nativeWindow is LinuxX11Window x11Window && OperatingSystem.IsLinux())
+        else if (NativeWindow is LinuxX11Window x11Window && OperatingSystem.IsLinux())
         {
             var vkProvider = x11Window.CreateVulkanSurfaceProvider();
             _surfaceProvider?.Dispose();
@@ -327,12 +319,12 @@ public sealed class DesktopPlatformHost : IPlatformHost
                 x11Window.PhysicalHeight,
                 x11Window.ScaleFactor);
         }
-        else if (_nativeWindow is not null)
+        else if (NativeWindow is not null)
         {
             surface = NativeRenderSurface.CreateHeadless(
-                _nativeWindow.PhysicalWidth,
-                _nativeWindow.PhysicalHeight,
-                _nativeWindow.ScaleFactor);
+                NativeWindow.PhysicalWidth,
+                NativeWindow.PhysicalHeight,
+                NativeWindow.ScaleFactor);
             forwardInitialSizeForCustomWindow = true;
         }
         else
@@ -343,11 +335,11 @@ public sealed class DesktopPlatformHost : IPlatformHost
         }
 
         var backend = factory.CreateBackend(in surface, in options);
-        if (_nativeWindow is not null)
+        if (NativeWindow is not null)
         {
             if (forwardInitialSizeForCustomWindow)
             {
-                backend.OnSurfaceChanged(_nativeWindow.PhysicalWidth, _nativeWindow.PhysicalHeight, _nativeWindow.ScaleFactor);
+                backend.OnSurfaceChanged(NativeWindow.PhysicalWidth, NativeWindow.PhysicalHeight, NativeWindow.ScaleFactor);
             }
             _attachedBackend = backend;
         }
@@ -365,10 +357,10 @@ public sealed class DesktopPlatformHost : IPlatformHost
         _attachedBackend = null;
         _surfaceProvider?.Dispose();
         _surfaceProvider = null;
-        _notifications.Dispose();
-        _systemTray.Dispose();
+        Notifications.Dispose();
+        SystemTray.Dispose();
         _disposableImeBridge?.Dispose();
-        _accessibilityBridge.Dispose();
-        _nativeWindow?.Dispose();
+        AccessibilityBridge.Dispose();
+        NativeWindow?.Dispose();
     }
 }

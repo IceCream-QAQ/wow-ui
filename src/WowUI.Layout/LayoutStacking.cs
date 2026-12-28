@@ -81,10 +81,9 @@ public static class LayoutStacking
     private struct PooledBuffer<T> : IDisposable where T : unmanaged
     {
         private T[]? _array;
-        private int _count;
 
-        public readonly int Count => _count;
-        public readonly Span<T> Span => _array is null ? Span<T>.Empty : _array.AsSpan(0, _count);
+        public int Count { get; private set; }
+        public readonly Span<T> Span => _array is null ? [] : _array.AsSpan(0, Count);
         public readonly T this[int index] => _array![index];
 
         public void Add(T item)
@@ -93,14 +92,14 @@ public static class LayoutStacking
             {
                 _array = ArrayPool<T>.Shared.Rent(16);
             }
-            else if (_count >= _array.Length)
+            else if (Count >= _array.Length)
             {
                 var next = ArrayPool<T>.Shared.Rent(_array.Length * 2);
-                _array.AsSpan(0, _count).CopyTo(next);
+                _array.AsSpan(0, Count).CopyTo(next);
                 ArrayPool<T>.Shared.Return(_array, clearArray: false);
                 _array = next;
             }
-            _array[_count++] = item;
+            _array[Count++] = item;
         }
 
         public void Dispose()
@@ -109,7 +108,7 @@ public static class LayoutStacking
             {
                 ArrayPool<T>.Shared.Return(_array, clearArray: false);
                 _array = null;
-                _count = 0;
+                Count = 0;
             }
         }
     }
@@ -423,8 +422,8 @@ public static class LayoutStacking
         ref float x,
         ref float y)
     {
-        var pivotX = bounds.X + bounds.Width * transform.OriginXRatio;
-        var pivotY = bounds.Y + bounds.Height * transform.OriginYRatio;
+        var pivotX = bounds.X + (bounds.Width * transform.OriginXRatio);
+        var pivotY = bounds.Y + (bounds.Height * transform.OriginYRatio);
         var m = System.Numerics.Matrix3x2.CreateTranslation(-pivotX, -pivotY)
             * transform.ToMatrix3x2()
             * System.Numerics.Matrix3x2.CreateTranslation(pivotX, pivotY);
@@ -867,7 +866,7 @@ public static class LayoutStacking
                 // Layer 3 (reverse): normal-flow descendants that already matched the hit point.
                 if (normalFlowHits.Count > 0)
                 {
-                    return normalFlowHits[normalFlowHits.Count - 1];
+                    return normalFlowHits[^1];
                 }
 
                 // Layer 2 (reverse): negative z-index child stacking contexts.

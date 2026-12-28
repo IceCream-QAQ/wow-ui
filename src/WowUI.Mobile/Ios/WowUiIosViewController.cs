@@ -80,6 +80,7 @@ public sealed class WowUiIosViewController : UIViewController
             period: global::System.Threading.Timeout.Infinite);
 
         _session.DarkThemeChanged += OnSessionDarkThemeChanged;
+        _session.SystemBarsAppearanceChanged += OnSessionSystemBarsAppearanceChanged;
         _session.BackStateChanged += OnSessionBackStateChanged;
         _session.RenderRequested += OnSessionRenderRequested;
     }
@@ -271,7 +272,9 @@ public sealed class WowUiIosViewController : UIViewController
 
     /// <inheritdoc />
     public override UIStatusBarStyle PreferredStatusBarStyle()
-        => _session.IsDarkTheme ? UIStatusBarStyle.LightContent : UIStatusBarStyle.DarkContent;
+        => _session.ResolvedSystemBars.UseLightStatusBarIcons
+            ? UIStatusBarStyle.LightContent
+            : UIStatusBarStyle.DarkContent;
 
     /// <inheritdoc />
     public override void DidReceiveMemoryWarning()
@@ -717,6 +720,29 @@ public sealed class WowUiIosViewController : UIViewController
     private void OnSessionDarkThemeChanged(bool isDark)
         => SyncThemeAppearance(isDark);
 
+    private void OnSessionSystemBarsAppearanceChanged(ResolvedMobileSystemBars _)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (NSThread.IsMain)
+        {
+            SetNeedsStatusBarAppearanceUpdate();
+        }
+        else
+        {
+            NSRunLoop.Main.BeginInvokeOnMainThread(() =>
+            {
+                if (!_disposed)
+                {
+                    SetNeedsStatusBarAppearanceUpdate();
+                }
+            });
+        }
+    }
+
     private void OnSessionBackStateChanged(bool canHandleBack)
     {
         if (_disposed || _metalView is null)
@@ -787,6 +813,7 @@ public sealed class WowUiIosViewController : UIViewController
             {
                 _caretBlinkTimer.Dispose();
                 _session.DarkThemeChanged -= OnSessionDarkThemeChanged;
+                _session.SystemBarsAppearanceChanged -= OnSessionSystemBarsAppearanceChanged;
                 _session.BackStateChanged -= OnSessionBackStateChanged;
                 _session.RenderRequested -= OnSessionRenderRequested;
 

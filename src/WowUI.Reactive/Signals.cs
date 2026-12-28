@@ -58,8 +58,8 @@ internal readonly struct DependencyEntry(IReactiveSource source, long seenVersio
 /// </summary>
 internal sealed class DependencySet
 {
-    private List<DependencyEntry> _current = new(4);
-    private List<DependencyEntry> _next = new(4);
+    private List<DependencyEntry> _current = [with(4)];
+    private List<DependencyEntry> _next = [with(4)];
     private bool _tracking;
 
     public int Count => _current.Count;
@@ -180,7 +180,7 @@ internal sealed class DependencySet
 /// <summary>Source-side half of the dependency graph: the observers currently subscribed to a node.</summary>
 internal sealed class SubscriberList
 {
-    private readonly List<IReactiveObserver> _observers = new(2);
+    private readonly List<IReactiveObserver> _observers = [with(2)];
 
     public int Count => _observers.Count;
 
@@ -255,44 +255,34 @@ public sealed class ReactiveScheduler
     [ThreadStatic]
     private static ReactiveScheduler? t_current;
 
-    [ThreadStatic]
-    private static IDependencyCollector? t_activeTracker;
-
     /// <summary>
     /// Gets the ambient scheduler for the current thread. Lazily creates a thread-owned default
     /// scheduler if none is currently scoped via <see cref="EnterScope"/>.
     /// </summary>
     public static ReactiveScheduler Current => t_current ??= new ReactiveScheduler();
 
-    internal static IDependencyCollector? ActiveTracker
-    {
-        get => t_activeTracker;
-        set => t_activeTracker = value;
-    }
+    [field: ThreadStatic]
+    internal static IDependencyCollector? ActiveTracker { get; set; }
 
-    private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
     private readonly Queue<IReactiveObserver> _dirtyQueue = new();
-    private readonly HashSet<IReactiveObserver> _scheduled = new();
-    private readonly List<IReactiveObserver> _batchedQueue = new();
-    private readonly HashSet<IReactiveObserver> _batchedSet = new();
+    private readonly HashSet<IReactiveObserver> _scheduled = [];
+    private readonly List<IReactiveObserver> _batchedQueue = [];
+    private readonly HashSet<IReactiveObserver> _batchedSet = [];
     private readonly Queue<Action> _uiFrameActions = new();
-    private readonly List<IReactiveNotifiedResettable> _notifiedComputeds = new();
+    private readonly List<IReactiveNotifiedResettable> _notifiedComputeds = [];
     private readonly Lock _actionLock = new();
 
     private int _batchDepth;
     private bool _flushRequestedDuringBatch;
-    private bool _isFlushing;
-    private int _maxFlushIterations = DefaultMaxFlushIterations;
-    private long _globalVersion;
     private long _totalNotifications;
     private int _activeEffectsCount;
 
     internal int EvaluationDepth { get; set; }
     internal Exception? ActiveCycleException { get; set; }
-    internal long GlobalVersion => _globalVersion;
+    internal long GlobalVersion { get; private set; }
 
     /// <summary>Managed thread ID that owns this scheduler and may mutate its reactive graph directly.</summary>
-    public int OwnerThreadId => _ownerThreadId;
+    public int OwnerThreadId { get; } = Environment.CurrentManagedThreadId;
 
     /// <summary>Total observer notifications enqueued on this scheduler.</summary>
     public long TotalNotifications => Volatile.Read(ref _totalNotifications);
@@ -317,7 +307,7 @@ public sealed class ReactiveScheduler
 
     /// <summary>Creates an <see cref="IUiDispatcher"/> marshalling async continuations onto this scheduler's <see cref="PostToFrame"/>.</summary>
     public IUiDispatcher CreateDispatcher(Action? wakeUiLoop = null)
-        => new UiDispatcher(PostToFrame, wakeUiLoop, _ownerThreadId);
+        => new UiDispatcher(PostToFrame, wakeUiLoop, OwnerThreadId);
 
     /// <summary>
     /// Executes <paramref name="func"/> without registering any signal reads on the current thread's active tracker.
@@ -326,15 +316,15 @@ public sealed class ReactiveScheduler
     public static T RunUntracked<T>(Func<T> func)
     {
         ArgumentNullException.ThrowIfNull(func);
-        var previous = t_activeTracker;
-        t_activeTracker = null;
+        var previous = ActiveTracker;
+        ActiveTracker = null;
         try
         {
             return func();
         }
         finally
         {
-            t_activeTracker = previous;
+            ActiveTracker = previous;
         }
     }
 
@@ -359,25 +349,21 @@ public sealed class ReactiveScheduler
     public bool IsBatching => _batchDepth > 0;
 
     /// <summary>Returns true while <see cref="FlushFrame"/> is actively draining frame actions and dirty observers.</summary>
-    public bool IsFlushing => _isFlushing;
+    public bool IsFlushing { get; private set; }
 
     /// <summary>
     /// Maximum number of re-entrant flush waves permitted within a single <see cref="FlushFrame"/> call
     /// before throwing <see cref="InvalidOperationException"/> to break infinite effect self-dirtying loops.
     /// </summary>
-    public int MaxFlushIterations
-    {
-        get => _maxFlushIterations;
-        set
+    public int MaxFlushIterations { get; set
         {
             VerifyAccess(nameof(MaxFlushIterations));
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
-            _maxFlushIterations = value;
-        }
-    }
+            field = value;
+        } } = DefaultMaxFlushIterations;
 
     /// <summary>Returns true if the current managed thread owns this scheduler.</summary>
-    public bool CheckAccess() => Environment.CurrentManagedThreadId == _ownerThreadId;
+    public bool CheckAccess() => Environment.CurrentManagedThreadId == OwnerThreadId;
 
     /// <summary>Throws <see cref="InvalidOperationException"/> if called from any thread other than <see cref="OwnerThreadId"/>.</summary>
     public void VerifyAccess()
@@ -490,12 +476,12 @@ public sealed class ReactiveScheduler
             return 0;
         }
 
-        if (_isFlushing)
+        if (IsFlushing)
         {
             return 0;
         }
 
-        _isFlushing = true;
+        IsFlushing = true;
         var prevAmbient = SwapAmbientCurrent(this);
         var processed = 0;
         try
@@ -525,12 +511,12 @@ public sealed class ReactiveScheduler
             var pass = 0;
             while (_dirtyQueue.Count > 0)
             {
-                if (++pass > _maxFlushIterations)
+                if (++pass > MaxFlushIterations)
                 {
                     _dirtyQueue.Clear();
                     _scheduled.Clear();
                     ResetNotifiedComputeds();
-                    ThrowFlushIterationLimitExceeded(_maxFlushIterations);
+                    ThrowFlushIterationLimitExceeded(MaxFlushIterations);
                 }
 
                 var waveCount = _dirtyQueue.Count;
@@ -557,7 +543,7 @@ public sealed class ReactiveScheduler
         {
             _notifiedComputeds.Clear();
             RestoreAmbientCurrent(prevAmbient);
-            _isFlushing = false;
+            IsFlushing = false;
         }
 
         return processed;
@@ -572,7 +558,7 @@ public sealed class ReactiveScheduler
 
     internal static void RestoreAmbientCurrent(ReactiveScheduler? previous) => t_current = previous;
 
-    internal void BumpGlobalVersion() => _globalVersion++;
+    internal void BumpGlobalVersion() => GlobalVersion++;
 
     internal void IncrementActiveEffects()
         => Volatile.Write(ref _activeEffectsCount, _activeEffectsCount + 1);
@@ -590,7 +576,7 @@ public sealed class ReactiveScheduler
 
     internal void VerifyTrackerScheduler()
     {
-        var tracker = t_activeTracker;
+        var tracker = ActiveTracker;
         if (tracker is not null && !ReferenceEquals(tracker.Scheduler, this))
         {
             ThrowCrossSchedulerRead();
@@ -599,7 +585,7 @@ public sealed class ReactiveScheduler
 
     internal void TrackRead(IReactiveSource source, long seenVersion)
     {
-        var tracker = t_activeTracker;
+        var tracker = ActiveTracker;
         if (tracker is null) return;
         if (!ReferenceEquals(tracker.Scheduler, this))
         {
@@ -629,7 +615,7 @@ public sealed class ReactiveScheduler
         _batchedQueue.Clear();
         _batchedSet.Clear();
 
-        var shouldFlush = _flushRequestedDuringBatch && !faulted && !_isFlushing;
+        var shouldFlush = _flushRequestedDuringBatch && !faulted && !IsFlushing;
         _flushRequestedDuringBatch = false;
         if (shouldFlush)
         {
@@ -642,7 +628,7 @@ public sealed class ReactiveScheduler
     private void ThrowWrongThread(string operation)
         => throw new InvalidOperationException(
             $"Cross-thread reactive access denied during '{operation}'. " +
-            $"This ReactiveScheduler belongs to managed thread {_ownerThreadId}, " +
+            $"This ReactiveScheduler belongs to managed thread {OwnerThreadId}, " +
             $"but was accessed from thread {Environment.CurrentManagedThreadId}. " +
             "Marshal updates from background threads using ReactiveScheduler.PostToFrame().");
 
@@ -671,39 +657,31 @@ public interface IReadOnlySignal<out T>
 /// <summary>
 /// Zero-reflection fine-grained reactive signal (SolidJS / Preact Signals model).
 /// </summary>
-public sealed class Signal<T> : IReadOnlySignal<T>, IReactiveSource
+public sealed class Signal<T>(T initialValue, ReactiveScheduler? scheduler = null) : IReadOnlySignal<T>, IReactiveSource
 {
     private readonly SubscriberList _subscribers = new();
-    private readonly ReactiveScheduler _scheduler;
-    private T _value;
-    private long _version;
-
-    public Signal(T initialValue, ReactiveScheduler? scheduler = null)
-    {
-        _value = initialValue;
-        _scheduler = scheduler ?? ReactiveScheduler.Current;
-    }
+    private T _value = initialValue;
 
     /// <summary>The scheduler that owns this signal.</summary>
-    public ReactiveScheduler Scheduler => _scheduler;
+    public ReactiveScheduler Scheduler { get; } = scheduler ?? ReactiveScheduler.Current;
 
     /// <summary>Monotonically increasing version bumped whenever the signal's value changes.</summary>
-    public long Version => _version;
+    public long Version { get; private set; }
 
     public T Value
     {
         get
         {
-            _scheduler.TrackRead(this, _version);
+            Scheduler.TrackRead(this, Version);
             return _value;
         }
         set
         {
-            _scheduler.VerifyAccess("Signal.Value");
+            Scheduler.VerifyAccess("Signal.Value");
             if (EqualityComparer<T>.Default.Equals(_value, value)) return;
             _value = value;
-            _version++;
-            _scheduler.BumpGlobalVersion();
+            Version++;
+            Scheduler.BumpGlobalVersion();
             _subscribers.NotifyDirty();
         }
     }
@@ -714,9 +692,9 @@ public sealed class Signal<T> : IReadOnlySignal<T>, IReactiveSource
     /// <summary>Number of observers currently depending on this signal (diagnostics / leak tracking).</summary>
     public int SubscriberCount => _subscribers.Count;
 
-    long IReactiveSource.Version => _version;
+    long IReactiveSource.Version => Version;
 
-    bool IReactiveSource.TryRefreshForChangeCheck(long seenVersion) => _version != seenVersion;
+    bool IReactiveSource.TryRefreshForChangeCheck(long seenVersion) => Version != seenVersion;
 
     void IReactiveSource.AddSubscriber(IReactiveObserver observer) => _subscribers.Add(observer);
 
@@ -739,12 +717,10 @@ internal enum ComputedState : byte
 public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IReactiveSource, IDependencyCollector, IReactiveNotifiedResettable, IDisposable
 {
     private readonly Func<T> _compute;
-    private readonly ReactiveScheduler _scheduler;
     private readonly SubscriberList _subscribers = new();
     private readonly DependencySet _dependencies = new();
     private T _cached = default!;
     private ComputedState _state = ComputedState.Uninitialized;
-    private long _version;
     private long _lastCheckedGlobalVersion = -1;
     private long _faultedGlobalVersion = -1;
     private bool _hasValue;
@@ -757,14 +733,14 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
     {
         ArgumentNullException.ThrowIfNull(compute);
         _compute = compute;
-        _scheduler = scheduler ?? ReactiveScheduler.Current;
+        Scheduler = scheduler ?? ReactiveScheduler.Current;
     }
 
     /// <summary>The scheduler that owns this computed signal.</summary>
-    public ReactiveScheduler Scheduler => _scheduler;
+    public ReactiveScheduler Scheduler { get; }
 
     /// <summary>Monotonically increasing version bumped only when the computed output actually changes.</summary>
-    public long Version => _version;
+    public long Version { get; private set; }
 
     private bool IsActive => _subscribers.Count > 0;
 
@@ -773,22 +749,22 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         get
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _scheduler.VerifyTrackerScheduler();
+            Scheduler.VerifyTrackerScheduler();
             if (_isEvaluating)
             {
                 ThrowCircularDependency();
             }
 
-            var wasTopLevel = _scheduler.EvaluationDepth == 0;
+            var wasTopLevel = Scheduler.EvaluationDepth == 0;
             try
             {
                 EnsureUpToDate();
             }
             catch (Exception ex)
             {
-                if (!ReferenceEquals(ex, _scheduler.ActiveCycleException))
+                if (!ReferenceEquals(ex, Scheduler.ActiveCycleException))
                 {
-                    _scheduler.TrackRead(this, DependencyEntry.InvalidVersion);
+                    Scheduler.TrackRead(this, DependencyEntry.InvalidVersion);
                 }
                 throw;
             }
@@ -796,11 +772,11 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
             {
                 if (wasTopLevel)
                 {
-                    _scheduler.ActiveCycleException = null;
+                    Scheduler.ActiveCycleException = null;
                 }
             }
 
-            _scheduler.TrackRead(this, _version);
+            Scheduler.TrackRead(this, Version);
             return _cached;
         }
     }
@@ -813,7 +789,7 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         {
             ThrowCircularDependency();
         }
-        var wasTopLevel = _scheduler.EvaluationDepth == 0;
+        var wasTopLevel = Scheduler.EvaluationDepth == 0;
         try
         {
             EnsureUpToDate();
@@ -822,7 +798,7 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         {
             if (wasTopLevel)
             {
-                _scheduler.ActiveCycleException = null;
+                Scheduler.ActiveCycleException = null;
             }
         }
         return _cached;
@@ -837,12 +813,12 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
     public void MarkDirty()
     {
         if (_disposed) return;
-        _scheduler.VerifyAccess("Computed.MarkDirty");
+        Scheduler.VerifyAccess("Computed.MarkDirty");
         _state = ComputedState.Dirty;
         if (!_subscribersNotified)
         {
             _subscribersNotified = true;
-            _scheduler.RegisterNotifiedComputed(this);
+            Scheduler.RegisterNotifiedComputed(this);
             _subscribers.NotifyMaybeDirty();
         }
     }
@@ -857,7 +833,7 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         if (!_subscribersNotified)
         {
             _subscribersNotified = true;
-            _scheduler.RegisterNotifiedComputed(this);
+            Scheduler.RegisterNotifiedComputed(this);
             _subscribers.NotifyMaybeDirty();
         }
     }
@@ -874,10 +850,10 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         {
             ThrowCircularDependency();
         }
-        _scheduler.VerifyAccess("Computed.Recompute");
-        var wasTopLevel = _scheduler.EvaluationDepth == 0;
+        Scheduler.VerifyAccess("Computed.Recompute");
+        var wasTopLevel = Scheduler.EvaluationDepth == 0;
         _isEvaluating = true;
-        _scheduler.EvaluationDepth++;
+        Scheduler.EvaluationDepth++;
         try
         {
             RecomputeCore();
@@ -885,10 +861,10 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         finally
         {
             _isEvaluating = false;
-            _scheduler.EvaluationDepth--;
+            Scheduler.EvaluationDepth--;
             if (wasTopLevel)
             {
-                _scheduler.ActiveCycleException = null;
+                Scheduler.ActiveCycleException = null;
             }
         }
     }
@@ -908,14 +884,14 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         }
 
         // Fast path 2: dormant and Clean, and no signal on this scheduler changed since our last check.
-        if (_state == ComputedState.Clean && _lastCheckedGlobalVersion == _scheduler.GlobalVersion)
+        if (_state == ComputedState.Clean && _lastCheckedGlobalVersion == Scheduler.GlobalVersion)
         {
             return;
         }
 
-        _scheduler.VerifyAccess("Computed.Recompute");
+        Scheduler.VerifyAccess("Computed.Recompute");
         _isEvaluating = true;
-        _scheduler.EvaluationDepth++;
+        Scheduler.EvaluationDepth++;
         try
         {
             // Reset notification gate before validating upstream so recovery mutations can re-notify
@@ -927,7 +903,7 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
             if (!needsRecompute)
             {
                 _state = ComputedState.Clean;
-                _lastCheckedGlobalVersion = _scheduler.GlobalVersion;
+                _lastCheckedGlobalVersion = Scheduler.GlobalVersion;
                 return;
             }
 
@@ -936,7 +912,7 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         finally
         {
             _isEvaluating = false;
-            _scheduler.EvaluationDepth--;
+            Scheduler.EvaluationDepth--;
         }
     }
 
@@ -954,16 +930,16 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
                 _cached = next;
                 _hasValue = true;
                 _faulted = false;
-                _version++;
+                Version++;
             }
             _state = ComputedState.Clean;
             _faultedGlobalVersion = -1;
-            _lastCheckedGlobalVersion = _scheduler.GlobalVersion;
+            _lastCheckedGlobalVersion = Scheduler.GlobalVersion;
         }
         catch
         {
             _faulted = true;
-            _faultedGlobalVersion = _scheduler.GlobalVersion;
+            _faultedGlobalVersion = Scheduler.GlobalVersion;
             _state = ComputedState.Dirty;
             throw;
         }
@@ -984,7 +960,7 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
     private void Activate()
     {
         _dependencies.SubscribeAll(this);
-        if (_state == ComputedState.Clean && _lastCheckedGlobalVersion != _scheduler.GlobalVersion)
+        if (_state == ComputedState.Clean && _lastCheckedGlobalVersion != Scheduler.GlobalVersion)
         {
             // A signal on this scheduler changed while we were dormant after our last read;
             // mark Check so the next pull verifies dependency versions.
@@ -998,7 +974,7 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         {
             // While active and clean, every upstream mutation would have pushed to us,
             // so the cache is valid as of the current global version.
-            _lastCheckedGlobalVersion = _scheduler.GlobalVersion;
+            _lastCheckedGlobalVersion = Scheduler.GlobalVersion;
         }
         _subscribersNotified = false;
         _dependencies.UnsubscribeAll(this);
@@ -1011,26 +987,26 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         var ex = new InvalidOperationException(
             "Circular dependency detected while evaluating Computed<T>. " +
             "A computed signal cannot directly or indirectly read its own value.");
-        _scheduler.ActiveCycleException = ex;
+        Scheduler.ActiveCycleException = ex;
         throw ex;
     }
 
-    ReactiveScheduler IDependencyCollector.Scheduler => _scheduler;
+    ReactiveScheduler IDependencyCollector.Scheduler => Scheduler;
 
     void IDependencyCollector.RecordDependency(IReactiveSource source, long seenVersion)
         => _dependencies.Record(source, seenVersion);
 
-    long IReactiveSource.Version => _version;
+    long IReactiveSource.Version => Version;
 
     bool IReactiveSource.TryRefreshForChangeCheck(long seenVersion)
     {
         if (_disposed) return true;
-        var wasTopLevel = _scheduler.EvaluationDepth == 0;
+        var wasTopLevel = Scheduler.EvaluationDepth == 0;
         try
         {
             EnsureUpToDate();
         }
-        catch (Exception ex) when (!ReferenceEquals(ex, _scheduler.ActiveCycleException))
+        catch (Exception ex) when (!ReferenceEquals(ex, Scheduler.ActiveCycleException))
         {
             // Defer non-cycle exceptions to the observer's own Value read so user try/catch blocks
             // handle them and unused conditional branches never surface stale exceptions.
@@ -1040,10 +1016,10 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         {
             if (wasTopLevel)
             {
-                _scheduler.ActiveCycleException = null;
+                Scheduler.ActiveCycleException = null;
             }
         }
-        return _version != seenVersion;
+        return Version != seenVersion;
     }
 
     void IReactiveSource.AddSubscriber(IReactiveObserver observer)
@@ -1055,12 +1031,12 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
         {
             Activate();
         }
-        if (_state != ComputedState.Clean && _faultedGlobalVersion != _scheduler.GlobalVersion)
+        if (_state != ComputedState.Clean && _faultedGlobalVersion != Scheduler.GlobalVersion)
         {
             if (!_subscribersNotified)
             {
                 _subscribersNotified = true;
-                _scheduler.RegisterNotifiedComputed(this);
+                Scheduler.RegisterNotifiedComputed(this);
             }
             if (observer is IReactiveCheckObserver checkObserver)
             {
@@ -1087,7 +1063,7 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
     public void Dispose()
     {
         if (_disposed) return;
-        _scheduler.VerifyAccess("Computed.Dispose");
+        Scheduler.VerifyAccess("Computed.Dispose");
         var wasActive = IsActive;
         _disposed = true;
         _dependencies.Clear(this, subscribed: wasActive);
@@ -1102,7 +1078,6 @@ public sealed class Computed<T> : IReadOnlySignal<T>, IReactiveCheckObserver, IR
 public sealed class ReactiveEffect : IReactiveObserver, IDependencyCollector, IDisposable
 {
     private readonly Action _effect;
-    private readonly ReactiveScheduler _scheduler;
     private readonly DependencySet _dependencies = new();
     private bool _hasRun;
     private bool _isRecomputing;
@@ -1112,9 +1087,9 @@ public sealed class ReactiveEffect : IReactiveObserver, IDependencyCollector, ID
     {
         ArgumentNullException.ThrowIfNull(effect);
         _effect = effect;
-        _scheduler = scheduler ?? ReactiveScheduler.Current;
-        _scheduler.VerifyAccess(nameof(ReactiveEffect));
-        _scheduler.IncrementActiveEffects();
+        Scheduler = scheduler ?? ReactiveScheduler.Current;
+        Scheduler.VerifyAccess(nameof(ReactiveEffect));
+        Scheduler.IncrementActiveEffects();
         if (runImmediately)
         {
             try
@@ -1130,7 +1105,7 @@ public sealed class ReactiveEffect : IReactiveObserver, IDependencyCollector, ID
     }
 
     /// <summary>The scheduler that owns this effect.</summary>
-    public ReactiveScheduler Scheduler => _scheduler;
+    public ReactiveScheduler Scheduler { get; }
 
     /// <summary>Number of sources read during the last run.</summary>
     public int DependencyCount => _dependencies.Count;
@@ -1139,21 +1114,21 @@ public sealed class ReactiveEffect : IReactiveObserver, IDependencyCollector, ID
     {
         if (!_disposed)
         {
-            _scheduler.EnqueueObserver(this);
+            Scheduler.EnqueueObserver(this);
         }
     }
 
     public void Recompute()
     {
         if (_disposed) return;
-        _scheduler.VerifyAccess("ReactiveEffect.Recompute");
+        Scheduler.VerifyAccess("ReactiveEffect.Recompute");
         RecomputeCore();
     }
 
     internal bool FlushRecompute()
     {
         if (_disposed) return false;
-        _scheduler.VerifyAccess("ReactiveEffect.Recompute");
+        Scheduler.VerifyAccess("ReactiveEffect.Recompute");
         if (_hasRun && !_dependencies.HaveAnyChanged())
         {
             return false;
@@ -1198,7 +1173,7 @@ public sealed class ReactiveEffect : IReactiveObserver, IDependencyCollector, ID
         }
     }
 
-    ReactiveScheduler IDependencyCollector.Scheduler => _scheduler;
+    ReactiveScheduler IDependencyCollector.Scheduler => Scheduler;
 
     void IDependencyCollector.RecordDependency(IReactiveSource source, long seenVersion)
         => _dependencies.Record(source, seenVersion);
@@ -1206,9 +1181,9 @@ public sealed class ReactiveEffect : IReactiveObserver, IDependencyCollector, ID
     public void Dispose()
     {
         if (_disposed) return;
-        _scheduler.VerifyAccess("ReactiveEffect.Dispose");
+        Scheduler.VerifyAccess("ReactiveEffect.Dispose");
         _disposed = true;
         _dependencies.Clear(this, subscribed: true);
-        _scheduler.DecrementActiveEffects();
+        Scheduler.DecrementActiveEffects();
     }
 }

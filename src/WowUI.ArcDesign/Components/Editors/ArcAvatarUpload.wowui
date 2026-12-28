@@ -25,7 +25,7 @@
               tabindex={Disabled || Uploading ? -1 : 0}
               onClick={PickFile}>
         @if (HasImage) {
-          <img ref={_imageNode}
+          <img ref={ImageNode}
                class="arc-avatar-upload-img"
                style:width={EffectiveSizePx}
                style:height={EffectiveSizePx} />

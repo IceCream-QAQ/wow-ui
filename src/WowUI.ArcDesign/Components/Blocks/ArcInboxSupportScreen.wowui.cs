@@ -17,7 +17,7 @@ public partial class ArcInboxSupportScreen
 
     private readonly ArcScopedState<string?> _lastSentNote = new(null);
 
-    private IReadOnlyList<ArcSupportTicket> SafeTickets => Tickets ?? Array.Empty<ArcSupportTicket>();
+    private IReadOnlyList<ArcSupportTicket> SafeTickets => Tickets ?? [];
 
     private string NormalizedFilter => string.IsNullOrWhiteSpace(FilterStatus) ? "All" : FilterStatus!.Trim();
 

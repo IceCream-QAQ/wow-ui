@@ -43,7 +43,7 @@
                  Size={EffectiveIconSize}
                  Spin={Loading} />
       </div>
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-search-field-input"
              class:arc-search-field-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

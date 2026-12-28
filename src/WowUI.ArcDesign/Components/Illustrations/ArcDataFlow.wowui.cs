@@ -19,13 +19,12 @@ public partial class ArcDataFlow
         ]);
 
     private readonly ArcScopedState<float> _packetPhase = new(0.35f);
-    private NodeId _canvasNode = NodeId.None;
 
     /// <summary>Optional <see cref="AnimationController"/> driving subtle live pipeline pulse.</summary>
     public AnimationController? Animations { get; set; }
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Normalized packet position phase along the pipeline splines in <c>[0, 1)</c>.</summary>
     public float PacketPhase => _packetPhase.Value;
@@ -52,7 +51,7 @@ public partial class ArcDataFlow
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -100,7 +99,7 @@ public partial class ArcDataFlow
         var token = ArcChartToken.FromTheme(in theme, config, out var patchHash);
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
         SyncVector(arena);
-        SyncPulseAnimation(arena, _canvasNode);
+        SyncPulseAnimation(arena, CanvasNode);
     }
 
     protected override void SyncSemantics(NodeArena arena, NodeId rootNode)
@@ -140,7 +139,7 @@ public partial class ArcDataFlow
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -174,29 +173,29 @@ public partial class ArcDataFlow
         var hubH = Math.Clamp(h * 0.40f, 40f, 64f);
 
         var leftX = w * 0.06f;
-        var rightX = w - w * 0.06f - nodeW;
+        var rightX = w - (w * 0.06f) - nodeW;
         var hubX = (w - hubW) * 0.5f;
         var topY = h * 0.14f;
-        var botY = h - h * 0.14f - nodeH;
+        var botY = h - (h * 0.14f) - nodeH;
         var midY = h * 0.5f;
-        var hubY = midY - hubH * 0.5f;
+        var hubY = midY - (hubH * 0.5f);
 
         var srcOutX = leftX + nodeW;
-        var srcTopY = topY + nodeH * 0.5f;
-        var srcBotY = botY + nodeH * 0.5f;
+        var srcTopY = topY + (nodeH * 0.5f);
+        var srcBotY = botY + (nodeH * 0.5f);
         var hubInX = hubX;
         var hubOutX = hubX + hubW;
         var sinkInX = rightX;
 
         // 2. Curved connecting pipes (cubic Beziers)
         var pipeBuilder = new VectorPathBuilder(24);
-        var ctrlIn1X = srcOutX + (hubInX - srcOutX) * 0.52f;
-        var ctrlIn2X = hubInX - (hubInX - srcOutX) * 0.35f;
+        var ctrlIn1X = srcOutX + ((hubInX - srcOutX) * 0.52f);
+        var ctrlIn2X = hubInX - ((hubInX - srcOutX) * 0.35f);
         pipeBuilder.MoveTo(srcOutX, srcTopY).CubicTo(ctrlIn1X, srcTopY, ctrlIn2X, midY - 6f, hubInX, midY - 6f);
         pipeBuilder.MoveTo(srcOutX, srcBotY).CubicTo(ctrlIn1X, srcBotY, ctrlIn2X, midY + 6f, hubInX, midY + 6f);
 
-        var ctrlOut1X = hubOutX + (sinkInX - hubOutX) * 0.35f;
-        var ctrlOut2X = sinkInX - (sinkInX - hubOutX) * 0.52f;
+        var ctrlOut1X = hubOutX + ((sinkInX - hubOutX) * 0.35f);
+        var ctrlOut2X = sinkInX - ((sinkInX - hubOutX) * 0.52f);
         pipeBuilder.MoveTo(hubOutX, midY - 6f).CubicTo(ctrlOut1X, midY - 6f, ctrlOut2X, srcTopY, sinkInX, srcTopY);
         pipeBuilder.MoveTo(hubOutX, midY + 6f).CubicTo(ctrlOut1X, midY + 6f, ctrlOut2X, srcBotY, sinkInX, srcBotY);
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(pipeBuilder.Build(), w, h, token.BorderStrong, 2f));
@@ -231,7 +230,7 @@ public partial class ArcDataFlow
         layers.Add(ArcChartVectorHelper.CreateFillLayer(hubBuilder.Build(), w, h, token.AccentSubtle, token.Accent, 1.75f));
 
         var hubGlyph = new VectorPathBuilder(12);
-        var hubCx = hubX + hubW * 0.5f;
+        var hubCx = hubX + (hubW * 0.5f);
         var hubCy = midY;
         var glyphR = MathF.Min(hubW, hubH) * 0.24f;
         ArcChartVectorHelper.AppendDiamond(hubGlyph, hubCx, hubCy, glyphR);
@@ -269,16 +268,16 @@ public partial class ArcDataFlow
             strokeColor: token.Surface,
             strokeWidth: 1.25f));
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static void AppendMiniBars(VectorPathBuilder builder, float x, float y, float w, float h)
     {
         var padX = w * 0.22f;
-        var y1 = y + h * 0.38f;
-        var y2 = y + h * 0.62f;
+        var y1 = y + (h * 0.38f);
+        var y2 = y + (h * 0.62f);
         builder.MoveTo(x + padX, y1).LineTo(x + w - padX, y1)
-            .MoveTo(x + padX, y2).LineTo(x + w - padX * 1.4f, y2);
+            .MoveTo(x + padX, y2).LineTo(x + w - (padX * 1.4f), y2);
     }
 
     private static (float X, float Y) EvalCubic(
@@ -293,8 +292,8 @@ public partial class ArcDataFlow
         var uu = u * u;
         var uuu = uu * u;
         var ttt = tt * t;
-        var x = uuu * x0 + 3f * uu * t * x1 + 3f * u * tt * x2 + ttt * x3;
-        var y = uuu * y0 + 3f * uu * t * y1 + 3f * u * tt * y2 + ttt * y3;
+        var x = (uuu * x0) + (3f * uu * t * x1) + (3f * u * tt * x2) + (ttt * x3);
+        var y = (uuu * y0) + (3f * uu * t * y1) + (3f * u * tt * y2) + (ttt * y3);
         return (x, y);
     }
 }

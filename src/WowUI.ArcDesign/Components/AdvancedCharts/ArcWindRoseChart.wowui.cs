@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -16,11 +15,10 @@ public partial class ArcWindRoseChart
     private readonly ArcScopedState<int> _hoveredSector = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently selected sector index, or <c>-1</c> when none is selected.</summary>
     public int SelectedSectorIndex => _selectedSector.Value;
@@ -69,7 +67,7 @@ public partial class ArcWindRoseChart
         {
             _ = _themeRevision.Value;
             var list = Sectors;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var selected = _selectedSector.Value;
@@ -112,7 +110,7 @@ public partial class ArcWindRoseChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -196,10 +194,10 @@ public partial class ArcWindRoseChart
         var innerR = MathF.Max(6f, maxR * 0.14f);
         var dx = lx - cx;
         var dy = ly - cy;
-        var dist = MathF.Sqrt(dx * dx + dy * dy);
+        var dist = MathF.Sqrt((dx * dx) + (dy * dy));
         if (dist < innerR || dist > maxR + 4f) return -1;
 
-        var angle = MathF.Atan2(dy, dx) + MathF.PI * 0.5f;
+        var angle = MathF.Atan2(dy, dx) + (MathF.PI * 0.5f);
         if (angle < 0f) angle += MathF.PI * 2f;
         var sectorSpan = (MathF.PI * 2f) / list.Count;
         var index = (int)(angle / sectorSpan) % list.Count;
@@ -208,7 +206,7 @@ public partial class ArcWindRoseChart
 
     private void HandleCanvasPointerDown(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             return;
         }
@@ -224,7 +222,7 @@ public partial class ArcWindRoseChart
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -266,7 +264,7 @@ public partial class ArcWindRoseChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var size = ResolvedSize;
         var token = ResolveCurrentChartToken();
@@ -283,7 +281,7 @@ public partial class ArcWindRoseChart
         // 1. Concentric polar grid rings
         for (var r = 1; r <= ringCount; r++)
         {
-            var ringR = innerR + (maxR - innerR) * (r / (float)ringCount);
+            var ringR = innerR + ((maxR - innerR) * (r / (float)ringCount));
             var ringPath = VectorPath.CreateCircleArc(cx, cy, ringR, -90f, 360f);
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(ringPath, size, size, token.GridLine, 1f));
         }
@@ -294,11 +292,11 @@ public partial class ArcWindRoseChart
         var spokeBuilder = new VectorPathBuilder(spokeCount * 2);
         for (var s = 0; s < spokeCount; s++)
         {
-            var ang = -MathF.PI * 0.5f + s * spokeStep;
+            var ang = (-MathF.PI * 0.5f) + (s * spokeStep);
             var cos = MathF.Cos(ang);
             var sin = MathF.Sin(ang);
-            spokeBuilder.MoveTo(cx + innerR * cos, cy + innerR * sin)
-                .LineTo(cx + maxR * cos, cy + maxR * sin);
+            spokeBuilder.MoveTo(cx + (innerR * cos), cy + (innerR * sin))
+                .LineTo(cx + (maxR * cos), cy + (maxR * sin));
         }
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(spokeBuilder.Build(), size, size, token.GridLine, 1f, opacity: 0.65f));
 
@@ -322,8 +320,8 @@ public partial class ArcWindRoseChart
 
                 var ratio = (float)Math.Clamp(v / maxVal, 0.0, 1.0);
                 var petalR = innerR + MathF.Max(2f, ratio * (maxR - innerR));
-                var a0 = -MathF.PI * 0.5f + i * slotSpan + padRad;
-                var a1 = -MathF.PI * 0.5f + (i + 1) * slotSpan - padRad;
+                var a0 = (-MathF.PI * 0.5f) + (i * slotSpan) + padRad;
+                var a1 = (-MathF.PI * 0.5f) + ((i + 1) * slotSpan) - padRad;
 
                 var petalBuilder = new VectorPathBuilder(12);
                 ArcAdvancedChartGeometry.AppendAnnularSector(petalBuilder, cx, cy, innerR, petalR, a0, a1);
@@ -353,6 +351,6 @@ public partial class ArcWindRoseChart
             strokeColor: token.AxisLine,
             strokeWidth: 1f));
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

@@ -21,7 +21,7 @@
       state:disabled={Disabled}
     >
       <input
-        ref={_inputNode}
+        ref={InputNode}
         class="adm-input-element"
         tabindex={Disabled ? -1 : 0}
         state:disabled={Disabled}

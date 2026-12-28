@@ -16,7 +16,7 @@
     <div class="arc-sparkline"
          style:width={ResolvedWidth}
          style:height={ResolvedHeight}>
-      <path ref={_canvasNode}
+      <path ref={CanvasNode}
             class="arc-sparkline-canvas"
             style:width={ResolvedWidth}
             style:height={ResolvedHeight}

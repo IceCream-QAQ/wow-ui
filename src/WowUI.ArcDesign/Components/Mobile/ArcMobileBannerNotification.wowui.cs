@@ -111,7 +111,7 @@ public partial class ArcMobileBannerNotification
     private void HandleDismissKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             evt.StopPropagation();
@@ -122,7 +122,7 @@ public partial class ArcMobileBannerNotification
     private void HandleKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             Tap();

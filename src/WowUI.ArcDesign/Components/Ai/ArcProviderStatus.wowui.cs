@@ -78,7 +78,7 @@ public partial class ArcProviderStatus
         get
         {
             var src = Providers;
-            if (src is null || src.Count == 0) return Array.Empty<ProviderHealthRow>();
+            if (src is null || src.Count == 0) return [];
             var sel = SelectedProviderId;
             var rows = new ProviderHealthRow[src.Count];
             for (var i = 0; i < src.Count; i++)

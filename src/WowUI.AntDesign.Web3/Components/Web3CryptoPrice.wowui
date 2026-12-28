@@ -23,12 +23,12 @@
       @if (ShowIcon) {
         <span class="ant-web3-crypto-price-icon" />
       }
-      <text ref={_amountNode} class="ant-web3-crypto-price-amount">{FormattedAmount}</text>
+      <text ref={AmountNode} class="ant-web3-crypto-price-amount">{FormattedAmount}</text>
       @if (!string.IsNullOrEmpty(EffectiveSymbol)) {
-        <text ref={_symbolNode} class="ant-web3-crypto-price-symbol">{EffectiveSymbol}</text>
+        <text ref={SymbolNode} class="ant-web3-crypto-price-symbol">{EffectiveSymbol}</text>
       }
       @if (HasFiatText) {
-        <text ref={_fiatNode} class="ant-web3-crypto-price-fiat">{FormattedFiatParenthesized}</text>
+        <text ref={FiatNode} class="ant-web3-crypto-price-fiat">{FormattedFiatParenthesized}</text>
       }
     </div>
   );

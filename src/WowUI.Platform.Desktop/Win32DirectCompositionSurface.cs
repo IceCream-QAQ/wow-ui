@@ -43,8 +43,6 @@ public sealed unsafe partial class Win32DirectCompositionSurface : IDisposable
     private nint _dcompDevice;
     private nint _dcompTarget;
     private nint _dcompVisual;
-    private int _backingWidth;
-    private int _backingHeight;
     private int _lastClipWidth;
     private int _lastClipHeight;
     private bool _disposed;
@@ -60,8 +58,8 @@ public sealed unsafe partial class Win32DirectCompositionSurface : IDisposable
     {
         _hostHwnd = hostHwnd;
         _surfaceHwnd = surfaceHwnd;
-        _backingWidth = backingWidth;
-        _backingHeight = backingHeight;
+        BackingPhysicalWidth = backingWidth;
+        BackingPhysicalHeight = backingHeight;
         _dcompDevice = dcompDevice;
         _dcompTarget = dcompTarget;
         _dcompVisual = dcompVisual;
@@ -71,10 +69,10 @@ public sealed unsafe partial class Win32DirectCompositionSurface : IDisposable
     public nint SurfaceHwnd => _surfaceHwnd;
 
     /// <summary>Current physical width of the Vulkan presentation backing surface.</summary>
-    public int BackingPhysicalWidth => _backingWidth;
+    public int BackingPhysicalWidth { get; private set; }
 
     /// <summary>Current physical height of the Vulkan presentation backing surface.</summary>
-    public int BackingPhysicalHeight => _backingHeight;
+    public int BackingPhysicalHeight { get; private set; }
 
     /// <summary>True when the Windows DirectComposition (<c>IDCompositionDesktopDevice</c>) presentation layer is active.</summary>
     public bool IsDirectCompositionActive => _dcompDevice != 0 && _dcompTarget != 0 && _dcompVisual != 0;
@@ -249,14 +247,14 @@ public sealed unsafe partial class Win32DirectCompositionSurface : IDisposable
         var (nextW, nextH, bucketChanged) = ComputeBucketDimensions(
             hostPhysicalWidth,
             hostPhysicalHeight,
-            _backingWidth,
-            _backingHeight,
+            BackingPhysicalWidth,
+            BackingPhysicalHeight,
             allowShrink);
 
         if (bucketChanged)
         {
-            _backingWidth = nextW;
-            _backingHeight = nextH;
+            BackingPhysicalWidth = nextW;
+            BackingPhysicalHeight = nextH;
             _ = SetWindowPos(
                 _surfaceHwnd,
                 0,
@@ -292,8 +290,8 @@ public sealed unsafe partial class Win32DirectCompositionSurface : IDisposable
             ref _dcompVisual,
             ref _dcompTarget,
             ref _dcompDevice);
-        _backingWidth = 0;
-        _backingHeight = 0;
+        BackingPhysicalWidth = 0;
+        BackingPhysicalHeight = 0;
         _ = _hostHwnd;
     }
 

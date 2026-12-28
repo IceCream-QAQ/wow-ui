@@ -24,10 +24,9 @@ public partial class ArcBranchGraph
         ArcBranchCommit Commit);
 
     private readonly ArcScopedState<int> _themeRev = new(0);
-    private NodeId _graphNode = NodeId.None;
 
     /// <summary>Mounted GPU DAG vector canvas node.</summary>
-    public NodeId GraphCanvasNode => _graphNode;
+    public NodeId GraphCanvasNode { get; private set; } = NodeId.None;
 
     private float SafeWidthPx => ArcSpecialVectorHelper.SanitizeDimension(WidthPx, 460f, 220f);
     private float SafeHeightPx => ArcSpecialVectorHelper.SanitizeDimension(HeightPx, 220f, 96f);
@@ -37,7 +36,7 @@ public partial class ArcBranchGraph
         get
         {
             var maxLane = ComputeMaxLane();
-            var computed = RailPadX * 2f + maxLane * LaneSpacingPx + 12f;
+            var computed = (RailPadX * 2f) + (maxLane * LaneSpacingPx) + 12f;
             return Math.Clamp(computed, 56f, SafeWidthPx * 0.42f);
         }
     }
@@ -48,7 +47,7 @@ public partial class ArcBranchGraph
         {
             _ = _themeRev.Value;
             var commits = Commits;
-            if (commits is null || commits.Count == 0) return Array.Empty<CommitRowView>();
+            if (commits is null || commits.Count == 0) return [];
 
             var token = ResolveCurrentSpecialToken();
             var sel = SelectedSha;
@@ -99,7 +98,7 @@ public partial class ArcBranchGraph
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var graph = _graphNode;
+        var graph = GraphCanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -128,7 +127,7 @@ public partial class ArcBranchGraph
             {
                 VectorPathTable.TryGetFor(arena)?.Clear(arena, graph);
             }
-            _graphNode = NodeId.None;
+            GraphCanvasNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -181,22 +180,22 @@ public partial class ArcBranchGraph
 
     private static (float X, float Y) ComputeNodePosition(int index, int count, int lane, float railW, float railH)
     {
-        var x = Math.Clamp(RailPadX + Math.Max(0, lane) * LaneSpacingPx, 10f, MathF.Max(12f, railW - 10f));
+        var x = Math.Clamp(RailPadX + (Math.Max(0, lane) * LaneSpacingPx), 10f, MathF.Max(12f, railW - 10f));
         var padY = 18f;
-        var spanY = MathF.Max(1f, railH - padY * 2f);
-        var y = count <= 1 ? railH * 0.5f : padY + (spanY * index) / (count - 1);
+        var spanY = MathF.Max(1f, railH - (padY * 2f));
+        var y = count <= 1 ? railH * 0.5f : padY + ((spanY * index) / (count - 1));
         return (x, y);
     }
 
     private void HandleCanvasPointerDown(RoutedEvent evt)
     {
         var commits = Commits;
-        if (commits is null || commits.Count == 0 || MountedArena is not { } arena || _graphNode.IsNone || !arena.IsAlive(_graphNode))
+        if (commits is null || commits.Count == 0 || MountedArena is not { } arena || GraphCanvasNode.IsNone || !arena.IsAlive(GraphCanvasNode))
         {
             return;
         }
 
-        var box = OverlayPositioner.ComputeNodeViewportRect(arena, _graphNode);
+        var box = OverlayPositioner.ComputeNodeViewportRect(arena, GraphCanvasNode);
         var railW = box.Width > 1f ? box.Width : GraphRailWidth;
         var railH = box.Height > 1f ? box.Height : SafeHeightPx;
         var localX = evt.PointerX - box.X;
@@ -209,7 +208,7 @@ public partial class ArcBranchGraph
             var (nx, ny) = ComputeNodePosition(i, commits.Count, commits[i].Lane, railW, railH);
             var dx = localX - nx;
             var dy = localY - ny;
-            var dSq = dx * dx + dy * dy;
+            var dSq = (dx * dx) + (dy * dy);
             if (dSq < bestDistSq)
             {
                 bestDistSq = dSq;
@@ -225,12 +224,12 @@ public partial class ArcBranchGraph
 
     private void SyncGraphVector(NodeArena arena)
     {
-        if (_graphNode.IsNone || !arena.IsAlive(_graphNode)) return;
+        if (GraphCanvasNode.IsNone || !arena.IsAlive(GraphCanvasNode)) return;
 
         var commits = Commits;
         if (commits is null || commits.Count == 0)
         {
-            VectorPathTable.TryGetFor(arena)?.Clear(arena, _graphNode);
+            VectorPathTable.TryGetFor(arena)?.Clear(arena, GraphCanvasNode);
             return;
         }
 
@@ -309,6 +308,6 @@ public partial class ArcBranchGraph
                 strokeWidth: 2.2f));
         }
 
-        VectorPathTable.For(arena).Set(arena, _graphNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, GraphCanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

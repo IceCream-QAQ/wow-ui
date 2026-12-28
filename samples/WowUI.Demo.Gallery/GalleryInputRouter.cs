@@ -14,58 +14,39 @@ namespace WowUI.Demo.Gallery;
 /// events into <see cref="NodeArena"/>, <see cref="FlexLayoutEngine"/>, <see cref="FocusManager"/>,
 /// <see cref="PortalOverlayManager"/>, and <see cref="GalleryApp"/>.
 /// </summary>
-public sealed class GalleryInputRouter
+public sealed class GalleryInputRouter(
+    NodeArena arena,
+    NodeId root,
+    FlexLayoutEngine layout,
+    RenderFramePipeline pipeline,
+    FocusManager focus,
+    PortalOverlayManager overlays,
+    GalleryApp gallery,
+    Action<CursorKind>? setCursor = null,
+    Action? capturePointer = null,
+    Action? releasePointer = null,
+    Action? requestClose = null,
+    WowUIDesktopSession? session = null)
 {
-    private readonly NodeArena _arena;
-    private readonly NodeId _root;
-    private readonly FlexLayoutEngine _layout;
-    private readonly RenderFramePipeline _pipeline;
-    private readonly FocusManager _focus;
-    private readonly PortalOverlayManager _overlays;
-    private readonly GalleryApp _gallery;
-    private readonly Action<CursorKind>? _setCursor;
-    private readonly Action? _capturePointer;
-    private readonly Action? _releasePointer;
-    private readonly Action? _requestClose;
-    private readonly WowUIDesktopSession? _session;
-
-    private NodeId _hoveredNode = NodeId.None;
-    private NodeId _pressedNode = NodeId.None;
+    private readonly NodeArena _arena = arena;
+    private readonly NodeId _root = root;
+    private readonly FlexLayoutEngine _layout = layout;
+    private readonly RenderFramePipeline _pipeline = pipeline;
+    private readonly FocusManager _focus = focus;
+    private readonly PortalOverlayManager _overlays = overlays;
+    private readonly GalleryApp _gallery = gallery;
+    private readonly Action<CursorKind>? _setCursor = setCursor;
+    private readonly Action? _capturePointer = capturePointer;
+    private readonly Action? _releasePointer = releasePointer;
+    private readonly Action? _requestClose = requestClose;
+    private readonly WowUIDesktopSession? _session = session;
     private NodeId _activeStateNode = NodeId.None;
 
-    public GalleryInputRouter(
-        NodeArena arena,
-        NodeId root,
-        FlexLayoutEngine layout,
-        RenderFramePipeline pipeline,
-        FocusManager focus,
-        PortalOverlayManager overlays,
-        GalleryApp gallery,
-        Action<CursorKind>? setCursor = null,
-        Action? capturePointer = null,
-        Action? releasePointer = null,
-        Action? requestClose = null,
-        WowUIDesktopSession? session = null)
-    {
-        _arena = arena;
-        _root = root;
-        _layout = layout;
-        _pipeline = pipeline;
-        _focus = focus;
-        _overlays = overlays;
-        _gallery = gallery;
-        _setCursor = setCursor;
-        _capturePointer = capturePointer;
-        _releasePointer = releasePointer;
-        _requestClose = requestClose;
-        _session = session;
-    }
-
     /// <summary>Most recently hovered node from pointer motion hit-testing.</summary>
-    public NodeId HoveredNode => _hoveredNode;
+    public NodeId HoveredNode { get; private set; } = NodeId.None;
 
     /// <summary>Node currently pressed during an active pointer press/drag gesture.</summary>
-    public NodeId PressedNode => _pressedNode;
+    public NodeId PressedNode { get; private set; } = NodeId.None;
 
     /// <summary>Attaches this router to all input events of <paramref name="window"/>.</summary>
     public void AttachToWindow(INativeDesktopWindow window)
@@ -84,26 +65,26 @@ public sealed class GalleryInputRouter
     public void OnPointerMoved(float lx, float ly)
     {
         var hit = _layout.HitTest(_arena, _root, lx, ly);
-        if (!_pressedNode.IsNone && _arena.IsAlive(_pressedNode))
+        if (!PressedNode.IsNone && _arena.IsAlive(PressedNode))
         {
-            _arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, _pressedNode) { PointerX = lx, PointerY = ly });
+            _arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, PressedNode) { PointerX = lx, PointerY = ly });
             StyleResolver.ResolveDirtyTree(_arena, _root);
             _pipeline.RequestFrame();
         }
         else if (!hit.IsNone && _arena.IsAlive(hit))
         {
             _arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, hit) { PointerX = lx, PointerY = ly });
-            if (hit == _hoveredNode && _arena.GetTag(hit) == ElementTag.Path)
+            if (hit == HoveredNode && _arena.GetTag(hit) == ElementTag.Path)
             {
                 StyleResolver.ResolveDirtyTree(_arena, _root);
                 _pipeline.RequestFrame();
             }
         }
 
-        if (hit != _hoveredNode)
+        if (hit != HoveredNode)
         {
             _arena.UpdatePointerHover(hit, lx, ly);
-            _hoveredNode = hit;
+            HoveredNode = hit;
             StyleResolver.ResolveDirtyTree(_arena, _root);
             var devCursor = !hit.IsNone && _arena.IsAlive(hit) ? _session?.TryResolveDevToolsCursor(hit) : null;
             _setCursor?.Invoke(devCursor ?? (!hit.IsNone && _arena.IsAlive(hit)
@@ -134,7 +115,7 @@ public sealed class GalleryInputRouter
         }
 
         var hit = _layout.HitTest(_arena, _root, lx, ly);
-        _pressedNode = hit;
+        PressedNode = hit;
         if (!hit.IsNone && _arena.IsAlive(hit))
         {
             _capturePointer?.Invoke();
@@ -167,9 +148,9 @@ public sealed class GalleryInputRouter
         }
         // Snapshot and clear capture state BEFORE invoking Win32 ReleaseCapture(), because ReleaseCapture()
         // synchronously delivers WM_CAPTURECHANGED -> OnPointerCaptureLost before returning.
-        var releasedNode = _pressedNode;
+        var releasedNode = PressedNode;
         var activeNode = _activeStateNode;
-        _pressedNode = NodeId.None;
+        PressedNode = NodeId.None;
         _activeStateNode = NodeId.None;
         _releasePointer?.Invoke();
 
@@ -205,9 +186,9 @@ public sealed class GalleryInputRouter
 
     public void OnPointerCaptureLost()
     {
-        var captured = _pressedNode;
+        var captured = PressedNode;
         var activeNode = _activeStateNode;
-        _pressedNode = NodeId.None;
+        PressedNode = NodeId.None;
         _activeStateNode = NodeId.None;
 
         if (!activeNode.IsNone && _arena.IsAlive(activeNode))

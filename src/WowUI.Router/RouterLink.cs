@@ -1,6 +1,5 @@
 using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Reactive;
 using WowUI.Style;
 
 namespace WowUI.Router;
@@ -17,12 +16,6 @@ public sealed class RouterLink : DeclarativeComponent
 
     private NodeArena? _arena;
     private WowRouter? _resolvedRouter;
-    private string _to = "/";
-    private string _text = string.Empty;
-    private bool _exact;
-    private bool _replace;
-    private bool _disabled;
-    private string _activeClassName = "wow-router-link-active";
 
     /// <inheritdoc />
     public override ComponentStyleKey StyleKey => LinkStyleKey;
@@ -33,44 +26,28 @@ public sealed class RouterLink : DeclarativeComponent
     /// <summary>Target route URL navigated to when clicked (default <c>"/"</c>).</summary>
     public string To
     {
-        get => _to;
-        set => _to = string.IsNullOrWhiteSpace(value) ? "/" : value;
-    }
+        get;
+        set => field = string.IsNullOrWhiteSpace(value) ? "/" : value;
+    } = "/";
 
     /// <summary>Optional display label rendered when <see cref="WowComponent.DefaultSlot"/> is not supplied.</summary>
     public string Text
     {
-        get => _text;
-        set => _text = value ?? string.Empty;
-    }
+        get;
+        set => field = value ?? string.Empty;
+    } = string.Empty;
 
     /// <summary>When <see langword="true"/>, marks this link active only on exact path match instead of prefix match.</summary>
-    public bool Exact
-    {
-        get => _exact;
-        set => _exact = value;
-    }
+    public bool Exact { get; set; }
 
     /// <summary>When <see langword="true"/>, replaces the current history entry on click instead of pushing.</summary>
-    public bool Replace
-    {
-        get => _replace;
-        set => _replace = value;
-    }
+    public bool Replace { get; set; }
 
     /// <summary>When <see langword="true"/>, disables click navigation.</summary>
-    public bool Disabled
-    {
-        get => _disabled;
-        set => _disabled = value;
-    }
+    public bool Disabled { get; set; }
 
     /// <summary>CSS class added when this link matches the active route (default <c>"wow-router-link-active"</c>).</summary>
-    public string ActiveClassName
-    {
-        get => _activeClassName;
-        set => _activeClassName = string.IsNullOrWhiteSpace(value) ? "wow-router-link-active" : value.Trim();
-    }
+    public string ActiveClassName { get; set => field = string.IsNullOrWhiteSpace(value) ? "wow-router-link-active" : value.Trim(); } = "wow-router-link-active";
 
     /// <summary>True when this link currently matches the active router location.</summary>
     public bool IsActive => EvaluateIsActive();
@@ -84,16 +61,16 @@ public sealed class RouterLink : DeclarativeComponent
             {
                 b.Add(Ui.Slot());
             }
-            else if (!string.IsNullOrEmpty(_text))
+            else if (!string.IsNullOrEmpty(Text))
             {
-                b.Text(_text);
+                b.Text(Text);
             }
         })
         .Class("wow-router-link")
-        .ClassWhen(_activeClassName, EvaluateIsActive)
-        .Data("to", _to)
+        .ClassWhen(ActiveClassName, EvaluateIsActive)
+        .Data("to", To)
         .Data("active", () => EvaluateIsActive() ? "true" : "false")
-        .State(ElementStateFlags.Disabled, _disabled)
+        .State(ElementStateFlags.Disabled, Disabled)
         .OnClick(HandleClick);
 
         // Mount zero-node ArenaProbe BEFORE the button so ambient router resolution is ready
@@ -139,9 +116,9 @@ public sealed class RouterLink : DeclarativeComponent
         }
 
         var currentPath = router.CurrentLocation.Value.Path;
-        var targetPath = RouteLocation.Parse(_to).Path;
+        var targetPath = RouteLocation.Parse(To).Path;
 
-        if (_exact || targetPath == "/")
+        if (Exact || targetPath == "/")
         {
             return string.Equals(currentPath, targetPath, StringComparison.OrdinalIgnoreCase);
         }
@@ -158,7 +135,7 @@ public sealed class RouterLink : DeclarativeComponent
 
     private void HandleClick()
     {
-        if (_disabled)
+        if (Disabled)
         {
             return;
         }
@@ -169,7 +146,7 @@ public sealed class RouterLink : DeclarativeComponent
             return;
         }
 
-        var navTask = router.NavigateAsync(_to, new NavigationOptions { Replace = _replace });
+        var navTask = router.NavigateAsync(To, new NavigationOptions { Replace = Replace });
         if (!navTask.IsCompleted)
         {
             _ = navTask.AsTask();

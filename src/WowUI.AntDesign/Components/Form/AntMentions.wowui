@@ -22,7 +22,7 @@
          class:ant-mentions-error={Status == AntFormStatus.Error}
          class:ant-mentions-warning={Status == AntFormStatus.Warning}
          state:disabled={Disabled}>
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="ant-mentions-input"
              class:ant-mentions-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

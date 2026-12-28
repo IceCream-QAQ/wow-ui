@@ -34,7 +34,7 @@
         <div class="arc-expanding-search-icon">
           <ArcIcon Name={ArcIconName.Search} Size={EffectiveIconSize} />
         </div>
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="arc-expanding-search-input"
                class:arc-expanding-search-placeholder={IsShowingPlaceholder}
                state:disabled={Disabled}

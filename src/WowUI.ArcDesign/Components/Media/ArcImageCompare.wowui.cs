@@ -21,23 +21,19 @@ public enum ArcImageCompareOrientation : byte
 /// </summary>
 public partial class ArcImageCompare
 {
-    private NodeId _frameNode = NodeId.None;
     private NodeId _afterNode = NodeId.None;
-    private NodeId _beforeClipNode = NodeId.None;
-    private NodeId _dividerNode = NodeId.None;
-    private bool _isDragging;
 
     /// <summary>Outer frame <see cref="NodeId"/>.</summary>
-    public NodeId FrameNode => _frameNode;
+    public NodeId FrameNode { get; private set; } = NodeId.None;
 
     /// <summary>Clipped before-pane <see cref="NodeId"/>.</summary>
-    public NodeId BeforeClipNode => _beforeClipNode;
+    public NodeId BeforeClipNode { get; private set; } = NodeId.None;
 
     /// <summary>Split divider bar <see cref="NodeId"/>.</summary>
-    public NodeId DividerNode => _dividerNode;
+    public NodeId DividerNode { get; private set; } = NodeId.None;
 
     /// <summary>True while a pointer drag gesture is actively adjusting the divider.</summary>
-    public bool IsDragging => _isDragging;
+    public bool IsDragging { get; private set; }
 
     /// <summary>Normalized split ratio clamped to <c>[0, 1]</c>.</summary>
     public float ClampedSplitRatio => float.IsFinite(SplitRatio) ? Math.Clamp(SplitRatio, 0f, 1f) : 0.5f;
@@ -50,11 +46,11 @@ public partial class ArcImageCompare
 
     private void SyncLayerColors(NodeArena arena)
     {
-        if (!_beforeClipNode.IsNone && arena.IsAlive(_beforeClipNode))
+        if (!BeforeClipNode.IsNone && arena.IsAlive(BeforeClipNode))
         {
             var decl = new StyleDeclaration();
             if (BeforeColor.HasValue) decl.Background = BeforeColor.Value;
-            StyleResolver.SetInlineStyle(arena, _beforeClipNode, decl);
+            StyleResolver.SetInlineStyle(arena, BeforeClipNode, decl);
         }
         if (!_afterNode.IsNone && arena.IsAlive(_afterNode))
         {
@@ -78,28 +74,28 @@ public partial class ArcImageCompare
 
     private void HandlePointerDown(RoutedEvent e)
     {
-        _isDragging = true;
+        IsDragging = true;
         UpdateRatioFromPointer(e.PointerX, e.PointerY);
     }
 
     private void HandlePointerMove(RoutedEvent e)
     {
-        if (!_isDragging) return;
+        if (!IsDragging) return;
         UpdateRatioFromPointer(e.PointerX, e.PointerY);
     }
 
-    private void HandlePointerUp(RoutedEvent _) => _isDragging = false;
+    private void HandlePointerUp(RoutedEvent _) => IsDragging = false;
 
-    private void HandlePointerCancel(RoutedEvent _) => _isDragging = false;
+    private void HandlePointerCancel(RoutedEvent _) => IsDragging = false;
 
     private void UpdateRatioFromPointer(float pointerX, float pointerY)
     {
-        if (MountedArena is not { } arena || _frameNode.IsNone || !arena.IsAlive(_frameNode))
+        if (MountedArena is not { } arena || FrameNode.IsNone || !arena.IsAlive(FrameNode))
         {
             return;
         }
 
-        var box = OverlayPositioner.ComputeNodeViewportRect(arena, _frameNode);
+        var box = OverlayPositioner.ComputeNodeViewportRect(arena, FrameNode);
         if (Orientation == ArcImageCompareOrientation.Vertical)
         {
             var h = box.Height > 0f ? box.Height : SafeHeightPx;
@@ -171,9 +167,9 @@ public partial class ArcImageCompare
         var vertical = Orientation == ArcImageCompareOrientation.Vertical;
         var table = LayoutStyleTable.For(arena);
 
-        if (!_beforeClipNode.IsNone && arena.IsAlive(_beforeClipNode))
+        if (!BeforeClipNode.IsNone && arena.IsAlive(BeforeClipNode))
         {
-            ref var clip = ref table.GetMut(arena, _beforeClipNode);
+            ref var clip = ref table.GetMut(arena, BeforeClipNode);
             clip.Position = PositionType.Absolute;
             clip.SetOverflow(OverflowMode.Hidden);
             clip.InsetTop = LayoutLength.Px(0f);
@@ -192,12 +188,12 @@ public partial class ArcImageCompare
                 clip.Width = LayoutLength.Percent(pct);
                 clip.Height = LayoutLength.Percent(100f);
             }
-            arena.MarkDirty(_beforeClipNode, DirtyFlags.Layout);
+            arena.MarkDirty(BeforeClipNode, DirtyFlags.Layout);
         }
 
-        if (!_dividerNode.IsNone && arena.IsAlive(_dividerNode))
+        if (!DividerNode.IsNone && arena.IsAlive(DividerNode))
         {
-            ref var div = ref table.GetMut(arena, _dividerNode);
+            ref var div = ref table.GetMut(arena, DividerNode);
             div.Position = PositionType.Absolute;
             div.SetZIndex(5);
             if (vertical)
@@ -218,7 +214,7 @@ public partial class ArcImageCompare
                 div.Width = LayoutLength.Px(2f);
                 div.Height = LayoutLength.Percent(100f);
             }
-            arena.MarkDirty(_dividerNode, DirtyFlags.Layout);
+            arena.MarkDirty(DividerNode, DirtyFlags.Layout);
         }
     }
 

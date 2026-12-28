@@ -13,24 +13,17 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcInlineEdit : IArcFormDisabledTarget
 {
-    private readonly TextEditModel _editModel = new(isMultiline: false);
     private readonly ArcScopedState<string> _draft = new(string.Empty);
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
-    private NodeId _inputNode = NodeId.None;
     private bool _suppressModelSync;
 
     /// <summary>Underlying text editing model active during inline editing.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: false);
 
     /// <summary>Clipboard integration used by editing shortcuts.</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+    public IClipboard Clipboard { get; set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard; } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Current uncommitted draft text while <see cref="Editing"/> is true.</summary>
     public string DraftValue
@@ -45,7 +38,7 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
     }
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node while editing, or <see cref="NodeId.None"/>.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the inline editor input holds focus.</summary>
     public bool IsFocused => _focused.Value;
@@ -59,7 +52,7 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
         get
         {
             _ = _editVersion.Value;
-            var raw = _editModel.IsComposing ? _editModel.DisplayText : _draft.Value;
+            var raw = EditModel.IsComposing ? EditModel.DisplayText : _draft.Value;
             return string.IsNullOrEmpty(raw) && !string.IsNullOrEmpty(Placeholder);
         }
     }
@@ -70,7 +63,7 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
         get
         {
             _ = _editVersion.Value;
-            var raw = _editModel.IsComposing ? _editModel.DisplayText : _draft.Value;
+            var raw = EditModel.IsComposing ? EditModel.DisplayText : _draft.Value;
             return string.IsNullOrEmpty(raw) ? (Placeholder ?? string.Empty) : raw;
         }
     }
@@ -82,7 +75,7 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
         var current = Value ?? string.Empty;
         _draft.Value = current;
         SyncModelFromDraft(current);
-        _editModel.SelectAll();
+        EditModel.SelectAll();
         Editing = true;
     }
 
@@ -127,22 +120,22 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
         void OnModelTextChanged()
         {
             if (_suppressModelSync) return;
-            _draft.Value = _editModel.Text;
+            _draft.Value = EditModel.Text;
             _editVersion.Value = _editVersion.Peek() + 1;
         }
 
         void OnModelSelectionOrCompositionChanged()
         {
             _editVersion.Value = _editVersion.Peek() + 1;
-            if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+            if (!InputNode.IsNone && arena.IsAlive(InputNode))
             {
-                ArcTextEditHelper.SyncCaretState(arena, _inputNode, _editModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
+                ArcTextEditHelper.SyncCaretState(arena, InputNode, EditModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
             }
         }
 
-        _editModel.TextChanged += OnModelTextChanged;
-        _editModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
-        _editModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
+        EditModel.TextChanged += OnModelTextChanged;
+        EditModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
+        EditModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
 
         disposables.Add(new ReactiveEffect(() =>
         {
@@ -157,16 +150,16 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
                     SyncModelFromDraft(currentVal);
                 }
             }
-            var node = _inputNode;
+            var node = InputNode;
             if (isEditing && !node.IsNone && arena.IsAlive(node))
             {
-                ArcTextEditHelper.SyncCaretState(arena, node, _editModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
+                ArcTextEditHelper.SyncCaretState(arena, node, EditModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
                 SemanticsTree.SetSemantics(
                     arena,
                     node,
                     role: AriaRole ?? SemanticsRole.TextBox,
                     name: AriaLabel ?? (!string.IsNullOrEmpty(Placeholder) ? Placeholder : "Inline edit"),
-                    value: _editModel.Text,
+                    value: EditModel.Text,
                     helpText: AriaHelpText,
                     isEnabled: !Disabled,
                     isFocusable: !Disabled,
@@ -187,12 +180,12 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
 
         disposables.Add(new ActionDisposable(() =>
         {
-            _editModel.TextChanged -= OnModelTextChanged;
-            _editModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
-            _editModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
-            if (!_inputNode.IsNone)
+            EditModel.TextChanged -= OnModelTextChanged;
+            EditModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
+            EditModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
+            if (!InputNode.IsNone)
             {
-                TextInputStateTable.TryGetFor(arena)?.Clear(arena, _inputNode);
+                TextInputStateTable.TryGetFor(arena)?.Clear(arena, InputNode);
             }
         }));
 
@@ -212,13 +205,13 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
 
     private void SyncModelFromDraft(string draft)
     {
-        _editModel.IsReadOnly = Disabled;
-        if (string.Equals(_editModel.Text, draft, StringComparison.Ordinal)) return;
+        EditModel.IsReadOnly = Disabled;
+        if (string.Equals(EditModel.Text, draft, StringComparison.Ordinal)) return;
 
         _suppressModelSync = true;
         try
         {
-            _editModel.SetText(draft);
+            EditModel.SetText(draft);
         }
         finally
         {
@@ -235,13 +228,13 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
     private void HandleBlur()
     {
         _focused.Value = false;
-        _editModel.EndComposition();
+        EditModel.EndComposition();
     }
 
     private void HandleTextInput(RoutedEvent evt)
     {
         if (Disabled || !Editing || string.IsNullOrEmpty(evt.Text)) return;
-        if (_editModel.HandleTextInput(evt.Text))
+        if (EditModel.HandleTextInput(evt.Text))
         {
             evt.PreventDefault();
         }
@@ -264,7 +257,7 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -272,8 +265,8 @@ public partial class ArcInlineEdit : IArcFormDisabledTarget
 
     private void HandlePointerDown(RoutedEvent evt)
     {
-        if (Disabled || MountedArena is not { } arena || _inputNode.IsNone) return;
-        ArcTextEditHelper.MoveCaretFromPointer(arena, _inputNode, _editModel, _textMeasurer, evt, IsShowingPlaceholder, isReadOnly: false);
+        if (Disabled || MountedArena is not { } arena || InputNode.IsNone) return;
+        ArcTextEditHelper.MoveCaretFromPointer(arena, InputNode, EditModel, _textMeasurer, evt, IsShowingPlaceholder, isReadOnly: false);
     }
 
     private void HandleConfirmClick(RoutedEvent evt)

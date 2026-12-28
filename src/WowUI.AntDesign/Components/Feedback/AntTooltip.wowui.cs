@@ -59,15 +59,8 @@ public static class TooltipStyles
 public sealed partial class AntTooltip : IAntdThemedComponent
 {
     private string? _title;
-    private OverlayPlacement _placement = OverlayPlacement.Top;
-    private TimeSpan _mouseEnterDelay = TimeSpan.FromMilliseconds(100);
-    private TimeSpan _mouseLeaveDelay = TimeSpan.FromMilliseconds(100);
-    private LayoutRect _viewportRect = new(0f, 0f, 960f, 540f);
-    private float _popupWidth;
-    private float _popupHeight;
     private float _offset = 8f;
     private float _maxWidth = 250f;
-    private float? _maxWidthOverride;
     private float _paddingHorizontal = 8f;
     private float _paddingVertical = 6f;
     private float _fontSize = 14f;
@@ -83,7 +76,6 @@ public sealed partial class AntTooltip : IAntdThemedComponent
     private NodeArena? _mountedArena;
     private NodeId _triggerNode = NodeId.None;
     private ReactiveScheduler? _mountedScheduler;
-    private OverlayEntry? _activeOverlay;
     private ITimer? _pendingTimer;
     private bool _hasPendingTransition;
     private bool _pendingTargetOpen;
@@ -101,10 +93,10 @@ public sealed partial class AntTooltip : IAntdThemedComponent
     public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
     /// <summary>Currently open <see cref="OverlayEntry"/>, or <see langword="null"/> when hidden.</summary>
-    public OverlayEntry? ActiveOverlay => _activeOverlay;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Most recent <see cref="OverlayPlacementResult"/> computed by <see cref="OverlayPositioner"/>.</summary>
-    public OverlayPlacementResult? LastPlacementResult => _activeOverlay?.PlacementResult;
+    public OverlayPlacementResult? LastPlacementResult => ActiveOverlay?.PlacementResult;
 
     /// <summary>Inner tooltip bubble node inside the portal while open, or <see cref="NodeId.None"/>.</summary>
     public NodeId TooltipNode { get; private set; } = NodeId.None;
@@ -124,76 +116,48 @@ public sealed partial class AntTooltip : IAntdThemedComponent
     }
 
     /// <summary>Preferred anchor placement (all 12 AntD placements with automatic flip/shift).</summary>
-    public OverlayPlacement Placement
-    {
-        get => _placement;
-        set
+    public OverlayPlacement Placement { get; set
         {
-            _placement = value;
+            field = value;
             RepositionIfOpen();
-        }
-    }
+        } } = OverlayPlacement.Top;
 
     /// <summary>Delay before showing the tooltip on pointer enter or focus (default 100 ms).</summary>
-    public TimeSpan MouseEnterDelay
-    {
-        get => _mouseEnterDelay;
-        set => _mouseEnterDelay = value < TimeSpan.Zero ? TimeSpan.Zero : value;
-    }
+    public TimeSpan MouseEnterDelay { get; set => field = value < TimeSpan.Zero ? TimeSpan.Zero : value; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Delay before hiding the tooltip on pointer leave or blur (default 100 ms).</summary>
-    public TimeSpan MouseLeaveDelay
-    {
-        get => _mouseLeaveDelay;
-        set => _mouseLeaveDelay = value < TimeSpan.Zero ? TimeSpan.Zero : value;
-    }
+    public TimeSpan MouseLeaveDelay { get; set => field = value < TimeSpan.Zero ? TimeSpan.Zero : value; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Viewport rectangle used by <see cref="OverlayPositioner"/> for auto-flip and auto-shift.</summary>
-    public LayoutRect ViewportRect
-    {
-        get => _viewportRect;
-        set
+    public LayoutRect ViewportRect { get; set
         {
-            _viewportRect = value;
+            field = value;
             RepositionIfOpen();
-        }
-    }
+        } } = new(0f, 0f, 960f, 540f);
 
     /// <summary>Optional explicit tooltip width in logical pixels (0 = measured from text).</summary>
-    public float PopupWidth
-    {
-        get => _popupWidth;
-        set
+    public float PopupWidth { get; set
         {
-            _popupWidth = float.IsFinite(value) && value >= 0f ? value : 0f;
+            field = float.IsFinite(value) && value >= 0f ? value : 0f;
             RepositionIfOpen();
-        }
-    }
+        } }
 
     /// <summary>Optional explicit tooltip height in logical pixels (0 = measured from text).</summary>
-    public float PopupHeight
-    {
-        get => _popupHeight;
-        set
+    public float PopupHeight { get; set
         {
-            _popupHeight = float.IsFinite(value) && value >= 0f ? value : 0f;
+            field = float.IsFinite(value) && value >= 0f ? value : 0f;
             RepositionIfOpen();
-        }
-    }
+        } }
 
     /// <summary>
     /// Optional explicit maximum tooltip width in logical pixels (when <see langword="null"/>, uses
     /// <see cref="TooltipToken.MaxWidth"/>, which defaults to 250px).
     /// </summary>
-    public float? MaxWidth
-    {
-        get => _maxWidthOverride;
-        set
+    public float? MaxWidth { get; set
         {
-            _maxWidthOverride = value is { } v && float.IsFinite(v) && v > 0f ? v : null;
+            field = value is { } v && float.IsFinite(v) && v > 0f ? v : null;
             RepositionIfOpen();
-        }
-    }
+        } }
 
     /// <summary>Optional custom background color overriding <see cref="TooltipToken.Bg"/>.</summary>
     public ColorRgba? Color
@@ -244,7 +208,7 @@ public sealed partial class AntTooltip : IAntdThemedComponent
     public void RepositionIfOpen()
     {
         var anchor = !_triggerNode.IsNone ? _triggerNode : RootNode;
-        if (OverlayManager is { } manager && _activeOverlay is { IsOpen: true } overlay && !anchor.IsNone)
+        if (OverlayManager is { } manager && ActiveOverlay is { IsOpen: true } overlay && !anchor.IsNone)
         {
             ComputeEffectiveSize(out var w, out var h, out var maxBubbleW, out _);
             if (_mountedArena is { } arena && !TooltipNode.IsNone && arena.IsAlive(TooltipNode))
@@ -252,9 +216,9 @@ public sealed partial class AntTooltip : IAntdThemedComponent
                 ref var innerExt = ref LayoutStyleTable.Edit(arena, TooltipNode);
                 innerExt.AlignSelf = AlignSelf.Auto;
                 innerExt.FlexShrink = 0f;
-                innerExt.MaxWidth = LayoutLength.Px(_popupWidth > 0f ? _popupWidth : maxBubbleW);
+                innerExt.MaxWidth = LayoutLength.Px(PopupWidth > 0f ? PopupWidth : maxBubbleW);
             }
-            manager.RepositionToAnchor(overlay, _viewportRect, placement: _placement, popupWidth: w, popupHeight: h, offset: _offset, viewportPadding: 8f, autoFlip: true, autoShift: true);
+            manager.RepositionToAnchor(overlay, ViewportRect, placement: Placement, popupWidth: w, popupHeight: h, offset: _offset, viewportPadding: 8f, autoFlip: true, autoShift: true);
         }
     }
 
@@ -298,7 +262,7 @@ public sealed partial class AntTooltip : IAntdThemedComponent
             {
                 StyleResolver.ResolveTree(arena, RootNode);
             }
-            if (_activeOverlay is { IsOpen: true } overlay && arena.IsAlive(overlay.ContentNode))
+            if (ActiveOverlay is { IsOpen: true } overlay && arena.IsAlive(overlay.ContentNode))
             {
                 StyleResolver.ResolveTree(arena, overlay.ContentNode);
                 RepositionIfOpen();
@@ -374,7 +338,7 @@ public sealed partial class AntTooltip : IAntdThemedComponent
     private void ScheduleOpenTransition(bool targetOpen)
     {
         CancelPendingTimer();
-        var delay = targetOpen ? _mouseEnterDelay : _mouseLeaveDelay;
+        var delay = targetOpen ? MouseEnterDelay : MouseLeaveDelay;
         if (delay <= TimeSpan.Zero)
         {
             SetOpenCore(targetOpen, notify: true);
@@ -438,7 +402,7 @@ public sealed partial class AntTooltip : IAntdThemedComponent
 
     private void EnsurePortalOpen()
     {
-        if (_activeOverlay is { IsOpen: true })
+        if (ActiveOverlay is { IsOpen: true })
         {
             return;
         }
@@ -454,13 +418,13 @@ public sealed partial class AntTooltip : IAntdThemedComponent
         var scopeId = StyleKey.ScopeId;
         ComputeEffectiveSize(out var w, out var h, out var maxBubbleW, out var inheritedFontFamily);
 
-        _activeOverlay = manager.OpenAnchored(
+        ActiveOverlay = manager.OpenAnchored(
             kind: OverlayKind.Tooltip,
             anchorNode: anchor,
-            viewportRect: _viewportRect,
+            viewportRect: ViewportRect,
             popupWidth: w,
             popupHeight: h,
-            placement: _placement,
+            placement: Placement,
             offset: _offset,
             viewportPadding: 8f,
             autoFlip: true,
@@ -476,7 +440,7 @@ public sealed partial class AntTooltip : IAntdThemedComponent
                 ref var innerExt = ref LayoutStyleTable.Edit(arena, inner);
                 innerExt.AlignSelf = AlignSelf.Auto;
                 innerExt.FlexShrink = 0f;
-                innerExt.MaxWidth = LayoutLength.Px(_popupWidth > 0f ? _popupWidth : maxBubbleW);
+                innerExt.MaxWidth = LayoutLength.Px(PopupWidth > 0f ? PopupWidth : maxBubbleW);
                 pctx.AttachChild(portalRoot, inner, insertBefore);
                 TooltipNode = inner;
                 SemanticsTree.SetSemantics(
@@ -534,9 +498,9 @@ public sealed partial class AntTooltip : IAntdThemedComponent
             },
             onClosed: (entry, reason) =>
             {
-                if (ReferenceEquals(_activeOverlay, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
-                    _activeOverlay = null;
+                    ActiveOverlay = null;
                     TooltipNode = NodeId.None;
                 }
                 if (!_closingInternally && reason != OverlayDismissReason.Programmatic && reason != OverlayDismissReason.OverlayLayerDisposed)
@@ -545,7 +509,7 @@ public sealed partial class AntTooltip : IAntdThemedComponent
                 }
             });
 
-        if (_activeOverlay is { IsOpen: true } opened && arena.IsAlive(opened.ContentNode))
+        if (ActiveOverlay is { IsOpen: true } opened && arena.IsAlive(opened.ContentNode))
         {
             StyleResolver.ResolveTree(arena, opened.ContentNode);
         }
@@ -553,7 +517,7 @@ public sealed partial class AntTooltip : IAntdThemedComponent
 
     private void ClosePortalProgrammatically()
     {
-        if (_activeOverlay is { IsOpen: true } overlay)
+        if (ActiveOverlay is { IsOpen: true } overlay)
         {
             _closingInternally = true;
             try
@@ -565,7 +529,7 @@ public sealed partial class AntTooltip : IAntdThemedComponent
                 _closingInternally = false;
             }
         }
-        _activeOverlay = null;
+        ActiveOverlay = null;
         TooltipNode = NodeId.None;
     }
 
@@ -577,8 +541,8 @@ public sealed partial class AntTooltip : IAntdThemedComponent
     {
         var chromeW = _paddingHorizontal * 2f;
         var chromeH = _paddingVertical * 2f;
-        var configuredMax = _maxWidthOverride ?? (_maxWidth > 0f ? _maxWidth : 250f);
-        var viewportCap = _viewportRect.Width > 32f ? _viewportRect.Width - 16f : configuredMax;
+        var configuredMax = MaxWidth ?? (_maxWidth > 0f ? _maxWidth : 250f);
+        var viewportCap = ViewportRect.Width > 32f ? ViewportRect.Width - 16f : configuredMax;
         maxBubbleWidth = MathF.Max(chromeW + 16f, MathF.Min(configuredMax, viewportCap));
 
         ITextMeasurer measurer = EstimatedTextMeasurer.Instance;
@@ -603,27 +567,27 @@ public sealed partial class AntTooltip : IAntdThemedComponent
             }
         }
 
-        if (_popupWidth > 0f && _popupHeight > 0f)
+        if (PopupWidth > 0f && PopupHeight > 0f)
         {
-            width = _popupWidth;
-            height = _popupHeight;
+            width = PopupWidth;
+            height = PopupHeight;
             return;
         }
 
         var text = _titleSignal?.Peek() ?? _title ?? string.Empty;
-        var maxTextW = _popupWidth > 0f
-            ? MathF.Max(16f, _popupWidth - chromeW)
+        var maxTextW = PopupWidth > 0f
+            ? MathF.Max(16f, PopupWidth - chromeW)
             : MathF.Max(16f, maxBubbleWidth - chromeW - 2f);
 
         var req = new TextMeasureRequest(text, fontSize, MaxWidth: maxTextW, LineHeight: lineHeight, FontFamily: inheritedFontFamily);
         var measured = measurer.Measure(in req);
 
         // Add a small +2px shaping/subpixel margin so single-line content never spuriously wraps onto 2 lines.
-        width = _popupWidth > 0f
-            ? _popupWidth
+        width = PopupWidth > 0f
+            ? PopupWidth
             : Math.Clamp(MathF.Ceiling(measured.Width + chromeW + 2f), chromeW + 4f, maxBubbleWidth);
-        height = _popupHeight > 0f
-            ? _popupHeight
+        height = PopupHeight > 0f
+            ? PopupHeight
             : MathF.Max(20f, MathF.Ceiling(measured.Height + chromeH + 2f));
     }
 }

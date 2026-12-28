@@ -15,7 +15,6 @@ public sealed class WowR3AsyncCommand<TParam> : ICommand, IDisposable
 {
     private readonly Subject<TParam> _triggers = new();
     private readonly ReactiveScheduler _scheduler;
-    private readonly AwaitOperation _awaitOperation;
     private readonly bool _reportErrorsToRuntime;
     private readonly Signal<bool> _isRunning;
     private readonly Signal<int> _executionCount;
@@ -44,7 +43,7 @@ public sealed class WowR3AsyncCommand<TParam> : ICommand, IDisposable
         ArgumentNullException.ThrowIfNull(executeAsync);
 
         _scheduler = scheduler ?? (canExecute is not null ? R3SignalBridgeExtensions.ResolveScheduler(canExecute) : ReactiveScheduler.Current);
-        _awaitOperation = awaitOperation;
+        AwaitOperation = awaitOperation;
         _reportErrorsToRuntime = reportErrorsToRuntime;
 
         _isRunning = new Signal<bool>(false, _scheduler);
@@ -56,7 +55,7 @@ public sealed class WowR3AsyncCommand<TParam> : ICommand, IDisposable
         {
             if (Volatile.Read(ref _disposed) != 0) return false;
             if (canExecute is not null && !canExecute.Value) return false;
-            return _awaitOperation != AwaitOperation.Drop || !_isRunning.Value;
+            return AwaitOperation != AwaitOperation.Drop || !_isRunning.Value;
         }, _scheduler);
 
         _lastNotifiedCanExecute = ReactiveScheduler.RunUntracked(() => _canExecute.Value);
@@ -151,11 +150,11 @@ public sealed class WowR3AsyncCommand<TParam> : ICommand, IDisposable
                     });
                 }
             }
-        }, _awaitOperation);
+        }, AwaitOperation);
     }
 
     /// <summary>Concurrency policy governing overlapping executions.</summary>
-    public AwaitOperation AwaitOperation => _awaitOperation;
+    public AwaitOperation AwaitOperation { get; }
 
     /// <summary>True while one or more executions are currently in flight.</summary>
     public IReadOnlySignal<bool> IsRunning => _isRunning;

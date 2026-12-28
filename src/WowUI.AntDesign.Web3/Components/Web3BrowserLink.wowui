@@ -17,7 +17,7 @@
   Action<string>? OnNavigate
 ) {
   return (
-    <button ref={_linkNode}
+    <button ref={LinkNode}
             class="ant-web3-browser-link"
             data-href={ResolvedUrl}
             data-chain={EffectiveChain.Name}
@@ -25,7 +25,7 @@
       @if (ShowIcon) {
         <AntIcon Name={AntIconName.Link} Size={13f} />
       }
-      <text ref={_labelNode} class="ant-web3-browser-link-text">{DisplayText}</text>
+      <text ref={LabelNode} class="ant-web3-browser-link-text">{DisplayText}</text>
     </button>
   );
 }

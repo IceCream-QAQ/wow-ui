@@ -2,7 +2,6 @@ using System.Globalization;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
-using WowUI.Platform.Abstractions;
 
 namespace WowUI.AntDesign;
 
@@ -29,7 +28,7 @@ internal static class AntInputEditHelper
         }
 
         var boundary = TextEditModel.SnapToGraphemeBoundary(text, maxLength, roundUp: false);
-        return text.Substring(0, boundary);
+        return text[..boundary];
     }
 
     /// <summary>Counts Unicode grapheme clusters (text elements) in <paramref name="text"/>.</summary>
@@ -76,7 +75,7 @@ internal static class AntInputEditHelper
             index = Math.Min(text.Length, index + len);
             count++;
         }
-        return index >= text.Length ? text : text.Substring(0, index);
+        return index >= text.Length ? text : text[..index];
     }
 
     /// <summary>Extracts the 0-based <paramref name="graphemeIndex"/>-th grapheme cluster from <paramref name="text"/>.</summary>
@@ -117,7 +116,7 @@ internal static class AntInputEditHelper
         var lineIndex = model.IsMultiline ? model.GetDisplayCaretLineIndex() : 0;
         var caretX = model.GetDisplayCaretX(measurer, fontSize);
         var height = !model.IsMultiline && box.ContentBox.Height > 0f ? box.ContentBox.Height : lineHeight;
-        return new LayoutRect(contentX + caretX, contentY + lineIndex * lineHeight, 1f, height);
+        return new LayoutRect(contentX + caretX, contentY + (lineIndex * lineHeight), 1f, height);
     }
 
     /// <summary>Synchronizes caret and selection state from <paramref name="model"/> to <see cref="TextInputStateTable"/>.</summary>

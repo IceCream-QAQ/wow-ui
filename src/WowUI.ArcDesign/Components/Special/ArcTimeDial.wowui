@@ -44,7 +44,7 @@
            onPointerMove={HandleDialPointerMove}
            onPointerUp={HandleDialPointerUp}
            onPointerCancel={HandleDialPointerUp}>
-        <path ref={_dialCanvasNode}
+        <path ref={DialCanvasNode}
               class="arc-time-dial-canvas"
               style:width={ResolvedSize}
               style:height={ResolvedSize} />

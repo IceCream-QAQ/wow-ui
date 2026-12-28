@@ -18,10 +18,9 @@ public partial class ArcVoiceRecorder
 
     private readonly float[] _history = new float[BarCount];
     private readonly ArcScopedState<int> _meterVersion = new(0);
-    private NodeId _meterNode = NodeId.None;
 
     /// <summary>Mounted GPU audio-level meter canvas node.</summary>
-    public NodeId MeterCanvasNode => _meterNode;
+    public NodeId MeterCanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Sanitized audio level clamped to <c>[0, 1]</c>.</summary>
     public float ClampedAudioLevel => ArcSpecialVectorHelper.Clamp01(AudioLevel);
@@ -115,7 +114,7 @@ public partial class ArcVoiceRecorder
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var meter = _meterNode;
+        var meter = MeterCanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -142,7 +141,7 @@ public partial class ArcVoiceRecorder
             {
                 VectorPathTable.TryGetFor(arena)?.Clear(arena, meter);
             }
-            _meterNode = NodeId.None;
+            MeterCanvasNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -173,7 +172,7 @@ public partial class ArcVoiceRecorder
 
     private void SyncMeterVector(NodeArena arena)
     {
-        if (_meterNode.IsNone || !arena.IsAlive(_meterNode)) return;
+        if (MeterCanvasNode.IsNone || !arena.IsAlive(MeterCanvasNode)) return;
 
         var theme = CurrentTheme;
         var cfg = Config ?? ResolveAmbientThemeContext()?.Provider;
@@ -183,7 +182,7 @@ public partial class ArcVoiceRecorder
         var paused = Paused;
         var liveLevel = ClampedAudioLevel;
         var barGap = 3f;
-        var barWidth = (MeterViewW - barGap * (BarCount - 1)) / BarCount;
+        var barWidth = (MeterViewW - (barGap * (BarCount - 1))) / BarCount;
         var activeColor = paused ? token.Warning : (live ? token.Danger : token.Accent);
 
         var activeBars = new VectorPathBuilder(BarCount * 8);
@@ -197,11 +196,11 @@ public partial class ArcVoiceRecorder
             {
                 // Harmonic silhouette when only instantaneous AudioLevel is provided
                 var env = MathF.Sin((i + 1f) / (BarCount + 1f) * MathF.PI);
-                var ripple = 0.55f + 0.45f * MathF.Abs(MathF.Sin(i * 0.9f + (float)ElapsedSeconds * 4f));
+                var ripple = 0.55f + (0.45f * MathF.Abs(MathF.Sin((i * 0.9f) + ((float)ElapsedSeconds * 4f))));
                 sample = liveLevel * env * ripple;
             }
 
-            var barH = Math.Clamp(4f + sample * (MeterViewH - 6f), 4f, MeterViewH - 2f);
+            var barH = Math.Clamp(4f + (sample * (MeterViewH - 6f)), 4f, MeterViewH - 2f);
             var y = (MeterViewH - barH) * 0.5f;
 
             if (sample > 0.06f && (live || paused || liveLevel > 0.06f))
@@ -226,6 +225,6 @@ public partial class ArcVoiceRecorder
             layers.Add(ArcSpecialVectorHelper.CreateFillLayer(activePath, MeterViewW, MeterViewH, activeColor));
         }
 
-        VectorPathTable.For(arena).Set(arena, _meterNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, MeterCanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

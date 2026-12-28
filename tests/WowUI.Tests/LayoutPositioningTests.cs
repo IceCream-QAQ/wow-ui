@@ -33,15 +33,15 @@ public sealed class LayoutPositioningTests
         Padding = padding ?? EdgeInsets.Zero,
         ConfigureExtra = extra,
         ExpectedBorderBox = expected,
-        Children = children ?? Array.Empty<LayoutFixtureNode>()
-    };
+        Children = children ?? []
+        };
 
     public static TheoryData<LayoutFixtureCase> PositioningFixtures()
     {
-        var data = new TheoryData<LayoutFixtureCase>();
-
-        // 1. position: relative shifts visually without moving siblings
-        data.Add(new LayoutFixtureCase(
+        var data = new TheoryData<LayoutFixtureCase>
+        {
+            // 1. position: relative shifts visually without moving siblings
+            new LayoutFixtureCase(
             "Relative_01_TopLeftOffsetsPreserveFlowSpace",
             400f, 120f,
             new LayoutFixtureNode
@@ -62,10 +62,10 @@ public sealed class LayoutPositioningTests
                     }, expected: Rect(110, 15, 80, 40)),
                     Box("C", w: 80, h: 40, expected: Rect(180, 0, 80, 40))
                 ]
-            }));
+            }),
 
-        // 2. position: relative right/bottom negative offsets and left/top precedence over right/bottom
-        data.Add(new LayoutFixtureCase(
+            // 2. position: relative right/bottom negative offsets and left/top precedence over right/bottom
+            new LayoutFixtureCase(
             "Relative_02_RightBottomAndLeftTopPrecedence",
             400f, 120f,
             new LayoutFixtureNode
@@ -93,10 +93,10 @@ public sealed class LayoutPositioningTests
                         e.InsetBottom = LayoutLength.Px(40);
                     }, expected: Rect(110, 26, 80, 40))
                 ]
-            }));
+            }),
 
-        // 3. position: relative percentage insets resolve against parent content box
-        data.Add(new LayoutFixtureCase(
+            // 3. position: relative percentage insets resolve against parent content box
+            new LayoutFixtureCase(
             "Relative_03_PercentInsetsAgainstParentContentBox",
             440f, 240f,
             new LayoutFixtureNode
@@ -114,10 +114,10 @@ public sealed class LayoutPositioningTests
                         e.InsetTop = LayoutLength.Percent(10);  // +20
                     }, expected: Rect(120, 40, 100, 50))
                 ]
-            }));
+            }),
 
-        // 4. position: relative shifts its entire nested child subtree
-        data.Add(new LayoutFixtureCase(
+            // 4. position: relative shifts its entire nested child subtree
+            new LayoutFixtureCase(
             "Relative_04_ShiftsNestedChildSubtree",
             300f, 200f,
             new LayoutFixtureNode
@@ -146,10 +146,10 @@ public sealed class LayoutPositioningTests
                         ]
                     }
                 ]
-            }));
+            }),
 
-        // 5. position: absolute excluded from flex flow and does not introduce extra gap
-        data.Add(new LayoutFixtureCase(
+            // 5. position: absolute excluded from flex flow and does not introduce extra gap
+            new LayoutFixtureCase(
             "Absolute_01_OutOfFlowNoExtraGap",
             400f, 100f,
             new LayoutFixtureNode
@@ -170,10 +170,10 @@ public sealed class LayoutPositioningTests
                     }, expected: Rect(365, 5, 30, 20)),
                     Box("B", w: 80, h: 40, expected: Rect(90, 0, 80, 40))
                 ]
-            }));
+            }),
 
-        // 6. position: absolute anchors to nearest positioned ancestor's PADDING BOX (skips static wrappers)
-        data.Add(new LayoutFixtureCase(
+            // 6. position: absolute anchors to nearest positioned ancestor's PADDING BOX (skips static wrappers)
+            new LayoutFixtureCase(
             "Absolute_02_AnchorsToNearestPositionedAncestorPaddingBox",
             500f, 400f,
             new LayoutFixtureNode
@@ -219,10 +219,10 @@ public sealed class LayoutPositioningTests
                         ]
                     }
                 ]
-            }));
+            }),
 
-        // 7. position: absolute without any positioned ancestor anchors to viewport
-        data.Add(new LayoutFixtureCase(
+            // 7. position: absolute without any positioned ancestor anchors to viewport
+            new LayoutFixtureCase(
             "Absolute_03_NoPositionedAncestorAnchorsToViewport",
             400f, 300f,
             new LayoutFixtureNode
@@ -250,10 +250,10 @@ public sealed class LayoutPositioningTests
                         ]
                     }
                 ]
-            }));
+            }),
 
-        // 8. position: absolute inset stretching on all four edges (inset: 15px)
-        data.Add(new LayoutFixtureCase(
+            // 8. position: absolute inset stretching on all four edges (inset: 15px)
+            new LayoutFixtureCase(
             "Absolute_04_InsetStretchesBothAxes",
             400f, 300f,
             new LayoutFixtureNode
@@ -271,10 +271,10 @@ public sealed class LayoutPositioningTests
                         e.SetInset(LayoutLength.Px(15));
                     }, expected: Rect(20, 20, 360, 260))
                 ]
-            }));
+            }),
 
-        // 9. position: absolute + inset: 0 + margin: auto centering
-        data.Add(new LayoutFixtureCase(
+            // 9. position: absolute + inset: 0 + margin: auto centering
+            new LayoutFixtureCase(
             "Absolute_05_InsetZeroMarginAutoCentering",
             400f, 300f,
             new LayoutFixtureNode
@@ -292,10 +292,10 @@ public sealed class LayoutPositioningTests
                         e.AutoMargins = AutoMarginEdges.All;
                     }, expected: Rect(130, 110, 140, 80))
                 ]
-            }));
+            }),
 
-        // 10. position: absolute percentage insets and percentage dimensions
-        data.Add(new LayoutFixtureCase(
+            // 10. position: absolute percentage insets and percentage dimensions
+            new LayoutFixtureCase(
             "Absolute_06_PercentInsetsAndDimensions",
             400f, 200f,
             new LayoutFixtureNode
@@ -315,10 +315,10 @@ public sealed class LayoutPositioningTests
                         e.Height = LayoutLength.Percent(40);    // 80
                     }, expected: Rect(100, 20, 200, 80))
                 ]
-            }));
+            }),
 
-        // 11. position: absolute shrink-to-fit intrinsic text sizing
-        data.Add(new LayoutFixtureCase(
+            // 11. position: absolute shrink-to-fit intrinsic text sizing
+            new LayoutFixtureCase(
             "Absolute_07_IntrinsicShrinkToFitTextBadge",
             400f, 200f,
             new LayoutFixtureNode
@@ -345,10 +345,10 @@ public sealed class LayoutPositioningTests
                         ExpectedBorderBox = Rect(334, 8, 58, 32)
                     }
                 ]
-            }));
+            }),
 
-        // 12. position: absolute with all auto insets uses W3C CSS Flexbox §4.1 static position
-        data.Add(new LayoutFixtureCase(
+            // 12. position: absolute with all auto insets uses W3C CSS Flexbox §4.1 static position
+            new LayoutFixtureCase(
             "Absolute_08_AutoInsetsUseFlexStaticPosition",
             400f, 200f,
             new LayoutFixtureNode
@@ -367,10 +367,10 @@ public sealed class LayoutPositioningTests
                         LayoutStyleTable.Edit(a, n).Position = PositionType.Absolute;
                     }, expected: Rect(150, 80, 100, 40))
                 ]
-            }));
+            }),
 
-        // 13. Overconstrained absolute insets (left/top win) + max-width with auto horizontal margin
-        data.Add(new LayoutFixtureCase(
+            // 13. Overconstrained absolute insets (left/top win) + max-width with auto horizontal margin
+            new LayoutFixtureCase(
             "Absolute_09_OverconstrainedAndMaxWidthAutoMargin",
             400f, 200f,
             new LayoutFixtureNode
@@ -400,10 +400,10 @@ public sealed class LayoutPositioningTests
                         e.AutoMargins = AutoMarginEdges.Horizontal;
                     }, expected: Rect(140, 60, 120, 40))
                 ]
-            }));
+            }),
 
-        // 14. position: fixed ignores nested relative & absolute ancestors and anchors to viewport
-        data.Add(new LayoutFixtureCase(
+            // 14. position: fixed ignores nested relative & absolute ancestors and anchors to viewport
+            new LayoutFixtureCase(
             "Fixed_01_AnchorsToViewportIgnoringPositionedAncestors",
             800f, 600f,
             new LayoutFixtureNode
@@ -455,10 +455,10 @@ public sealed class LayoutPositioningTests
                         ]
                     }
                 ]
-            }));
+            }),
 
-        // 15. position: fixed full-viewport backdrop (inset: 0) with centered dialog child
-        data.Add(new LayoutFixtureCase(
+            // 15. position: fixed full-viewport backdrop (inset: 0) with centered dialog child
+            new LayoutFixtureCase(
             "Fixed_02_FullViewportBackdropAndCenteredDialog",
             640f, 480f,
             new LayoutFixtureNode
@@ -496,7 +496,8 @@ public sealed class LayoutPositioningTests
                         ]
                     }
                 ]
-            }));
+            })
+        };
 
         return data;
     }

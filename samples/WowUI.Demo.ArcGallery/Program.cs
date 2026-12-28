@@ -5,7 +5,6 @@ using WowUI.Core;
 using WowUI.Demo.ArcGallery;
 using WowUI.Desktop;
 using WowUI.DevTools;
-using WowUI.Layout;
 using WowUI.Platform.Desktop;
 using WowUI.Rendering.Abstractions;
 
@@ -206,8 +205,8 @@ static int RunClickSmoke(
             return;
         }
         var r = OverlayPositioner.ComputeNodeViewportRect(arena, node);
-        var lx = r.X + r.Width * 0.5f;
-        var ly = r.Y + r.Height * 0.5f;
+        var lx = r.X + (r.Width * 0.5f);
+        var ly = r.Y + (r.Height * 0.5f);
         var lp = PackClientPoint(lx, ly);
         _ = window.SendNativeMessage(Win32InputDecoder.WmMouseMove, 0, lp);
         _ = window.SendNativeMessage(Win32InputDecoder.WmLeftButtonDown, 1, lp);
@@ -223,8 +222,8 @@ static int RunClickSmoke(
     if (bar is not null && !bar.CanvasNode.IsNone && arena.IsAlive(bar.CanvasNode))
     {
         var box = OverlayPositioner.ComputeNodeViewportRect(arena, bar.CanvasNode);
-        var hx = box.X + box.Width * 0.25f;
-        var hy = box.Y + box.Height * 0.55f;
+        var hx = box.X + (box.Width * 0.25f);
+        var hy = box.Y + (box.Height * 0.55f);
         var hit = session.Context.Layout.HitTest(arena, session.Context.Root, hx, hy);
         _ = window.SendNativeMessage(Win32InputDecoder.WmMouseMove, 0, PackClientPoint(hx, hy));
         // Render directly without PollEvents() draining a hardware-cursor WM_MOUSELEAVE while the OS pointer is outside the window.

@@ -69,20 +69,19 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
     private static readonly nint s_textRendererInstance = CreateTextRendererComInstance();
 
     private readonly Lock _lock = new();
-    private readonly FontRegistryOptions _options;
     private readonly ManagedFallbackTextEngine _fallbackParserEngine;
-    private readonly HashSet<string> _registeredKeys = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _loadedFamilies = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, FontScriptCoverage> _familyCoverage = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _familyToDirectWriteName = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _resolvedFontStackCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<FontRegistration> _deferred = new();
-    private readonly List<nint> _customFontFiles = new();
+    private readonly HashSet<string> _registeredKeys = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly HashSet<string> _loadedFamilies = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, FontScriptCoverage> _familyCoverage = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string> _familyToDirectWriteName = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string> _resolvedFontStackCache = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly List<FontRegistration> _deferred = [];
+    private readonly List<nint> _customFontFiles = [];
 
-    private readonly Dictionary<TextFormatKey, nint> _textFormatCache = new();
-    private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = new();
-    private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = new();
-    private readonly Dictionary<ulong, CachedGlyphBearing> _glyphBearings = new();
+    private readonly Dictionary<TextFormatKey, nint> _textFormatCache = [];
+    private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = [];
+    private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = [];
+    private readonly Dictionary<ulong, CachedGlyphBearing> _glyphBearings = [];
 
     private readonly ActiveDrawSession _drawSession = new();
     private GCHandle _drawSessionHandle;
@@ -182,7 +181,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         nint factory5,
         nint systemFontCollection)
     {
-        _options = options;
+        FontOptions = options;
         _dwriteFactory = factory;
         _dwriteFactory2 = factory2;
         _dwriteFactory5 = factory5;
@@ -193,7 +192,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         InitializeFontCatalogLocked();
     }
 
-    public FontRegistryOptions FontOptions => _options;
+    public FontRegistryOptions FontOptions { get; }
 
     public int RegisteredFontCount
     {
@@ -344,7 +343,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var loaded = EnsureFontsForTextLocked(ReadOnlySpan<char>.Empty, forceCjk: true, forceEmoji: false);
+            var loaded = EnsureFontsForTextLocked([], forceCjk: true, forceEmoji: false);
             return loaded || _isCjkLoaded;
         }
     }
@@ -354,7 +353,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var loaded = EnsureFontsForTextLocked(ReadOnlySpan<char>.Empty, forceCjk: false, forceEmoji: true);
+            var loaded = EnsureFontsForTextLocked([], forceCjk: false, forceEmoji: true);
             return loaded || _isEmojiLoaded;
         }
     }
@@ -369,8 +368,8 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         var fontSize = request.FontSize > 0f ? request.FontSize : 14f;
         var text = request.Text ?? string.Empty;
         var family = string.IsNullOrWhiteSpace(request.FontFamily)
-            ? _options.PrimaryFamily
-            : FontFallbackResolver.NormalizeFamilyName(request.FontFamily, _options.PrimaryFamily);
+            ? FontOptions.PrimaryFamily
+            : FontFallbackResolver.NormalizeFamilyName(request.FontFamily, FontOptions.PrimaryFamily);
         var hasMaxWidth = float.IsFinite(request.MaxWidth) && request.MaxWidth > 0f;
         var maxWidthQuarter = hasMaxWidth ? (int)MathF.Round(request.MaxWidth * 4f) : -1;
 
@@ -448,7 +447,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
                     (int)MathF.Round((style?.LineHeight ?? 0f) * 1000f),
                     style?.MaxLines ?? 0u,
                     style?.Ellipsis ?? string.Empty,
-                    style?.FontFamily ?? _options.PrimaryFamily,
+                    style?.FontFamily ?? FontOptions.PrimaryFamily,
                     style?.Alignment ?? TextAlignment.Left,
                     (int)MathF.Round((style?.LetterSpacing ?? 0f) * 4f),
                     style?.WordBreak ?? CssWordBreak.Normal,
@@ -740,7 +739,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
 
                 var paraHeightLogical = clampedHeightLogical > 0f ? clampedHeightLogical : tm.Height;
                 var alphaBaselineLogical = firstBaselineLogical > 0f ? firstBaselineLogical : baseSizeLogical * 0.8f;
-                var ideoBaselineLogical = alphaBaselineLogical + baseSizeLogical * 0.12f;
+                var ideoBaselineLogical = alphaBaselineLogical + (baseSizeLogical * 0.12f);
                 var targetOffsetPhys = style is not null && float.IsFinite(style.TargetBaselineOffset)
                     ? style.TargetBaselineOffset * scale
                     : float.NaN;
@@ -1001,12 +1000,12 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
                 style?.FontWeight ?? 400,
                 style?.LineHeight ?? 0f,
                 style?.FontFamily);
-            var emptyM = MeasurePlainTextCoreLocked(in req, string.Empty, baseSize, style?.FontFamily ?? _options.PrimaryFamily, hasMaxWidth: false);
+            var emptyM = MeasurePlainTextCoreLocked(in req, string.Empty, baseSize, style?.FontFamily ?? FontOptions.PrimaryFamily, hasMaxWidth: false);
             return new RichTextMetrics(
                 0f,
                 emptyM.Height,
                 emptyM.AlphabeticBaseline,
-                emptyM.AlphabeticBaseline + baseSize * 0.12f,
+                emptyM.AlphabeticBaseline + (baseSize * 0.12f),
                 1,
                 0f,
                 0f,
@@ -1081,7 +1080,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             }
 
             var alphaBaseline = firstBaseline > 0f ? firstBaseline : baseSize * 0.8f;
-            var ideoBaseline = MathF.Min(height, alphaBaseline + baseSize * 0.12f);
+            var ideoBaseline = MathF.Min(height, alphaBaseline + (baseSize * 0.12f));
 
             return new RichTextMetrics(
                 width,
@@ -1378,12 +1377,12 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             && defaultLm.Height > 0f
             && defaultLm.Baseline > 0f)
         {
-            return defaultLm.Baseline + (targetSpacing - defaultLm.Height) * 0.5f;
+            return defaultLm.Baseline + ((targetSpacing - defaultLm.Height) * 0.5f);
         }
 
         var estAsc = fallbackFontSize * 0.93f;
         var estDesc = fallbackFontSize * 0.24f;
-        return estAsc + (targetSpacing - (estAsc + estDesc)) * 0.5f;
+        return estAsc + ((targetSpacing - (estAsc + estDesc)) * 0.5f);
     }
 
     private static void EmitSpanBackgroundsAndOverlinesLocked(
@@ -1498,8 +1497,8 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
                 continue;
             }
 
-            var px = originPhysX + b.Left * scale;
-            var py = originPhysY + b.Top * scale;
+            var px = originPhysX + (b.Left * scale);
+            var py = originPhysY + (b.Top * scale);
             var pw = b.Width * scale;
             var ph = b.Height * scale;
 
@@ -1622,8 +1621,8 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         var faceHash = (ulong)(((nuint)fontFace >> 4) & 0x3F_FFFFu);
 
         var isRtl = (glyphRun->BidiLevel & 1u) != 0u;
-        var curPhysX = session.OriginPhysX + baselineOriginLogicalX * scale;
-        var basePhysY = session.OriginPhysY + baselineOriginLogicalY * scale;
+        var curPhysX = session.OriginPhysX + (baselineOriginLogicalX * scale);
+        var basePhysY = session.OriginPhysY + (baselineOriginLogicalY * scale);
 
         var count = glyphRun->GlyphCount;
         var indices = glyphRun->GlyphIndices;
@@ -2007,7 +2006,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
     {
         if (string.IsNullOrWhiteSpace(requestedFamily))
         {
-            return MapSingleDirectWriteCandidateLocked(_options.PrimaryFamily);
+            return MapSingleDirectWriteCandidateLocked(FontOptions.PrimaryFamily);
         }
 
         if (_resolvedFontStackCache.TryGetValue(requestedFamily, out var cached))
@@ -2074,7 +2073,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
 
     private string MapSingleDirectWriteCandidateLocked(string rawToken)
     {
-        var normalized = FontFallbackResolver.NormalizeFamilyName(rawToken, _options.PrimaryFamily);
+        var normalized = FontFallbackResolver.NormalizeFamilyName(rawToken, FontOptions.PrimaryFamily);
 
         if (_familyToDirectWriteName.TryGetValue(rawToken, out var directMapped))
         {
@@ -2086,7 +2085,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             return mapped;
         }
 
-        if (string.Equals(normalized, _options.PrimaryFamily, StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(normalized, FontOptions.PrimaryFamily, StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, FontRegistryOptions.DefaultSansFamily, StringComparison.OrdinalIgnoreCase))
         {
             return "Segoe UI";
@@ -2152,11 +2151,11 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         var list = new List<FontRegistration>(10);
         var winFontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
 
-        if (_options.IncludeSystemDefaultFonts)
+        if (FontOptions.IncludeSystemDefaultFonts)
         {
             if (!string.IsNullOrEmpty(winFontsDir) && Directory.Exists(winFontsDir))
             {
-                var primary = _options.PrimaryFamily;
+                var primary = FontOptions.PrimaryFamily;
                 var hasSegoe = TryQueueSystemFont(list, winFontsDir, "segoeui.ttf", primary, false, FontScriptCoverage.Latin, 400, TextFontStyle.Normal);
                 _ = TryQueueSystemFont(list, winFontsDir, "segoeuib.ttf", primary, false, FontScriptCoverage.Latin, 700, TextFontStyle.Normal);
                 _ = TryQueueSystemFont(list, winFontsDir, "segoeuii.ttf", primary, false, FontScriptCoverage.Latin, 400, TextFontStyle.Italic);
@@ -2168,26 +2167,26 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
 
                 _ = TryQueueSystemFont(list, winFontsDir, "consola.ttf", FontRegistryOptions.DefaultMonoFamily, false, FontScriptCoverage.Monospace | FontScriptCoverage.Latin, 400, TextFontStyle.Normal);
 
-                if (!TryQueueSystemFont(list, winFontsDir, "msyh.ttc", FontRegistryOptions.DefaultCjkFamily, _options.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin, 400, TextFontStyle.Normal))
+                if (!TryQueueSystemFont(list, winFontsDir, "msyh.ttc", FontRegistryOptions.DefaultCjkFamily, FontOptions.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin, 400, TextFontStyle.Normal))
                 {
-                    _ = TryQueueSystemFont(list, winFontsDir, "simhei.ttf", FontRegistryOptions.DefaultCjkFamily, _options.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin, 400, TextFontStyle.Normal);
+                    _ = TryQueueSystemFont(list, winFontsDir, "simhei.ttf", FontRegistryOptions.DefaultCjkFamily, FontOptions.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin, 400, TextFontStyle.Normal);
                 }
 
-                if (!TryQueueSystemFont(list, winFontsDir, "seguiemj.ttf", FontRegistryOptions.DefaultEmojiFamily, _options.LazyLoadEmojiFonts, FontScriptCoverage.Emoji, 400, TextFontStyle.Normal))
+                if (!TryQueueSystemFont(list, winFontsDir, "seguiemj.ttf", FontRegistryOptions.DefaultEmojiFamily, FontOptions.LazyLoadEmojiFonts, FontScriptCoverage.Emoji, 400, TextFontStyle.Normal))
                 {
-                    list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: _options.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
+                    list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: FontOptions.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
                 }
             }
             else
             {
-                list.Add(new FontRegistration(_options.PrimaryFamily, FilePath: null, LazyLoad: false, ScriptCoverage: FontScriptCoverage.Latin));
+                list.Add(new FontRegistration(FontOptions.PrimaryFamily, FilePath: null, LazyLoad: false, ScriptCoverage: FontScriptCoverage.Latin));
                 list.Add(new FontRegistration(FontRegistryOptions.DefaultMonoFamily, FilePath: null, LazyLoad: false, ScriptCoverage: FontScriptCoverage.Monospace | FontScriptCoverage.Latin));
-                list.Add(new FontRegistration(FontRegistryOptions.DefaultCjkFamily, FilePath: null, LazyLoad: _options.LazyLoadCjkFonts, ScriptCoverage: FontScriptCoverage.Cjk | FontScriptCoverage.Latin));
-                list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: _options.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
+                list.Add(new FontRegistration(FontRegistryOptions.DefaultCjkFamily, FilePath: null, LazyLoad: FontOptions.LazyLoadCjkFonts, ScriptCoverage: FontScriptCoverage.Cjk | FontScriptCoverage.Latin));
+                list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: FontOptions.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
             }
         }
 
-        if (_options.CustomFonts is { Count: > 0 } custom)
+        if (FontOptions.CustomFonts is { Count: > 0 } custom)
         {
             for (var i = 0; i < custom.Count; i++)
             {
@@ -2782,8 +2781,8 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             {
                 var s = session.ScaleFactor;
                 decorations.Add(new PositionedDecorationRect(
-                    session.OriginPhysX + baselineOriginX * s,
-                    session.OriginPhysY + (baselineOriginY + underline->Offset) * s,
+                    session.OriginPhysX + (baselineOriginX * s),
+                    session.OriginPhysY + ((baselineOriginY + underline->Offset) * s),
                     underline->Width * s,
                     MathF.Max(1f, underline->Thickness * s),
                     color));
@@ -2815,8 +2814,8 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             {
                 var s = session.ScaleFactor;
                 decorations.Add(new PositionedDecorationRect(
-                    session.OriginPhysX + baselineOriginX * s,
-                    session.OriginPhysY + (baselineOriginY + strikethrough->Offset) * s,
+                    session.OriginPhysX + (baselineOriginX * s),
+                    session.OriginPhysY + ((baselineOriginY + strikethrough->Offset) * s),
                     strikethrough->Width * s,
                     MathF.Max(1f, strikethrough->Thickness * s),
                     color));

@@ -25,7 +25,7 @@
         <text class="arc-histogram-range">{RangeLabel}</text>
         <text class="arc-histogram-meta">{BucketSummary}</text>
       </div>
-      <path ref={_histogramNode}
+      <path ref={HistogramNode}
             class="arc-histogram-canvas"
             style:width={TrackLengthPx}
             style:height={HistogramHeightPx} />

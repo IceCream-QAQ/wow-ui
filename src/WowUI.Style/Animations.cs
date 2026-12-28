@@ -197,11 +197,11 @@ public readonly record struct CssEasing
         if (X1 == Y1 && X2 == Y2) return t;
 
         var cx = 3.0 * X1;
-        var bx = 3.0 * (X2 - X1) - cx;
+        var bx = (3.0 * (X2 - X1)) - cx;
         var ax = 1.0 - cx - bx;
 
         var cy = 3.0 * Y1;
-        var by = 3.0 * (Y2 - Y1) - cy;
+        var by = (3.0 * (Y2 - Y1)) - cy;
         var ay = 1.0 - cy - by;
 
         // Solve Bx(u) = targetX using safeguarded Newton-Raphson with guaranteed bisection fallback.
@@ -213,20 +213,20 @@ public readonly record struct CssEasing
 
         for (var iter = 0; iter < 12; iter++)
         {
-            var x = ((ax * u + bx) * u + cx) * u;
+            var x = ((((ax * u) + bx) * u) + cx) * u;
             var err = x - targetX;
             if (Math.Abs(err) <= tolerance)
             {
-                return (float)(((ay * u + by) * u + cy) * u);
+                return (float)(((((ay * u) + by) * u) + cy) * u);
             }
 
             if (err < 0.0) lo = u;
             else hi = u;
 
-            var dx = (3.0 * ax * u + 2.0 * bx) * u + cx;
+            var dx = (((3.0 * ax * u) + (2.0 * bx)) * u) + cx;
             if (Math.Abs(dx) > 1e-6)
             {
-                var next = u - err / dx;
+                var next = u - (err / dx);
                 u = next > lo && next < hi ? next : 0.5 * (lo + hi);
             }
             else
@@ -238,7 +238,7 @@ public readonly record struct CssEasing
         // Bisection refinement guarantees <= 1e-7 accuracy even when slope vanishes near endpoints.
         for (var iter = 0; iter < 24 && (hi - lo) > tolerance; iter++)
         {
-            var x = ((ax * u + bx) * u + cx) * u;
+            var x = ((((ax * u) + bx) * u) + cx) * u;
             var err = x - targetX;
             if (Math.Abs(err) <= tolerance) break;
             if (err < 0.0) lo = u;
@@ -246,7 +246,7 @@ public readonly record struct CssEasing
             u = 0.5 * (lo + hi);
         }
 
-        return (float)(((ay * u + by) * u + cy) * u);
+        return (float)(((((ay * u) + by) * u) + cy) * u);
     }
 
     private float EvaluateSteps(float t, bool beforeFlag)
@@ -320,7 +320,7 @@ public readonly record struct CssEasing
             return false;
         }
 
-        var fn = span.Slice(0, parenIdx).Trim();
+        var fn = span[..parenIdx].Trim();
         var args = span.Slice(parenIdx + 1, span.Length - parenIdx - 2).Trim();
 
         if (fn.Equals("cubic-bezier", StringComparison.OrdinalIgnoreCase))
@@ -395,8 +395,8 @@ public readonly record struct CssEasing
         }
         else
         {
-            countSpan = args.Slice(0, commaIdx).Trim();
-            var posSpan = args.Slice(commaIdx + 1).Trim();
+            countSpan = args[..commaIdx].Trim();
+            var posSpan = args[(commaIdx + 1)..].Trim();
             if (posSpan.IndexOf(',') >= 0) return false;
 
             if (posSpan.Equals("end", StringComparison.OrdinalIgnoreCase)
@@ -707,7 +707,7 @@ public static class CssTransformParser
 
             var nameStart = pos;
             while (pos < span.Length && span[pos] != '(' && !char.IsWhiteSpace(span[pos])) pos++;
-            var fnName = span.Slice(nameStart, pos - nameStart);
+            var fnName = span[nameStart..pos];
             while (pos < span.Length && char.IsWhiteSpace(span[pos])) pos++;
             if (pos >= span.Length || span[pos] != '(') return false;
             pos++; // '('
@@ -721,7 +721,7 @@ public static class CssTransformParser
                 if (depth > 0) pos++;
             }
             if (depth != 0) return false;
-            var args = span.Slice(argsStart, pos - argsStart).Trim();
+            var args = span[argsStart..pos].Trim();
             pos++; // ')'
 
             Matrix3x2 fnMatrix;
@@ -834,16 +834,16 @@ public static class CssTransformParser
         var tx = SnapNearZero(accum.M31);
         var ty = SnapNearZero(accum.M32);
 
-        var sx = MathF.Sqrt(a * a + b * b);
-        var det = a * d - b * c;
+        var sx = MathF.Sqrt((a * a) + (b * b));
+        var det = (a * d) - (b * c);
         var rotRad = sx > 1e-6f ? MathF.Atan2(b, a) : 0f;
         var rotDeg = SnapNearZero(rotRad * (180f / MathF.PI));
-        var sy = sx > 1e-6f ? det / sx : MathF.Sqrt(c * c + d * d);
+        var sy = sx > 1e-6f ? det / sx : MathF.Sqrt((c * c) + (d * d));
         var skxDeg = 0f;
         var skyDeg = 0f;
         if (sx > 1e-6f && MathF.Abs(sy) > 1e-6f)
         {
-            var dot = (a * c + b * d) / (sx * sy);
+            var dot = ((a * c) + (b * d)) / (sx * sy);
             skxDeg = SnapNearZero(MathF.Atan(dot) * (180f / MathF.PI));
         }
 
@@ -1101,7 +1101,7 @@ public static class CssTransitionParser
     {
         if (string.IsNullOrWhiteSpace(input))
         {
-            transitions = Array.Empty<TransitionSpec>();
+            transitions = [];
             return false;
         }
         return TryParseList(input.AsSpan(), out transitions);
@@ -1110,13 +1110,13 @@ public static class CssTransitionParser
     /// <summary>Attempts to parse a comma-separated CSS <c>transition</c> list from a character span.</summary>
     public static bool TryParseList(ReadOnlySpan<char> input, out TransitionSpec[] transitions)
     {
-        transitions = Array.Empty<TransitionSpec>();
+        transitions = [];
         var span = input.Trim();
         if (span.IsEmpty) return false;
 
         if (span.Equals("none", StringComparison.OrdinalIgnoreCase))
         {
-            transitions = Array.Empty<TransitionSpec>();
+            transitions = [];
             return true;
         }
 
@@ -1144,7 +1144,7 @@ public static class CssTransitionParser
 
             if (parenDepth != 0) return false;
 
-            var item = span.Slice(itemStart, pos - itemStart).Trim();
+            var item = span[itemStart..pos].Trim();
             if (item.IsEmpty) return false;
 
             if (!TryParse(item, out var spec))
@@ -1154,7 +1154,7 @@ public static class CssTransitionParser
 
             if (spec.Property != AnimatableProperty.None)
             {
-                list ??= new List<TransitionSpec>(4);
+                list ??= [with(4)];
                 list.Add(spec);
             }
 
@@ -1162,11 +1162,11 @@ public static class CssTransitionParser
             {
                 pos++;
                 // Reject trailing comma
-                if (span.Slice(pos).Trim().IsEmpty) return false;
+                if (span[pos..].Trim().IsEmpty) return false;
             }
         }
 
-        transitions = list is null ? Array.Empty<TransitionSpec>() : list.ToArray();
+        transitions = list is null ? [] : list.ToArray();
         return true;
     }
 
@@ -1223,7 +1223,7 @@ public static class CssTransitionParser
 
             if (parenDepth != 0) return false;
 
-            var token = span.Slice(tokStart, pos - tokStart);
+            var token = span[tokStart..pos];
             tokenCount++;
 
             if (TryParseTimeMs(token, out var ms))
@@ -1280,7 +1280,7 @@ public static class CssTransitionParser
             return false;
         }
 
-        var unit = span.Slice(pos);
+        var unit = span[pos..];
         if (unit.Equals("ms", StringComparison.OrdinalIgnoreCase))
         {
             milliseconds = num;
@@ -1653,7 +1653,7 @@ public static class CssAnimationParser
                 else if (char.IsWhiteSpace(ch) && paren == 0) break;
                 pos++;
             }
-            var tok = span.Slice(start, pos - start);
+            var tok = span[start..pos];
 
             if (CssTransitionParser.TryParseTimeMs(tok, out var ms))
             {
@@ -1799,7 +1799,7 @@ public static class CssAnimationParser
 /// </summary>
 public sealed class AnimationRegistry
 {
-    private readonly Dictionary<string, KeyframeAnimation> _animations = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, KeyframeAnimation> _animations = [with(StringComparer.Ordinal)];
 
     /// <summary>Number of registered keyframe animations.</summary>
     public int Count => _animations.Count;
@@ -1946,16 +1946,16 @@ internal readonly record struct AnimatableValue(float F0, float F1, float F2, fl
         return property switch
         {
             AnimatableProperty.Background or AnimatableProperty.Color or AnimatableProperty.BorderColor => new(
-                Math.Clamp(from.F0 + (to.F0 - from.F0) * easedT, 0f, 255f),
-                Math.Clamp(from.F1 + (to.F1 - from.F1) * easedT, 0f, 255f),
-                Math.Clamp(from.F2 + (to.F2 - from.F2) * easedT, 0f, 255f),
-                Math.Clamp(from.F3 + (to.F3 - from.F3) * easedT, 0f, 255f)),
+                Math.Clamp(from.F0 + ((to.F0 - from.F0) * easedT), 0f, 255f),
+                Math.Clamp(from.F1 + ((to.F1 - from.F1) * easedT), 0f, 255f),
+                Math.Clamp(from.F2 + ((to.F2 - from.F2) * easedT), 0f, 255f),
+                Math.Clamp(from.F3 + ((to.F3 - from.F3) * easedT), 0f, 255f)),
             AnimatableProperty.Padding or AnimatableProperty.Margin => new(
-                from.F0 + (to.F0 - from.F0) * easedT,
-                from.F1 + (to.F1 - from.F1) * easedT,
-                from.F2 + (to.F2 - from.F2) * easedT,
-                from.F3 + (to.F3 - from.F3) * easedT),
-            _ => new(from.F0 + (to.F0 - from.F0) * easedT, 0f, 0f, 0f)
+                from.F0 + ((to.F0 - from.F0) * easedT),
+                from.F1 + ((to.F1 - from.F1) * easedT),
+                from.F2 + ((to.F2 - from.F2) * easedT),
+                from.F3 + ((to.F3 - from.F3) * easedT)),
+            _ => new(from.F0 + ((to.F0 - from.F0) * easedT), 0f, 0f, 0f)
         };
     }
 }
@@ -2064,18 +2064,12 @@ public sealed class AnimationController
     }
 
     private ActiveTransition[] _transitions;
-    private int _transitionCount;
     private readonly Dictionary<ulong, int> _transitionIndex;
     private readonly Dictionary<NodeId, AnimatableProperty> _nodeTransitionMasks;
 
     private ActiveKeyframeAnimation[] _keyframes;
-    private int _keyframeCount;
     private readonly Dictionary<ulong, int> _keyframeIndex;
     private readonly Dictionary<NodeId, AnimatableProperty> _nodeKeyframeMasks;
-
-    private bool _motionEnabled = true;
-    private double _timeScale = 1.0;
-    private bool _isClockFrozen;
 
     /// <summary>Creates a new <see cref="AnimationController"/> with an optional shared <see cref="AnimationRegistry"/>.</summary>
     public AnimationController(AnimationRegistry? registry = null, int initialCapacity = 16)
@@ -2083,11 +2077,11 @@ public sealed class AnimationController
         var cap = Math.Max(4, initialCapacity);
         Registry = registry ?? new AnimationRegistry();
         _transitions = new ActiveTransition[cap];
-        _transitionIndex = new Dictionary<ulong, int>(cap);
-        _nodeTransitionMasks = new Dictionary<NodeId, AnimatableProperty>(cap);
+        _transitionIndex = [with(cap)];
+        _nodeTransitionMasks = [with(cap)];
         _keyframes = new ActiveKeyframeAnimation[Math.Max(4, cap / 2)];
-        _keyframeIndex = new Dictionary<ulong, int>(Math.Max(4, cap / 2));
-        _nodeKeyframeMasks = new Dictionary<NodeId, AnimatableProperty>(Math.Max(4, cap / 2));
+        _keyframeIndex = [with(Math.Max(4, cap / 2))];
+        _nodeKeyframeMasks = [with(Math.Max(4, cap / 2))];
     }
 
     /// <summary>Registry of named <see cref="KeyframeAnimation"/> definitions.</summary>
@@ -2100,45 +2094,33 @@ public sealed class AnimationController
     /// Global motion toggle (aligned with AntD <c>SeedToken.Motion</c> and OS reduced-motion preferences).
     /// When <see langword="false"/>, transitions and animations snap immediately to their target in 0 frames.
     /// </summary>
-    public bool MotionEnabled
-    {
-        get => _motionEnabled;
-        set => _motionEnabled = value;
-    }
+    public bool MotionEnabled { get; set; } = true;
 
     /// <summary>
     /// Multiplier applied to frame <c>deltaMs</c> in <see cref="Advance(NodeArena, double)"/>
     /// (default <c>1.0</c>; clamped to <c>[0.0, 10.0]</c>). Allows DevTools slow-motion (<c>0.1x</c>–<c>0.5x</c>)
     /// or fast-forward (<c>2x</c>–<c>5x</c>) inspection of transitions and <c>@keyframes</c>.
     /// </summary>
-    public double TimeScale
-    {
-        get => _timeScale;
-        set => _timeScale = double.IsFinite(value) ? Math.Clamp(value, 0.0, 10.0) : 1.0;
-    }
+    public double TimeScale { get; set => field = double.IsFinite(value) ? Math.Clamp(value, 0.0, 10.0) : 1.0; } = 1.0;
 
     /// <summary>
     /// When <see langword="true"/>, pauses automatic progression in <see cref="Advance(NodeArena, double)"/>
     /// (returning <see langword="false"/> so idle frame loops do not spin) until resumed or manually stepped
     /// via <see cref="StepClock(NodeArena, double)"/>.
     /// </summary>
-    public bool IsClockFrozen
-    {
-        get => _isClockFrozen;
-        set => _isClockFrozen = value;
-    }
+    public bool IsClockFrozen { get; set; }
 
     /// <summary>True while at least one transition or keyframe animation is active.</summary>
-    public bool HasActiveAnimations => _transitionCount > 0 || _keyframeCount > 0;
+    public bool HasActiveAnimations => ActiveTransitionCount > 0 || ActiveKeyframeCount > 0;
 
     /// <summary>Number of currently active property transitions.</summary>
-    public int ActiveTransitionCount => _transitionCount;
+    public int ActiveTransitionCount { get; private set; }
 
     /// <summary>Number of currently active <c>@keyframes</c> animations.</summary>
-    public int ActiveKeyframeCount => _keyframeCount;
+    public int ActiveKeyframeCount { get; private set; }
 
     /// <summary>Synchronizes <see cref="MotionEnabled"/> from a resolved theme's <c>SeedToken.Motion</c>.</summary>
-    public void ApplyThemeMotion(in ResolvedTheme theme) => _motionEnabled = theme.Alias.Map.Seed.Motion;
+    public void ApplyThemeMotion(in ResolvedTheme theme) => MotionEnabled = theme.Alias.Map.Seed.Motion;
 
     /// <summary>Attaches this controller to <paramref name="arena"/> so CSS rules declaring <c>transition</c>/<c>animation</c> drive automatically.</summary>
     public void AttachToArena(NodeArena arena) => StyleResolver.AttachAnimationController(arena, this);
@@ -2284,7 +2266,7 @@ public sealed class AnimationController
         }
 
         // Global motion-off or zero iterations/duration: snap immediately without leaving an active animation.
-        if (!_motionEnabled || spec.IterationCount <= 0f || (spec.DurationMs <= 0f && spec.DelayMs <= 0f))
+        if (!MotionEnabled || spec.IterationCount <= 0f || (spec.DurationMs <= 0f && spec.DelayMs <= 0f))
         {
             if (existingIdx >= 0)
             {
@@ -2366,8 +2348,8 @@ public sealed class AnimationController
         }
         else
         {
-            EnsureKeyframeCapacity(_keyframeCount + 1);
-            var newIdx = _keyframeCount++;
+            EnsureKeyframeCapacity(ActiveKeyframeCount + 1);
+            var newIdx = ActiveKeyframeCount++;
             _keyframes[newIdx] = entry;
             _keyframeIndex[key] = newIdx;
             _nodeKeyframeMasks[node] = (_nodeKeyframeMasks.TryGetValue(node, out var prevMask) ? prevMask : AnimatableProperty.None)
@@ -2449,7 +2431,7 @@ public sealed class AnimationController
 
         var removed = 0;
         var i = 0;
-        while (i < _keyframeCount)
+        while (i < ActiveKeyframeCount)
         {
             if (_keyframes[i].Node == node)
             {
@@ -2474,17 +2456,17 @@ public sealed class AnimationController
     /// <summary>Cancels all active transitions and keyframe animations across all nodes.</summary>
     public void Clear()
     {
-        if (_transitionCount > 0)
+        if (ActiveTransitionCount > 0)
         {
-            Array.Clear(_transitions, 0, _transitionCount);
-            _transitionCount = 0;
+            Array.Clear(_transitions, 0, ActiveTransitionCount);
+            ActiveTransitionCount = 0;
             _transitionIndex.Clear();
             _nodeTransitionMasks.Clear();
         }
-        if (_keyframeCount > 0)
+        if (ActiveKeyframeCount > 0)
         {
-            Array.Clear(_keyframes, 0, _keyframeCount);
-            _keyframeCount = 0;
+            Array.Clear(_keyframes, 0, ActiveKeyframeCount);
+            ActiveKeyframeCount = 0;
             _keyframeIndex.Clear();
             _nodeKeyframeMasks.Clear();
         }
@@ -2502,7 +2484,7 @@ public sealed class AnimationController
             throw new ArgumentOutOfRangeException(nameof(stepMs), stepMs, "Animation stepMs must be finite and >= 0.");
         }
 
-        if (_transitionCount == 0 && _keyframeCount == 0)
+        if (ActiveTransitionCount == 0 && ActiveKeyframeCount == 0)
         {
             return false;
         }
@@ -2529,17 +2511,17 @@ public sealed class AnimationController
             throw new ArgumentOutOfRangeException(nameof(deltaMs), deltaMs, "Animation deltaMs must be finite and >= 0.");
         }
 
-        if (_isClockFrozen || (_transitionCount == 0 && _keyframeCount == 0))
+        if (IsClockFrozen || (ActiveTransitionCount == 0 && ActiveKeyframeCount == 0))
         {
             return new AnimationTickStats(0, 0, 0, 0, StyleChangeImpact.None);
         }
 
-        return AdvanceCore(arena, deltaMs * _timeScale, transformSink);
+        return AdvanceCore(arena, deltaMs * TimeScale, transformSink);
     }
 
     private AnimationTickStats AdvanceCore(NodeArena arena, double deltaMs, IAnimationTransformSink? transformSink)
     {
-        if (_transitionCount == 0 && _keyframeCount == 0)
+        if (ActiveTransitionCount == 0 && ActiveKeyframeCount == 0)
         {
             return new AnimationTickStats(0, 0, 0, 0, StyleChangeImpact.None);
         }
@@ -2552,7 +2534,7 @@ public sealed class AnimationController
 
         // 1. Advance active property transitions
         var i = 0;
-        while (i < _transitionCount)
+        while (i < ActiveTransitionCount)
         {
             ref var tr = ref _transitions[i];
             if (!arena.IsAlive(tr.Node))
@@ -2568,7 +2550,7 @@ public sealed class AnimationController
                 continue;
             }
 
-            if (!_motionEnabled)
+            if (!MotionEnabled)
             {
                 ApplySinglePropertyValue(arena, tr.Node, tr.Property, in tr.To, transformSink);
                 impact |= AnimatableProperties.GetStyleImpact(tr.Property);
@@ -2617,7 +2599,7 @@ public sealed class AnimationController
 
         // 2. Advance active @keyframes animations
         var k = 0;
-        while (k < _keyframeCount)
+        while (k < ActiveKeyframeCount)
         {
             ref var kf = ref _keyframes[k];
             if (!arena.IsAlive(kf.Node))
@@ -2633,7 +2615,7 @@ public sealed class AnimationController
                 continue;
             }
 
-            if (!_motionEnabled)
+            if (!MotionEnabled)
             {
                 if (!float.IsPositiveInfinity(kf.Spec.IterationCount) && kf.Spec.IterationCount > 0f
                     && kf.Spec.FillMode is AnimationFillMode.Forwards or AnimationFillMode.Both)
@@ -2709,7 +2691,7 @@ public sealed class AnimationController
             k++;
         }
 
-        return new AnimationTickStats(_transitionCount, _keyframeCount, completed, pruned, impact);
+        return new AnimationTickStats(ActiveTransitionCount, ActiveKeyframeCount, completed, pruned, impact);
     }
 
     internal bool StartTransitionFromPackedColor(
@@ -2730,7 +2712,7 @@ public sealed class AnimationController
 
     internal void CancelSingleTransition(NodeId node, AnimatableProperty singleProperty)
     {
-        if (_transitionCount == 0) return;
+        if (ActiveTransitionCount == 0) return;
         var key = MakeTransitionKey(node, singleProperty);
         if (_transitionIndex.TryGetValue(key, out var idx))
         {
@@ -2740,7 +2722,7 @@ public sealed class AnimationController
 
     internal void CancelThemeColorTransitionsInSubtree(NodeArena arena, NodeId root)
     {
-        if (_transitionCount == 0 || !arena.IsAlive(root)) return;
+        if (ActiveTransitionCount == 0 || !arena.IsAlive(root)) return;
 
         CancelSingleTransition(root, AnimatableProperty.Background);
         CancelSingleTransition(root, AnimatableProperty.Color);
@@ -2848,7 +2830,7 @@ public sealed class AnimationController
             Margin = latest.Margin
         };
 
-        for (var i = 0; i < _keyframeCount; i++)
+        for (var i = 0; i < ActiveKeyframeCount; i++)
         {
             if (_keyframes[i].Node == node)
             {
@@ -3041,7 +3023,7 @@ public sealed class AnimationController
         var hasExisting = _transitionIndex.TryGetValue(key, out var existingIdx);
 
         // Global motion-off or zero effective duration: snap immediately in 0 frames.
-        if (!_motionEnabled || (durationMs <= 0f && delayMs <= 0f) || (delayMs < 0f && -delayMs >= durationMs))
+        if (!MotionEnabled || (durationMs <= 0f && delayMs <= 0f) || (delayMs < 0f && -delayMs >= durationMs))
         {
             if (hasExisting)
             {
@@ -3107,8 +3089,8 @@ public sealed class AnimationController
         }
         else
         {
-            EnsureTransitionCapacity(_transitionCount + 1);
-            var newIdx = _transitionCount++;
+            EnsureTransitionCapacity(ActiveTransitionCount + 1);
+            var newIdx = ActiveTransitionCount++;
             _transitions[newIdx] = entry;
             _transitionIndex[key] = newIdx;
             _nodeTransitionMasks[node] = (_nodeTransitionMasks.TryGetValue(node, out var prevMask) ? prevMask : AnimatableProperty.None)
@@ -3585,7 +3567,7 @@ public sealed class AnimationController
         var removedNode = _transitions[index].Node;
         var removedProp = _transitions[index].Property;
         var removedKey = _transitions[index].Key;
-        var lastIdx = --_transitionCount;
+        var lastIdx = --ActiveTransitionCount;
         if (index != lastIdx)
         {
             var moved = _transitions[lastIdx];
@@ -3613,7 +3595,7 @@ public sealed class AnimationController
     {
         var removedNode = _keyframes[index].Node;
         var removedKey = _keyframes[index].Key;
-        var lastIdx = --_keyframeCount;
+        var lastIdx = --ActiveKeyframeCount;
         if (index != lastIdx)
         {
             var moved = _keyframes[lastIdx];
@@ -3628,7 +3610,7 @@ public sealed class AnimationController
     private void RebuildNodeKeyframeMask(NodeId node)
     {
         var mask = AnimatableProperty.None;
-        for (var i = 0; i < _keyframeCount; i++)
+        for (var i = 0; i < ActiveKeyframeCount; i++)
         {
             if (_keyframes[i].Node == node)
             {

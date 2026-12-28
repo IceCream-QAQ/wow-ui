@@ -98,7 +98,7 @@ public sealed class StockChart : ChartCanvasBase
             var botY = MathF.Max(lowY, MathF.Max(openY, closeY));
             var formatted = $"O:{LinearScale.FormatValue(d.Open)} H:{LinearScale.FormatValue(d.High)} L:{LinearScale.FormatValue(d.Low)} C:{LinearScale.FormatValue(d.Close)}";
             var tip = new ChartTooltipInfo(d.Date, seriesKey, formatted, cx, closeY);
-            context.AddHitRegion(new ChartHitRegion(cx - bodyW * 0.5f, topY, bodyW, MathF.Max(8f, botY - topY), tip, seriesKey));
+            context.AddHitRegion(new ChartHitRegion(cx - (bodyW * 0.5f), topY, bodyW, MathF.Max(8f, botY - topY), tip, seriesKey));
         }
     }
 }

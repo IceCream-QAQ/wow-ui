@@ -117,7 +117,7 @@ public static class LatexMathFormatter
     {
         if (string.IsNullOrWhiteSpace(latex))
         {
-            return new LatexSequenceExpr(ImmutableArray<LatexMathExpr>.Empty);
+            return new LatexSequenceExpr([]);
         }
 
         var pos = 0;
@@ -433,7 +433,7 @@ public static class LatexMathFormatter
                 var cellPos = 0;
                 var cellSrc = rawCols[c].Trim();
                 cols.Add(cellSrc.Length == 0
-                    ? new LatexSequenceExpr(ImmutableArray<LatexMathExpr>.Empty)
+                    ? new LatexSequenceExpr([])
                     : ParseSequence(cellSrc, ref cellPos, '\0', depth + 1));
             }
             rows.Add(cols.MoveToImmutable());

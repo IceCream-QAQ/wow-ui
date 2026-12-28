@@ -148,7 +148,7 @@ public sealed class ScatterChart : ChartCanvasBase
             var cy = yScale.Map(p.Y);
             var sz = double.IsFinite(p.Size) ? Math.Max(0.1, p.Size) : 4.0;
             var r = varySize
-                ? minR + (float)((sz - sizeMin) / (sizeMax - sizeMin)) * (maxR - minR)
+                ? minR + ((float)((sz - sizeMin) / (sizeMax - sizeMin)) * (maxR - minR))
                 : Math.Clamp((float)sz, minR, maxR);
 
             var color = context.Token.GetSeriesColor(seriesIndex[series]);

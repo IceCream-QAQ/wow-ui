@@ -21,14 +21,12 @@ public enum AntQrCodeStatus : byte
 public partial class AntQRCode
 {
     private NodeId _qrContainer = NodeId.None;
-    private NodeId _qrPathNode = NodeId.None;
-    private QrCodeMatrix? _matrix;
 
     /// <summary>Latest encoded ISO/IEC 18004 QR matrix.</summary>
-    public QrCodeMatrix? Matrix => _matrix;
+    public QrCodeMatrix? Matrix { get; private set; }
 
     /// <summary>Vector path node rendering the QR modules.</summary>
-    public NodeId QrPathNode => _qrPathNode;
+    public NodeId QrPathNode { get; private set; } = NodeId.None;
 
     private float InnerSize => MathF.Max(16f, Size - 24f);
     private ColorRgba ResolvedFgColor => Color ?? CurrentTheme.Alias.ColorText;
@@ -42,7 +40,7 @@ public partial class AntQRCode
     {
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
-        var pathNode = _qrPathNode;
+        var pathNode = QrPathNode;
 
         // Register VectorPathTable cleanup BEFORE effects so LIFO teardown disposes effects first, then frees the vector entry.
         disposables.Add(new ActionDisposable(() =>
@@ -85,18 +83,18 @@ public partial class AntQRCode
             if (BgColor.HasValue) decl.Background = BgColor.Value;
             StyleResolver.SetInlineStyle(arena, _qrContainer, decl);
         }
-        if (_qrPathNode.IsNone || !arena.IsAlive(_qrPathNode)) return;
-        _matrix = QrCodeEncoder.Encode(Value, ErrorLevel);
+        if (QrPathNode.IsNone || !arena.IsAlive(QrPathNode)) return;
+        Matrix = QrCodeEncoder.Encode(Value, ErrorLevel);
         var quiet = 2;
-        var totalModules = _matrix.Size + quiet * 2;
-        var path = _matrix.ToVectorPath(quiet);
+        var totalModules = Matrix.Size + (quiet * 2);
+        var path = Matrix.ToVectorPath(quiet);
         var layer = new VectorPathLayer(
             path,
             ViewBoxWidth: totalModules,
             ViewBoxHeight: totalModules,
             FillRgba: ResolvedFgColor.Packed,
             UseCurrentColorForFill: !Color.HasValue);
-        VectorPathTable.For(arena).SetLayer(arena, _qrPathNode, in layer);
+        VectorPathTable.For(arena).SetLayer(arena, QrPathNode, in layer);
     }
 
     private void HandleRefresh() => OnRefresh?.Invoke();

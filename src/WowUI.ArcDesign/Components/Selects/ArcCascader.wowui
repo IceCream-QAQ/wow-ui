@@ -18,7 +18,7 @@
          class:arc-cascader-open={Open}
          class:arc-cascader-disabled={Disabled}
          onKeyDown={HandleKeyDown}>
-      <button ref={_triggerNode}
+      <button ref={TriggerNode}
               class="arc-cascader-trigger"
               class:arc-cascader-open={Open}
               state:disabled={Disabled}

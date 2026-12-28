@@ -8,25 +8,19 @@ namespace WowUI.Platform.Desktop.MacOs;
 /// Manages marked-text (preedit) sessions, finalized text commits, unmark/cancellation,
 /// and Cocoa bottom-left screen coordinate projection for <c>firstRectForCharacterRange:actualRange:</c>.
 /// </summary>
-public sealed class MacOsImeBridge : IImeBridge, IDisposable
+public sealed class MacOsImeBridge(MacOsNativeWindow? window = null) : IImeBridge, IDisposable
 {
-    private readonly MacOsNativeWindow? _window;
-    private string _markedText = string.Empty;
+    private readonly MacOsNativeWindow? _window = window;
     private NSRange _markedRange = new(nuint.MaxValue, 0);
     private NSRange _selectedRange = new(0, 0);
     private bool _disposed;
-
-    public MacOsImeBridge(MacOsNativeWindow? window = null)
-    {
-        _window = window;
-    }
 
     public bool IsTextInputActive { get; private set; }
     public bool IsComposing { get; private set; }
     public LayoutRect CaretRect { get; private set; }
 
     /// <summary>Current active marked-text (preedit) string while composing.</summary>
-    public string MarkedText => _markedText;
+    public string MarkedText { get; private set; } = string.Empty;
 
     /// <summary>Current <c>NSTextInputClient.markedRange</c> (<c>Location = NSNotFound</c> when not composing).</summary>
     public NSRange MarkedRange => _markedRange;
@@ -35,7 +29,7 @@ public sealed class MacOsImeBridge : IImeBridge, IDisposable
     public NSRange SelectedRange => _selectedRange;
 
     /// <summary>True when <see cref="MarkedRange"/> has non-zero length (<c>NSTextInputClient.hasMarkedText</c>).</summary>
-    public bool HasMarkedText => IsComposing && _markedText.Length > 0;
+    public bool HasMarkedText => IsComposing && MarkedText.Length > 0;
 
     public event Action? CompositionStarted;
     public event Action<ImeCompositionUpdate>? CompositionUpdated;
@@ -92,7 +86,7 @@ public sealed class MacOsImeBridge : IImeBridge, IDisposable
         var clampedCaret = Math.Clamp(selectedLocation, 0, text.Length);
         var clampedLen = Math.Clamp(selectedLength, 0, text.Length - clampedCaret);
 
-        _markedText = text;
+        MarkedText = text;
         _markedRange = new NSRange(0, (nuint)text.Length);
         _selectedRange = new NSRange((nuint)clampedCaret, (nuint)clampedLen);
 
@@ -111,7 +105,7 @@ public sealed class MacOsImeBridge : IImeBridge, IDisposable
         if (_disposed) return;
 
         var wasComposing = IsComposing;
-        _markedText = string.Empty;
+        MarkedText = string.Empty;
         _markedRange = new NSRange(nuint.MaxValue, 0);
         _selectedRange = new NSRange(0, 0);
         IsComposing = false;
@@ -133,7 +127,7 @@ public sealed class MacOsImeBridge : IImeBridge, IDisposable
     public void HandleUnmarkText()
     {
         if (_disposed) return;
-        _markedText = string.Empty;
+        MarkedText = string.Empty;
         _markedRange = new NSRange(nuint.MaxValue, 0);
         _selectedRange = new NSRange(0, 0);
 
@@ -169,7 +163,7 @@ public sealed class MacOsImeBridge : IImeBridge, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _markedText = string.Empty;
+        MarkedText = string.Empty;
         IsComposing = false;
         IsTextInputActive = false;
     }

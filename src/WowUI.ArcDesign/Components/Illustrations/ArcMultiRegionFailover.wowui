@@ -23,7 +23,7 @@
         </button>
       </div>
       <div class="arc-failover-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-failover-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight} />

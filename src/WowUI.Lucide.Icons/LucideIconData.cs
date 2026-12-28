@@ -19,12 +19,7 @@ public sealed class LucideIconData
     private const int ParseLockStripeMask = 31;
     private static readonly Lock[] s_parseLocks = CreateParseLocks();
     private static readonly NodeVectorPathSpec s_emptySpec = new([]);
-
-    private VectorPath? _strokePath;
-    private VectorPath? _filledStrokePath;
     private bool _filledStrokePathInitialized;
-    private NodeVectorPathSpec? _defaultSpec;
-    private ushort _cssClassAtom;
 
     /// <summary>
     /// Creates an immutable Lucide icon geometry descriptor from canonical 24x24 SVG path data.
@@ -60,14 +55,14 @@ public sealed class LucideIconData
     {
         get
         {
-            var atom = Volatile.Read(ref _cssClassAtom);
+            var atom = Volatile.Read(ref field);
             if (atom != 0)
             {
                 return atom;
             }
 
             atom = CssAtomRegistry.Intern("lucide-" + Name);
-            Volatile.Write(ref _cssClassAtom, atom);
+            Volatile.Write(ref field, atom);
             return atom;
         }
     }
@@ -80,7 +75,7 @@ public sealed class LucideIconData
     {
         get
         {
-            var cached = Volatile.Read(ref _strokePath);
+            var cached = Volatile.Read(ref field);
             if (cached is not null)
             {
                 return cached;
@@ -88,13 +83,13 @@ public sealed class LucideIconData
 
             lock (GetInitLock())
             {
-                cached = _strokePath;
+                cached = field;
                 if (cached is null)
                 {
                     cached = string.IsNullOrWhiteSpace(StrokePathData)
                         ? VectorPath.Empty
                         : VectorPath.ParseSvg(StrokePathData);
-                    Volatile.Write(ref _strokePath, cached);
+                    Volatile.Write(ref field, cached);
                 }
                 return cached;
             }
@@ -117,17 +112,17 @@ public sealed class LucideIconData
 
             if (Volatile.Read(ref _filledStrokePathInitialized))
             {
-                return _filledStrokePath;
+                return field;
             }
 
             lock (GetInitLock())
             {
                 if (!_filledStrokePathInitialized)
                 {
-                    _filledStrokePath = VectorPath.ParseSvg(FilledStrokePathData);
+                    field = VectorPath.ParseSvg(FilledStrokePathData);
                     Volatile.Write(ref _filledStrokePathInitialized, true);
                 }
-                return _filledStrokePath;
+                return field;
             }
         }
     }
@@ -141,7 +136,7 @@ public sealed class LucideIconData
     {
         get
         {
-            var cached = Volatile.Read(ref _defaultSpec);
+            var cached = Volatile.Read(ref field);
             if (cached is not null)
             {
                 return cached;
@@ -149,7 +144,7 @@ public sealed class LucideIconData
 
             lock (GetInitLock())
             {
-                cached = _defaultSpec;
+                cached = field;
                 if (cached is null)
                 {
                     cached = CreateSpecCore(
@@ -158,7 +153,7 @@ public sealed class LucideIconData
                         fillColor: null,
                         VectorStrokeCap.Round,
                         VectorStrokeJoin.Round);
-                    Volatile.Write(ref _defaultSpec, cached);
+                    Volatile.Write(ref field, cached);
                 }
                 return cached;
             }

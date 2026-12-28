@@ -61,7 +61,7 @@ public partial class ArcPdfViewer
             var query = SearchQuery;
             if (pages is null || pages.Count == 0 || string.IsNullOrWhiteSpace(query))
             {
-                return Array.Empty<int>();
+                return [];
             }
 
             var hits = new List<int>();
@@ -121,7 +121,7 @@ public partial class ArcPdfViewer
             var pages = Pages;
             if (pages is null || pages.Count == 0)
             {
-                return Array.Empty<PdfThumbItem>();
+                return [];
             }
 
             var active = NormalizedCurrentPage;
@@ -158,7 +158,7 @@ public partial class ArcPdfViewer
             var body = ActivePage?.Body;
             if (string.IsNullOrEmpty(body))
             {
-                return Array.Empty<PdfParagraph>();
+                return [];
             }
 
             var normalized = body.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');

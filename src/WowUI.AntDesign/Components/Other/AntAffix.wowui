@@ -11,7 +11,7 @@
 ) {
   return (
     <div class="ant-affix-wrapper">
-      <div ref={_contentNode} class="ant-affix" class:ant-affix-fixed={IsAffixed}>
+      <div ref={ContentNode} class="ant-affix" class:ant-affix-fixed={IsAffixed}>
         <slot />
       </div>
     </div>

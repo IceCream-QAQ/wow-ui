@@ -22,10 +22,8 @@ public sealed class AntWaveEffect
     /// <summary>Interned CSS class atom stamped on wave ring overlay nodes.</summary>
     public static readonly ushort ClassWave = CssAtomRegistry.Intern("ant-wave");
 
-    private NodeId _waveNode = NodeId.None;
-
     /// <summary>Retained overlay ring node inside the target element, or <see cref="NodeId.None"/> before first trigger.</summary>
-    public NodeId WaveNode => _waveNode;
+    public NodeId WaveNode { get; private set; } = NodeId.None;
 
     /// <summary>Number of wave animations actually triggered (suppressed triggers do not increment this count).</summary>
     public int TriggerCount { get; private set; }
@@ -39,8 +37,8 @@ public sealed class AntWaveEffect
     /// <summary>Returns <see langword="true"/> when this wave effect currently has in-flight transitions in <paramref name="controller"/>.</summary>
     public bool IsActive(AnimationController? controller)
         => controller is not null
-            && !_waveNode.IsNone
-            && controller.HasActiveTransition(_waveNode);
+            && !WaveNode.IsNone
+            && controller.HasActiveTransition(WaveNode);
 
     /// <summary>Returns <see langword="true"/> when a wave effect must be suppressed for the given target, theme, and controller state.</summary>
     public static bool ShouldSuppress(
@@ -111,10 +109,10 @@ public sealed class AntWaveEffect
         var targetBox = arena.GetBoxModel(targetNode).BorderBox;
         var baseRadius = targetVisual.BorderRadius;
         var targetScaleX = targetBox.Width > 1f
-            ? (targetBox.Width + DefaultWaveSpreadPx * 2f) / targetBox.Width
+            ? (targetBox.Width + (DefaultWaveSpreadPx * 2f)) / targetBox.Width
             : 1.12f;
         var targetScaleY = targetBox.Height > 1f
-            ? (targetBox.Height + DefaultWaveSpreadPx * 2f) / targetBox.Height
+            ? (targetBox.Height + (DefaultWaveSpreadPx * 2f)) / targetBox.Height
             : 1.28f;
 
         var color = CustomColor ?? waveColor ?? theme.Alias.ColorPrimary;
@@ -127,7 +125,7 @@ public sealed class AntWaveEffect
         started |= anim.StartTransition(arena, ringNode, AnimatableProperty.ScaleX, 1f, targetScaleX, durationMs, CssEasing.MotionEaseOut);
         started |= anim.StartTransition(arena, ringNode, AnimatableProperty.ScaleY, 1f, targetScaleY, durationMs, CssEasing.MotionEaseOut);
         started |= anim.StartTransition(arena, ringNode, AnimatableProperty.BorderColor, color, color.WithAlpha(0f), durationMs, CssEasing.MotionEaseOut);
-        started |= anim.StartTransition(arena, ringNode, AnimatableProperty.BorderRadius, baseRadius, baseRadius + DefaultWaveSpreadPx * 0.5f, durationMs, CssEasing.MotionEaseOut);
+        started |= anim.StartTransition(arena, ringNode, AnimatableProperty.BorderRadius, baseRadius, baseRadius + (DefaultWaveSpreadPx * 0.5f), durationMs, CssEasing.MotionEaseOut);
 
         if (started)
         {
@@ -141,26 +139,26 @@ public sealed class AntWaveEffect
     public void Cancel(NodeArena arena, AnimationController? controller = null)
     {
         ArgumentNullException.ThrowIfNull(arena);
-        if (_waveNode.IsNone)
+        if (WaveNode.IsNone)
         {
             return;
         }
 
         var anim = controller ?? StyleResolver.GetAnimationController(arena);
-        anim?.CancelTransitions(_waveNode);
+        anim?.CancelTransitions(WaveNode);
 
-        if (arena.IsAlive(_waveNode))
+        if (arena.IsAlive(WaveNode))
         {
-            ref var visual = ref arena.GetVisualStyle(_waveNode);
+            ref var visual = ref arena.GetVisualStyle(WaveNode);
             visual.Opacity = 0f;
             visual.BorderColorRgba = 0u;
-            StyleResolver.SetCompositorTransform(arena, _waveNode, NodeCompositorTransform.Identity);
-            arena.MarkDirty(_waveNode, DirtyFlags.Paint | DirtyFlags.Compositor);
+            StyleResolver.SetCompositorTransform(arena, WaveNode, NodeCompositorTransform.Identity);
+            arena.MarkDirty(WaveNode, DirtyFlags.Paint | DirtyFlags.Compositor);
         }
     }
 
     /// <summary>Resets internal node reference after the host element is unmounted.</summary>
-    public void Detach() => _waveNode = NodeId.None;
+    public void Detach() => WaveNode = NodeId.None;
 
     private NodeId EnsureWaveNode(NodeArena arena, NodeId targetNode, float borderWidth)
     {
@@ -172,9 +170,9 @@ public sealed class AntWaveEffect
             extTable.Set(arena, targetNode, in hostExt);
         }
 
-        if (!_waveNode.IsNone && arena.IsAlive(_waveNode) && arena.GetTopology(_waveNode).Parent == targetNode)
+        if (!WaveNode.IsNone && arena.IsAlive(WaveNode) && arena.GetTopology(WaveNode).Parent == targetNode)
         {
-            return _waveNode;
+            return WaveNode;
         }
 
         var ring = arena.CreateNode(ElementTag.Div, "ant-wave");
@@ -197,7 +195,7 @@ public sealed class AntWaveEffect
             BorderColor = new ColorRgba(0, 0, 0, 0)
         });
 
-        _waveNode = ring;
+        WaveNode = ring;
         return ring;
     }
 }

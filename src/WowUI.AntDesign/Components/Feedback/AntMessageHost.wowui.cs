@@ -1,6 +1,5 @@
 using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Layout;
 using WowUI.Reactive;
 using WowUI.Style;
 
@@ -132,17 +131,13 @@ public sealed partial class AntMessageHost : IAntdThemedComponent
         public NodeId NoticeNode { get; set; } = NodeId.None;
     }
 
-    private readonly List<MessageEntry> _entries = new(4);
+    private readonly List<MessageEntry> _entries = [with(4)];
     private long _nextId = 1;
     private float _topOffset = 8f;
     private int _zIndexPopup = 1060;
-    private float _viewportWidth = 960f;
     private float _stackWidth = 420f;
-    private int _maxCount;
-
     private NodeArena? _mountedArena;
     private ReactiveScheduler? _mountedScheduler;
-    private OverlayEntry? _portalEntry;
     private NodeId _stackNode = NodeId.None;
 
     /// <summary>Most recently applied scoped stylesheet.</summary>
@@ -157,8 +152,8 @@ public sealed partial class AntMessageHost : IAntdThemedComponent
     /// <summary>Maximum number of concurrent messages (oldest evicted when exceeded; <c>0</c> = unlimited).</summary>
     public int MaxCount
     {
-        get => _maxCount;
-        set => _maxCount = Math.Max(0, value);
+        get;
+        set => field = Math.Max(0, value);
     }
 
     /// <summary>Default auto-dismiss duration (Ant Design v5 default is 3 seconds; <see cref="TimeSpan.Zero"/> disables auto-dismiss).</summary>
@@ -167,16 +162,16 @@ public sealed partial class AntMessageHost : IAntdThemedComponent
     /// <summary>Viewport width in logical pixels used to horizontally center the top-center toast stack.</summary>
     public float ViewportWidth
     {
-        get => _viewportWidth;
+        get;
         set
         {
-            _viewportWidth = float.IsFinite(value) && value > 0f ? value : 960f;
+            field = float.IsFinite(value) && value > 0f ? value : 960f;
             RepositionOverlay();
         }
-    }
+    } = 960f;
 
     /// <summary>Active portal overlay entry when one or more toasts are visible, or <see langword="null"/>.</summary>
-    public OverlayEntry? ActiveOverlay => _portalEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Number of currently active messages in the queue.</summary>
     public int ActiveCount => _entries.Count;
@@ -223,9 +218,9 @@ public sealed partial class AntMessageHost : IAntdThemedComponent
             effectiveDuration = TimeSpan.Zero;
         }
 
-        if (_maxCount > 0)
+        if (MaxCount > 0)
         {
-            while (_entries.Count >= _maxCount)
+            while (_entries.Count >= MaxCount)
             {
                 CloseAtIndex(0);
             }
@@ -368,7 +363,7 @@ public sealed partial class AntMessageHost : IAntdThemedComponent
             {
                 StyleResolver.ResolveTree(arena, RootNode);
             }
-            if (_portalEntry is { IsOpen: true } portal && arena.IsAlive(portal.ContentNode))
+            if (ActiveOverlay is { IsOpen: true } portal && arena.IsAlive(portal.ContentNode))
             {
                 StyleResolver.ResolveTree(arena, portal.ContentNode);
             }
@@ -405,13 +400,13 @@ public sealed partial class AntMessageHost : IAntdThemedComponent
 
         if (OverlayManager is { } manager)
         {
-            if (_portalEntry is { IsOpen: true } && arena.IsAlive(_stackNode))
+            if (ActiveOverlay is { IsOpen: true } && arena.IsAlive(_stackNode))
             {
                 return;
             }
 
-            var left = MathF.Max(0f, (_viewportWidth - _stackWidth) * 0.5f);
-            _portalEntry = manager.Open(
+            var left = MathF.Max(0f, (ViewportWidth - _stackWidth) * 0.5f);
+            ActiveOverlay = manager.Open(
                 new OverlayOptions
                 {
                     Kind = OverlayKind.Toast,
@@ -434,9 +429,9 @@ public sealed partial class AntMessageHost : IAntdThemedComponent
                     SemanticsTree.SetSemantics(arena, stack, role: SemanticsRole.Group, name: "Messages");
                 });
 
-            if (arena.IsAlive(_portalEntry.ContentNode))
+            if (arena.IsAlive(ActiveOverlay.ContentNode))
             {
-                StyleResolver.ResolveTree(arena, _portalEntry.ContentNode);
+                StyleResolver.ResolveTree(arena, ActiveOverlay.ContentNode);
             }
         }
         else if (!RootNode.IsNone && arena.IsAlive(RootNode))
@@ -520,9 +515,9 @@ public sealed partial class AntMessageHost : IAntdThemedComponent
             return;
         }
 
-        if (_portalEntry is { IsOpen: true } portal)
+        if (ActiveOverlay is { IsOpen: true } portal)
         {
-            _portalEntry = null;
+            ActiveOverlay = null;
             _stackNode = NodeId.None;
             portal.Close(OverlayDismissReason.Programmatic);
         }
@@ -535,9 +530,9 @@ public sealed partial class AntMessageHost : IAntdThemedComponent
 
     private void RepositionOverlay()
     {
-        if (OverlayManager is { } manager && _portalEntry is { IsOpen: true } portal)
+        if (OverlayManager is { } manager && ActiveOverlay is { IsOpen: true } portal)
         {
-            var left = MathF.Max(0f, (_viewportWidth - _stackWidth) * 0.5f);
+            var left = MathF.Max(0f, (ViewportWidth - _stackWidth) * 0.5f);
             manager.SetOverlayRect(portal, new LayoutRect(left, _topOffset, _stackWidth, 0f));
         }
     }

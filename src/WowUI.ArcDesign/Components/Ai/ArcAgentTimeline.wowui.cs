@@ -23,7 +23,7 @@ public partial class ArcAgentTimeline
         get
         {
             var src = Events;
-            if (src is null || src.Count == 0) return Array.Empty<TraceEventRow>();
+            if (src is null || src.Count == 0) return [];
 
             var sel = SelectedEventId;
             var rows = new TraceEventRow[src.Count];

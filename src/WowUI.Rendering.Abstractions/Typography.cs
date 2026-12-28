@@ -708,11 +708,11 @@ public static class TextBaselineAligner
                 => rectY + targetBaselineOffset - ideographicBaseline,
             TextBaselineAlignment.Alphabetic or TextBaselineAlignment.Ideographic
                 => rectHeight > paragraphHeight && paragraphHeight > 0f
-                    ? rectY + (rectHeight - paragraphHeight) * 0.5f
+                    ? rectY + ((rectHeight - paragraphHeight) * 0.5f)
                     : rectY,
             TextBaselineAlignment.Middle
                 => paragraphHeight > 0f && rectHeight > 0f
-                    ? rectY + (rectHeight - paragraphHeight) * 0.5f
+                    ? rectY + ((rectHeight - paragraphHeight) * 0.5f)
                     : rectY,
             _ => rectY
         };
@@ -806,7 +806,7 @@ public static class TextBaselineAligner
                     else
                     {
                         var tokReq = new TextMeasureRequest(
-                            text.Substring(pos, tokenEnd - pos),
+                            text[pos..tokenEnd],
                             runSize,
                             float.PositiveInfinity,
                             runWeight,

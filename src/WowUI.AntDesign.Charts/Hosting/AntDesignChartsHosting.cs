@@ -30,8 +30,8 @@ public sealed class AntDesignChartsOptions
 /// </summary>
 public sealed class ChartConfigContext
 {
-    private static readonly ConditionalWeakTable<NodeArena, Stack<ChartConfigContext>> MountStacks = new();
-    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, ChartConfigContext>> SubtreeScopes = new();
+    private static readonly ConditionalWeakTable<NodeArena, Stack<ChartConfigContext>> MountStacks = [];
+    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, ChartConfigContext>> SubtreeScopes = [];
 
     private readonly Signal<ResolvedTheme> _theme;
     private readonly Signal<ChartThemeTokenPatch> _tokenPatch;
@@ -118,7 +118,7 @@ public sealed class ChartConfigContext
 
     internal static IDisposable RegisterSubtreeScope(NodeArena arena, NodeId rootNode, ChartConfigContext context)
     {
-        var map = SubtreeScopes.GetValue(arena, static _ => new Dictionary<NodeId, ChartConfigContext>());
+        var map = SubtreeScopes.GetValue(arena, static _ => []);
         map[rootNode] = context;
         return new ActionDisposable(() =>
         {
@@ -186,7 +186,6 @@ public static class AntDesignChartsHostingExtensions
 /// <summary><see cref="IWowUIDesignSystem"/> integration for Ant Design Charts.</summary>
 public sealed class AntDesignChartsDesignSystem : IWowUIDesignSystem
 {
-    private readonly ChartConfigContext _config;
     private bool _syncingFromHost;
     private bool _ownsHostSurface;
     private bool _surfaceOwnershipResolved;
@@ -195,14 +194,14 @@ public sealed class AntDesignChartsDesignSystem : IWowUIDesignSystem
     public AntDesignChartsDesignSystem(ChartConfigContext config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        _config = config;
+        Config = config;
     }
 
     /// <inheritdoc />
     public string Name => "Ant Design Charts";
 
     /// <summary>Shared reactive chart configuration context for this application.</summary>
-    public ChartConfigContext Config => _config;
+    public ChartConfigContext Config { get; }
 
     /// <inheritdoc />
     public IDisposable? Attach(WowUIContext context)
@@ -211,15 +210,15 @@ public sealed class AntDesignChartsDesignSystem : IWowUIDesignSystem
         _surfaceOwnershipResolved = false;
         _ownsHostSurface = false;
 
-        var mountScope = ChartConfigContext.Push(context.Arena, _config);
-        var subtreeScope = ChartConfigContext.RegisterSubtreeScope(context.Arena, context.Root, _config);
+        var mountScope = ChartConfigContext.Push(context.Arena, Config);
+        var subtreeScope = ChartConfigContext.RegisterSubtreeScope(context.Arena, context.Root, Config);
 
-        var themeScheduler = (_config.ThemeSignal as Signal<ResolvedTheme>)?.Scheduler ?? context.Scheduler;
+        var themeScheduler = (Config.ThemeSignal as Signal<ResolvedTheme>)?.Scheduler ?? context.Scheduler;
         var initialized = false;
         var themeEffect = new ReactiveEffect(() =>
         {
-            _ = _config.ThemeSignal.Value;
-            _ = _config.TokenPatchSignal.Value;
+            _ = Config.ThemeSignal.Value;
+            _ = Config.TokenPatchSignal.Value;
             if (initialized && !_syncingFromHost)
             {
                 context.InvalidateTheme();
@@ -250,13 +249,13 @@ public sealed class AntDesignChartsDesignSystem : IWowUIDesignSystem
         var hasPrimaryHostTheme = !_ownsHostSurface && context.ActiveTheme.HasValue;
         ResolvedTheme theme;
 
-        if (hasPrimaryHostTheme && !_config.HasExplicitTheme)
+        if (hasPrimaryHostTheme && !Config.HasExplicitTheme)
         {
             theme = context.ActiveTheme!.Value;
             _syncingFromHost = true;
             try
             {
-                _config.SyncHostTheme(in theme);
+                Config.SyncHostTheme(in theme);
             }
             finally
             {
@@ -265,12 +264,12 @@ public sealed class AntDesignChartsDesignSystem : IWowUIDesignSystem
         }
         else
         {
-            theme = _config.CurrentTheme;
+            theme = Config.CurrentTheme;
         }
 
-        var patch = _config.TokenPatch;
+        var patch = Config.TokenPatch;
         var token = ChartThemeToken.FromAlias(theme.Alias, in patch);
-        var cache = context.ActiveStyleCache ?? _config.StyleCache;
+        var cache = context.ActiveStyleCache ?? Config.StyleCache;
 
         if (_ownsHostSurface)
         {

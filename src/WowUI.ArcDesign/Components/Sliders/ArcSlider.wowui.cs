@@ -67,15 +67,15 @@ public partial class ArcSlider
     {
         get
         {
-            if (!ShowTicks || Step <= 0.0) return Array.Empty<SliderTickEntry>();
+            if (!ShowTicks || Step <= 0.0) return [];
             var count = (int)Math.Floor(Span / Step);
-            if (count <= 0 || count > 24) return Array.Empty<SliderTickEntry>();
+            if (count is <= 0 or > 24) return [];
             var list = new SliderTickEntry[count + 1];
             var lo = IsRange ? CurrentValue : EffectiveMin;
             var hi = IsRange ? CurrentRangeEnd : CurrentValue;
             for (var i = 0; i <= count; i++)
             {
-                var v = Math.Min(EffectiveMax, EffectiveMin + i * Step);
+                var v = Math.Min(EffectiveMax, EffectiveMin + (i * Step));
                 var ratio = Math.Clamp((v - EffectiveMin) / Span, 0.0, 1.0);
                 list[i] = new SliderTickEntry(i, (float)(ratio * RailWidth), v >= lo - 1e-6 && v <= hi + 1e-6);
             }
@@ -111,7 +111,7 @@ public partial class ArcSlider
     {
         if (Disabled) return;
         var clamped = Math.Clamp(ratio, 0.0, 1.0);
-        var raw = EffectiveMin + clamped * Span;
+        var raw = EffectiveMin + (clamped * Span);
         if (!IsRange)
         {
             SetValue(raw);
@@ -142,7 +142,7 @@ public partial class ArcSlider
         var clamped = Math.Clamp(raw, lo, hi);
         if (Step > 0.0)
         {
-            clamped = lo + Math.Round((clamped - lo) / Step) * Step;
+            clamped = lo + (Math.Round((clamped - lo) / Step) * Step);
             clamped = Math.Clamp(clamped, lo, hi);
         }
         return clamped;
@@ -168,7 +168,7 @@ public partial class ArcSlider
         int chosen;
         if (IsRange)
         {
-            var raw = EffectiveMin + ratio * Span;
+            var raw = EffectiveMin + (ratio * Span);
             chosen = Math.Abs(raw - CurrentValue) <= Math.Abs(raw - CurrentRangeEnd) ? 0 : 1;
         }
         else
@@ -221,13 +221,13 @@ public partial class ArcSlider
                 evt.PreventDefault();
                 break;
             case VirtualKey.PageUp:
-                if (IsRange) SetRange(CurrentValue, CurrentRangeEnd + delta * 10.0);
-                else SetValue(CurrentValue + delta * 10.0);
+                if (IsRange) SetRange(CurrentValue, CurrentRangeEnd + (delta * 10.0));
+                else SetValue(CurrentValue + (delta * 10.0));
                 evt.PreventDefault();
                 break;
             case VirtualKey.PageDown:
-                if (IsRange) SetRange(CurrentValue, CurrentRangeEnd - delta * 10.0);
-                else SetValue(CurrentValue - delta * 10.0);
+                if (IsRange) SetRange(CurrentValue, CurrentRangeEnd - (delta * 10.0));
+                else SetValue(CurrentValue - (delta * 10.0));
                 evt.PreventDefault();
                 break;
             case VirtualKey.Home:

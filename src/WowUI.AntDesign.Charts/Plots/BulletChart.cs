@@ -123,10 +123,10 @@ public sealed class BulletChart : ChartCanvasBase
                     var rv = Math.Max(0.0, sortedRanges[r]);
                     var rx = xScale.Map(rv);
                     var w = MathF.Max(1f, rx - plot.Left);
-                    var alpha = 0.14f + 0.12f * (sortedRanges.Length - 1 - r);
+                    var alpha = 0.14f + (0.12f * (sortedRanges.Length - 1 - r));
                     context.AddLayer(ChartPathBuilder.CreateRectLayer(
                         plot.Left,
-                        cy - rangeH * 0.5f,
+                        cy - (rangeH * 0.5f),
                         w,
                         rangeH,
                         vw,
@@ -140,13 +140,13 @@ public sealed class BulletChart : ChartCanvasBase
             if (context.IsSeriesVisible("Measure") && d.Measures is { Length: > 0 })
             {
                 var subH = MathF.Max(3f, measureH / d.Measures.Length);
-                var startY = cy - measureH * 0.5f;
+                var startY = cy - (measureH * 0.5f);
                 for (var m = 0; m < d.Measures.Length; m++)
                 {
                     var mv = Math.Max(0.0, d.Measures[m]);
                     var mx = xScale.Map(mv);
                     var w = MathF.Max(2f, mx - plot.Left);
-                    var my = startY + m * subH;
+                    var my = startY + (m * subH);
                     var col = m == 0 ? measureColor : context.Token.GetSeriesColor(m);
                     context.AddLayer(ChartPathBuilder.CreateRectLayer(plot.Left, my, w, subH, vw, vh, col, radius: 1.5f));
 
@@ -155,7 +155,7 @@ public sealed class BulletChart : ChartCanvasBase
                         d.Measures.Length > 1 ? $"Measure {m + 1}" : "Measure",
                         $"{LinearScale.FormatValue(mv)} / Target {LinearScale.FormatValue(d.Target)}",
                         plot.Left + w,
-                        my + subH * 0.5f);
+                        my + (subH * 0.5f));
                     context.AddHitRegion(new ChartHitRegion(plot.Left, my, w, subH, tip, "Measure"));
                 }
             }
@@ -165,8 +165,8 @@ public sealed class BulletChart : ChartCanvasBase
             {
                 var tx = xScale.Map(d.Target);
                 var markerH = rangeH * 0.86f;
-                var ty = cy - markerH * 0.5f;
-                context.AddLayer(ChartPathBuilder.CreateRectLayer(tx - targetW * 0.5f, ty, targetW, markerH, vw, vh, targetColor, radius: 1f));
+                var ty = cy - (markerH * 0.5f);
+                context.AddLayer(ChartPathBuilder.CreateRectLayer(tx - (targetW * 0.5f), ty, targetW, markerH, vw, vh, targetColor, radius: 1f));
 
                 var tip = new ChartTooltipInfo(d.Title, "Target", LinearScale.FormatValue(d.Target), tx, cy);
                 context.AddHitRegion(new ChartHitRegion(tx - 6f, ty, 12f, markerH, tip, "Target"));

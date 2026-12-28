@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -22,12 +21,11 @@ public partial class ArcFunnelChart
     private readonly ArcScopedState<int> _hoveredStage = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private readonly List<FunnelStageTrap> _trapezoids = new(8);
-    private NodeId _canvasNode = NodeId.None;
+    private readonly List<FunnelStageTrap> _trapezoids = [with(8)];
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently selected stage index, or <c>-1</c> when none is selected.</summary>
     public int SelectedStageIndex => _selectedStage.Value;
@@ -64,7 +62,7 @@ public partial class ArcFunnelChart
         {
             _ = _themeRevision.Value;
             var list = Stages;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var selected = _selectedStage.Value;
@@ -116,7 +114,7 @@ public partial class ArcFunnelChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -199,7 +197,7 @@ public partial class ArcFunnelChart
             var trap = _trapezoids[i];
             if (ly < trap.Y0 || ly > trap.Y1) continue;
             var t = (ly - trap.Y0) / MathF.Max(1f, trap.Y1 - trap.Y0);
-            var halfW = (trap.TopW + (trap.BotW - trap.TopW) * t) * 0.5f;
+            var halfW = (trap.TopW + ((trap.BotW - trap.TopW) * t)) * 0.5f;
             if (MathF.Abs(lx - trap.CenterX) <= halfW + 2f)
             {
                 return trap.Index;
@@ -210,7 +208,7 @@ public partial class ArcFunnelChart
 
     private void HandleCanvasPointerDown(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             return;
         }
@@ -226,7 +224,7 @@ public partial class ArcFunnelChart
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -279,7 +277,7 @@ public partial class ArcFunnelChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -288,8 +286,8 @@ public partial class ArcFunnelChart
         var layers = new List<VectorPathLayer>((list?.Count ?? 0) + 2);
         _trapezoids.Clear();
 
-        var plotW = MathF.Max(16f, w - PadX * 2f);
-        var plotH = MathF.Max(16f, h - PadY * 2f);
+        var plotW = MathF.Max(16f, w - (PadX * 2f));
+        var plotH = MathF.Max(16f, h - (PadY * 2f));
         var cx = w * 0.5f;
 
         if (list is not null && list.Count > 0)
@@ -328,15 +326,15 @@ public partial class ArcFunnelChart
                     botW = MathF.Max(minW * 0.72f, topW * 0.78f);
                 }
 
-                var y0 = PadY + i * (stageH + StageGap);
+                var y0 = PadY + (i * (stageH + StageGap));
                 var y1 = y0 + stageH;
                 _trapezoids.Add(new FunnelStageTrap(i, y0, y1, topW, botW, cx));
 
                 var builder = new VectorPathBuilder(6);
-                builder.MoveTo(cx - topW * 0.5f, y0)
-                    .LineTo(cx + topW * 0.5f, y0)
-                    .LineTo(cx + botW * 0.5f, y1)
-                    .LineTo(cx - botW * 0.5f, y1)
+                builder.MoveTo(cx - (topW * 0.5f), y0)
+                    .LineTo(cx + (topW * 0.5f), y0)
+                    .LineTo(cx + (botW * 0.5f), y1)
+                    .LineTo(cx - (botW * 0.5f), y1)
                     .Close();
 
                 var color = ArcChartVectorHelper.ResolvePointColor(list[i], i, in token);
@@ -357,14 +355,14 @@ public partial class ArcFunnelChart
         {
             // Subtle empty funnel placeholder trapezoid
             var placeholder = new VectorPathBuilder(6);
-            placeholder.MoveTo(cx - plotW * 0.42f, PadY)
-                .LineTo(cx + plotW * 0.42f, PadY)
-                .LineTo(cx + plotW * 0.14f, PadY + plotH)
-                .LineTo(cx - plotW * 0.14f, PadY + plotH)
+            placeholder.MoveTo(cx - (plotW * 0.42f), PadY)
+                .LineTo(cx + (plotW * 0.42f), PadY)
+                .LineTo(cx + (plotW * 0.14f), PadY + plotH)
+                .LineTo(cx - (plotW * 0.14f), PadY + plotH)
                 .Close();
             layers.Add(ArcChartVectorHelper.CreateFillLayer(placeholder.Build(), w, h, token.Track, opacity: 0.35f));
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

@@ -60,29 +60,27 @@ public partial class ArcTerminalView
         ColorRgba.FromHex("#FFFFFF")  // 97 Bright White
     ];
 
-    private readonly List<ArcTerminalLine> _lines = new(32);
-    private readonly List<string> _history = new(16);
+    private readonly List<ArcTerminalLine> _lines = [with(32)];
+    private readonly List<string> _history = [with(16)];
     private readonly TextEditModel _inputModel = new(isMultiline: false);
     private readonly ArcScopedState<int> _bufferRevision = new(0);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ArcScopedState<bool> _focused = new(false);
-    private NodeId _inputNode = NodeId.None;
     private NodeId _outputNode = NodeId.None;
-    private IClipboard _clipboard = ArcEditorsProShared.DefaultClipboard;
     private int _nextSequence = 1;
     private int _historyCursor = -1;
     private int _cachedSnapshotRevision = -1;
-    private ArcTerminalLine[] _cachedSnapshot = Array.Empty<ArcTerminalLine>();
+    private ArcTerminalLine[] _cachedSnapshot = [];
 
     /// <summary>Clipboard implementation for terminal command input copy/paste shortcuts.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcEditorsProShared.DefaultClipboard;
-    }
+        get;
+        set => field = value ?? ArcEditorsProShared.DefaultClipboard;
+    } = ArcEditorsProShared.DefaultClipboard;
 
     /// <summary>Underlying command input <see cref="ElementTag.Input"/> node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the terminal command input holds focus.</summary>
     public bool IsFocused => _focused.Value;
@@ -96,7 +94,7 @@ public partial class ArcTerminalView
             if (_cachedSnapshotRevision != rev)
             {
                 _cachedSnapshotRevision = rev;
-                _cachedSnapshot = _lines.Count == 0 ? Array.Empty<ArcTerminalLine>() : _lines.ToArray();
+                _cachedSnapshot = _lines.Count == 0 ? [] : _lines.ToArray();
             }
             return _cachedSnapshot;
         }
@@ -212,9 +210,9 @@ public partial class ArcTerminalView
         ScrollOutputToBottom();
 
         OnCommand?.Invoke(trimmed);
-        if (MountedArena is { } arena && !_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (MountedArena is { } arena && !InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            PortalOverlayManager.TryGetForArena(arena)?.FocusManager?.Focus(_inputNode);
+            PortalOverlayManager.TryGetForArena(arena)?.FocusManager?.Focus(InputNode);
         }
     }
 
@@ -231,7 +229,7 @@ public partial class ArcTerminalView
     {
         if (string.IsNullOrEmpty(line))
         {
-            return Array.Empty<ArcTerminalSpan>();
+            return [];
         }
 
         var spans = new List<ArcTerminalSpan>(4);
@@ -303,9 +301,9 @@ public partial class ArcTerminalView
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
 
-        if (!_inputNode.IsNone)
+        if (!InputNode.IsNone)
         {
-            var inputNode = _inputNode;
+            var inputNode = InputNode;
 
             void OnModelChanged()
             {
@@ -390,7 +388,7 @@ public partial class ArcTerminalView
     {
         if (MountedArena is { } arena && !_outputNode.IsNone && arena.IsAlive(_outputNode))
         {
-            var estHeight = MathF.Max(0f, _lines.Count * (Compact ? 20f : 24f) + 64f);
+            var estHeight = MathF.Max(0f, (_lines.Count * (Compact ? 20f : 24f)) + 64f);
             _ = LayoutStyleTable.SetScrollOffset(arena, _outputNode, 0f, estHeight);
         }
     }
@@ -462,7 +460,7 @@ public partial class ArcTerminalView
             return;
         }
 
-        if (_inputModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (_inputModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }

@@ -22,14 +22,13 @@ public sealed partial class WowUIDesktopSession : IDisposable
 {
     private readonly WowUIDesktopOptions _options;
     private readonly IWowUIDesignSystem[] _designSystems;
-    private readonly List<IDisposable> _designSystemHandles = new();
+    private readonly List<IDisposable> _designSystemHandles = [];
     private readonly ILogger _logger;
     private readonly UiSynchronizationContextScope? _syncContextScope;
     private readonly IDisposable _fileDialogAmbientHandle;
     private readonly IDisposable _inputServicesAmbientHandle;
     private readonly WowUIDesktopWindowManager? _windowManager;
     private readonly bool _ownsDedicatedScheduler;
-    private readonly StyleSheetCache _defaultStyleCache = new();
     private readonly ResolvedTheme _defaultTheme = ThemeEngine.Resolve();
     private readonly IWowUIDeveloperToolsAttachment? _devToolsAttachment;
     private DesktopFramePacer _pacer;
@@ -37,12 +36,10 @@ public sealed partial class WowUIDesktopSession : IDisposable
     private bool _ownsRootComponent;
     private bool _firstFrameStarted;
     private bool _closePreApproved;
-    private bool _isTearingDown;
     private bool _deferredRevealPending;
     private bool _activationHandoffCompleted;
     private bool _suppressCloseActivationHandoff;
     private bool _subtreeWasActiveBeforeCascade;
-    private bool _disposed;
 
     internal WowUIDesktopSession(
         INativeDesktopWindow window,
@@ -162,8 +159,8 @@ public sealed partial class WowUIDesktopSession : IDisposable
         else
         {
             Context.ActiveTheme = _defaultTheme;
-            Context.ActiveStyleCache = _defaultStyleCache;
-            ThemeAmbient.Publish(Arena, in _defaultTheme, _defaultStyleCache);
+            Context.ActiveStyleCache = DefaultStyleCache;
+            ThemeAmbient.Publish(Arena, in _defaultTheme, DefaultStyleCache);
             SyncViewport(resolveTree: false);
         }
 
@@ -227,29 +224,29 @@ public sealed partial class WowUIDesktopSession : IDisposable
     public bool IsModal { get; }
 
     /// <summary>True when this window is currently the active (focused) desktop window.</summary>
-    public bool IsActive => !_disposed && !_isTearingDown && !Window.IsClosing && Window.IsActive;
+    public bool IsActive => !IsDisposed && !IsTearingDown && !Window.IsClosing && Window.IsActive;
 
     /// <summary>True when this window is currently visible (shown, non-minimized check is separate via <see cref="INativeDesktopWindow.IsMinimized"/>).</summary>
-    public bool IsVisible => !_disposed && !_isTearingDown && !Window.IsClosing && Window.IsVisible;
+    public bool IsVisible => !IsDisposed && !IsTearingDown && !Window.IsClosing && Window.IsVisible;
 
     /// <summary>True when the underlying platform window supports programmatic activation via <see cref="TryActivate"/>.</summary>
-    public bool SupportsActivation => !_disposed && !_isTearingDown && !Window.IsClosing && Window.SupportsActivation;
+    public bool SupportsActivation => !IsDisposed && !IsTearingDown && !Window.IsClosing && Window.SupportsActivation;
 
     /// <summary>True when at least one non-closing modal child window is currently owned by this window.</summary>
     public bool HasActiveModalChild => _windowManager?.HasActiveModalChild(this) == true;
 
     /// <summary>True once this session has been disposed or its underlying window is closing.</summary>
-    public bool IsClosed => _disposed || Window.IsClosing;
+    public bool IsClosed => IsDisposed || Window.IsClosing;
 
-    internal bool IsDisposed => _disposed;
-    internal bool IsTearingDown => _isTearingDown;
+    internal bool IsDisposed { get; private set; }
+    internal bool IsTearingDown { get; private set; }
 
     /// <summary>
     /// Attempts to activate and focus this window subject to eligibility (open, visible, non-minimized, not modal-blocked)
     /// and OS foreground/focus-stealing rules. Never steals foreground focus from another application.
     /// </summary>
     public bool TryActivate()
-        => !_disposed && !_isTearingDown && !Window.IsClosing
+        => !IsDisposed && !IsTearingDown && !Window.IsClosing
             && (_windowManager is not null ? _windowManager.TryActivate(this) : Window.IsVisible && !Window.IsMinimized && Window.TryActivate());
 
     public WowUIContext Context { get; }
@@ -286,7 +283,7 @@ public sealed partial class WowUIDesktopSession : IDisposable
     /// </summary>
     public void SetTargetFps(int targetFps)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         var normalized = WowUIDesktopOptions.NormalizeTargetFps(targetFps);
         if (_pacer.TargetFps == normalized) return;
 
@@ -307,7 +304,7 @@ public sealed partial class WowUIDesktopSession : IDisposable
 
     internal IWowUIDeveloperToolsAttachment? DeveloperToolsAttachment => (WowUIDesktopFeatureSwitches.IsDevToolsSupported || WowUIDesktopFeatureSwitches.IsHotReloadSupported) ? _devToolsAttachment : null;
 
-    internal StyleSheetCache DefaultStyleCache => _defaultStyleCache;
+    internal StyleSheetCache DefaultStyleCache { get; } = new();
 
     internal ResolvedTheme ResolveEffectiveTheme() => Context.ActiveTheme ?? _defaultTheme;
 
@@ -343,7 +340,7 @@ public sealed partial class WowUIDesktopSession : IDisposable
     /// </summary>
     public bool TryClose(WindowCloseReason reason = WindowCloseReason.Programmatic)
     {
-        if (_disposed) return true;
+        if (IsDisposed) return true;
         if (reason == WindowCloseReason.ApplicationShutdown)
         {
             _suppressCloseActivationHandoff = true;
@@ -361,7 +358,7 @@ public sealed partial class WowUIDesktopSession : IDisposable
     public void Mount(WowComponent component, bool ownsComponent = true)
     {
         ArgumentNullException.ThrowIfNull(component);
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         if (RootComponent is not null)
         {
             throw new InvalidOperationException("A root component is already mounted.");
@@ -387,10 +384,10 @@ public sealed partial class WowUIDesktopSession : IDisposable
         if (_designSystems.Length == 0)
         {
             Context.ActiveTheme = _defaultTheme;
-            Context.ActiveStyleCache = _defaultStyleCache;
+            Context.ActiveStyleCache = DefaultStyleCache;
             Context.ClearColorRgba = _defaultTheme.Alias.ColorBgContainer.Packed;
             Context.Foreground = _defaultTheme.Alias.ColorText;
-            ThemeAmbient.Publish(Arena, in _defaultTheme, _defaultStyleCache);
+            ThemeAmbient.Publish(Arena, in _defaultTheme, DefaultStyleCache);
         }
         else
         {
@@ -406,10 +403,10 @@ public sealed partial class WowUIDesktopSession : IDisposable
             else
             {
                 Context.ActiveTheme = _defaultTheme;
-                Context.ActiveStyleCache = _defaultStyleCache;
+                Context.ActiveStyleCache = DefaultStyleCache;
                 Context.ClearColorRgba = _defaultTheme.Alias.ColorBgContainer.Packed;
                 Context.Foreground = _defaultTheme.Alias.ColorText;
-                ThemeAmbient.Publish(Arena, in _defaultTheme, _defaultStyleCache);
+                ThemeAmbient.Publish(Arena, in _defaultTheme, DefaultStyleCache);
             }
         }
 
@@ -425,7 +422,7 @@ public sealed partial class WowUIDesktopSession : IDisposable
     /// <summary>Renders one frame if anything changed (or a frame was requested).</summary>
     public FrameMetrics RenderFrame(double deltaMs)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         using var scope = EnterSchedulerScope();
         if ((WowUIDesktopFeatureSwitches.IsDevToolsSupported || WowUIDesktopFeatureSwitches.IsHotReloadSupported) && !_firstFrameStarted)
         {
@@ -461,7 +458,7 @@ public sealed partial class WowUIDesktopSession : IDisposable
     /// <summary>Runs the event / render loop until the window closes. Returns the process exit code.</summary>
     public int Run()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         var autoExit = _options.AutoExitAfterFrames;
         var start = Stopwatch.GetTimestamp();
         var lastTick = start;
@@ -666,8 +663,8 @@ public sealed partial class WowUIDesktopSession : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _isTearingDown = true;
+        if (IsDisposed) return;
+        IsTearingDown = true;
 
         // Re-enable modal owner HWND and hand off activation BEFORE destroying this window's native HWND
         // so Win32 DestroyWindow never drops thread-local GetActiveWindow() / GetFocus() to NULL.
@@ -677,7 +674,7 @@ public sealed partial class WowUIDesktopSession : IDisposable
         }
         TriggerCloseActivationHandoff();
 
-        _disposed = true;
+        IsDisposed = true;
 
         // Tear down owned child windows before destroying this window's render backend and native handle.
         _windowManager?.DisposeOwnedChildren(this);
@@ -742,15 +739,15 @@ public sealed partial class WowUIDesktopSession : IDisposable
 
     private void OnWindowActivatedChanged(bool isActive)
     {
-        if (_disposed) return;
+        if (IsDisposed) return;
         _windowManager?.OnSessionActivatedChanged(this, isActive);
         ActivatedChanged?.Invoke(isActive);
     }
 
     private void TriggerCloseActivationHandoff()
     {
-        if (_disposed || _activationHandoffCompleted) return;
-        _isTearingDown = true;
+        if (IsDisposed || _activationHandoffCompleted) return;
+        IsTearingDown = true;
         _activationHandoffCompleted = true;
         if (!_suppressCloseActivationHandoff)
         {
@@ -822,7 +819,7 @@ public sealed partial class WowUIDesktopSession : IDisposable
     /// </summary>
     public void TrimMemory(bool clearGpuTextures = false, bool trimOsWorkingSet = false)
     {
-        if (_disposed) return;
+        if (IsDisposed) return;
         Pipeline.TrimMemory();
         Backend.TrimMemory(clearDisplayListCaches: true, clearTextures: clearGpuTextures);
         if (trimOsWorkingSet && OperatingSystem.IsWindows())
@@ -889,7 +886,7 @@ public sealed partial class WowUIDesktopSession : IDisposable
     /// </summary>
     public bool TryCaptureRenderedFrame(out FrameCaptureResult result)
     {
-        if (_disposed || Window.IsClosing || Window.IsMinimized || Window.LogicalWidth <= 0f || Window.LogicalHeight <= 0f)
+        if (IsDisposed || Window.IsClosing || Window.IsMinimized || Window.LogicalWidth <= 0f || Window.LogicalHeight <= 0f)
         {
             result = FrameCaptureResult.Failure("Window session is disposed, closing, or minimized.");
             return false;

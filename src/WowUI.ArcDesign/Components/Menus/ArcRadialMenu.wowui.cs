@@ -24,7 +24,6 @@ public partial class ArcRadialMenu
 
     private readonly ArcScopedState<bool> _uncontrolledOpen = new(false);
     private readonly ArcScopedState<int> _hoveredIndex = new(-1);
-    private NodeId _ringNode = NodeId.None;
 
     /// <summary>Effective visibility state of the radial menu ring.</summary>
     public bool IsOpen => Open ?? _uncontrolledOpen.Value;
@@ -33,10 +32,10 @@ public partial class ArcRadialMenu
     public float EffectiveRadiusPx => float.IsFinite(RadiusPx) && RadiusPx >= 48f ? RadiusPx : 76f;
 
     /// <summary>Outer diameter of the radial menu canvas in logical pixels.</summary>
-    public float DiameterPx => EffectiveRadiusPx * 2f + ItemButtonSizePx + 16f;
+    public float DiameterPx => (EffectiveRadiusPx * 2f) + ItemButtonSizePx + 16f;
 
     /// <summary>GPU vector ring node rendered via <see cref="VectorPathTable"/>.</summary>
-    public NodeId RingNode => _ringNode;
+    public NodeId RingNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently hovered or selected item index, or <c>-1</c>.</summary>
     public int EffectiveActiveIndex => _hoveredIndex.Value >= 0 ? _hoveredIndex.Value : SelectedIndex;
@@ -46,14 +45,14 @@ public partial class ArcRadialMenu
         get
         {
             var src = Items;
-            if (src is null || src.Count == 0) return Array.Empty<RadialSlotItem>();
+            if (src is null || src.Count == 0) return [];
 
             var actionable = new List<ArcMenuItem>(src.Count);
             for (var i = 0; i < src.Count; i++)
             {
                 if (!src[i].IsSeparator) actionable.Add(src[i]);
             }
-            if (actionable.Count == 0) return Array.Empty<RadialSlotItem>();
+            if (actionable.Count == 0) return [];
 
             var r = EffectiveRadiusPx;
             var center = DiameterPx * 0.5f;
@@ -62,9 +61,9 @@ public partial class ArcRadialMenu
             for (var i = 0; i < actionable.Count; i++)
             {
                 var item = actionable[i];
-                var angle = -MathF.PI * 0.5f + i * stepRad;
-                var x = center + MathF.Cos(angle) * r - ItemButtonHalfPx;
-                var y = center + MathF.Sin(angle) * r - ItemButtonHalfPx;
+                var angle = (-MathF.PI * 0.5f) + (i * stepRad);
+                var x = center + (MathF.Cos(angle) * r) - ItemButtonHalfPx;
+                var y = center + (MathF.Sin(angle) * r) - ItemButtonHalfPx;
                 result[i] = new RadialSlotItem(item.Key, i, item, x, y, BuildShortLabel(item.Label));
             }
             return result;
@@ -109,9 +108,9 @@ public partial class ArcRadialMenu
     {
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
-        if (!_ringNode.IsNone && arena.IsAlive(_ringNode))
+        if (!RingNode.IsNone && arena.IsAlive(RingNode))
         {
-            arena.SetBoundaries(_ringNode, arena.GetBoundaries(_ringNode) | NodeBoundaryFlags.IgnoreHitTest);
+            arena.SetBoundaries(RingNode, arena.GetBoundaries(RingNode) | NodeBoundaryFlags.IgnoreHitTest);
         }
 
         disposables.Add(new ReactiveEffect(() =>
@@ -137,9 +136,9 @@ public partial class ArcRadialMenu
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (!_ringNode.IsNone && arena.IsAlive(_ringNode))
+            if (!RingNode.IsNone && arena.IsAlive(RingNode))
             {
-                VectorPathTable.TryGetFor(arena)?.Clear(arena, _ringNode);
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, RingNode);
             }
         }));
 
@@ -212,10 +211,10 @@ public partial class ArcRadialMenu
     {
         if (items.Count == 0) return;
         var cur = EffectiveActiveIndex;
-        var start = cur < 0 ? (delta >= 0 ? 0 : items.Count - 1) : ((cur + delta) % items.Count + items.Count) % items.Count;
+        var start = cur < 0 ? (delta >= 0 ? 0 : items.Count - 1) : (((cur + delta) % items.Count) + items.Count) % items.Count;
         for (var step = 0; step < items.Count; step++)
         {
-            var idx = ((start + step * (delta >= 0 ? 1 : -1)) % items.Count + items.Count) % items.Count;
+            var idx = (((start + (step * (delta >= 0 ? 1 : -1))) % items.Count) + items.Count) % items.Count;
             if (!items[idx].Item.Disabled)
             {
                 _hoveredIndex.Value = idx;
@@ -226,10 +225,10 @@ public partial class ArcRadialMenu
 
     private void SyncRingVector(NodeArena arena)
     {
-        if (_ringNode.IsNone || !arena.IsAlive(_ringNode)) return;
+        if (RingNode.IsNone || !arena.IsAlive(RingNode)) return;
         if (!IsOpen)
         {
-            VectorPathTable.TryGetFor(arena)?.Clear(arena, _ringNode);
+            VectorPathTable.TryGetFor(arena)?.Clear(arena, RingNode);
             return;
         }
 
@@ -258,7 +257,7 @@ public partial class ArcRadialMenu
         {
             var stepDeg = 360f / items.Count;
             var sweepDeg = MathF.Min(stepDeg * 0.8f, 120f);
-            var startDeg = -90f + activeIdx * stepDeg - sweepDeg * 0.5f;
+            var startDeg = -90f + (activeIdx * stepDeg) - (sweepDeg * 0.5f);
             var activeArc = VectorPath.CreateCircleArc(cx, cy, radius, startDeg, sweepDeg);
             var activeLayer = VectorPathLayer.Stroked(
                 activeArc,
@@ -269,11 +268,11 @@ public partial class ArcRadialMenu
                 strokeJoin: VectorStrokeJoin.Round,
                 opacity: 1f);
 
-            VectorPathTable.For(arena).Set(arena, _ringNode, new NodeVectorPathSpec(trackLayer, activeLayer));
+            VectorPathTable.For(arena).Set(arena, RingNode, new NodeVectorPathSpec(trackLayer, activeLayer));
         }
         else
         {
-            VectorPathTable.For(arena).SetLayer(arena, _ringNode, in trackLayer);
+            VectorPathTable.For(arena).SetLayer(arena, RingNode, in trackLayer);
         }
     }
 

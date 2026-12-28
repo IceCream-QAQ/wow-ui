@@ -26,7 +26,7 @@ public partial class ArcTocProgress
         get
         {
             var src = Headings;
-            if (src is null || src.Count == 0) return Array.Empty<TocHeadingView>();
+            if (src is null || src.Count == 0) return [];
             var active = ActiveId;
             var arr = new TocHeadingView[src.Count];
             for (var i = 0; i < src.Count; i++)
@@ -169,7 +169,7 @@ public partial class ArcTocProgress
         var start = cur < 0 ? (step > 0 ? 0 : list.Count - 1) : (cur + step + list.Count) % list.Count;
         for (var attempt = 0; attempt < list.Count; attempt++)
         {
-            var idx = (start + attempt * step + list.Count * 2) % list.Count;
+            var idx = (start + (attempt * step) + (list.Count * 2)) % list.Count;
             if (!list[idx].Disabled)
             {
                 _ = SelectHeading(list[idx].Id);

@@ -4,7 +4,6 @@ using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Platform.Abstractions;
 using WowUI.Reactive;
-using WowUI.Style;
 using Xunit;
 
 namespace WowUI.Tests;

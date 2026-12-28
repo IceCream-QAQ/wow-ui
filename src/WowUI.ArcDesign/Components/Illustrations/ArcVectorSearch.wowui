@@ -22,7 +22,7 @@
         </span>
       </div>
       <div class="arc-vector-search-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-vector-search-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight} />

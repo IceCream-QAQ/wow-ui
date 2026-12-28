@@ -15,8 +15,6 @@ public partial class ArcCountdown
     private readonly ArcScopedState<TimeSpan> _currentRemaining = new(TimeSpan.Zero);
     private readonly ArcScopedState<bool> _isRunning = new(true);
     private readonly ArcScopedState<bool> _isFinished = new(false);
-
-    private TimeProvider _timeProvider = TimeProvider.System;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _tickTimer;
     private TimeSpan _baseRemaining = TimeSpan.Zero;
@@ -26,9 +24,9 @@ public partial class ArcCountdown
     /// <summary>Controllable clock driving elapsed countdown time and timer callbacks.</summary>
     public TimeProvider TimeProvider
     {
-        get => _timeProvider;
-        set => _timeProvider = value ?? TimeProvider.System;
-    }
+        get;
+        set => field = value ?? TimeProvider.System;
+    } = TimeProvider.System;
 
     /// <summary>When true, registers a 1-second periodic timer via <see cref="TimeProvider"/> while running.</summary>
     public bool AutoTick { get; set; } = true;
@@ -69,7 +67,7 @@ public partial class ArcCountdown
     {
         if (_isFinished.Peek()) return;
         _baseRemaining = ClampRemaining(_currentRemaining.Peek());
-        _anchorTimestamp = _timeProvider.GetTimestamp();
+        _anchorTimestamp = TimeProvider.GetTimestamp();
         _isRunning.Value = true;
         Running = true;
         if (_mounted && AutoTick)
@@ -98,7 +96,7 @@ public partial class ArcCountdown
         StopTimer();
         var next = duration.HasValue ? ClampRemaining(duration.Value) : ComputeInitialRemaining();
         _baseRemaining = next;
-        _anchorTimestamp = _timeProvider.GetTimestamp();
+        _anchorTimestamp = TimeProvider.GetTimestamp();
         var finished = next <= TimeSpan.Zero;
         _isFinished.Value = finished;
         _currentRemaining.Value = next;
@@ -144,7 +142,7 @@ public partial class ArcCountdown
         var initial = ComputeInitialRemaining();
         var finished = initial <= TimeSpan.Zero;
         _baseRemaining = initial;
-        _anchorTimestamp = _timeProvider.GetTimestamp();
+        _anchorTimestamp = TimeProvider.GetTimestamp();
         _currentRemaining.Value = initial;
         _isFinished.Value = finished;
         _isRunning.Value = Running && !finished;
@@ -172,7 +170,7 @@ public partial class ArcCountdown
             if (desiredRunning && !_isRunning.Peek() && !_isFinished.Peek())
             {
                 _baseRemaining = ClampRemaining(_currentRemaining.Peek());
-                _anchorTimestamp = _timeProvider.GetTimestamp();
+                _anchorTimestamp = TimeProvider.GetTimestamp();
                 _isRunning.Value = true;
                 if (AutoTick) EnsureTimer();
             }
@@ -227,7 +225,7 @@ public partial class ArcCountdown
     {
         if (TargetUtc.HasValue)
         {
-            return ClampRemaining(TargetUtc.Value - _timeProvider.GetUtcNow());
+            return ClampRemaining(TargetUtc.Value - TimeProvider.GetUtcNow());
         }
         return ClampRemaining(Remaining ?? TimeSpan.Zero);
     }
@@ -236,9 +234,9 @@ public partial class ArcCountdown
     {
         if (TargetUtc.HasValue)
         {
-            return ClampRemaining(TargetUtc.Value - _timeProvider.GetUtcNow());
+            return ClampRemaining(TargetUtc.Value - TimeProvider.GetUtcNow());
         }
-        var elapsed = _timeProvider.GetElapsedTime(_anchorTimestamp);
+        var elapsed = TimeProvider.GetElapsedTime(_anchorTimestamp);
         return ClampRemaining(_baseRemaining - elapsed);
     }
 
@@ -246,7 +244,7 @@ public partial class ArcCountdown
     {
         if (_tickTimer is not null) return;
         var interval = TimeSpan.FromSeconds(1);
-        _tickTimer = _timeProvider.CreateTimer(
+        _tickTimer = TimeProvider.CreateTimer(
             static state =>
             {
                 var self = (ArcCountdown)state!;

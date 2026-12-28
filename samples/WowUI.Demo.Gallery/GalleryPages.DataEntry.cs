@@ -1,8 +1,6 @@
 using WowUI.AntDesign;
-using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
-using WowUI.Style;
 
 namespace WowUI.Demo.Gallery;
 
@@ -38,7 +36,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _projectInput = Track(new AntInput
+                                ProjectInput = Track(new AntInput
                                 {
                                     Clipboard = _clipboard,
                                     ImeBridge = _imeBridge,
@@ -48,13 +46,13 @@ public sealed partial class GalleryApp
                                     AllowClear = true,
                                     Size = AntControlSize.Middle
                                 });
-                                _passwordInput = Track(new AntInputPassword
+                                PasswordInput = Track(new AntInputPassword
                                 {
                                     DefaultValue = "NativeAOT2026",
                                     Placeholder = "Enter password",
                                     Size = AntControlSize.Middle
                                 });
-                                _searchInput = Track(new AntInputSearch
+                                SearchInput = Track(new AntInputSearch
                                 {
                                     DefaultValue = "AntTable",
                                     Placeholder = "Search components...",
@@ -62,7 +60,7 @@ public sealed partial class GalleryApp
                                     AllowClear = true,
                                     OnSearch = q => _messageApi?.Info($"Searched: \"{q}\"")
                                 });
-                                _textArea = Track(new AntTextArea
+                                TextArea = Track(new AntTextArea
                                 {
                                     DefaultValue = "Multi-line TextArea with live character count and clear button.",
                                     Placeholder = "Enter notes...",
@@ -71,14 +69,14 @@ public sealed partial class GalleryApp
                                     ShowCount = true,
                                     AllowClear = true
                                 });
-                                _otpInput = Track(new AntInputOtp
+                                OtpInput = Track(new AntInputOtp
                                 {
                                     Length = 6,
                                     DefaultValue = "2026",
                                     Size = AntControlSize.Small,
                                     OnChange = code => { if (code.Length == 6) _messageApi?.Success($"OTP Complete: {code}"); }
                                 });
-                                _inputNumber = Track(new AntInputNumber
+                                InputNumber = Track(new AntInputNumber
                                 {
                                     Clipboard = _clipboard,
                                     TextMeasurer = _pipeline?.TextMeasurer ?? EstimatedTextMeasurer.Instance,
@@ -95,10 +93,10 @@ public sealed partial class GalleryApp
                                     Size = AntSpaceSize.Small,
                                     Children =
                                     [
-                                        _projectInput,
-                                        _passwordInput,
-                                        _searchInput,
-                                        _textArea,
+                                        ProjectInput,
+                                        PasswordInput,
+                                        SearchInput,
+                                        TextArea,
                                         Track(new AntSpace
                                         {
                                             Size = AntSpaceSize.Middle,
@@ -107,9 +105,9 @@ public sealed partial class GalleryApp
                                             Children =
                                             [
                                                 Track(new AntText { Text = "OTP:", Type = AntTypographyType.Secondary, Pipeline = _pipeline }),
-                                                _otpInput,
+                                                OtpInput,
                                                 Track(new AntText { Text = "Number:", Type = AntTypographyType.Secondary, Pipeline = _pipeline }),
-                                                _inputNumber
+                                                InputNumber
                                             ]
                                         })
                                     ]
@@ -154,14 +152,14 @@ public sealed partial class GalleryApp
                                     Value = "light"
                                 });
 
-                                _rate = Track(new AntRate
+                                Rate = Track(new AntRate
                                 {
                                     DefaultValue = 4.5f,
                                     AllowHalf = true,
                                     OnChange = v => _messageApi?.Info($"Rated {v:0.#} / 5")
                                 });
 
-                                _slider = Track(new AntSlider
+                                Slider = Track(new AntSlider
                                 {
                                     DefaultValue = 68f,
                                     TrackLengthPx = 180f,
@@ -175,7 +173,7 @@ public sealed partial class GalleryApp
                                     TrackLengthPx = 180f
                                 });
 
-                                _autoComplete = Track(new AntAutoComplete
+                                AutoComplete = Track(new AntAutoComplete
                                 {
                                     OverlayManager = _overlays,
                                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -191,7 +189,7 @@ public sealed partial class GalleryApp
                                     OnSelect = (val, _) => _messageApi?.Success($"AutoComplete: {val}")
                                 });
 
-                                _mentions = Track(new AntMentions
+                                Mentions = Track(new AntMentions
                                 {
                                     OverlayManager = _overlays,
                                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -230,7 +228,7 @@ public sealed partial class GalleryApp
                                                 radioDefault,
                                                 standaloneRadio,
                                                 Track(new AntSwitch { Checked = true, Animations = _animations }),
-                                                _rate
+                                                Rate
                                             ]
                                         }),
                                         Track(new AntSpace
@@ -238,10 +236,10 @@ public sealed partial class GalleryApp
                                             Size = AntSpaceSize.Large,
                                             Align = AntSpaceAlign.Center,
                                             Wrap = true,
-                                            Children = [_slider, rangeSlider]
+                                            Children = [Slider, rangeSlider]
                                         }),
-                                        _autoComplete,
-                                        _mentions
+                                        AutoComplete,
+                                        Mentions
                                     ]
                                 });
                                 stack.Mount(ctx.Arena, parent, before);
@@ -261,7 +259,7 @@ public sealed partial class GalleryApp
             Size = AntCardSize.Small,
             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
             {
-                _datePicker = Track(new AntDatePicker
+                DatePicker = Track(new AntDatePicker
                 {
                     OverlayManager = _overlays,
                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -275,7 +273,7 @@ public sealed partial class GalleryApp
                     OnChange = (_, text) => _messageApi?.Info($"Date: {text}")
                 });
 
-                _dateTimePicker = Track(new AntDatePicker
+                DateTimePicker = Track(new AntDatePicker
                 {
                     OverlayManager = _overlays,
                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -287,13 +285,13 @@ public sealed partial class GalleryApp
                     OnDateTimeChange = (_, text) => _messageApi?.Info($"DateTime: {text}")
                 });
 
-                _rangePicker = Track(new AntRangePicker
+                RangePicker = Track(new AntRangePicker
                 {
                     OverlayManager = _overlays,
                     OnChange = r => _messageApi?.Info($"Range: {r.Start} ~ {r.End}")
                 });
 
-                _timePicker = Track(new AntTimePicker
+                TimePicker = Track(new AntTimePicker
                 {
                     OverlayManager = _overlays,
                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -303,24 +301,24 @@ public sealed partial class GalleryApp
                     OnChange = (_, text) => _messageApi?.Info($"Time: {text}")
                 });
 
-                _timeRangePicker = Track(new AntTimeRangePicker
+                TimeRangePicker = Track(new AntTimeRangePicker
                 {
                     OverlayManager = _overlays,
                     OnChange = r => _messageApi?.Info($"Time Range: {r.Start} ~ {r.End}")
                 });
 
-                _colorPicker = Track(new AntColorPicker
+                ColorPicker = Track(new AntColorPicker
                 {
                     OverlayManager = _overlays,
                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
-                    DefaultValue = _primaryColor,
+                    DefaultValue = PrimaryColor,
                     ShowText = true,
                     AllowClear = true,
                     Size = AntControlSize.Small,
                     OnChange = (color, hex) => _messageApi?.Info($"Picked color {hex}")
                 });
 
-                _backendSelect = Track(new AntSelect<string>
+                BackendSelect = Track(new AntSelect<string>
                 {
                     OverlayManager = _overlays,
                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -335,7 +333,7 @@ public sealed partial class GalleryApp
                     Value = "vulkan"
                 });
 
-                _cascader = Track(new AntCascader
+                Cascader = Track(new AntCascader
                 {
                     OverlayManager = _overlays,
                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -363,7 +361,7 @@ public sealed partial class GalleryApp
                     OnChange = path => _messageApi?.Info($"Cascader: {string.Join(" / ", path)}")
                 });
 
-                _treeSelect = Track(new AntTreeSelect
+                TreeSelect = Track(new AntTreeSelect
                 {
                     OverlayManager = _overlays,
                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -397,14 +395,14 @@ public sealed partial class GalleryApp
                             Size = AntSpaceSize.Middle,
                             Align = AntSpaceAlign.Center,
                             Wrap = true,
-                            Children = [_datePicker, _dateTimePicker, _rangePicker, _timePicker, _timeRangePicker, _colorPicker]
+                            Children = [DatePicker, DateTimePicker, RangePicker, TimePicker, TimeRangePicker, ColorPicker]
                         }),
                         Track(new AntSpace
                         {
                             Size = AntSpaceSize.Middle,
                             Align = AntSpaceAlign.Center,
                             Wrap = true,
-                            Children = [_backendSelect, _cascader, _treeSelect]
+                            Children = [BackendSelect, Cascader, TreeSelect]
                         })
                     ]
                 });
@@ -432,7 +430,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _transfer = Track(new AntTransfer
+                                Transfer = Track(new AntTransfer
                                 {
                                     SourceTitle = "Available",
                                     TargetTitle = "Enabled",
@@ -447,7 +445,7 @@ public sealed partial class GalleryApp
                                     TargetKeys = ["vulkan", "aot"],
                                     OnChange = (keys, dir, moved) => _messageApi?.Info($"Moved {moved.Count} item(s) {dir}")
                                 });
-                                _transfer.Mount(ctx.Arena, parent, before);
+                                Transfer.Mount(ctx.Arena, parent, before);
                             }
                         })
                     ]
@@ -474,14 +472,14 @@ public sealed partial class GalleryApp
                                     OnClick = () =>
                                     {
                                         var idx = addFileCounter++;
-                                        _upload?.AddFile(new AntUploadFile($"u-{idx}", $"theme-bundle-{idx}.json", 2048));
+                                        Upload?.AddFile(new AntUploadFile($"u-{idx}", $"theme-bundle-{idx}.json", 2048));
                                         _messageApi?.Success($"Uploaded theme-bundle-{idx}.json");
                                     }
                                 }).Mount(ctx.Arena, parent, before);
                             },
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _upload = Track(new AntUpload
+                                Upload = Track(new AntUpload
                                 {
                                     Multiple = true,
                                     FileList =
@@ -491,7 +489,7 @@ public sealed partial class GalleryApp
                                     ]
                                 });
 
-                                _uploadDragger = Track(new AntUploadDragger
+                                UploadDragger = Track(new AntUploadDragger
                                 {
                                     Title = "Click or drag files to upload",
                                     Hint = "Supports single or bulk upload with progress & remove callbacks."
@@ -501,7 +499,7 @@ public sealed partial class GalleryApp
                                 {
                                     Direction = AntSpaceDirection.Vertical,
                                     Size = AntSpaceSize.Small,
-                                    Children = [_upload, _uploadDragger]
+                                    Children = [Upload, UploadDragger]
                                 });
                                 stack.Mount(ctx.Arena, parent, before);
                             }

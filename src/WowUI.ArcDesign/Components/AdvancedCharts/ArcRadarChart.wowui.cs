@@ -16,11 +16,10 @@ public partial class ArcRadarChart
     private readonly ArcScopedState<int> _hoveredAxis = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Highlighted series index, or <c>-1</c> when all series are equally emphasized.</summary>
     public int HighlightedSeriesIndex => _highlightedSeries.Value;
@@ -40,7 +39,7 @@ public partial class ArcRadarChart
         {
             _ = _themeRevision.Value;
             var list = Series;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var highlighted = _highlightedSeries.Value;
@@ -73,7 +72,7 @@ public partial class ArcRadarChart
         get
         {
             var axes = Axes;
-            if (axes is null || axes.Count == 0) return Array.Empty<ArcAdvancedChartChip>();
+            if (axes is null || axes.Count == 0) return [];
 
             var chips = new ArcAdvancedChartChip[axes.Count];
             for (var i = 0; i < axes.Count; i++)
@@ -113,7 +112,7 @@ public partial class ArcRadarChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -195,7 +194,7 @@ public partial class ArcRadarChart
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -207,7 +206,7 @@ public partial class ArcRadarChart
         var radius = MathF.Max(18f, size * 0.42f);
         var dx = lx - cx;
         var dy = ly - cy;
-        var dist = MathF.Sqrt(dx * dx + dy * dy);
+        var dist = MathF.Sqrt((dx * dx) + (dy * dy));
         if (dist > radius + 12f)
         {
             HandleCanvasPointerLeave();
@@ -259,7 +258,7 @@ public partial class ArcRadarChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var size = ResolvedSize;
         var token = ResolveCurrentChartToken();
@@ -270,7 +269,7 @@ public partial class ArcRadarChart
         var levels = EffectiveLevels;
 
         var seriesList = Series;
-        var layers = new List<VectorPathLayer>((seriesList?.Count ?? 0) * 3 + 4);
+        var layers = new List<VectorPathLayer>(((seriesList?.Count ?? 0) * 3) + 4);
 
         if (axisCount >= 3)
         {
@@ -284,9 +283,9 @@ public partial class ArcRadarChart
                 var r = radius * (lvl / (float)levels);
                 for (var k = 0; k < axisCount; k++)
                 {
-                    var ang = startAngle + k * angleStep;
-                    var px = cx + r * MathF.Cos(ang);
-                    var py = cy + r * MathF.Sin(ang);
+                    var ang = startAngle + (k * angleStep);
+                    var px = cx + (r * MathF.Cos(ang));
+                    var py = cy + (r * MathF.Sin(ang));
                     if (k == 0) webBuilder.MoveTo(px, py);
                     else webBuilder.LineTo(px, py);
                 }
@@ -299,15 +298,15 @@ public partial class ArcRadarChart
             var spokeBuilder = new VectorPathBuilder(axisCount * 2);
             for (var k = 0; k < axisCount; k++)
             {
-                var ang = startAngle + k * angleStep;
-                spokeBuilder.MoveTo(cx, cy).LineTo(cx + radius * MathF.Cos(ang), cy + radius * MathF.Sin(ang));
+                var ang = startAngle + (k * angleStep);
+                spokeBuilder.MoveTo(cx, cy).LineTo(cx + (radius * MathF.Cos(ang)), cy + (radius * MathF.Sin(ang)));
             }
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(spokeBuilder.Build(), size, size, token.AxisLine, 1f, opacity: 0.65f));
             if (hoveredAxis >= 0 && hoveredAxis < axisCount)
             {
-                var hAng = startAngle + hoveredAxis * angleStep;
+                var hAng = startAngle + (hoveredAxis * angleStep);
                 var hSpoke = new VectorPathBuilder(4);
-                hSpoke.MoveTo(cx, cy).LineTo(cx + radius * MathF.Cos(hAng), cy + radius * MathF.Sin(hAng));
+                hSpoke.MoveTo(cx, cy).LineTo(cx + (radius * MathF.Cos(hAng)), cy + (radius * MathF.Sin(hAng)));
                 layers.Add(ArcChartVectorHelper.CreateStrokeLayer(hSpoke.Build(), size, size, token.Accent, 2f, opacity: 0.9f));
             }
 
@@ -349,9 +348,9 @@ public partial class ArcRadarChart
                         var v = k < vals.Count ? Math.Max(0.0, ArcChartVectorHelper.Sanitize(vals[k])) : 0.0;
                         var ratio = (float)Math.Clamp(v / maxVal, 0.0, 1.0);
                         var r = radius * ratio;
-                        var ang = startAngle + k * angleStep;
-                        var px = cx + r * MathF.Cos(ang);
-                        var py = cy + r * MathF.Sin(ang);
+                        var ang = startAngle + (k * angleStep);
+                        var px = cx + (r * MathF.Cos(ang));
+                        var py = cy + (r * MathF.Sin(ang));
 
                         if (k == 0) polyBuilder.MoveTo(px, py);
                         else polyBuilder.LineTo(px, py);
@@ -389,7 +388,7 @@ public partial class ArcRadarChart
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(ring, size, size, token.GridLine, 1f));
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static int ResolveAxisCount(IReadOnlyList<string>? axes, IReadOnlyList<ArcChartSeries>? series)

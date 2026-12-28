@@ -11,7 +11,7 @@
   float ViewportWidthPx = 0f
 ) {
   return (
-    <div ref={_gridNode} class="arc-tile-panel" style:gap={EffectiveGapPx}>
+    <div ref={GridNode} class="arc-tile-panel" style:gap={EffectiveGapPx}>
       <slot />
     </div>
   );

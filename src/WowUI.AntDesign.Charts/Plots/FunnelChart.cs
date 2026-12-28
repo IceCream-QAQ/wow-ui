@@ -121,10 +121,10 @@ public sealed class FunnelChart : ChartCanvasBase
                 var y1 = cursor + stageLen;
                 Span<(float X, float Y)> quad =
                 [
-                    (plot.CenterX - topW * 0.5f, y0),
-                    (plot.CenterX + topW * 0.5f, y0),
-                    (plot.CenterX + botW * 0.5f, y1),
-                    (plot.CenterX - botW * 0.5f, y1)
+                    (plot.CenterX - (topW * 0.5f), y0),
+                    (plot.CenterX + (topW * 0.5f), y0),
+                    (plot.CenterX + (botW * 0.5f), y1),
+                    (plot.CenterX - (botW * 0.5f), y1)
                 ];
                 context.AddLayer(ChartPathBuilder.CreatePolygonLayer(quad, vw, vh, color));
                 var maxW = MathF.Max(topW, botW);
@@ -134,7 +134,7 @@ public sealed class FunnelChart : ChartCanvasBase
                     var stageLabel = midW >= 82f ? $"{cat} {FormatPercent(ratio)}" : FormatPercent(ratio);
                     context.AddTextAnnotation(
                         plot.CenterX,
-                        y0 + stageLen * 0.5f,
+                        y0 + (stageLen * 0.5f),
                         stageLabel,
                         10.5f,
                         new WowUI.Style.ColorRgba(255, 255, 255, 255),
@@ -143,8 +143,8 @@ public sealed class FunnelChart : ChartCanvasBase
                         maxWidth: MathF.Max(28f, midW - 8f),
                         boxHeight: stageLen);
                 }
-                var tip = new ChartTooltipInfo(cat, "Conversion", formatted, plot.CenterX, y0 + stageLen * 0.5f);
-                context.AddHitRegion(new ChartHitRegion(plot.CenterX - maxW * 0.5f, y0, maxW, stageLen, tip, cat));
+                var tip = new ChartTooltipInfo(cat, "Conversion", formatted, plot.CenterX, y0 + (stageLen * 0.5f));
+                context.AddHitRegion(new ChartHitRegion(plot.CenterX - (maxW * 0.5f), y0, maxW, stageLen, tip, cat));
             }
             else
             {
@@ -154,15 +154,15 @@ public sealed class FunnelChart : ChartCanvasBase
                 var x1 = cursor + stageLen;
                 Span<(float X, float Y)> quad =
                 [
-                    (x0, plot.CenterY - leftH * 0.5f),
-                    (x1, plot.CenterY - rightH * 0.5f),
-                    (x1, plot.CenterY + rightH * 0.5f),
-                    (x0, plot.CenterY + leftH * 0.5f)
+                    (x0, plot.CenterY - (leftH * 0.5f)),
+                    (x1, plot.CenterY - (rightH * 0.5f)),
+                    (x1, plot.CenterY + (rightH * 0.5f)),
+                    (x0, plot.CenterY + (leftH * 0.5f))
                 ];
                 context.AddLayer(ChartPathBuilder.CreatePolygonLayer(quad, vw, vh, color));
                 var maxH = MathF.Max(leftH, rightH);
-                var tip = new ChartTooltipInfo(cat, "Conversion", formatted, x0 + stageLen * 0.5f, plot.CenterY);
-                context.AddHitRegion(new ChartHitRegion(x0, plot.CenterY - maxH * 0.5f, stageLen, maxH, tip, cat));
+                var tip = new ChartTooltipInfo(cat, "Conversion", formatted, x0 + (stageLen * 0.5f), plot.CenterY);
+                context.AddHitRegion(new ChartHitRegion(x0, plot.CenterY - (maxH * 0.5f), stageLen, maxH, tip, cat));
             }
 
             cursor += stageLen + gap;

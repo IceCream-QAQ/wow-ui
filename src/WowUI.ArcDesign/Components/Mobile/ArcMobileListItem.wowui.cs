@@ -84,7 +84,7 @@ public partial class ArcMobileListItem : IArcFormDisabledTarget
     {
         if (Disabled) return;
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             Activate();

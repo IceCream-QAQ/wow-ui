@@ -20,14 +20,14 @@
                                     Trim="true" />
   </ItemGroup>
 
-  <!-- Avalonia.NImpeller.Native.ios automatically supplies runtimes/{ios,iossimulator}/native/impeller.framework
+  <!-- NImpeller.Native.ios automatically supplies runtimes/{ios,iossimulator}/native/impeller.framework
        (embedded MH_DYLIB fat framework) to .NET iOS SDK; opt-in manual NativeReference override derives its
-       version centrally from Directory.Packages.props ($(AvaloniaNImpellerVersion)) at target time. -->
+       version centrally from Directory.Packages.props ($(NImpellerVersion)) at target time. -->
   <Target Name="WowUiResolveManualIosImpellerFramework"
           BeforeTargets="BeforeResolveReferences;ResolveNativeReferences"
           Condition="'$(TargetFramework)' == 'net11.0-ios' and '$(WowUiManualImpellerNativeRef)' == 'true'">
     <PropertyGroup>
-      <WowUiImpellerFrameworkPath Condition="'$(NuGetPackageRoot)' != '' and '$(AvaloniaNImpellerVersion)' != ''">$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))avalonia.nimpeller.native.ios/$(AvaloniaNImpellerVersion)/runtimes/$(WowUiIosImpellerRid)/native/impeller.framework</WowUiImpellerFrameworkPath>
+      <WowUiImpellerFrameworkPath Condition="'$(NuGetPackageRoot)' != '' and '$(NImpellerVersion)' != ''">$([MSBuild]::EnsureTrailingSlash('$(NuGetPackageRoot)'))nimpeller.native.ios/$(NImpellerVersion)/runtimes/$(WowUiIosImpellerRid)/native/impeller.framework</WowUiImpellerFrameworkPath>
     </PropertyGroup>
     <ItemGroup Condition="'$(WowUiImpellerFrameworkPath)' != '' and Exists('$(WowUiImpellerFrameworkPath)')">
       <NativeReference Include="$(WowUiImpellerFrameworkPath)">

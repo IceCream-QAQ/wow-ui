@@ -205,7 +205,7 @@ public sealed class DualAxesChart : ChartCanvasBase
                     var py = leftScale.Map(leftPts[i].Value);
                     var top = MathF.Min(zeroY, py);
                     var h = MathF.Max(1f, MathF.Abs(zeroY - py));
-                    var bx = cx - barW * 0.5f;
+                    var bx = cx - (barW * 0.5f);
                     context.AddLayer(ChartPathBuilder.CreateRectLayer(bx, top, barW, h, vw, vh, leftColor, radius: 2f));
                     var tip = new ChartTooltipInfo(leftPts[i].Category, leftName, LinearScale.FormatValue(leftPts[i].Value), cx, top);
                     context.AddHitRegion(new ChartHitRegion(bx, top, barW, h, tip, leftName));

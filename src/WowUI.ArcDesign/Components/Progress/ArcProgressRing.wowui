@@ -15,7 +15,7 @@
 ) {
   return (
     <div class="arc-progress-ring" style:width={SafeSizePx} style:height={SafeSizePx}>
-      <path ref={_ringPathNode} class="arc-progress-ring-path" style:width={SafeSizePx} style:height={SafeSizePx} />
+      <path ref={RingPathNode} class="arc-progress-ring-path" style:width={SafeSizePx} style:height={SafeSizePx} />
       @if (ShowLabel) {
         <div class="arc-progress-ring-center">
           <text class="arc-progress-ring-value" style:fontSize={ValueFontSizePx}>{DisplayCenterText}</text>

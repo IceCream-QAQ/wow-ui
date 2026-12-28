@@ -38,7 +38,7 @@ public partial class ArcToolDock
         get
         {
             var tools = Tools;
-            if (tools is null || tools.Count == 0) return Array.Empty<ToolDockView>();
+            if (tools is null || tools.Count == 0) return [];
             var active = ActiveToolKey;
             var arr = new ToolDockView[tools.Count];
             for (var i = 0; i < tools.Count; i++)
@@ -134,7 +134,7 @@ public partial class ArcToolDock
         var start = cur < 0 ? (step > 0 ? 0 : tools.Count - 1) : (cur + step + tools.Count) % tools.Count;
         for (var attempt = 0; attempt < tools.Count; attempt++)
         {
-            var idx = (start + attempt * step + tools.Count * 2) % tools.Count;
+            var idx = (start + (attempt * step) + (tools.Count * 2)) % tools.Count;
             if (!tools[idx].Disabled)
             {
                 _ = SelectTool(tools[idx].Key);

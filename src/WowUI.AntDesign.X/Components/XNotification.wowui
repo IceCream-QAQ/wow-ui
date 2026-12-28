@@ -37,7 +37,7 @@
             </div>
           }
           @if (Closeable) {
-            <button ref={_closeBtnNode}
+            <button ref={CloseButtonNode}
                     class="x-notification-close"
                     data-action="close"
                     tabindex="0"

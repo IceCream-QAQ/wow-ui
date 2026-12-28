@@ -281,7 +281,7 @@ internal static class HotReloadTemplatePatcher
 
             if (kv.Key.StartsWith("class:", StringComparison.Ordinal))
             {
-                dynamicBoundClasses ??= new HashSet<string>(StringComparer.Ordinal);
+                dynamicBoundClasses ??= [with(StringComparer.Ordinal)];
                 dynamicBoundClasses.Add(kv.Key["class:".Length..]);
             }
         }
@@ -357,7 +357,7 @@ internal static class HotReloadTemplatePatcher
             for (var i = 0; i < elem.ChildNodes.Count; i++)
             {
                 var node = elem.ChildNodes[i];
-                if (node.Kind != WowTemplateNodeKind.Text && node.Kind != WowTemplateNodeKind.Interpolation)
+                if (node.Kind is not WowTemplateNodeKind.Text and not WowTemplateNodeKind.Interpolation)
                 {
                     list.Add(node);
                 }
@@ -412,7 +412,7 @@ internal static class HotReloadTemplatePatcher
         for (var i = 0; i < elem.ChildNodes.Count; i++)
         {
             var child = elem.ChildNodes[i];
-            if (child.Kind == WowTemplateNodeKind.Text || child.Kind == WowTemplateNodeKind.Interpolation)
+            if (child.Kind is WowTemplateNodeKind.Text or WowTemplateNodeKind.Interpolation)
             {
                 textParts.Add(child);
             }

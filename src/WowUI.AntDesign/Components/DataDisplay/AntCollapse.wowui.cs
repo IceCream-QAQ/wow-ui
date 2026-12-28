@@ -24,21 +24,21 @@ public partial class AntCollapse
 {
     internal sealed record CollapsePanelState(AntCollapseItem Item, bool IsActive);
 
-    private readonly ScopedState<IReadOnlyList<AntCollapseItem>> _items = new(Array.Empty<AntCollapseItem>());
-    private readonly ScopedState<string[]> _activeKeys = new(Array.Empty<string>());
+    private readonly ScopedState<IReadOnlyList<AntCollapseItem>> _items = new([]);
+    private readonly ScopedState<string[]> _activeKeys = new([]);
 
     /// <summary>Collapsible panel items.</summary>
     public IReadOnlyList<AntCollapseItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<AntCollapseItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Currently expanded panel keys.</summary>
     public IReadOnlyList<string> ActiveKeys
     {
         get => _activeKeys.Value;
-        set => _activeKeys.Value = value is null ? Array.Empty<string>() : [.. value];
+        set => _activeKeys.Value = value is null ? [] : [.. value];
     }
 
     internal IReadOnlyList<CollapsePanelState> Panels
@@ -73,7 +73,7 @@ public partial class AntCollapse
         string[] next;
         if (Accordion)
         {
-            next = isOpen ? Array.Empty<string>() : [key];
+            next = isOpen ? [] : [key];
         }
         else
         {

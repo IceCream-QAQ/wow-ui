@@ -20,11 +20,9 @@ public partial class ArcTooltip
 
     private readonly ArcScopedState<bool> _uncontrolledVisible = new(false);
     private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private NodeId _textNode = NodeId.None;
-    private OverlayEntry? _openEntry;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _delayTimer;
     private bool _hasPending;
@@ -40,11 +38,11 @@ public partial class ArcTooltip
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; falls back to an owned portal host.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -68,7 +66,7 @@ public partial class ArcTooltip
     public bool IsVisible => Visible ?? _uncontrolledVisible.Value;
 
     /// <summary>Active portal entry while visible, or <see langword="null"/>.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Tooltip bubble node while visible, or <see cref="NodeId.None"/>.</summary>
     public NodeId TooltipNode { get; private set; } = NodeId.None;
@@ -100,7 +98,7 @@ public partial class ArcTooltip
     /// <summary>Recomputes anchor placement while the tooltip is open.</summary>
     public void RepositionIfOpen()
     {
-        if (_activeOverlays is not null && _openEntry is { IsOpen: true } entry && !_triggerNode.IsNone)
+        if (_activeOverlays is not null && ActiveOverlay is { IsOpen: true } entry && !_triggerNode.IsNone)
         {
             var theme = CurrentTheme;
             var global = ResolveArcToken(in theme, ResolveActiveConfigProvider(), out _);
@@ -130,9 +128,9 @@ public partial class ArcTooltip
     {
         var arena = ctx.Arena;
         _mountedScheduler = ReactiveScheduler.Current;
-        if (_overlayManager is not null)
+        if (OverlayManager is not null)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = OverlayManager;
         }
         else if (PortalOverlayManager.TryGetForArena(arena) is { } ambientOverlays)
         {
@@ -229,7 +227,7 @@ public partial class ArcTooltip
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null || _triggerNode.IsNone)
+        if (ActiveOverlay is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null || _triggerNode.IsNone)
         {
             return;
         }
@@ -241,7 +239,7 @@ public partial class ArcTooltip
         var scheduler = _mountedScheduler ?? ReactiveScheduler.Current;
         MeasureTooltipSize(in token, out var w, out var h, out var maxBubbleW, out var inheritedFontFamily);
 
-        _openEntry = _activeOverlays.OpenAnchored(
+        ActiveOverlay = _activeOverlays.OpenAnchored(
             kind: OverlayKind.Tooltip,
             anchorNode: _triggerNode,
             viewportRect: ResolveViewportRect(ViewportRect),
@@ -306,9 +304,9 @@ public partial class ArcTooltip
             },
             onClosed: (entry, reason) =>
             {
-                if (ReferenceEquals(_openEntry, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
-                    _openEntry = null;
+                    ActiveOverlay = null;
                     TooltipNode = NodeId.None;
                     _textNode = NodeId.None;
                 }
@@ -320,7 +318,7 @@ public partial class ArcTooltip
 
         // If an OverlayOpened listener (such as host popup typography styling) modified inline/scoped styles
         // on the tooltip subtree after initial mount, resolve and reposition immediately before the first frame.
-        if (_openEntry is { IsOpen: true }
+        if (ActiveOverlay is { IsOpen: true }
             && !TooltipNode.IsNone
             && arena.IsAlive(TooltipNode)
             && ((!_textNode.IsNone && arena.IsAlive(_textNode) && (arena.GetDirty(_textNode) & DirtyFlags.Style) != 0)
@@ -333,7 +331,7 @@ public partial class ArcTooltip
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } entry && _activeOverlays is not null)
+        if (ActiveOverlay is { IsOpen: true } entry && _activeOverlays is not null)
         {
             _closingInternally = true;
             try
@@ -345,7 +343,7 @@ public partial class ArcTooltip
                 _closingInternally = false;
             }
         }
-        _openEntry = null;
+        ActiveOverlay = null;
         TooltipNode = NodeId.None;
         _textNode = NodeId.None;
     }

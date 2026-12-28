@@ -9,12 +9,10 @@ namespace WowUI.ArcDesign;
 /// <summary>
 /// Mount-scoped reactive state holder safe across independent per-window <see cref="ReactiveScheduler"/> scopes.
 /// </summary>
-public sealed class ArcScopedState<T>
+public sealed class ArcScopedState<T>(T initialValue = default!)
 {
-    private T _value;
+    private T _value = initialValue;
     private Signal<T>? _signal;
-
-    public ArcScopedState(T initialValue = default!) => _value = initialValue;
 
     public T Value
     {
@@ -43,20 +41,19 @@ public sealed class ArcScopedState<T>
 public sealed class ArcConfigProvider
 {
     private readonly Signal<ResolvedTheme> _theme;
-    private ArcThemeConfig _config;
     private ArcGlobalTokenPatch _globalOverride;
 
     public ArcConfigProvider(ArcThemeConfig? initialConfig = null, ReactiveScheduler? scheduler = null)
     {
-        _config = initialConfig ?? ArcThemeConfig.LightDefault;
-        _theme = new Signal<ResolvedTheme>(_config.Resolve(), scheduler ?? ReactiveScheduler.Current);
+        CurrentConfig = initialConfig ?? ArcThemeConfig.LightDefault;
+        _theme = new Signal<ResolvedTheme>(CurrentConfig.Resolve(), scheduler ?? ReactiveScheduler.Current);
         StyleCache = new StyleSheetCache();
     }
 
     public ArcConfigProvider(ThemeConfig initialThemeConfig, ReactiveScheduler? scheduler = null)
     {
         ArgumentNullException.ThrowIfNull(initialThemeConfig);
-        _config = ArcThemeConfig.LightDefault;
+        CurrentConfig = ArcThemeConfig.LightDefault;
         _theme = new Signal<ResolvedTheme>(ThemeEngine.Resolve(initialThemeConfig), scheduler ?? ReactiveScheduler.Current);
         StyleCache = new StyleSheetCache();
     }
@@ -68,7 +65,7 @@ public sealed class ArcConfigProvider
     public StyleSheetCache StyleCache { get; }
 
     /// <summary>Last <see cref="ArcThemeConfig"/> applied via this provider.</summary>
-    public ArcThemeConfig CurrentConfig => _config;
+    public ArcThemeConfig CurrentConfig { get; private set; }
 
     /// <summary>Optional <see cref="ArcGlobalTokenPatch"/> overrides applied on top of derived tokens.</summary>
     public ArcGlobalTokenPatch GlobalTokenOverride => _globalOverride;
@@ -77,7 +74,7 @@ public sealed class ArcConfigProvider
     public void UpdateTheme(ArcThemeConfig config, ArcGlobalTokenPatch globalOverride = default)
     {
         ArgumentNullException.ThrowIfNull(config);
-        _config = config;
+        CurrentConfig = config;
         _globalOverride = globalOverride;
         _theme.Value = config.Resolve();
     }
@@ -91,19 +88,19 @@ public sealed class ArcConfigProvider
     }
 
     /// <summary>Switches Light/Dark appearance while preserving current accent, density, corners, and motion.</summary>
-    public void SetAppearance(ArcAppearance appearance) => UpdateTheme(_config with { Appearance = appearance }, _globalOverride);
+    public void SetAppearance(ArcAppearance appearance) => UpdateTheme(CurrentConfig with { Appearance = appearance }, _globalOverride);
 
     /// <summary>Switches the active Arc accent preset.</summary>
-    public void SetAccent(ArcAccentPreset accent) => UpdateTheme(_config with { Accent = accent, CustomAccentSeed = null }, _globalOverride);
+    public void SetAccent(ArcAccentPreset accent) => UpdateTheme(CurrentConfig with { Accent = accent, CustomAccentSeed = null }, _globalOverride);
 
     /// <summary>Switches layout density (<see cref="ArcDensity.Default"/> vs <see cref="ArcDensity.Compact"/>).</summary>
-    public void SetDensity(ArcDensity density) => UpdateTheme(_config with { Density = density }, _globalOverride);
+    public void SetDensity(ArcDensity density) => UpdateTheme(CurrentConfig with { Density = density }, _globalOverride);
 
     /// <summary>Switches corner style (<see cref="ArcCornerStyle.AntD"/>, <see cref="ArcCornerStyle.Compact"/>, <see cref="ArcCornerStyle.Square"/>, etc.).</summary>
-    public void SetCornerStyle(ArcCornerStyle cornerStyle) => UpdateTheme(_config with { CornerStyle = cornerStyle }, _globalOverride);
+    public void SetCornerStyle(ArcCornerStyle cornerStyle) => UpdateTheme(CurrentConfig with { CornerStyle = cornerStyle }, _globalOverride);
 
     /// <summary>Switches global motion intensity level.</summary>
-    public void SetMotionLevel(ArcMotionLevel level) => UpdateTheme(_config with { MotionLevel = level }, _globalOverride);
+    public void SetMotionLevel(ArcMotionLevel level) => UpdateTheme(CurrentConfig with { MotionLevel = level }, _globalOverride);
 }
 
 /// <summary>
@@ -123,39 +120,27 @@ internal interface IArcCascadeThemedComponent : IArcThemedComponent
 /// <summary>
 /// Ambient Arc Design theme and interaction context attached to a <see cref="NodeArena"/> subtree by <see cref="ArcThemeProvider"/>.
 /// </summary>
-public sealed class ArcThemeContext
+public sealed class ArcThemeContext(
+    ArcConfigProvider provider,
+    ArcDensity density,
+    ArcCornerStyle cornerStyle,
+    ArcMotionLevel motionLevel,
+    ArcControlSize controlSize,
+    bool disabled,
+    ArcDirection direction,
+    ArcLocale locale)
 {
-    private static readonly ConditionalWeakTable<NodeArena, Stack<ArcThemeContext>> ArenaStacks = new();
-    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, ArcThemeContext>> SubtreeScopes = new();
+    private static readonly ConditionalWeakTable<NodeArena, Stack<ArcThemeContext>> ArenaStacks = [];
+    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, ArcThemeContext>> SubtreeScopes = [];
 
-    public ArcConfigProvider Provider { get; }
-    public ArcDensity Density { get; internal set; }
-    public ArcCornerStyle CornerStyle { get; internal set; }
-    public ArcMotionLevel MotionLevel { get; internal set; }
-    public ArcControlSize ControlSize { get; internal set; }
-    public bool Disabled { get; internal set; }
-    public ArcDirection Direction { get; internal set; }
-    public ArcLocale Locale { get; internal set; }
-
-    public ArcThemeContext(
-        ArcConfigProvider provider,
-        ArcDensity density,
-        ArcCornerStyle cornerStyle,
-        ArcMotionLevel motionLevel,
-        ArcControlSize controlSize,
-        bool disabled,
-        ArcDirection direction,
-        ArcLocale locale)
-    {
-        Provider = provider;
-        Density = density;
-        CornerStyle = cornerStyle;
-        MotionLevel = motionLevel;
-        ControlSize = controlSize;
-        Disabled = disabled;
-        Direction = direction;
-        Locale = locale;
-    }
+    public ArcConfigProvider Provider { get; } = provider;
+    public ArcDensity Density { get; internal set; } = density;
+    public ArcCornerStyle CornerStyle { get; internal set; } = cornerStyle;
+    public ArcMotionLevel MotionLevel { get; internal set; } = motionLevel;
+    public ArcControlSize ControlSize { get; internal set; } = controlSize;
+    public bool Disabled { get; internal set; } = disabled;
+    public ArcDirection Direction { get; internal set; } = direction;
+    public ArcLocale Locale { get; internal set; } = locale;
 
     public static ArcThemeContext? TryGetCurrent(NodeArena arena)
     {
@@ -201,7 +186,7 @@ public sealed class ArcThemeContext
 
     internal static IDisposable RegisterSubtreeScope(NodeArena arena, NodeId rootNode, ArcThemeContext context)
     {
-        var map = SubtreeScopes.GetValue(arena, static _ => new Dictionary<NodeId, ArcThemeContext>());
+        var map = SubtreeScopes.GetValue(arena, static _ => []);
         map[rootNode] = context;
         return new ActionDisposable(() =>
         {
@@ -249,10 +234,7 @@ public sealed class ArcThemeContext
 /// </summary>
 public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponent
 {
-    private static readonly ConditionalWeakTable<NodeArena, List<Action<ResolvedTheme>>> ArenaThemeListeners = new();
-
-    private NodeArena? _arena;
-    private ResolvedTheme _lastTheme;
+    private static readonly ConditionalWeakTable<NodeArena, List<Action<ResolvedTheme>>> ArenaThemeListeners = [];
     private bool _hasTheme;
     private bool _pendingConfigThemeBind;
     private ReactiveEffect? _configThemeEffect;
@@ -278,19 +260,20 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
     public bool AriaHidden { get; set; }
 
     /// <summary>Active <see cref="NodeArena"/> while mounted, or <see langword="null"/>.</summary>
-    protected NodeArena? MountedArena => _arena;
+    protected NodeArena? MountedArena { get; private set; }
 
     /// <summary>True while mounted and <see cref="WowComponent.RootNode"/> is alive.</summary>
-    protected bool IsMountedAlive => _arena is not null && !RootNode.IsNone && _arena.IsAlive(RootNode);
+    protected bool IsMountedAlive => MountedArena is not null && !RootNode.IsNone && MountedArena.IsAlive(RootNode);
 
     /// <summary>Last resolved theme applied to this component, falling back to ambient context or default Arc Light theme.</summary>
-    protected ResolvedTheme CurrentTheme => _hasTheme
-        ? _lastTheme
+    protected ResolvedTheme CurrentTheme { get => _hasTheme
+        ? field
         : (Config is not null
             ? PeekTheme(Config)
-            : (_arena is not null && ArcThemeContext.TryGetForNode(_arena, RootNode) is { } ambient
+            : (MountedArena is not null && ArcThemeContext.TryGetForNode(MountedArena, RootNode) is { } ambient
                 ? PeekTheme(ambient.Provider)
-                : DefaultArcThemeCache.Value));
+                : DefaultArcThemeCache.Value)); private set;
+    }
 
     /// <summary>Resolved <see cref="ArcGlobalToken"/> matching <see cref="CurrentTheme"/> and any active <see cref="ArcGlobalTokenPatch"/>.</summary>
     protected ArcGlobalToken CurrentArcToken
@@ -306,7 +289,7 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
 
     /// <summary>Returns the explicit <see cref="Config"/> or ambient <see cref="ArcThemeContext.Provider"/> for this component.</summary>
     protected ArcConfigProvider? ResolveActiveConfigProvider()
-        => Config ?? (_arena is not null ? ArcThemeContext.TryGetForNode(_arena, RootNode)?.Provider : null);
+        => Config ?? (MountedArena is not null ? ArcThemeContext.TryGetForNode(MountedArena, RootNode)?.Provider : null);
 
     /// <summary>Resolves <see cref="ArcGlobalToken"/> and patch hash from <paramref name="theme"/> and optional <paramref name="config"/>.</summary>
     protected static ArcGlobalToken ResolveArcToken(in ResolvedTheme theme, ArcConfigProvider? config, out uint patchHash)
@@ -319,7 +302,7 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
 
     internal static IDisposable SubscribeArenaTheme(NodeArena arena, Action<ResolvedTheme> onThemeApplied)
     {
-        var list = ArenaThemeListeners.GetValue(arena, static _ => new List<Action<ResolvedTheme>>(8));
+        var list = ArenaThemeListeners.GetValue(arena, static _ => [with(8)]);
         list.Add(onThemeApplied);
         return new ActionDisposable(() => list.Remove(onThemeApplied));
     }
@@ -355,7 +338,7 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
 
     protected StyleSheetCache ResolveStyleCache()
         => Config?.StyleCache
-           ?? (_arena is not null ? ArcThemeContext.TryGetForNode(_arena, RootNode)?.Provider.StyleCache : null)
+           ?? (MountedArena is not null ? ArcThemeContext.TryGetForNode(MountedArena, RootNode)?.Provider.StyleCache : null)
            ?? new StyleSheetCache();
 
     protected LayoutRect ResolveViewportRect(LayoutRect configured)
@@ -364,24 +347,24 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
         {
             return configured;
         }
-        if (_arena is not null && !RootNode.IsNone && _arena.IsAlive(RootNode))
+        if (MountedArena is not null && !RootNode.IsNone && MountedArena.IsAlive(RootNode))
         {
             var cur = RootNode;
             while (true)
             {
-                var parent = _arena.GetTopology(cur).Parent;
-                if (parent.IsNone || !_arena.IsAlive(parent))
+                var parent = MountedArena.GetTopology(cur).Parent;
+                if (parent.IsNone || !MountedArena.IsAlive(parent))
                 {
                     break;
                 }
                 cur = parent;
             }
-            var box = _arena.GetBoxModel(cur).BorderBox;
+            var box = MountedArena.GetBoxModel(cur).BorderBox;
             if (box.Width > 0f && box.Height > 0f)
             {
                 return new LayoutRect(0f, 0f, box.Width, box.Height);
             }
-            ref var rootSpec = ref _arena.GetLayoutSpec(cur);
+            ref var rootSpec = ref MountedArena.GetLayoutSpec(cur);
             if (rootSpec.HasExplicitWidth && rootSpec.Width > 0f && rootSpec.HasExplicitHeight && rootSpec.Height > 0f)
             {
                 return new LayoutRect(0f, 0f, rootSpec.Width, rootSpec.Height);
@@ -430,7 +413,7 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
         StyleSheetCache cache,
         ArcConfigProvider? config)
     {
-        _lastTheme = theme;
+        CurrentTheme = theme;
         _hasTheme = true;
         RegisterOwnStyleSheet(arena, in theme, cache, config);
 
@@ -496,26 +479,26 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
         StyleSheetCache cache,
         ArcConfigProvider? config);
 
-    protected void AttachArena(NodeArena arena) => _arena = arena;
+    protected void AttachArena(NodeArena arena) => MountedArena = arena;
 
     protected void RecordTheme(in ResolvedTheme theme)
     {
-        _lastTheme = theme;
+        CurrentTheme = theme;
         _hasTheme = true;
     }
 
     protected ArcThemeContext? ResolveAmbientThemeContext()
-        => _arena is not null ? ArcThemeContext.TryGetForNode(_arena, RootNode) : null;
+        => MountedArena is not null ? ArcThemeContext.TryGetForNode(MountedArena, RootNode) : null;
 
     protected ArcControlSize AmbientControlSize => ResolveAmbientThemeContext()?.ControlSize ?? ArcControlSize.Medium;
     protected ArcDensity AmbientDensity => ResolveAmbientThemeContext()?.Density ?? (CurrentTheme.Alias.Map.IsCompact ? ArcDensity.Compact : ArcDensity.Default);
     protected bool AmbientDisabled => ResolveAmbientThemeContext()?.Disabled ?? false;
     protected ArcDirection AmbientDirection
         => ResolveAmbientThemeContext()?.Direction
-           ?? (_arena is not null && LocalizationAmbient.TryGetForNode(_arena, RootNode) is { } loc && loc.Direction == LayoutDirection.Rtl
+           ?? (MountedArena is not null && LocalizationAmbient.TryGetForNode(MountedArena, RootNode) is { } loc && loc.Direction == LayoutDirection.Rtl
                ? ArcDirection.Rtl
                : ArcDirection.Ltr);
-    protected ArcLocale AmbientLocale => ArcThemeContext.GetLocale(_arena, RootNode);
+    protected ArcLocale AmbientLocale => ArcThemeContext.GetLocale(MountedArena, RootNode);
 
     protected void BindConfigThemeIfPresent(NodeArena arena, NodeId rootNode, ref DisposableBag disposables)
     {
@@ -639,7 +622,7 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
     protected override void OnMounted()
     {
         base.OnMounted();
-        if (_arena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
+        if (MountedArena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
         {
             if (_pendingConfigThemeBind)
             {
@@ -654,7 +637,7 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
             {
                 var initialTheme = CurrentTheme;
                 var activeCfg = Config ?? ArcThemeContext.TryGetForNode(arena, RootNode)?.Provider;
-                _lastTheme = initialTheme;
+                CurrentTheme = initialTheme;
                 _hasTheme = true;
                 RegisterOwnStyleSheet(arena, in initialTheme, ResolveStyleCache(), activeCfg);
             }
@@ -662,14 +645,14 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
             _arenaThemeSub?.Dispose();
             _arenaThemeSub = SubscribeArenaTheme(arena, nextTheme =>
             {
-                if (_arena is null || RootNode.IsNone || !_arena.IsAlive(RootNode))
+                if (MountedArena is null || RootNode.IsNone || !MountedArena.IsAlive(RootNode))
                 {
                     return;
                 }
-                _lastTheme = nextTheme;
+                CurrentTheme = nextTheme;
                 _hasTheme = true;
-                var activeCfg = Config ?? ArcThemeContext.TryGetForNode(_arena, RootNode)?.Provider;
-                RegisterOwnStyleSheet(_arena, in nextTheme, ResolveStyleCache(), activeCfg);
+                var activeCfg = Config ?? ArcThemeContext.TryGetForNode(MountedArena, RootNode)?.Provider;
+                RegisterOwnStyleSheet(MountedArena, in nextTheme, ResolveStyleCache(), activeCfg);
             });
 
             SyncSemantics(arena, RootNode);
@@ -688,7 +671,7 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
             return;
         }
 
-        _declarativeChildren ??= new List<WowComponent>(children.Count);
+        _declarativeChildren ??= [with(children.Count)];
         for (var i = 0; i < children.Count; i++)
         {
             var child = children[i];
@@ -706,7 +689,7 @@ public abstract class ArcComponentBase : WowComponent, IArcCascadeThemedComponen
         _arenaThemeSub?.Dispose();
         _arenaThemeSub = null;
         _declarativeChildren?.Clear();
-        _arena = null;
+        MountedArena = null;
         base.OnUnmounting();
     }
 

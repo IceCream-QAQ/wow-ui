@@ -18,7 +18,7 @@
     <div class="arc-multiselect"
          class:arc-multiselect-open={Open}
          class:arc-multiselect-disabled={Disabled}>
-      <button ref={_triggerNode}
+      <button ref={TriggerNode}
               class="arc-multiselect-trigger"
               class:arc-multiselect-open={Open}
               state:disabled={Disabled}

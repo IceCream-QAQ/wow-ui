@@ -84,30 +84,30 @@ public static class ArcSpringSolver
         if (Math.Abs(zeta - 1.0) < 1e-6)
         {
             var e = Math.Exp(-w0 * tSeconds);
-            var bCoef = v0 + w0 * x0;
-            var x = e * (x0 + bCoef * tSeconds);
-            var v = e * (bCoef - w0 * (x0 + bCoef * tSeconds));
+            var bCoef = v0 + (w0 * x0);
+            var x = e * (x0 + (bCoef * tSeconds));
+            var v = e * (bCoef - (w0 * (x0 + (bCoef * tSeconds))));
             return (x, v);
         }
         if (zeta < 1.0)
         {
-            var wd = w0 * Math.Sqrt(1.0 - zeta * zeta);
+            var wd = w0 * Math.Sqrt(1.0 - (zeta * zeta));
             var e = Math.Exp(-zeta * w0 * tSeconds);
-            var bCoef = (v0 + zeta * w0 * x0) / wd;
+            var bCoef = (v0 + (zeta * w0 * x0)) / wd;
             var cos = Math.Cos(wd * tSeconds);
             var sin = Math.Sin(wd * tSeconds);
-            var x = e * (x0 * cos + bCoef * sin);
-            var v = e * ((bCoef * wd - zeta * w0 * x0) * cos - (x0 * wd + zeta * w0 * bCoef) * sin);
+            var x = e * ((x0 * cos) + (bCoef * sin));
+            var v = e * ((((bCoef * wd) - (zeta * w0 * x0)) * cos) - (((x0 * wd) + (zeta * w0 * bCoef)) * sin));
             return (x, v);
         }
         {
-            var wh = w0 * Math.Sqrt(zeta * zeta - 1.0);
+            var wh = w0 * Math.Sqrt((zeta * zeta) - 1.0);
             var e = Math.Exp(-zeta * w0 * tSeconds);
-            var bCoef = (v0 + zeta * w0 * x0) / wh;
+            var bCoef = (v0 + (zeta * w0 * x0)) / wh;
             var cosh = Math.Cosh(wh * tSeconds);
             var sinh = Math.Sinh(wh * tSeconds);
-            var x = e * (x0 * cosh + bCoef * sinh);
-            var v = e * ((bCoef * wh - zeta * w0 * x0) * cosh + (x0 * wh - zeta * w0 * bCoef) * sinh);
+            var x = e * ((x0 * cosh) + (bCoef * sinh));
+            var v = e * ((((bCoef * wh) - (zeta * w0 * x0)) * cosh) + (((x0 * wh) - (zeta * w0 * bCoef)) * sinh));
             return (x, v);
         }
     }

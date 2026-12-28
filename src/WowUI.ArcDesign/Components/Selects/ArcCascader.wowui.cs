@@ -20,8 +20,7 @@ public partial class ArcCascader
     internal sealed record CascaderItemEntry(ArcCascaderNode Node, bool IsActive, bool HasChildren);
     internal sealed record CascaderColumnEntry(int Level, IReadOnlyList<CascaderItemEntry> Items);
 
-    private readonly ArcScopedState<IReadOnlyList<string>> _expandedPath = new(Array.Empty<string>());
-    private NodeId _triggerNode = NodeId.None;
+    private readonly ArcScopedState<IReadOnlyList<string>> _expandedPath = new([]);
 
     /// <summary>Placeholder text displayed when no path is selected.</summary>
     public string Placeholder { get; set; } = "Select path...";
@@ -36,7 +35,7 @@ public partial class ArcCascader
     public Action<bool>? OnOpenChange { get; set; }
 
     /// <summary>Trigger node in <see cref="NodeArena"/>.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     /// <summary>True when a non-empty path is selected.</summary>
     public bool HasSelection => SelectedPath is { Count: > 0 };
@@ -58,9 +57,9 @@ public partial class ArcCascader
         get
         {
             var rootOptions = Options;
-            if (rootOptions is null || rootOptions.Count == 0) return Array.Empty<CascaderColumnEntry>();
+            if (rootOptions is null || rootOptions.Count == 0) return [];
 
-            var activePath = _expandedPath.Value.Count > 0 ? _expandedPath.Value : (SelectedPath ?? Array.Empty<string>());
+            var activePath = _expandedPath.Value.Count > 0 ? _expandedPath.Value : (SelectedPath ?? []);
             var columns = new List<CascaderColumnEntry>();
             var currentList = rootOptions;
             var level = 0;
@@ -96,7 +95,7 @@ public partial class ArcCascader
     public void SelectPath(IReadOnlyList<string> path)
     {
         if (Disabled) return;
-        var next = path ?? Array.Empty<string>();
+        var next = path ?? [];
         _expandedPath.Value = next;
         SelectedPath = next;
         Open = false;
@@ -108,9 +107,9 @@ public partial class ArcCascader
     public void Clear()
     {
         if (Disabled) return;
-        _expandedPath.Value = Array.Empty<string>();
-        SelectedPath = Array.Empty<string>();
-        OnChange?.Invoke(Array.Empty<string>());
+        _expandedPath.Value = [];
+        SelectedPath = [];
+        OnChange?.Invoke([]);
     }
 
     /// <summary>Toggles the cascading popup open or closed.</summary>
@@ -120,7 +119,7 @@ public partial class ArcCascader
         var next = !Open;
         if (next)
         {
-            _expandedPath.Value = SelectedPath ?? Array.Empty<string>();
+            _expandedPath.Value = SelectedPath ?? [];
         }
         Open = next;
         OnOpenChange?.Invoke(next);
@@ -203,7 +202,7 @@ public partial class ArcCascader
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
         AttachArena(ctx.Arena);
-        _expandedPath.Value = SelectedPath ?? Array.Empty<string>();
+        _expandedPath.Value = SelectedPath ?? [];
         _expandedPath.Attach(ref disposables);
     }
 

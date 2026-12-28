@@ -14,7 +14,7 @@ public partial class ArcTeamMembersBlock
     private readonly ArcScopedState<string?> _inviteFeedback = new(null);
     private readonly ArcScopedState<bool> _inviteError = new(false);
 
-    private IReadOnlyList<ArcTeamMember> SafeMembers => Members ?? Array.Empty<ArcTeamMember>();
+    private IReadOnlyList<ArcTeamMember> SafeMembers => Members ?? [];
     private string? InviteFeedback => _inviteFeedback.Value;
     private bool HasInviteError => _inviteError.Value;
 

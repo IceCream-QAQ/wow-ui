@@ -1,0 +1,481 @@
+@namespace WowUI.Demo.Mobile.Pages;
+@using System;
+@using WowUI.AntDesign.Mobile;
+@using WowUI.Demo.Mobile;
+
+@component MobileImmersivePage(MobileShowcaseApp? App = null) {
+  return (
+    <div class="imm-screen">
+      <AdmSystemBars
+        TopColor={ResolvedTopOverrideColor()}
+        BottomColor={ResolvedBottomOverrideColor()}
+        BottomImmersive={IsBottomImmersive()}
+      />
+
+      <div
+        class="imm-header"
+        class:imm-header-blue={HeaderPreset.Value == "auto"}
+        class:imm-header-gradient={HeaderPreset.Value == "gradient"}
+        class:imm-header-purple={HeaderPreset.Value == "custom"}
+        class:imm-header-light={HeaderPreset.Value == "light"}
+      >
+        <div class="imm-top-row">
+          <button
+            class="imm-back-btn"
+            class:imm-back-btn-light={HeaderPreset.Value == "light"}
+            onClick={HandleBack}
+          >
+            <AdmIcon Name={AdmIconName.LeftOutline} Size={18f} />
+            <text class={HeaderPreset.Value == "light" ? "imm-back-text-dark" : "imm-back-text"}>Back</text>
+          </button>
+
+          <div class="imm-search-pill" class:imm-search-pill-light={HeaderPreset.Value == "light"}>
+            <AdmIcon Name={AdmIconName.SearchOutline} Size={15f} />
+            <text class={HeaderPreset.Value == "light" ? "imm-search-text-dark" : "imm-search-text"}>搜索服务 / 年度汇算 / 专项扣除...</text>
+          </div>
+        </div>
+
+        <div class="imm-notice-pill">
+          <text class="imm-notice-text">{ActiveModeNoticeText()}</text>
+        </div>
+      </div>
+
+      <div class="imm-body">
+          <div class="imm-hero-card">
+            <div class="imm-hero-badge-row">
+              <AdmTag Text="Edge-to-Edge Auto" Color={AdmTagColor.Primary} Round={true} />
+              <text class="imm-hero-status">{StatusSummaryText()}</text>
+            </div>
+            <text class="imm-hero-title">顶栏智能取色 + 底栏悬浮穿透适配</text>
+            <text class="imm-hero-desc">无需配置颜色时，顶部自动采样头部背景延伸至挖孔状态栏并按 WCAG 亮度自动切换白/黑时间电量图标；底部悬浮胶囊栏开启穿透后彻底消除底部白条。</text>
+
+            <div class="imm-chip-row">
+              <button class="imm-chip" class:imm-chip-active={HeaderPreset.Value == "auto"} onClick={() => SelectPreset("auto")}>
+                <text class={HeaderPreset.Value == "auto" ? "imm-chip-text-active" : "imm-chip-text"}>Auto 蓝顶</text>
+              </button>
+              <button class="imm-chip" class:imm-chip-active={HeaderPreset.Value == "gradient"} onClick={() => SelectPreset("gradient")}>
+                <text class={HeaderPreset.Value == "gradient" ? "imm-chip-text-active" : "imm-chip-text"}>Auto 渐变</text>
+              </button>
+              <button class="imm-chip" class:imm-chip-active={HeaderPreset.Value == "custom"} onClick={() => SelectPreset("custom")}>
+                <text class={HeaderPreset.Value == "custom" ? "imm-chip-text-active" : "imm-chip-text"}>自定义紫</text>
+              </button>
+              <button class="imm-chip" class:imm-chip-active={HeaderPreset.Value == "light"} onClick={() => SelectPreset("light")}>
+                <text class={HeaderPreset.Value == "light" ? "imm-chip-text-active" : "imm-chip-text"}>Auto 浅白</text>
+              </button>
+            </div>
+
+            <div class="imm-toggle-row">
+              <text class="imm-toggle-label">底部手势区全屏沉浸穿透（无白条）</text>
+              <AdmSwitch
+                Checked={BottomImmersive.Value}
+                CheckedText="穿透"
+                UncheckedText="着色"
+                OnChange={HandleBottomModeChange}
+              />
+            </div>
+          </div>
+
+          <div class="imm-promo-banner">
+            <text class="imm-promo-title">专项附加扣除 · 2026 年度填报</text>
+            <text class="imm-promo-sub">滑动下方彩色服务卡片，观察卡片直接从悬浮底栏与系统手势横条下方自然穿过</text>
+          </div>
+
+          <div class="imm-grid">
+            <div class="imm-service-card imm-card-blue">
+              <text class="imm-card-tag">年度汇算</text>
+              <text class="imm-card-title">综合所得年度汇算</text>
+              <text class="imm-card-desc">申报与查询年度综合所得汇算记录</text>
+            </div>
+            <div class="imm-service-card imm-card-purple">
+              <text class="imm-card-tag">明细查询</text>
+              <text class="imm-card-title">收入纳税明细</text>
+              <text class="imm-card-desc">实时查看个人所得税申报明细账单</text>
+            </div>
+            <div class="imm-service-card imm-card-teal">
+              <text class="imm-card-tag">证明开具</text>
+              <text class="imm-card-title">纳税记录开具</text>
+              <text class="imm-card-desc">一键生成并导出电子完税记录凭证</text>
+            </div>
+            <div class="imm-service-card imm-card-amber">
+              <text class="imm-card-tag">家庭抵扣</text>
+              <text class="imm-card-title">一老一小专项扣除</text>
+              <text class="imm-card-desc">3岁以下婴幼儿照护与赡养老人扣除</text>
+            </div>
+          </div>
+
+          <div class="imm-bottom-banner">
+            <text class="imm-bottom-banner-title">底部流式彩色海报区（穿透手势横条测试带）</text>
+            <text class="imm-bottom-banner-sub">在全屏穿透模式下，本彩色区块一直延伸至屏幕最底边物理像素，零死白底条截断</text>
+          </div>
+        </div>
+
+      <div class="imm-floating-dock-host">
+        <div class="imm-floating-dock">
+          <button class="imm-dock-item" onClick={() => SelectDock("home")}>
+            <AdmIcon Name={AdmIconName.AppOutline} Size={20f} />
+            <text class={ActiveDock.Value == "home" ? "imm-dock-label-active" : "imm-dock-label"}>首页</text>
+          </button>
+          <button class="imm-dock-item" onClick={() => SelectDock("todo")}>
+            <AdmIcon Name={AdmIconName.CheckCircleFill} Size={20f} />
+            <text class={ActiveDock.Value == "todo" ? "imm-dock-label-active" : "imm-dock-label"}>待办</text>
+          </button>
+          <button class="imm-dock-item" onClick={() => SelectDock("query")}>
+            <AdmIcon Name={AdmIconName.SearchOutline} Size={20f} />
+            <text class={ActiveDock.Value == "query" ? "imm-dock-label-active" : "imm-dock-label"}>办&amp;查</text>
+          </button>
+          <button class="imm-dock-item" onClick={HandleBack}>
+            <AdmIcon Name={AdmIconName.LeftOutline} Size={20f} />
+            <text class="imm-dock-label">返回</text>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+<style scoped lang="css" token="AdmThemeToken">
+.imm-screen {
+  flex-direction: column;
+  width: 100%;
+  min-height: 100vh;
+  background: #EEF4FF;
+}
+
+.imm-header {
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 100%;
+  padding: 10px 14px 14px 14px;
+  gap: 10px;
+}
+
+.imm-header-blue {
+  background: #2B7FF7;
+}
+
+.imm-header-gradient {
+  background: linear-gradient(90deg, #1D4ED8 0%, #2563EB 50%, #0284C7 100%);
+}
+
+.imm-header-purple {
+  background: #6D28D9;
+}
+
+.imm-header-light {
+  background: #FFFFFF;
+  border-bottom-width: 1px;
+  border-bottom-color: #E5E7EB;
+}
+
+.imm-top-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.imm-back-btn {
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+  height: 34px;
+  padding: 0px 10px;
+  border-radius: 17px;
+  border-width: 0px;
+  background: rgba(255, 255, 255, 0.20);
+  color: #FFFFFF;
+}
+
+.imm-back-btn-light {
+  background: #F3F4F6;
+  color: #1F2937;
+}
+
+.imm-back-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: #FFFFFF;
+}
+
+.imm-back-text-dark {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1F2937;
+}
+
+.imm-search-pill {
+  flex-direction: row;
+  align-items: center;
+  flex-grow: 1;
+  min-width: 0px;
+  height: 34px;
+  padding: 0px 12px;
+  gap: 6px;
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+}
+
+.imm-search-pill-light {
+  background: #F3F4F6;
+  color: #6B7280;
+}
+
+.imm-search-text {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.imm-search-text-dark {
+  font-size: 13px;
+  color: #6B7280;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.imm-notice-pill {
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #FFF7E6;
+}
+
+.imm-notice-text {
+  font-size: 12px;
+  font-weight: 500;
+  color: #B45309;
+}
+
+.imm-body {
+  flex-direction: column;
+  flex-grow: 1;
+  width: 100%;
+  padding: 12px 12px 0px 12px;
+  gap: 12px;
+}
+
+.imm-hero-card {
+  flex-direction: column;
+  width: 100%;
+  padding: 14px;
+  gap: 10px;
+  border-radius: 14px;
+  background: #FFFFFF;
+}
+
+.imm-hero-badge-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.imm-hero-status {
+  font-size: 12px;
+  color: #2563EB;
+  font-weight: 500;
+}
+
+.imm-hero-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.imm-hero-desc {
+  font-size: 13px;
+  color: #4B5563;
+}
+
+.imm-chip-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.imm-chip {
+  flex-grow: 1;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  height: 32px;
+  padding: 0px 6px;
+  border-radius: 8px;
+  border-width: 1px;
+  border-color: #D1D5DB;
+  background: #F9FAFB;
+}
+
+.imm-chip-active {
+  border-color: #2563EB;
+  background: #EFF6FF;
+}
+
+.imm-chip-text {
+  font-size: 12px;
+  color: #374151;
+}
+
+.imm-chip-text-active {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1D4ED8;
+}
+
+.imm-toggle-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 0px 0px 0px;
+}
+
+.imm-toggle-label {
+  font-size: 13px;
+  color: #1F2937;
+}
+
+.imm-promo-banner {
+  flex-direction: column;
+  width: 100%;
+  padding: 16px;
+  gap: 6px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #2563EB 0%, #3B82F6 60%, #60A5FA 100%);
+}
+
+.imm-promo-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.imm-promo-sub {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.imm-grid {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.imm-service-card {
+  flex-direction: column;
+  width: 48%;
+  flex-grow: 1;
+  padding: 14px;
+  gap: 6px;
+  border-radius: 14px;
+}
+
+.imm-card-blue {
+  background: #DBEAFE;
+}
+
+.imm-card-purple {
+  background: #F3E8FF;
+}
+
+.imm-card-teal {
+  background: #CCFBF1;
+}
+
+.imm-card-amber {
+  background: #FEF3C7;
+}
+
+.imm-card-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #1D4ED8;
+}
+
+.imm-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.imm-card-desc {
+  font-size: 12px;
+  color: #4B5563;
+}
+
+.imm-bottom-banner {
+  flex-direction: column;
+  width: 100%;
+  margin-top: auto;
+  padding: 18px 16px 96px 16px;
+  gap: 6px;
+  border-radius: 16px 16px 0px 0px;
+  background: linear-gradient(90deg, #0EA5E9 0%, #2563EB 50%, #7C3AED 100%);
+}
+
+.imm-bottom-banner-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.imm-bottom-banner-sub {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.imm-floating-dock-host {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 22px;
+  z-index: 20;
+  flex-direction: row;
+  justify-content: center;
+}
+
+.imm-floating-dock {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-around;
+  width: 100%;
+  height: 56px;
+  padding: 0px 10px;
+  border-radius: 28px;
+  border-width: 1px;
+  border-color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0px 8px 24px rgba(15, 23, 42, 0.14);
+}
+
+.imm-dock-item {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-grow: 1;
+  gap: 2px;
+  height: 48px;
+  border-width: 0px;
+  background: transparent;
+  color: #2563EB;
+}
+
+.imm-dock-label {
+  font-size: 11px;
+  color: #4B5563;
+}
+
+.imm-dock-label-active {
+  font-size: 11px;
+  font-weight: 600;
+  color: #2563EB;
+}
+</style>

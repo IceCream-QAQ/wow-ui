@@ -60,7 +60,7 @@ public sealed class BrowserFileDialogService : IFileDialogService
             .ConfigureAwait(false);
         if (picked.Count == 0)
         {
-            return Array.Empty<string>();
+            return [];
         }
 
         var folders = new List<string>(picked.Count);

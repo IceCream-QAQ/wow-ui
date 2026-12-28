@@ -81,7 +81,7 @@ public partial class ArcPricingTableBlock
                 IndexedFeature[] feats;
                 if (srcFeats is null || srcFeats.Count == 0)
                 {
-                    feats = Array.Empty<IndexedFeature>();
+                    feats = [];
                 }
                 else
                 {

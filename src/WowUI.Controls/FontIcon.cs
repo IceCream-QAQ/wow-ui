@@ -13,8 +13,6 @@ namespace WowUI.Controls;
 /// </summary>
 public sealed class FontIcon : DeclarativeComponent
 {
-    private static string? s_defaultFontFamily;
-
     private string? _fontFamily;
     private Signal<string?>? _fontFamilySig;
 
@@ -45,8 +43,8 @@ public sealed class FontIcon : DeclarativeComponent
     /// </summary>
     public static string? DefaultFontFamily
     {
-        get => Volatile.Read(ref s_defaultFontFamily);
-        set => Volatile.Write(ref s_defaultFontFamily, value);
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
     }
 
     /// <summary>

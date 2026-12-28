@@ -18,8 +18,8 @@ internal sealed class PreviewSourceMapper
         WowUiDocument? Document,
         int FallbackLine);
 
-    private readonly Dictionary<uint, PreviewSourceLocation> _directNodeSources = new();
-    private readonly Dictionary<uint, ComponentSourceBinding> _componentRootBindings = new();
+    private readonly Dictionary<uint, PreviewSourceLocation> _directNodeSources = [];
+    private readonly Dictionary<uint, ComponentSourceBinding> _componentRootBindings = [];
 
     public void Clear()
     {
@@ -489,7 +489,7 @@ internal sealed class PreviewSourceMapper
 
         var expectedClasses = targetAst.Attributes.TryGetValue("class", out var cls) && !string.IsNullOrWhiteSpace(cls)
             ? cls.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            : Array.Empty<string>();
+            : [];
 
         var bestNode = NodeId.None;
         var bestScore = -1;
@@ -552,14 +552,14 @@ internal sealed class PreviewSourceMapper
         return astTag.ToLowerInvariant() switch
         {
             "div" or "section" or "header" or "footer" or "main" or "nav" or "article" => tag == ElementTag.Div,
-            "span" or "label" => tag == ElementTag.Span || tag == ElementTag.Text,
+            "span" or "label" => tag is ElementTag.Span or ElementTag.Text,
             "text" or "p" or "h1" or "h2" or "h3" or "h4" => tag == ElementTag.Text,
             "button" => tag == ElementTag.Button,
             "input" or "textarea" => tag == ElementTag.Input,
             "img" or "image" => tag == ElementTag.Image,
             "scroll-view" or "scrollview" => tag == ElementTag.ScrollView,
             "virtual-list" or "virtuallist" => tag == ElementTag.VirtualList,
-            "path" or "svg" => tag == ElementTag.Path || tag == ElementTag.Div,
+            "path" or "svg" => tag is ElementTag.Path or ElementTag.Div,
             _ => true
         };
     }

@@ -22,13 +22,9 @@ public partial class ArcDropdownMenu
     private static readonly ushort ClsSeparator = CssAtomRegistry.Intern("arc-dropdown-sep");
 
     private readonly ArcScopedState<bool> _uncontrolledOpen = new(false);
-    private readonly List<(int Index, NodeId Node)> _rowNodes = new(8);
-    private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
+    private readonly List<(int Index, NodeId Node)> _rowNodes = [with(8)];
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
-    private OverlayEntry? _openEntry;
-    private NodeId _panelNode = NodeId.None;
     private bool _closingInternally;
 
     /// <summary>Disables opening the dropdown menu when <see langword="true"/>.</summary>
@@ -37,11 +33,11 @@ public partial class ArcDropdownMenu
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; falls back to an owned portal host.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -66,16 +62,16 @@ public partial class ArcDropdownMenu
     public bool? ReserveIconColumn { get; set; }
 
     /// <summary>Active floating dropdown panel node while open, or <see cref="NodeId.None"/>.</summary>
-    public NodeId PanelNode => _panelNode;
+    public NodeId PanelNode { get; private set; } = NodeId.None;
 
     /// <summary>Effective dropdown visibility state.</summary>
     public bool IsOpen => Open ?? _uncontrolledOpen.Value;
 
     /// <summary>Active portal entry while open, or <see langword="null"/>.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Trigger anchor node.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently highlighted item index, or <c>-1</c>.</summary>
     public int HighlightedIndex { get; private set; } = -1;
@@ -112,9 +108,9 @@ public partial class ArcDropdownMenu
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (_overlayManager is not null)
+        if (OverlayManager is not null)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = OverlayManager;
         }
         else if (PortalOverlayManager.TryGetForArena(arena) is { } ambientOverlays)
         {
@@ -155,10 +151,10 @@ public partial class ArcDropdownMenu
         var token = ArcMenuToken.FromGlobal(in global);
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
 
-        if (!_panelNode.IsNone && arena.IsAlive(_panelNode))
+        if (!PanelNode.IsNone && arena.IsAlive(PanelNode))
         {
-            ApplyExtendedLayoutTree(arena, _panelNode, in token);
-            StyleResolver.ResolveTree(arena, _panelNode);
+            ApplyExtendedLayoutTree(arena, PanelNode, in token);
+            StyleResolver.ResolveTree(arena, PanelNode);
         }
     }
 
@@ -170,7 +166,7 @@ public partial class ArcDropdownMenu
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null || _triggerNode.IsNone)
+        if (ActiveOverlay is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null || TriggerNode.IsNone)
         {
             return;
         }
@@ -184,9 +180,9 @@ public partial class ArcDropdownMenu
         var estimatedHeight = ArcMenuNavigationHelper.EstimateMenuHeight(items, token.ItemHeight);
         HighlightedIndex = ArcMenuNavigationHelper.FindEdgeEnabledIndex(items, fromStart: true);
 
-        _openEntry = _activeOverlays.OpenAnchored(
+        ActiveOverlay = _activeOverlays.OpenAnchored(
             kind: OverlayKind.Dropdown,
-            anchorNode: _triggerNode,
+            anchorNode: TriggerNode,
             viewportRect: ResolveViewportRect(ViewportRect),
             popupWidth: 204f,
             popupHeight: estimatedHeight,
@@ -204,7 +200,7 @@ public partial class ArcDropdownMenu
                 StyleResolver.SetNodeScope(arena, panel, scopeId);
                 arena.ToggleClass(panel, ClsPanel, true);
                 c.AttachChild(host, panel, before);
-                _panelNode = panel;
+                PanelNode = panel;
 
                 SemanticsTree.SetSemantics(arena, panel, role: SemanticsRole.List, name: TriggerLabel);
 
@@ -235,16 +231,16 @@ public partial class ArcDropdownMenu
 
                 d.Add(new ActionDisposable(() =>
                 {
-                    _panelNode = NodeId.None;
+                    PanelNode = NodeId.None;
                     _rowNodes.Clear();
                 }));
             },
             onClosed: (entry, reason) =>
             {
-                if (ReferenceEquals(_openEntry, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
-                    _openEntry = null;
-                    _panelNode = NodeId.None;
+                    ActiveOverlay = null;
+                    PanelNode = NodeId.None;
                     _rowNodes.Clear();
                     HighlightedIndex = -1;
                 }
@@ -259,7 +255,7 @@ public partial class ArcDropdownMenu
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } entry && _activeOverlays is not null)
+        if (ActiveOverlay is { IsOpen: true } entry && _activeOverlays is not null)
         {
             _closingInternally = true;
             try
@@ -271,8 +267,8 @@ public partial class ArcDropdownMenu
                 _closingInternally = false;
             }
         }
-        _openEntry = null;
-        _panelNode = NodeId.None;
+        ActiveOverlay = null;
+        PanelNode = NodeId.None;
         _rowNodes.Clear();
         HighlightedIndex = -1;
     }

@@ -37,9 +37,9 @@ public readonly record struct ColorRgba(byte R, byte G, byte B, byte A = 255)
         var l = Math.Clamp(lightnessPercent, 0f, 100f) * 0.01f;
         var a = Math.Clamp(alpha, 0f, 1f);
 
-        var c = (1f - MathF.Abs(2f * l - 1f)) * s;
-        var x = c * (1f - MathF.Abs((h / 60f) % 2f - 1f));
-        var m = l - c * 0.5f;
+        var c = (1f - MathF.Abs((2f * l) - 1f)) * s;
+        var x = c * (1f - MathF.Abs(((h / 60f) % 2f) - 1f));
+        var m = l - (c * 0.5f);
 
         float r1, g1, b1;
         if (h < 60f) { r1 = c; g1 = x; b1 = 0f; }
@@ -215,10 +215,10 @@ public static class FastColor
         var t = Math.Clamp(ratio, 0f, 1f);
         var inv = 1f - t;
         return new(
-            (byte)Math.Clamp(MathF.Round(a.R * inv + b.R * t, MidpointRounding.AwayFromZero), 0f, 255f),
-            (byte)Math.Clamp(MathF.Round(a.G * inv + b.G * t, MidpointRounding.AwayFromZero), 0f, 255f),
-            (byte)Math.Clamp(MathF.Round(a.B * inv + b.B * t, MidpointRounding.AwayFromZero), 0f, 255f),
-            (byte)Math.Clamp(MathF.Round(a.A * inv + b.A * t, MidpointRounding.AwayFromZero), 0f, 255f));
+            (byte)Math.Clamp(MathF.Round((a.R * inv) + (b.R * t), MidpointRounding.AwayFromZero), 0f, 255f),
+            (byte)Math.Clamp(MathF.Round((a.G * inv) + (b.G * t), MidpointRounding.AwayFromZero), 0f, 255f),
+            (byte)Math.Clamp(MathF.Round((a.B * inv) + (b.B * t), MidpointRounding.AwayFromZero), 0f, 255f),
+            (byte)Math.Clamp(MathF.Round((a.A * inv) + (b.A * t), MidpointRounding.AwayFromZero), 0f, 255f));
     }
 
     public static ColorRgba Lighten(ColorRgba c, float amount) => Mix(c, new(255, 255, 255, c.A), amount);
@@ -242,9 +242,9 @@ public static class FastColor
         for (var step = 1; step <= 100; step++)
         {
             var fA = step * 0.01;
-            var r = Math.Round((fR - bR * (1.0 - fA)) / fA, MidpointRounding.AwayFromZero);
-            var g = Math.Round((fG - bG * (1.0 - fA)) / fA, MidpointRounding.AwayFromZero);
-            var b = Math.Round((fB - bB * (1.0 - fA)) / fA, MidpointRounding.AwayFromZero);
+            var r = Math.Round((fR - (bR * (1.0 - fA))) / fA, MidpointRounding.AwayFromZero);
+            var g = Math.Round((fG - (bG * (1.0 - fA))) / fA, MidpointRounding.AwayFromZero);
+            var b = Math.Round((fB - (bB * (1.0 - fA))) / fA, MidpointRounding.AwayFromZero);
 
             if (r >= 0.0 && r <= 255.0 && g >= 0.0 && g <= 255.0 && b >= 0.0 && b <= 255.0)
             {
@@ -390,13 +390,13 @@ public static class FastColor
     {
         var roundedH = Math.Round(h, MidpointRounding.AwayFromZero);
         double hue;
-        if (roundedH >= 60.0 && roundedH <= 240.0)
+        if (roundedH is >= 60.0 and <= 240.0)
         {
-            hue = isLight ? roundedH - HueStep * i : roundedH + HueStep * i;
+            hue = isLight ? roundedH - (HueStep * i) : roundedH + (HueStep * i);
         }
         else
         {
-            hue = isLight ? roundedH + HueStep * i : roundedH - HueStep * i;
+            hue = isLight ? roundedH + (HueStep * i) : roundedH - (HueStep * i);
         }
 
         if (hue < 0.0) hue += 360.0;
@@ -412,7 +412,7 @@ public static class FastColor
         double saturation;
         if (isLight)
         {
-            saturation = s - SaturationStepLight * i;
+            saturation = s - (SaturationStepLight * i);
         }
         else if (i == DarkColorCount)
         {
@@ -420,7 +420,7 @@ public static class FastColor
         }
         else
         {
-            saturation = s + SaturationStepDark * i;
+            saturation = s + (SaturationStepDark * i);
         }
 
         if (saturation > 1.0) saturation = 1.0;
@@ -433,8 +433,8 @@ public static class FastColor
     private static double GetValue(double v, int i, bool isLight)
     {
         var value = isLight
-            ? v + BrightnessStepLight * i
-            : v - BrightnessStepDark * i;
+            ? v + (BrightnessStepLight * i)
+            : v - (BrightnessStepDark * i);
         if (value > 1.0) value = 1.0;
         if (value < 0.0) value = 0.0;
         return Math.Round(value * 100.0, MidpointRounding.AwayFromZero) / 100.0;
@@ -897,23 +897,23 @@ public static class ThemeAlgorithm
         radiusOuter = radiusBase;
 
         // radiusLG
-        if (radiusBase < 6f && radiusBase >= 5f) radiusLG = radiusBase + 1f;
-        else if (radiusBase < 16f && radiusBase >= 6f) radiusLG = radiusBase + 2f;
+        if (radiusBase is < 6f and >= 5f) radiusLG = radiusBase + 1f;
+        else if (radiusBase is < 16f and >= 6f) radiusLG = radiusBase + 2f;
         else if (radiusBase >= 16f) radiusLG = 16f;
 
         // radiusSM
-        if (radiusBase < 7f && radiusBase >= 5f) radiusSM = 4f;
-        else if (radiusBase < 8f && radiusBase >= 7f) radiusSM = 5f;
-        else if (radiusBase < 14f && radiusBase >= 8f) radiusSM = 6f;
-        else if (radiusBase < 16f && radiusBase >= 14f) radiusSM = 7f;
+        if (radiusBase is < 7f and >= 5f) radiusSM = 4f;
+        else if (radiusBase is < 8f and >= 7f) radiusSM = 5f;
+        else if (radiusBase is < 14f and >= 8f) radiusSM = 6f;
+        else if (radiusBase is < 16f and >= 14f) radiusSM = 7f;
         else if (radiusBase >= 16f) radiusSM = 8f;
 
         // radiusXS
-        if (radiusBase < 6f && radiusBase >= 2f) radiusXS = 1f;
+        if (radiusBase is < 6f and >= 2f) radiusXS = 1f;
         else if (radiusBase >= 6f) radiusXS = 2f;
 
         // radiusOuter
-        if (radiusBase > 4f && radiusBase < 8f) radiusOuter = 4f;
+        if (radiusBase is > 4f and < 8f) radiusOuter = 4f;
         else if (radiusBase >= 8f) radiusOuter = 6f;
     }
 

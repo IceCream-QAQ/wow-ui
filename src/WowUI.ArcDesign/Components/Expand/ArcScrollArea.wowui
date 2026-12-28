@@ -17,16 +17,16 @@
 ) {
   return (
     <div class="arc-scrollarea">
-      <scroll-view ref={_viewportNode} class="arc-scrollarea-viewport">
-        <div ref={_contentNode} class="arc-scrollarea-content">
+      <scroll-view ref={ViewportNode} class="arc-scrollarea-viewport">
+        <div ref={ContentNode} class="arc-scrollarea-content">
           <slot />
         </div>
       </scroll-view>
-      <div ref={_trackVNode} class="arc-scrollarea-track-v">
-        <div ref={_thumbVNode} class="arc-scrollarea-thumb-v" />
+      <div ref={VerticalTrackNode} class="arc-scrollarea-track-v">
+        <div ref={VerticalThumbNode} class="arc-scrollarea-thumb-v" />
       </div>
-      <div ref={_trackHNode} class="arc-scrollarea-track-h">
-        <div ref={_thumbHNode} class="arc-scrollarea-thumb-h" />
+      <div ref={HorizontalTrackNode} class="arc-scrollarea-track-h">
+        <div ref={HorizontalThumbNode} class="arc-scrollarea-thumb-h" />
       </div>
     </div>
   );

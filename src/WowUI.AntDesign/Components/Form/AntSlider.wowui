@@ -20,7 +20,7 @@
   Action<float>? OnChangeComplete
 ) {
   return (
-    <div ref={_sliderNode}
+    <div ref={SliderNode}
          class="ant-slider"
          class:ant-slider-vertical={Vertical}
          class:ant-slider-adaptive={IsAdaptiveLength}
@@ -31,7 +31,7 @@
          onPointerMove={HandlePointerMove}
          onPointerUp={HandlePointerUp}
          onKeyDown={HandleKeyDown}>
-      <div ref={_railNode} class="ant-slider-rail">
+      <div ref={RailNode} class="ant-slider-rail">
         @if (Included) {
           <div ref={_trackNode} class="ant-slider-track" />
         }

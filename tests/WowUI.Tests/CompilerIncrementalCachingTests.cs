@@ -202,8 +202,8 @@ public sealed class CompilerIncrementalCachingTests
         var heroBox = arena.GetBoxModel(demo.HeroCellRef).BorderBox;
         // Grid content width = 324 - 4(border) = 320; column-gap = 12 (2 gaps = 24); 3 equal fr tracks => (320-24)/3 = 98.6667 each
         // Hero spans 2 columns + 1 gap => ~209.33px wide and spans both rows (height = 120 - 4 = 116px)
-        Assert.True(heroBox.Width > 200f && heroBox.Width < 215f, $"Unexpected hero width: {heroBox.Width}");
-        Assert.True(heroBox.Height > 110f && heroBox.Height <= 116.5f, $"Unexpected hero height: {heroBox.Height}");
+        Assert.True(heroBox.Width is > 200f and < 215f, $"Unexpected hero width: {heroBox.Width}");
+        Assert.True(heroBox.Height is > 110f and <= 116.5f, $"Unexpected hero height: {heroBox.Height}");
 
         var scrollBox = arena.GetBoxModel(demo.ScrollAreaRef).BorderBox;
         var badgeBox = arena.GetBoxModel(demo.BadgeRef).BorderBox;

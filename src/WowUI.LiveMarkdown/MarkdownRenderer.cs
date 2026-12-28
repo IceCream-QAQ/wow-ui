@@ -29,42 +29,23 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     private static readonly PropertyChangedEventArgs RenderedTextProjectionChangedArgs = new(nameof(RenderedTextProjection));
     private static readonly PropertyChangedEventArgs SelectedTextChangedArgs = new(nameof(SelectedText));
     private static readonly PropertyChangedEventArgs CanCopyChangedArgs = new(nameof(CanCopy));
-
-    private readonly MarkdownStreamingParser _parser = new();
-    private readonly DocumentNode _documentNode = new();
     private readonly StreamingRevealController _revealController = new();
-    private readonly HashSet<CodeBlock> _wiredCodeBlocks = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<MermaidBlockNode> _wiredMermaidBlocks = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<MarkdownTextBlock> _wiredTextBlocks = new(ReferenceEqualityComparer.Instance);
-    private readonly List<MarkdownTextBlock> _visibleTextBlocks = new();
-    private readonly List<MarkdownTextBlock> _allTextBlocks = new();
+    private readonly HashSet<CodeBlock> _wiredCodeBlocks = [with(ReferenceEqualityComparer.Instance)];
+    private readonly HashSet<MermaidBlockNode> _wiredMermaidBlocks = [with(ReferenceEqualityComparer.Instance)];
+    private readonly HashSet<MarkdownTextBlock> _wiredTextBlocks = [with(ReferenceEqualityComparer.Instance)];
+    private readonly List<MarkdownTextBlock> _visibleTextBlocks = [];
+    private readonly List<MarkdownTextBlock> _allTextBlocks = [];
 
     private ObservableStringBuilder? _markdownBuilder;
     private string? _markdown;
-    private string? _imageBasePath;
-    private IAsyncImageLoader? _imageLoader;
-    private Action<MarkdownPipelineBuilder>? _configurePipeline;
-    private CodeBlockThemeName _codeBlockColorTheme = CodeBlockThemeName.DarkPlus;
-    private string? _codeBlockCustomColorTheme;
-    private bool _autoCodeBlockTheme;
-    private bool _showCodeBlockLineNumbers;
-    private TextHighlightStyles? _highlightStyles;
     private MarkdownTheme _theme = MarkdownTheme.Light;
     private bool _hasExplicitTheme;
-    private string? _customClass;
-    private EdgeInsets? _padding;
-    private float _blockGap = 10f;
-
-    private RenderedTextProjection _renderedTextProjection = RenderedTextProjection.Empty;
     private bool _projectionDirty;
     private bool _textBlockCacheDirty = true;
 
     private TextSearchMatcher? _activeSearchMatcher;
     private string _activeSearchHighlightName = DefaultTextSearchHighlightName;
     private int _activeSearchPriority;
-
-    private NodeArena? _mountedArena;
-    private RenderFramePipeline? _renderPipeline;
     private ReactiveScheduler? _mountedScheduler;
     private int _mountedUiThreadId;
     private NodeId _hookedTreeRoot = NodeId.None;
@@ -75,13 +56,8 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     // Self-driving streaming reveal state
     private bool _revealFrameQueued;
     private long _lastRevealTimestamp;
-    private TimeProvider? _timeProvider;
 
     // Interactive pointer selection & hyperlink hover state
-    private bool _enableTextSelection = true;
-    private bool _isTaskListInteractive;
-    private bool _autoUpdateMarkdownOnTaskToggle = true;
-    private bool _autoOpenHyperlinks;
     private bool _isInteractionActive;
     private bool _isDraggingSelection;
     private bool _didDragSelect;
@@ -95,7 +71,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     /// <summary>Creates a new <see cref="MarkdownRenderer"/>.</summary>
     public MarkdownRenderer()
     {
-        _documentNode.Control.Classes.Add("wow-markdown-renderer");
+        DocumentNode.Control.Classes.Add("wow-markdown-renderer");
     }
 
     /// <inheritdoc />
@@ -143,29 +119,29 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     public MarkdownNodeHooks NodeHooks { get; } = new();
 
     /// <summary>Root <see cref="DocumentNode"/> managing the incremental visual tree.</summary>
-    public DocumentNode DocumentNode => _documentNode;
+    public DocumentNode DocumentNode { get; } = new();
 
     /// <summary>Latest parsed immutable <see cref="MarkdownDocument"/>.</summary>
-    public MarkdownDocument Document => _parser.Document;
+    public MarkdownDocument Document => Parser.Document;
 
     /// <summary>Underlying incremental streaming parser.</summary>
-    public MarkdownStreamingParser Parser => _parser;
+    public MarkdownStreamingParser Parser { get; } = new();
 
     /// <summary>Syntax highlighter shared with code block nodes.</summary>
     public SyntaxHighlighter SyntaxHighlighter { get; set; } = new(SyntaxDefinitionRegistry.Default);
 
     /// <summary>Authoritative rendered text projection (lazily materialized on access when dirty).</summary>
-    public RenderedTextProjection RenderedTextProjection
-    {
-        get
+    public RenderedTextProjection RenderedTextProjection { get
         {
             if (_projectionDirty)
             {
                 MaterializeRenderedTextProjection();
             }
-            return _renderedTextProjection;
+            return field;
         }
-    }
+
+        private set;
+    } = RenderedTextProjection.Empty;
 
     /// <summary>Optional <see cref="IClipboard"/> used by <see cref="Copy"/> and <see cref="CodeBlock.Copy"/> (automatically falls back to <see cref="InputServicesAmbient"/>).</summary>
     public IClipboard? Clipboard { get; set; }
@@ -180,97 +156,65 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     public IUiDispatcher? UiDispatcher { get; set; }
 
     /// <summary>Optional controllable time source for self-driving streaming reveal animations (defaults to pipeline clock or <see cref="TimeProvider.System"/>).</summary>
-    public TimeProvider? TimeProvider
-    {
-        get => _timeProvider;
-        set => _timeProvider = value;
-    }
+    public TimeProvider? TimeProvider { get; set; }
 
     /// <summary>Optional space-separated CSS class names applied to the renderer root (<c>.wowui</c> template friendly).</summary>
-    public string? Class
-    {
-        get => _customClass;
-        set
+    public string? Class { get; set
         {
-            if (string.Equals(_customClass, value, StringComparison.Ordinal)) return;
-            if (!string.IsNullOrWhiteSpace(_customClass))
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            if (!string.IsNullOrWhiteSpace(field))
             {
-                foreach (var token in _customClass.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                foreach (var token in field.Split(' ', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    _documentNode.Control.Classes.Remove(token);
+                    DocumentNode.Control.Classes.Remove(token);
                 }
             }
-            _customClass = value;
+            field = value;
             if (!string.IsNullOrWhiteSpace(value))
             {
                 foreach (var token in value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
                 {
-                    _documentNode.Control.Classes.Add(token);
+                    DocumentNode.Control.Classes.Add(token);
                 }
             }
-        }
-    }
+        } }
 
     /// <summary>Optional inner padding applied to the document container.</summary>
-    public EdgeInsets? Padding
-    {
-        get => _padding;
-        set
+    public EdgeInsets? Padding { get; set
         {
-            if (_padding == value) return;
-            _padding = value;
+            if (field == value) return;
+            field = value;
             SyncMountedArena(forceVisualSync: true);
-        }
-    }
+        } }
 
     /// <summary>Vertical spacing in DIPs between top-level Markdown blocks (default <c>10f</c>).</summary>
-    public float BlockGap
-    {
-        get => _blockGap;
-        set
+    public float BlockGap { get; set
         {
             var clamped = float.IsFinite(value) && value >= 0f ? value : 10f;
-            if (_blockGap.Equals(clamped)) return;
-            _blockGap = clamped;
+            if (field.Equals(clamped)) return;
+            field = clamped;
             SyncMountedArena(forceVisualSync: true);
-        }
-    }
+        } } = 10f;
 
     /// <summary>Enables interactive pointer drag selection, double-click word selection, and <c>Ctrl+C</c>/<c>Ctrl+A</c> shortcuts (default <see langword="true"/>).</summary>
-    public bool EnableTextSelection
-    {
-        get => _enableTextSelection;
-        set => _enableTextSelection = value;
-    }
+    public bool EnableTextSelection { get; set; } = true;
 
     /// <summary>Enables clicking GFM task list checkboxes (<c>- [ ]</c> / <c>- [x]</c>) to toggle their state.</summary>
-    public bool IsTaskListInteractive
-    {
-        get => _isTaskListInteractive;
-        set
+    public bool IsTaskListInteractive { get; set
         {
-            if (_isTaskListInteractive == value) return;
-            _isTaskListInteractive = value;
+            if (field == value) return;
+            field = value;
             SyncMountedArena(forceVisualSync: true);
-        }
-    }
+        } }
 
     /// <summary>When <see langword="true"/> (default), interactive task checkbox clicks automatically update <see cref="MarkdownBuilder"/> or <see cref="Markdown"/> unless <see cref="TaskListItemToggledEventArgs.Handled"/> is set.</summary>
-    public bool AutoUpdateMarkdownOnTaskToggle
-    {
-        get => _autoUpdateMarkdownOnTaskToggle;
-        set => _autoUpdateMarkdownOnTaskToggle = value;
-    }
+    public bool AutoUpdateMarkdownOnTaskToggle { get; set; } = true;
 
     /// <summary>
     /// When <see langword="true"/>, unhandled hyperlink activations with safe external schemes (<c>http</c>, <c>https</c>, <c>mailto</c>)
     /// are opened automatically via <see cref="HyperlinkLauncher"/> or the OS default browser. Default <see langword="false"/>.
     /// </summary>
-    public bool AutoOpenHyperlinks
-    {
-        get => _autoOpenHyperlinks;
-        set => _autoOpenHyperlinks = value;
-    }
+    public bool AutoOpenHyperlinks { get; set; }
 
     /// <summary>Optional custom URI launcher delegate invoked when <see cref="AutoOpenHyperlinks"/> triggers.</summary>
     public Action<Uri>? HyperlinkLauncher { get; set; }
@@ -280,24 +224,20 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     /// colors with the active light/dark <see cref="Theme"/> (<see cref="CodeBlockThemeName.GitHubLight"/> / <see cref="CodeBlockThemeName.GitHubDark"/>).
     /// Default <see langword="false"/> (uses explicit <see cref="CodeBlockColorTheme"/>).
     /// </summary>
-    public bool AutoCodeBlockTheme
-    {
-        get => _autoCodeBlockTheme;
-        set
+    public bool AutoCodeBlockTheme { get; set
         {
-            if (_autoCodeBlockTheme == value) return;
-            _autoCodeBlockTheme = value;
+            if (field == value) return;
+            field = value;
             RefreshVisualTree(MarkdownSourceSpan.Empty, isStreamingAppend: false, forceVisualSync: true);
-        }
-    }
+        } }
 
     internal bool IsTaskCheckboxInteractive
-        => _isTaskListInteractive || TaskItemToggled is not null || OnTaskItemToggled is not null;
+        => IsTaskListInteractive || TaskItemToggled is not null || OnTaskItemToggled is not null;
 
     internal CodeBlockThemeName EffectiveCodeBlockColorTheme
-        => _autoCodeBlockTheme && string.IsNullOrEmpty(_codeBlockCustomColorTheme)
+        => AutoCodeBlockTheme && string.IsNullOrEmpty(CodeBlockCustomColorTheme)
             ? (_theme.IsDark ? CodeBlockThemeName.GitHubDark : CodeBlockThemeName.GitHubLight)
-            : _codeBlockColorTheme;
+            : CodeBlockColorTheme;
 
     /// <summary>Active visual theme palette (automatically synchronized by <see cref="ApplyTheme"/> and <see cref="ThemeAmbient"/>).</summary>
     public MarkdownTheme Theme
@@ -309,7 +249,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
             _hasExplicitTheme = true;
             if (_theme == value) return;
             _theme = value;
-            RefreshVisualTree(new MarkdownSourceSpan(0, _parser.Document.Source.Length), isStreamingAppend: false, forceVisualSync: true);
+            RefreshVisualTree(new MarkdownSourceSpan(0, Parser.Document.Source.Length), isStreamingAppend: false, forceVisualSync: true);
         }
     }
 
@@ -336,12 +276,12 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
                 _markdown = null;
                 _markdownBuilder.Changed += OnBuilderChanged;
                 var current = _markdownBuilder.ToString();
-                _parser.Reset(current);
+                Parser.Reset(current);
                 RefreshVisualTree(new MarkdownSourceSpan(0, current.Length), isStreamingAppend: false, forceVisualSync: false);
             }
             else
             {
-                _parser.Reset(string.Empty);
+                Parser.Reset(string.Empty);
                 RefreshVisualTree(MarkdownSourceSpan.Empty, isStreamingAppend: false, forceVisualSync: false);
             }
         }
@@ -376,105 +316,77 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
                 var appendStart = prev.Length;
                 var appendLen = next.Length - appendStart;
                 _markdown = next;
-                _parser.AppendChunkCore(next.AsSpan(appendStart, appendLen), knownFullSource: next);
+                Parser.AppendChunkCore(next.AsSpan(appendStart, appendLen), knownFullSource: next);
                 RefreshVisualTree(new MarkdownSourceSpan(appendStart, appendLen), isStreamingAppend: true, forceVisualSync: false);
                 return;
             }
 
             _markdown = value;
-            _parser.Reset(value);
+            Parser.Reset(value);
             RefreshVisualTree(new MarkdownSourceSpan(0, next.Length), isStreamingAppend: false, forceVisualSync: false);
         }
     }
 
     /// <summary>Base directory or base URL used to resolve relative image destinations (<c>![alt](img.png)</c>).</summary>
-    public string? ImageBasePath
-    {
-        get => _imageBasePath;
-        set
+    public string? ImageBasePath { get; set
         {
-            if (string.Equals(_imageBasePath, value, StringComparison.Ordinal)) return;
-            _imageBasePath = value;
-            if (_parser.Document.Source.Length > 0)
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
+            if (Parser.Document.Source.Length > 0)
             {
-                RefreshVisualTree(new MarkdownSourceSpan(0, _parser.Document.Source.Length), isStreamingAppend: false, forceVisualSync: true);
+                RefreshVisualTree(new MarkdownSourceSpan(0, Parser.Document.Source.Length), isStreamingAppend: false, forceVisualSync: true);
             }
-        }
-    }
+        } }
 
     /// <summary>Custom asynchronous image loader (defaults to <see cref="MarkdownAsyncImageLoader.Default"/>).</summary>
-    public IAsyncImageLoader? ImageLoader
-    {
-        get => _imageLoader;
-        set => _imageLoader = value;
-    }
+    public IAsyncImageLoader? ImageLoader { get; set; }
 
     /// <summary>
     /// Pipeline configuration callback aligned with <c>MarkdownRenderer.ConfigurePipeline</c>.
     /// Assigning this rebuilds the active <see cref="MarkdownPipeline"/> and re-parses current content.
     /// </summary>
-    public Action<MarkdownPipelineBuilder>? ConfigurePipeline
-    {
-        get => _configurePipeline;
-        set
+    public Action<MarkdownPipelineBuilder>? ConfigurePipeline { get; set
         {
-            _configurePipeline = value;
+            field = value;
             var builder = new MarkdownPipelineBuilder();
             value?.Invoke(builder);
-            _parser.Pipeline = builder.Build();
-            RefreshVisualTree(new MarkdownSourceSpan(0, _parser.Document.Source.Length), isStreamingAppend: false, forceVisualSync: true);
-        }
-    }
+            Parser.Pipeline = builder.Build();
+            RefreshVisualTree(new MarkdownSourceSpan(0, Parser.Document.Source.Length), isStreamingAppend: false, forceVisualSync: true);
+        } }
 
     /// <summary>Syntax highlighting theme preset applied to all <see cref="CodeBlock"/> children (default <see cref="CodeBlockThemeName.DarkPlus"/>).</summary>
-    public CodeBlockThemeName CodeBlockColorTheme
-    {
-        get => _codeBlockColorTheme;
-        set
+    public CodeBlockThemeName CodeBlockColorTheme { get; set
         {
-            if (_codeBlockColorTheme == value) return;
-            _codeBlockColorTheme = value;
+            if (field == value) return;
+            field = value;
             RefreshVisualTree(MarkdownSourceSpan.Empty, isStreamingAppend: false, forceVisualSync: true);
-        }
-    }
+        } } = CodeBlockThemeName.DarkPlus;
 
     /// <summary>Custom theme name registered via <see cref="SyntaxHighlighting.RegisterCustomTheme"/>.</summary>
-    public string? CodeBlockCustomColorTheme
-    {
-        get => _codeBlockCustomColorTheme;
-        set
+    public string? CodeBlockCustomColorTheme { get; set
         {
-            if (string.Equals(_codeBlockCustomColorTheme, value, StringComparison.Ordinal)) return;
-            _codeBlockCustomColorTheme = value;
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
             RefreshVisualTree(MarkdownSourceSpan.Empty, isStreamingAppend: false, forceVisualSync: true);
-        }
-    }
+        } }
 
     /// <summary>Controls whether code blocks display line numbers.</summary>
-    public bool ShowCodeBlockLineNumbers
-    {
-        get => _showCodeBlockLineNumbers;
-        set
+    public bool ShowCodeBlockLineNumbers { get; set
         {
-            if (_showCodeBlockLineNumbers == value) return;
-            _showCodeBlockLineNumbers = value;
+            if (field == value) return;
+            field = value;
             RefreshVisualTree(MarkdownSourceSpan.Empty, isStreamingAppend: false, forceVisualSync: true);
-        }
-    }
+        } }
 
     /// <summary>Named highlight styles inherited by all <see cref="MarkdownTextBlock"/> descendants.</summary>
-    public TextHighlightStyles? HighlightStyles
-    {
-        get => _highlightStyles;
-        set
+    public TextHighlightStyles? HighlightStyles { get; set
         {
-            if (ReferenceEquals(_highlightStyles, value)) return;
-            if (_highlightStyles is not null) _highlightStyles.Changed -= OnHighlightStylesChanged;
-            _highlightStyles = value;
-            if (_highlightStyles is not null) _highlightStyles.Changed += OnHighlightStylesChanged;
+            if (ReferenceEquals(field, value)) return;
+            if (field is not null) field.Changed -= OnHighlightStylesChanged;
+            field = value;
+            if (field is not null) field.Changed += OnHighlightStylesChanged;
             PropagateHighlightStyles(syncArena: true);
-        }
-    }
+        } }
 
     /// <summary>Streaming reveal animation mode (default <see cref="StreamingRevealMode.None"/>).</summary>
     public StreamingRevealMode StreamingRevealMode
@@ -544,17 +456,17 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         }
     }
 
-    internal NodeArena? MountedArena => _mountedArena;
-    internal RenderFramePipeline? RenderPipeline => _renderPipeline;
-    internal RenderFramePipeline? EffectivePipeline => _renderPipeline ?? NodeImageBinding.TryGetPipeline(_mountedArena);
-    internal IClipboard? EffectiveClipboard => Clipboard ?? InputServicesAmbient.TryGetClipboard(_mountedArena);
+    internal NodeArena? MountedArena { get; private set; }
+    internal RenderFramePipeline? RenderPipeline { get; private set; }
+    internal RenderFramePipeline? EffectivePipeline => RenderPipeline ?? NodeImageBinding.TryGetPipeline(MountedArena);
+    internal IClipboard? EffectiveClipboard => Clipboard ?? InputServicesAmbient.TryGetClipboard(MountedArena);
 
     /// <summary>Attaches an explicit <see cref="RenderFramePipeline"/> override (optional when mounted in standard WowUI hosts).</summary>
     public void AttachRenderPipeline(RenderFramePipeline? pipeline)
     {
-        if (ReferenceEquals(_renderPipeline, pipeline)) return;
-        _renderPipeline = pipeline;
-        if (_mountedArena is not null)
+        if (ReferenceEquals(RenderPipeline, pipeline)) return;
+        RenderPipeline = pipeline;
+        if (MountedArena is not null)
         {
             SyncMountedArena(forceVisualSync: true);
         }
@@ -570,10 +482,10 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
             return;
         }
 
-        var isStreamingAppend = _parser.Document.Source.Length > 0;
-        var start = _parser.Document.Source.Length;
-        _parser.AppendChunk(chunk);
-        _markdown = _parser.Document.Source;
+        var isStreamingAppend = Parser.Document.Source.Length > 0;
+        var start = Parser.Document.Source.Length;
+        Parser.AppendChunk(chunk);
+        _markdown = Parser.Document.Source;
         RefreshVisualTree(new MarkdownSourceSpan(start, chunk.Length), isStreamingAppend, forceVisualSync: false);
     }
 
@@ -587,10 +499,10 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
             return;
         }
 
-        var isStreamingAppend = _parser.Document.Source.Length > 0;
-        var start = _parser.Document.Source.Length;
-        _parser.AppendChunk(chunk);
-        _markdown = _parser.Document.Source;
+        var isStreamingAppend = Parser.Document.Source.Length > 0;
+        var start = Parser.Document.Source.Length;
+        Parser.AppendChunk(chunk);
+        _markdown = Parser.Document.Source;
         RefreshVisualTree(new MarkdownSourceSpan(start, chunk.Length), isStreamingAppend, forceVisualSync: false);
     }
 
@@ -615,7 +527,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         {
             AppendMarkdown(chunk);
         }
-        _parser.Complete();
+        Parser.Complete();
     }
 
     /// <summary>Asynchronously streams UTF-8 Markdown bytes from <paramref name="utf8Stream"/> into this renderer.</summary>
@@ -630,7 +542,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
             if (count == 0) break;
             AppendMarkdown(buffer.AsSpan(0, count));
         }
-        _parser.Complete();
+        Parser.Complete();
     }
 
     /// <summary>
@@ -673,7 +585,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         if (string.IsNullOrEmpty(query))
         {
             ClearTextSearch(highlightName);
-            matches = ImmutableArray<TextSearchMatch>.Empty;
+            matches = [];
             return true;
         }
 
@@ -681,7 +593,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         if (!isValid)
         {
             ClearTextSearch(highlightName);
-            matches = ImmutableArray<TextSearchMatch>.Empty;
+            matches = [];
             return false;
         }
 
@@ -912,7 +824,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
             return;
         }
         _theme = resolved;
-        if (_mountedArena is not null)
+        if (MountedArena is not null)
         {
             SyncMountedArena(forceVisualSync: true);
         }
@@ -922,7 +834,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        _mountedArena = arena;
+        MountedArena = arena;
         _mountedScheduler = ReactiveScheduler.Current;
         _mountedUiThreadId = Environment.CurrentManagedThreadId;
 
@@ -932,7 +844,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         }
 
         var root = ctx.CreateElement(ElementTag.Div, "MarkdownRenderer");
-        _documentNode.Control.AttachNode(arena, root);
+        DocumentNode.Control.AttachNode(arena, root);
 
         arena.AddEventListener(root, EventKind.KeyDown, OnRootKeyDown);
         arena.AddEventListener(root, EventKind.PointerDown, OnRootPointerDown);
@@ -963,14 +875,14 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     /// <inheritdoc />
     protected override void OnUnmounting()
     {
-        if (_mountedArena is not null)
+        if (MountedArena is not null)
         {
-            DetachWindowRootHooks(_mountedArena);
+            DetachWindowRootHooks(MountedArena);
         }
         ClearHoveredLink();
         _isDraggingSelection = false;
         _isInteractionActive = false;
-        _mountedArena = null;
+        MountedArena = null;
         _mountedScheduler = null;
         _mountedUiThreadId = 0;
         base.OnUnmounting();
@@ -986,16 +898,16 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
                 _markdownBuilder.Changed -= OnBuilderChanged;
                 _markdownBuilder = null;
             }
-            if (_highlightStyles is not null)
+            if (HighlightStyles is not null)
             {
-                _highlightStyles.Changed -= OnHighlightStylesChanged;
+                HighlightStyles.Changed -= OnHighlightStylesChanged;
             }
-            _documentNode.Cleanup(this);
+            DocumentNode.Cleanup(this);
             UnwireAllRemainingControls();
             _visibleTextBlocks.Clear();
             _allTextBlocks.Clear();
             _revealController.Clear();
-            _mountedArena = null;
+            MountedArena = null;
             _mountedScheduler = null;
         }
         base.Dispose(disposing);
@@ -1056,7 +968,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         TaskItemToggled?.Invoke(this, args);
         OnTaskItemToggled?.Invoke(args);
 
-        if (!args.Handled && _autoUpdateMarkdownOnTaskToggle)
+        if (!args.Handled && AutoUpdateMarkdownOnTaskToggle)
         {
             if (_markdownBuilder is not null)
             {
@@ -1094,10 +1006,10 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
                 }
             }
 
-            if (shouldSyncNow && _mountedArena is not null)
+            if (shouldSyncNow && MountedArena is not null)
             {
                 var activePipeline = EffectivePipeline;
-                SyncMountedImagesRecursive(_documentNode, _mountedArena, activePipeline, _theme);
+                SyncMountedImagesRecursive(DocumentNode, MountedArena, activePipeline, _theme);
                 activePipeline?.RequestFrame();
             }
         }
@@ -1183,25 +1095,25 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     private void OnBuilderChanged(in ObservableStringBuilderChangedEventArgs e)
     {
         var isStreamingAppend = e.ChangeKind == ObservableStringChangeKind.Append && e.StartIndex > 0;
-        _parser.ApplyChange(in e);
-        var clampedStart = Math.Clamp(e.StartIndex, 0, _parser.Document.Source.Length);
-        var clampedLen = Math.Clamp(e.Length, 0, Math.Max(0, _parser.Document.Source.Length - clampedStart));
+        Parser.ApplyChange(in e);
+        var clampedStart = Math.Clamp(e.StartIndex, 0, Parser.Document.Source.Length);
+        var clampedLen = Math.Clamp(e.Length, 0, Math.Max(0, Parser.Document.Source.Length - clampedStart));
         RefreshVisualTree(new MarkdownSourceSpan(clampedStart, clampedLen), isStreamingAppend, forceVisualSync: false);
     }
 
     private void RefreshVisualTree(MarkdownSourceSpan changedSpan, bool isStreamingAppend, bool forceVisualSync)
     {
-        var ctx = new MarkdownNodeUpdateContext(this, _parser.Document, _theme, changedSpan)
+        var ctx = new MarkdownNodeUpdateContext(this, Parser.Document, _theme, changedSpan)
         {
             ForceVisualSync = forceVisualSync
         };
 
-        _ = _documentNode.Update(_parser.Document, ctx);
+        _ = DocumentNode.Update(Parser.Document, ctx);
         _textBlockCacheDirty = true;
         EnsureTextBlockCaches();
 
         WireTextBlockEvents();
-        if (_highlightStyles is not null)
+        if (HighlightStyles is not null)
         {
             PropagateHighlightStyles(syncArena: false);
         }
@@ -1223,7 +1135,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
 
     private void SyncMountedArena(bool forceVisualSync)
     {
-        if (_mountedArena is null) return;
+        if (MountedArena is null) return;
         lock (_imageSyncGate)
         {
             _isSyncingArena = true;
@@ -1231,11 +1143,11 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
 
         try
         {
-            var ctx = new MarkdownNodeUpdateContext(this, _parser.Document, _theme, MarkdownSourceSpan.Empty)
+            var ctx = new MarkdownNodeUpdateContext(this, Parser.Document, _theme, MarkdownSourceSpan.Empty)
             {
                 ForceVisualSync = forceVisualSync
             };
-            _documentNode.SyncArena(ctx);
+            DocumentNode.SyncArena(ctx);
             _textBlockCacheDirty = true;
             SyncMountedTextBlocks();
         }
@@ -1248,10 +1160,10 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
                 flushImages = _pendingDeferredImageSync;
                 _pendingDeferredImageSync = false;
             }
-            if (flushImages && _mountedArena is not null)
+            if (flushImages && MountedArena is not null)
             {
                 var pipeline = EffectivePipeline;
-                SyncMountedImagesRecursive(_documentNode, _mountedArena, pipeline, _theme);
+                SyncMountedImagesRecursive(DocumentNode, MountedArena, pipeline, _theme);
                 pipeline?.RequestFrame();
             }
         }
@@ -1266,8 +1178,8 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         _textBlockCacheDirty = false;
         _visibleTextBlocks.Clear();
         _allTextBlocks.Clear();
-        _documentNode.CollectTextBlocks(_visibleTextBlocks, includeHidden: false);
-        _documentNode.CollectTextBlocks(_allTextBlocks, includeHidden: true);
+        DocumentNode.CollectTextBlocks(_visibleTextBlocks, includeHidden: false);
+        DocumentNode.CollectTextBlocks(_allTextBlocks, includeHidden: true);
     }
 
     private void WireTextBlockEvents()
@@ -1316,7 +1228,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         EnsureTextBlockCaches();
         for (var i = 0; i < _allTextBlocks.Count; i++)
         {
-            _allTextBlocks[i].HighlightStyles = _highlightStyles;
+            _allTextBlocks[i].HighlightStyles = HighlightStyles;
         }
         if (syncArena)
         {
@@ -1335,7 +1247,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     {
         if (_activeSearchMatcher is null)
         {
-            return ImmutableArray<TextSearchMatch>.Empty;
+            return [];
         }
 
         EnsureTextBlockCaches();
@@ -1381,7 +1293,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
 
     private void SyncMountedTextBlocks()
     {
-        if (_mountedArena is null) return;
+        if (MountedArena is null) return;
         EnsureTextBlockCaches();
         var pipeline = EffectivePipeline;
         for (var i = 0; i < _allTextBlocks.Count; i++)
@@ -1391,11 +1303,11 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
             {
                 continue;
             }
-            if (!tb.EffectiveTextNodeId.IsNone && _mountedArena.IsAlive(tb.EffectiveTextNodeId))
+            if (!tb.EffectiveTextNodeId.IsNone && MountedArena.IsAlive(tb.EffectiveTextNodeId))
             {
                 var hasProseChild = tb.EffectiveTextNodeId != tb.NodeId;
                 tb.SyncToArena(
-                    _mountedArena,
+                    MountedArena,
                     pipeline,
                     _theme,
                     hasProseChild ? tb.EffectiveTextNodeId : NodeId.None,
@@ -1420,9 +1332,9 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         EnsureTextBlockCaches();
         if (_visibleTextBlocks.Count == 0)
         {
-            _renderedTextProjection = new RenderedTextProjection(
-                _parser.Document.SourceVersion,
-                ImmutableArray<MarkdownTextBuffer>.Empty,
+            RenderedTextProjection = new RenderedTextProjection(
+                Parser.Document.SourceVersion,
+                [],
                 string.Empty);
             return;
         }
@@ -1439,19 +1351,19 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
             buffers.Add(new MarkdownTextBuffer(tb.Text, tb.SourceSpan, index++));
         }
 
-        _renderedTextProjection = new RenderedTextProjection(
-            _parser.Document.SourceVersion,
+        RenderedTextProjection = new RenderedTextProjection(
+            Parser.Document.SourceVersion,
             buffers.ToImmutable(),
             full.ToString());
     }
 
     // Self-driving streaming reveal loop (zero overhead when idle)
     private TimeProvider ResolveActiveClock()
-        => _timeProvider ?? EffectivePipeline?.AnimationClock ?? TimeProvider.System;
+        => TimeProvider ?? EffectivePipeline?.AnimationClock ?? TimeProvider.System;
 
     private void ScheduleStreamingRevealIfNeeded()
     {
-        if (!_revealController.HasActiveAnimations || _revealFrameQueued || _mountedArena is null)
+        if (!_revealController.HasActiveAnimations || _revealFrameQueued || MountedArena is null)
         {
             return;
         }
@@ -1471,7 +1383,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     private void OnAutoRevealFrameTick()
     {
         _revealFrameQueued = false;
-        if (_mountedArena is null || !_revealController.HasActiveAnimations)
+        if (MountedArena is null || !_revealController.HasActiveAnimations)
         {
             return;
         }
@@ -1488,7 +1400,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
             _ = AdvanceStreamingReveal(step);
         }
 
-        if (_revealController.HasActiveAnimations && _mountedArena is not null)
+        if (_revealController.HasActiveAnimations && MountedArena is not null)
         {
             var scheduler = _mountedScheduler ?? ReactiveScheduler.Current;
             if (scheduler is not null)
@@ -1514,14 +1426,14 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
             e.Handled = true;
         }
 
-        if (!e.Handled && (OpeningHyperlink is not null || OnOpeningHyperlink is not null || _autoOpenHyperlinks))
+        if (!e.Handled && (OpeningHyperlink is not null || OnOpeningHyperlink is not null || AutoOpenHyperlinks))
         {
             var openArgs = new OpeningHyperlinkEventArgs(e.HRef, e.RawHref, e.Text, e.Title);
             OpeningHyperlink?.Invoke(this, openArgs);
             OnOpeningHyperlink?.Invoke(openArgs);
             e.Handled = openArgs.Handled;
 
-            if (!openArgs.Handled && _autoOpenHyperlinks && TryResolveSafeExternalUri(e.HRef, e.RawHref, out var safeUri))
+            if (!openArgs.Handled && AutoOpenHyperlinks && TryResolveSafeExternalUri(e.HRef, e.RawHref, out var safeUri))
             {
                 if (HyperlinkLauncher is not null)
                 {
@@ -1614,7 +1526,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     // Interactive pointer selection, link hover & scoped keyboard shortcuts
     private void OnWindowRootPointerDownCapture(RoutedEvent e)
     {
-        var arena = _mountedArena;
+        var arena = MountedArena;
         if (arena is null || RootNode.IsNone || !arena.IsAlive(RootNode))
         {
             return;
@@ -1630,13 +1542,13 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
 
     private void OnWindowRootKeyDownBubble(RoutedEvent e)
     {
-        if (!_isInteractionActive || e.IsDefaultPrevented || _mountedArena is null)
+        if (!_isInteractionActive || e.IsDefaultPrevented || MountedArena is null)
         {
             return;
         }
 
         // Never hijack Ctrl+A / Ctrl+C when the key event originated inside a text input control
-        if (!e.Target.IsNone && _mountedArena.IsAlive(e.Target) && _mountedArena.GetTag(e.Target) == ElementTag.Input)
+        if (!e.Target.IsNone && MountedArena.IsAlive(e.Target) && MountedArena.GetTag(e.Target) == ElementTag.Input)
         {
             return;
         }
@@ -1648,7 +1560,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
 
     private void HandleShortcutKeyDown(RoutedEvent e)
     {
-        if (!_enableTextSelection) return;
+        if (!EnableTextSelection) return;
         var hasAccel = (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         if (!hasAccel) return;
 
@@ -1669,7 +1581,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
 
     private void EnsureWindowRootHooks(NodeArena arena)
     {
-        var selfRoot = _documentNode.Control.NodeId;
+        var selfRoot = DocumentNode.Control.NodeId;
         if (selfRoot.IsNone || !arena.IsAlive(selfRoot))
         {
             return;
@@ -1699,18 +1611,18 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
 
     private void OnRootPointerDown(RoutedEvent e)
     {
-        if (_mountedArena is not null)
+        if (MountedArena is not null)
         {
-            EnsureWindowRootHooks(_mountedArena);
+            EnsureWindowRootHooks(MountedArena);
         }
         _isInteractionActive = true;
         _suppressNextClickAfterDrag = false;
-        if (!_enableTextSelection || e.PointerButton != 0 || _mountedArena is null)
+        if (!EnableTextSelection || e.PointerButton != 0 || MountedArena is null)
         {
             return;
         }
 
-        if (IsInsideInteractiveButton(_mountedArena, e.Target, RootNode))
+        if (IsInsideInteractiveButton(MountedArena, e.Target, RootNode))
         {
             return;
         }
@@ -1747,14 +1659,14 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
 
     private void OnRootPointerMove(RoutedEvent e)
     {
-        var arena = _mountedArena;
+        var arena = MountedArena;
         if (arena is null) return;
 
-        if (_isDraggingSelection && _enableTextSelection && _selectionAnchorBlockIndex >= 0)
+        if (_isDraggingSelection && EnableTextSelection && _selectionAnchorBlockIndex >= 0)
         {
             var dx = e.PointerX - _dragStartX;
             var dy = e.PointerY - _dragStartY;
-            if (!_didDragSelect && (dx * dx + dy * dy) < 9f)
+            if (!_didDragSelect && ((dx * dx) + (dy * dy)) < 9f)
             {
                 return;
             }
@@ -1793,11 +1705,11 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
 
     private void OnRootDoubleClick(RoutedEvent e)
     {
-        if (!_enableTextSelection || e.PointerButton != 0 || _mountedArena is null)
+        if (!EnableTextSelection || e.PointerButton != 0 || MountedArena is null)
         {
             return;
         }
-        if (IsInsideInteractiveButton(_mountedArena, e.Target, RootNode))
+        if (IsInsideInteractiveButton(MountedArena, e.Target, RootNode))
         {
             return;
         }
@@ -1867,7 +1779,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
         if (_hoveredLinkBlock is not null)
         {
             var pipeline = EffectivePipeline;
-            if (_hoveredLinkBlock.UpdateHoveredLink(null, _mountedArena, pipeline, _theme))
+            if (_hoveredLinkBlock.UpdateHoveredLink(null, MountedArena, pipeline, _theme))
             {
                 pipeline?.RequestFrame();
             }
@@ -1879,7 +1791,7 @@ public sealed class MarkdownRenderer : WowComponent, INotifyPropertyChanged, ITh
     {
         blockIndex = -1;
         charOffset = 0;
-        var arena = _mountedArena;
+        var arena = MountedArena;
         var pipeline = EffectivePipeline;
         if (arena is null || pipeline is null)
         {

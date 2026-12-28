@@ -57,7 +57,7 @@ internal static class PreviewExtendedLayoutEvaluator
             for (var d = 0; d < rule.Declarations.Count; d++)
             {
                 var decl = rule.Declarations[d];
-                if (decl.IsImportant) (importantDecls ??= new List<WowCssDeclaration>()).Add(decl);
+                if (decl.IsImportant) (importantDecls ??= []).Add(decl);
                 else normalDecls.Add(decl);
             }
 
@@ -708,8 +708,8 @@ internal static class PreviewExtendedLayoutEvaluator
                         var fNorm = v.Trim().ToLowerInvariant();
                         if (fNorm == "row") ops.Add(static b => b.Value.GridAutoFlow = GridAutoFlow.Row);
                         else if (fNorm == "column") ops.Add(static b => b.Value.GridAutoFlow = GridAutoFlow.Column);
-                        else if (fNorm == "row dense" || fNorm == "dense row" || fNorm == "dense") ops.Add(static b => b.Value.GridAutoFlow = GridAutoFlow.RowDense);
-                        else if (fNorm == "column dense" || fNorm == "dense column") ops.Add(static b => b.Value.GridAutoFlow = GridAutoFlow.ColumnDense);
+                        else if (fNorm is "row dense" or "dense row" or "dense") ops.Add(static b => b.Value.GridAutoFlow = GridAutoFlow.RowDense);
+                        else if (fNorm is "column dense" or "dense column") ops.Add(static b => b.Value.GridAutoFlow = GridAutoFlow.ColumnDense);
                     }
                     break;
 
@@ -825,7 +825,7 @@ internal static class PreviewExtendedLayoutEvaluator
     {
         edges = AutoMarginEdges.None;
         var parts = CssPropertyCatalog.SplitTopLevelWhitespace(raw.Trim());
-        if (parts.Count == 0 || parts.Count > 4) return false;
+        if (parts.Count is 0 or > 4) return false;
 
         bool IsAuto(string s) => string.Equals(s.Trim(), "auto", StringComparison.OrdinalIgnoreCase);
 

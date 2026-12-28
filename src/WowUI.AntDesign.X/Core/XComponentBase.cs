@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Reactive;
@@ -135,7 +134,6 @@ public abstract class XComponentBase : AntComponentBase
 /// </summary>
 public abstract class XDeclarativeComponentBase : DeclarativeComponent, IAntdThemedComponent
 {
-    private NodeArena? _arena;
     private ResolvedTheme _lastTheme;
     private bool _hasTheme;
     private ReactiveEffect? _themeEffect;
@@ -209,24 +207,24 @@ public abstract class XDeclarativeComponentBase : DeclarativeComponent, IAntdThe
     }
 
     /// <summary>Active <see cref="NodeArena"/> while mounted, or <see langword="null"/> when unmounted.</summary>
-    protected NodeArena? MountedArena => _arena;
+    protected NodeArena? MountedArena { get; private set; }
 
     /// <summary>True while this component is mounted and its root node is alive.</summary>
-    protected bool IsMountedAlive => _arena is not null && !RootNode.IsNone && _arena.IsAlive(RootNode);
+    protected bool IsMountedAlive => MountedArena is not null && !RootNode.IsNone && MountedArena.IsAlive(RootNode);
 
     /// <summary>Resolves the nearest enclosing <see cref="XConfigContext"/> for this component's subtree.</summary>
     protected XConfigContext? ResolveAmbientXContext()
-        => _arena is not null ? XConfigContext.TryGetForNode(_arena, RootNode) : null;
+        => MountedArena is not null ? XConfigContext.TryGetForNode(MountedArena, RootNode) : null;
 
     /// <summary>Ambient <see cref="XLocale"/> from the nearest enclosing <see cref="XProvider"/> (or <see cref="XLocale.EnUS"/>).</summary>
-    protected XLocale AmbientLocale => XConfigContext.GetLocale(_arena, RootNode);
+    protected XLocale AmbientLocale => XConfigContext.GetLocale(MountedArena, RootNode);
 
     /// <summary>Current resolved <see cref="XThemeToken"/> for this component.</summary>
     protected XThemeToken CurrentXToken
     {
         get
         {
-            if (_arena is not null && XConfigContext.TryGetForNode(_arena, RootNode) is { } xCtx)
+            if (MountedArena is not null && XConfigContext.TryGetForNode(MountedArena, RootNode) is { } xCtx)
             {
                 return xCtx.ResolveXToken();
             }
@@ -261,7 +259,7 @@ public abstract class XDeclarativeComponentBase : DeclarativeComponent, IAntdThe
     {
         ArgumentNullException.ThrowIfNull(arena);
         ArgumentNullException.ThrowIfNull(cache);
-        _arena = arena;
+        MountedArena = arena;
         _lastTheme = theme;
         _hasTheme = true;
         if (RootNode.IsNone || !arena.IsAlive(RootNode))
@@ -291,7 +289,7 @@ public abstract class XDeclarativeComponentBase : DeclarativeComponent, IAntdThe
     }
 
     /// <summary>Captures the active arena during declarative tree mounting via a root element ref hook.</summary>
-    protected void AttachMountedArena(NodeArena arena) => _arena = arena;
+    protected void AttachMountedArena(NodeArena arena) => MountedArena = arena;
 
     /// <summary>
     /// Applies accessible semantics to <paramref name="node"/> while honoring explicit <see cref="AriaRole"/>,
@@ -375,12 +373,12 @@ public abstract class XDeclarativeComponentBase : DeclarativeComponent, IAntdThe
     protected override void OnMounted()
     {
         base.OnMounted();
-        if (_arena is null || RootNode.IsNone || !_arena.IsAlive(RootNode))
+        if (MountedArena is null || RootNode.IsNone || !MountedArena.IsAlive(RootNode))
         {
             return;
         }
 
-        var arena = _arena;
+        var arena = MountedArena;
         var root = RootNode;
         var xCtx = XConfigContext.TryGetForNode(arena, root);
         var cfg = Config ?? xCtx?.Provider ?? AntConfigContext.TryGetForNode(arena, root)?.Provider;
@@ -448,7 +446,7 @@ public abstract class XDeclarativeComponentBase : DeclarativeComponent, IAntdThe
         _ariaHiddenSignal = null;
         _themeEffect?.Dispose();
         _themeEffect = null;
-        _arena = null;
+        MountedArena = null;
         base.OnUnmounting();
     }
 
@@ -465,7 +463,7 @@ public abstract class XDeclarativeComponentBase : DeclarativeComponent, IAntdThe
             _ariaHiddenSignal = null;
             _themeEffect?.Dispose();
             _themeEffect = null;
-            _arena = null;
+            MountedArena = null;
         }
         base.Dispose(disposing);
     }

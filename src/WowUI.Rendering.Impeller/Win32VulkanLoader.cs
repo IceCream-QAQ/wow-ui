@@ -917,7 +917,7 @@ public sealed unsafe class Win32VulkanLoader : IDisposable
         }
 
         var byteCountLong = (long)copyW * copyH * 4L;
-        if (byteCountLong <= 0 || byteCountLong > int.MaxValue)
+        if (byteCountLong is <= 0 or > int.MaxValue)
         {
             return FrameCaptureResult.Failure("Vulkan capture buffer size overflow.");
         }

@@ -131,7 +131,7 @@ internal sealed class CffFontDirectory
                 if (b0 is >= 247 and <= 250)
                 {
                     if (pc >= curLen) return false;
-                    var v = (b0 - 247) * 256 + span[pc++] + 108;
+                    var v = ((b0 - 247) * 256) + span[pc++] + 108;
                     if (sp < stack.Length) stack[sp++] = v;
                     continue;
                 }
@@ -858,7 +858,7 @@ internal sealed class CffFontDirectory
         }
 
         var dataCount = BinaryPrimitives.ReadUInt16BigEndian(ivs.Slice(6, 2));
-        if (dataCount == 0 || 8 + dataCount * 4 > ivs.Length)
+        if (dataCount == 0 || 8 + (dataCount * 4) > ivs.Length)
         {
             return [];
         }
@@ -866,7 +866,7 @@ internal sealed class CffFontDirectory
         var counts = new int[dataCount];
         for (var i = 0; i < dataCount; i++)
         {
-            var subOff = BinaryPrimitives.ReadUInt32BigEndian(ivs.Slice(8 + i * 4, 4));
+            var subOff = BinaryPrimitives.ReadUInt32BigEndian(ivs.Slice(8 + (i * 4), 4));
             if (subOff <= (uint)(ivs.Length - 6))
             {
                 counts[i] = BinaryPrimitives.ReadUInt16BigEndian(ivs.Slice((int)subOff + 4, 2));
@@ -1078,7 +1078,7 @@ internal sealed class CffFontDirectory
         if (b0 is >= 247 and <= 250)
         {
             if (pos >= dict.Length) return false;
-            value = (b0 - 247) * 256 + dict[pos++] + 108;
+            value = ((b0 - 247) * 256) + dict[pos++] + 108;
             return true;
         }
         if (b0 is >= 251 and <= 254)
@@ -1153,14 +1153,14 @@ internal sealed class CffFontDirectory
         if (format == 3 && fds.Length >= 5)
         {
             var nRanges = BinaryPrimitives.ReadUInt16BigEndian(fds.Slice(1, 2));
-            if (3 + nRanges * 3 + 2 > fds.Length) return 0;
+            if (3 + (nRanges * 3) + 2 > fds.Length) return 0;
 
             var lo = 0;
             var hi = nRanges - 1;
             while (lo <= hi)
             {
                 var mid = lo + ((hi - lo) >> 1);
-                var recOff = 3 + mid * 3;
+                var recOff = 3 + (mid * 3);
                 var first = BinaryPrimitives.ReadUInt16BigEndian(fds.Slice(recOff, 2));
                 var nextFirst = BinaryPrimitives.ReadUInt16BigEndian(fds.Slice(recOff + 3, 2));
                 if (glyphIndex < first) hi = mid - 1;
@@ -1173,14 +1173,14 @@ internal sealed class CffFontDirectory
         if (format == 4 && fds.Length >= 9)
         {
             var nRanges = BinaryPrimitives.ReadUInt32BigEndian(fds.Slice(1, 4));
-            if (nRanges == 0u || 5UL + (ulong)nRanges * 6UL + 4UL > (ulong)fds.Length) return 0;
+            if (nRanges == 0u || 5UL + ((ulong)nRanges * 6UL) + 4UL > (ulong)fds.Length) return 0;
 
             var lo = 0;
             var hi = (int)nRanges - 1;
             while (lo <= hi)
             {
                 var mid = lo + ((hi - lo) >> 1);
-                var recOff = 5 + mid * 6;
+                var recOff = 5 + (mid * 6);
                 var first = BinaryPrimitives.ReadUInt32BigEndian(fds.Slice(recOff, 4));
                 var nextFirst = BinaryPrimitives.ReadUInt32BigEndian(fds.Slice(recOff + 6, 4));
                 if (glyphIndex < first) hi = mid - 1;
@@ -1225,7 +1225,7 @@ internal sealed class CffFontDirectory
             return true;
         }
 
-        var lastOff = ReadOffsetValue(cff, offsetsStart + count * offSize, offSize);
+        var lastOff = ReadOffsetValue(cff, offsetsStart + (count * offSize), offSize);
         if (lastOff < 1 || dataBase + lastOff > cff.Length)
         {
             return false;
@@ -1248,7 +1248,7 @@ internal sealed class CffFontDirectory
             return true;
         }
 
-        entry = ReadOnlySpan<byte>.Empty;
+        entry = [];
         return false;
     }
 
@@ -1269,8 +1269,8 @@ internal sealed class CffFontDirectory
             return false;
         }
 
-        var off0 = ReadOffsetValue(cff, offsetsStart + entryIndex * offSize, offSize);
-        var off1 = ReadOffsetValue(cff, offsetsStart + (entryIndex + 1) * offSize, offSize);
+        var off0 = ReadOffsetValue(cff, offsetsStart + (entryIndex * offSize), offSize);
+        var off1 = ReadOffsetValue(cff, offsetsStart + ((entryIndex + 1) * offSize), offSize);
         if (off0 < 1 || off1 < off0 || dataBase + off1 > cff.Length)
         {
             return false;

@@ -35,15 +35,12 @@ public sealed class XBubbleList : XDeclarativeComponentBase
     private readonly Signal<IReadOnlyList<XChatMessage>> _itemsSignal;
     private readonly Signal<bool> _autoScrollSignal;
     private readonly NodeRef _anchorRef = new();
-    private IReadOnlySignal<IReadOnlyList<XChatMessage>>? _externalItemsSignal;
-    private XChatController? _controller;
-    private int _scrollAnchorVersion;
 
     /// <summary>Creates a new <see cref="XBubbleList"/>.</summary>
     public XBubbleList(ReactiveScheduler? scheduler = null)
     {
         var sched = scheduler ?? ReactiveScheduler.Current;
-        _itemsSignal = new Signal<IReadOnlyList<XChatMessage>>(Array.Empty<XChatMessage>(), sched);
+        _itemsSignal = new Signal<IReadOnlyList<XChatMessage>>([], sched);
         _autoScrollSignal = new Signal<bool>(true, sched);
     }
 
@@ -53,31 +50,23 @@ public sealed class XBubbleList : XDeclarativeComponentBase
     /// <summary>Static or imperative message list rendered by this bubble list.</summary>
     public IReadOnlyList<XChatMessage> Items
     {
-        get => _externalItemsSignal is not null ? _externalItemsSignal.Value : _itemsSignal.Value;
+        get => ItemsSignal is not null ? ItemsSignal.Value : _itemsSignal.Value;
         set
         {
-            _externalItemsSignal = null;
-            _itemsSignal.Value = value ?? Array.Empty<XChatMessage>();
+            ItemsSignal = null;
+            _itemsSignal.Value = value ?? [];
         }
     }
 
     /// <summary>Optional reactive signal source (e.g. <see cref="XChatController.Messages"/>) bound directly without copying.</summary>
-    public IReadOnlySignal<IReadOnlyList<XChatMessage>>? ItemsSignal
-    {
-        get => _externalItemsSignal;
-        set => _externalItemsSignal = value;
-    }
+    public IReadOnlySignal<IReadOnlyList<XChatMessage>>? ItemsSignal { get; set; }
 
     /// <summary>Optional <see cref="XChatController"/> shortcut binding <see cref="ItemsSignal"/> to <see cref="XChatController.Messages"/>.</summary>
-    public XChatController? Controller
-    {
-        get => _controller;
-        set
+    public XChatController? Controller { get; set
         {
-            _controller = value;
-            _externalItemsSignal = value?.Messages;
-        }
-    }
+            field = value;
+            ItemsSignal = value?.Messages;
+        } }
 
     /// <summary>When <see langword="true"/>, updates the trailing auto-scroll anchor whenever messages append or stream.</summary>
     public bool AutoScroll
@@ -99,7 +88,7 @@ public sealed class XBubbleList : XDeclarativeComponentBase
     public NodeId AutoScrollAnchorNode => _anchorRef.Current;
 
     /// <summary>Monotonic counter incremented each time the auto-scroll anchor reacts to message updates.</summary>
-    public int ScrollAnchorVersion => _scrollAnchorVersion;
+    public int ScrollAnchorVersion { get; private set; }
 
     /// <summary>Default Ant Design X role template mapping for <paramref name="role"/>.</summary>
     public static XBubbleRoleTemplate DefaultRoleTemplate(XMessageRole role) => role switch
@@ -152,9 +141,9 @@ public sealed class XBubbleList : XDeclarativeComponentBase
                         _ = last.Id;
                         _ = last.Content;
                         _ = last.Status;
-                        _scrollAnchorVersion++;
+                        ScrollAnchorVersion++;
                     }
-                    return _scrollAnchorVersion.ToString(CultureInfo.InvariantCulture);
+                    return ScrollAnchorVersion.ToString(CultureInfo.InvariantCulture);
                 });
         });
 
@@ -214,7 +203,7 @@ public sealed class XBubbleList : XDeclarativeComponentBase
     }
 
     private IReadOnlyList<XChatMessage> ResolveCurrentMessages()
-        => _externalItemsSignal is not null ? _externalItemsSignal.Value : _itemsSignal.Value;
+        => ItemsSignal is not null ? ItemsSignal.Value : _itemsSignal.Value;
 
     private UiNode? RenderMessageRow(IReadOnlySignal<XChatMessage> messageSignal)
     {
@@ -228,7 +217,7 @@ public sealed class XBubbleList : XDeclarativeComponentBase
             item.If(
                 () => messageSignal.Value.Thoughts is { Count: > 0 },
                 () => Ui.Component(() => new XThoughtChain())
-                    .Bind(tc => tc.Items = messageSignal.Value.Thoughts ?? Array.Empty<XThoughtChainItem>()));
+                    .Bind(tc => tc.Items = messageSignal.Value.Thoughts ?? []));
 
             item.Component(() => new XBubble())
                 .Bind(bubble =>
@@ -263,7 +252,7 @@ public sealed class XBubbleList : XDeclarativeComponentBase
                 () => Ui.Component(() => new XSources())
                     .Bind(src =>
                     {
-                        src.Items = messageSignal.Value.Sources ?? Array.Empty<XSourceItem>();
+                        src.Items = messageSignal.Value.Sources ?? [];
                         src.Inline = true;
                         src.OnClick = OnSourceClick;
                     }));

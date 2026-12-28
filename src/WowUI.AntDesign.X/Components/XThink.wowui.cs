@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -12,10 +11,9 @@ namespace WowUI.AntDesign.X;
 public partial class XThink
 {
     private readonly ScopedState<bool> _uncontrolledExpanded = new(true);
-    private NodeId _toggleBtnNode = NodeId.None;
 
     /// <summary>Header toggle pill button node.</summary>
-    public NodeId ToggleButtonNode => _toggleBtnNode;
+    public NodeId ToggleButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>True when the reasoning detail body is currently expanded.</summary>
     public bool IsExpanded => Expanded ?? _uncontrolledExpanded.Value;
@@ -80,7 +78,7 @@ public partial class XThink
 
     protected override void OnUnmounting()
     {
-        _toggleBtnNode = NodeId.None;
+        ToggleButtonNode = NodeId.None;
         base.OnUnmounting();
     }
 }

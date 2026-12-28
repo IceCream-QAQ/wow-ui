@@ -130,7 +130,7 @@ public sealed record MarkdownLink(string Text, string Destination, string? Title
 {
     /// <summary>Parsed inline children of the link label (defaults to a single <see cref="MarkdownText"/> when unspecified).</summary>
     public IReadOnlyList<MarkdownInline> Children { get; init; } = string.IsNullOrEmpty(Text)
-        ? ImmutableArray<MarkdownInline>.Empty
+        ? []
         : ImmutableArray.Create<MarkdownInline>(new MarkdownText(Text));
 }
 
@@ -226,7 +226,7 @@ public sealed record MarkdownTable(
     {
         if (legacyAlignment is null || legacyAlignment.Length == 0)
         {
-            return ImmutableArray<MarkdownTableAlignment>.Empty;
+            return [];
         }
 
         var builder = ImmutableArray.CreateBuilder<MarkdownTableAlignment>(legacyAlignment.Length);
@@ -269,7 +269,7 @@ public sealed record MarkdownDocument(IReadOnlyList<MarkdownBlock> Blocks, strin
         ImmutableDictionary<string, MarkdownFootnoteDefinition>.Empty.WithComparers(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Shared empty document instance.</summary>
-    public static MarkdownDocument Empty { get; } = new(ImmutableArray<MarkdownBlock>.Empty, string.Empty)
+    public static MarkdownDocument Empty { get; } = new([], string.Empty)
     {
         Span = MarkdownSourceSpan.Empty,
         SourceVersion = 0
@@ -493,7 +493,7 @@ public sealed class MarkdownPipelineBuilder
     public MarkdownPipelineBuilder AddBlockParser(MarkdownCustomBlockParser parser)
     {
         ArgumentNullException.ThrowIfNull(parser);
-        _customBlockParsers ??= new List<MarkdownCustomBlockParser>(2);
+        _customBlockParsers ??= [with(2)];
         _customBlockParsers.Add(parser);
         return this;
     }
@@ -502,7 +502,7 @@ public sealed class MarkdownPipelineBuilder
     public MarkdownPipelineBuilder AddInlineParser(MarkdownCustomInlineParser parser)
     {
         ArgumentNullException.ThrowIfNull(parser);
-        _customInlineParsers ??= new List<MarkdownCustomInlineParser>(2);
+        _customInlineParsers ??= [with(2)];
         _customInlineParsers.Add(parser);
         return this;
     }
@@ -521,6 +521,6 @@ public sealed class MarkdownPipelineBuilder
         _enableIndentedCodeBlocks,
         _enableSetextHeadings,
         _enableBracketMathematics,
-        _customBlockParsers is { Count: > 0 } bp ? bp.ToImmutableArray() : ImmutableArray<MarkdownCustomBlockParser>.Empty,
-        _customInlineParsers is { Count: > 0 } ip ? ip.ToImmutableArray() : ImmutableArray<MarkdownCustomInlineParser>.Empty);
+        _customBlockParsers is { Count: > 0 } bp ? bp.ToImmutableArray() : [],
+        _customInlineParsers is { Count: > 0 } ip ? ip.ToImmutableArray() : []);
 }

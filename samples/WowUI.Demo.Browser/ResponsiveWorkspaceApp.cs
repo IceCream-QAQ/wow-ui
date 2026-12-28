@@ -140,29 +140,23 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
         ("100k Fenwick VirtualList", "6.59 us", 0.94f),
         ("AOT Cold Start TTFF (Win)", "188 ms", 0.68f)
     ];
-
-    private readonly Signal<int> _activeTab = new(0);
-    private readonly Signal<int> _buildRuns = new(12);
     private readonly Signal<int> _selectedBar = new(3);
     private readonly Signal<int> _selectedTrack = new(5);
     private readonly Signal<string> _selectedIcon = new("Click any GPU vector icon (2,199 in Lucide v1.94.0)");
-    private readonly Signal<string> _telemetryText = new("Skwasm Ready · 0 B steady allocation · 0 Shader Jank");
     private readonly Signal<string> _viewportBadge = new("DESKTOP · 1240x640");
-    private readonly Signal<bool> _isDark = new(false);
     private readonly Signal<bool> _isRtl = new(false);
-    private readonly Signal<bool> _isInspector = new(false);
     private readonly Signal<string> _activeAccent = new("#1677FF");
 
-    private readonly List<NodeId> _sidebarNavButtons = new(4);
-    private readonly List<NodeId> _sidebarNavLabels = new(4);
-    private readonly List<NodeId> _bottomNavButtons = new(4);
-    private readonly List<NodeId> _barColumns = new(6);
-    private readonly List<NodeId> _trackRows = new(6);
-    private readonly List<NodeId> _kpiCards = new(4);
-    private readonly List<NodeId> _kpiValues = new(4);
-    private readonly List<NodeId> _iconTiles = new(12);
-    private readonly List<NodeId> _swatchNodes = new(4);
-    private readonly List<NodeId> _tabPages = new(4);
+    private readonly List<NodeId> _sidebarNavButtons = [with(4)];
+    private readonly List<NodeId> _sidebarNavLabels = [with(4)];
+    private readonly List<NodeId> _bottomNavButtons = [with(4)];
+    private readonly List<NodeId> _barColumns = [with(6)];
+    private readonly List<NodeId> _trackRows = [with(6)];
+    private readonly List<NodeId> _kpiCards = [with(4)];
+    private readonly List<NodeId> _kpiValues = [with(4)];
+    private readonly List<NodeId> _iconTiles = [with(12)];
+    private readonly List<NodeId> _swatchNodes = [with(4)];
+    private readonly List<NodeId> _tabPages = [with(4)];
 
     private NodeId _sidebarNode;
     private NodeId _brandTextWrap;
@@ -181,12 +175,10 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
     private NodeId _themeBtnNode;
     private NodeId _rtlBtnNode;
     private NodeId _inspectorBtnNode;
-    private ScrollViewController? _scrollController;
     private NodeArena? _mountedArena;
 
     private float _viewportWidth = 1240f;
     private float _viewportHeight = 640f;
-    private WorkspaceBreakpoint _breakpoint = WorkspaceBreakpoint.Desktop;
 
     /// <summary>Callback invoked when the user requests Light/Dark theme toggle.</summary>
     public Action? OnToggleTheme { get; set; }
@@ -204,25 +196,25 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
     public Action? OnInteraction { get; set; }
 
     /// <summary>Current active navigation tab index (0=Dashboard, 1=Components, 2=Benchmarks, 3=Settings).</summary>
-    public Signal<int> ActiveTab => _activeTab;
+    public Signal<int> ActiveTab { get; } = new(0);
 
     /// <summary>Reactive build/click counter displayed on the KPI card.</summary>
-    public Signal<int> BuildRuns => _buildRuns;
+    public Signal<int> BuildRuns { get; } = new(12);
 
     /// <summary>Current computed responsive breakpoint tier.</summary>
-    public WorkspaceBreakpoint CurrentBreakpoint => _breakpoint;
+    public WorkspaceBreakpoint CurrentBreakpoint { get; private set; } = WorkspaceBreakpoint.Desktop;
 
     /// <summary>Current active theme state mirrored into button labels.</summary>
-    public Signal<bool> IsDark => _isDark;
+    public Signal<bool> IsDark { get; } = new(false);
 
     /// <summary>Current active F12 BoxModel overlay toggle state.</summary>
-    public Signal<bool> IsInspectorOn => _isInspector;
+    public Signal<bool> IsInspectorOn { get; } = new(false);
 
     /// <summary>Live telemetry line updated by the host.</summary>
-    public Signal<string> TelemetryText => _telemetryText;
+    public Signal<string> TelemetryText { get; } = new("Skwasm Ready · 0 B steady allocation · 0 Shader Jank");
 
     /// <summary>Scroll controller attached to the main workspace content scrollport.</summary>
-    public ScrollViewController? ScrollController => _scrollController;
+    public ScrollViewController? ScrollController { get; private set; }
 
     /// <summary>Computes the canonical breakpoint tier for <paramref name="logicalWidth"/>.</summary>
     public static WorkspaceBreakpoint ClassifyBreakpoint(float logicalWidth)
@@ -235,7 +227,7 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
     /// <summary>Increments the reactive build counter and refreshes the KPI signal.</summary>
     public void IncrementBuildRuns()
     {
-        _buildRuns.Value++;
+        BuildRuns.Value++;
         OnInteraction?.Invoke();
     }
 
@@ -243,7 +235,7 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
     public void SelectTab(int index)
     {
         var clamped = Math.Clamp(index, 0, NavTitles.Length - 1);
-        _activeTab.Value = clamped;
+        ActiveTab.Value = clamped;
         if (_mountedArena is { } arena && !_scrollNode.IsNone && arena.IsAlive(_scrollNode))
         {
             LayoutStyleTable.SetScrollOffset(arena, _scrollNode, 0f, 0f);
@@ -254,10 +246,10 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
     /// <summary>Updates theme/direction/accent visual states mirrored by Settings controls.</summary>
     public void SyncHostState(bool isDark, string primaryHex, bool isRtl, bool isInspector)
     {
-        _isDark.Value = isDark;
+        IsDark.Value = isDark;
         _activeAccent.Value = primaryHex;
         _isRtl.Value = isRtl;
-        _isInspector.Value = isInspector;
+        IsInspectorOn.Value = isInspector;
     }
 
     /// <summary>
@@ -268,15 +260,15 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
     {
         _viewportWidth = MathF.Max(240f, logicalWidth);
         _viewportHeight = MathF.Max(240f, logicalHeight);
-        _breakpoint = ClassifyBreakpoint(_viewportWidth);
+        CurrentBreakpoint = ClassifyBreakpoint(_viewportWidth);
 
-        var tierName = _breakpoint switch
+        var tierName = CurrentBreakpoint switch
         {
             WorkspaceBreakpoint.Phone => "PHONE",
             WorkspaceBreakpoint.Tablet => "TABLET",
             _ => "DESKTOP"
         };
-        _viewportBadge.Value = _breakpoint == WorkspaceBreakpoint.Phone
+        _viewportBadge.Value = CurrentBreakpoint == WorkspaceBreakpoint.Phone
             ? tierName
             : string.Create(CultureInfo.InvariantCulture, $"{tierName} · {_viewportWidth:F0}x{_viewportHeight:F0}");
 
@@ -401,14 +393,14 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
         _scrollNode = CreateScoped(ref ctx, ElementTag.ScrollView, "WorkspaceScroll", ClsScroll);
         LayoutStyleTable.Edit(arena, _scrollNode).MinHeight = LayoutLength.Px(0f);
         ctx.AttachChild(mainCol, _scrollNode);
-        _scrollController = new ScrollViewController(
+        ScrollController = new ScrollViewController(
             arena,
             _scrollNode,
             ScrollPhysicsProfile.DesktopSmooth,
             OverflowMode.Hidden,
             OverflowMode.Scroll,
             attachWheelListener: true);
-        disposables.Add(_scrollController);
+        disposables.Add(ScrollController);
 
         _contentNode = CreateScoped(ref ctx, ElementTag.Div, "WorkspaceContent", ClsContent);
         ctx.AttachChild(_scrollNode, _contentNode);
@@ -444,7 +436,7 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
         // Reactive Tab Synchronization Effect
         disposables.Add(new ReactiveEffect(() =>
         {
-            var active = _activeTab.Value;
+            var active = ActiveTab.Value;
             if (arena.IsAlive(_pageTitleNode))
             {
                 arena.SetText(_pageTitleNode, NavTitles[active]);
@@ -1029,7 +1021,7 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
         ctx.AttachChild(_kpiOuterNode, half2);
 
         AddKpiCard(ref ctx, half1, "Active Targets", "6", "6 platforms live");
-        var buildsValNode = AddKpiCard(ref ctx, half1, "Build Runs", _buildRuns.Peek().ToString(CultureInfo.InvariantCulture), "+1 Signal slot");
+        var buildsValNode = AddKpiCard(ref ctx, half1, "Build Runs", BuildRuns.Peek().ToString(CultureInfo.InvariantCulture), "+1 Signal slot");
         AddKpiCard(ref ctx, half2, "Steady Alloc", "0 B", "0 GC verified");
         AddKpiCard(ref ctx, half2, "AOT Cold Start", "188 ms", "Win-x64 TTFF");
 
@@ -1037,7 +1029,7 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
         {
             if (arena.IsAlive(buildsValNode))
             {
-                arena.SetText(buildsValNode, _buildRuns.Value.ToString(CultureInfo.InvariantCulture));
+                arena.SetText(buildsValNode, BuildRuns.Value.ToString(CultureInfo.InvariantCulture));
             }
         }, scheduler));
 
@@ -1116,12 +1108,12 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
         ctx.AttachChild(legendRow, dot2);
         _ = CreateScopedText(ref ctx, legendRow, "0 B Alloc", "Legend2", ClsBarLabel);
 
-        var liveFooter = CreateScopedText(ref ctx, chartCard, _telemetryText.Peek(), "DashTelemetry", ClsCardSub);
+        var liveFooter = CreateScopedText(ref ctx, chartCard, TelemetryText.Peek(), "DashTelemetry", ClsCardSub);
         disposables.Add(new ReactiveEffect(() =>
         {
             if (arena.IsAlive(liveFooter))
             {
-                arena.SetText(liveFooter, _telemetryText.Value);
+                arena.SetText(liveFooter, TelemetryText.Value);
             }
         }, scheduler));
 
@@ -1259,12 +1251,12 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
         var liveCard = CreateScoped(ref ctx, ElementTag.Div, "LiveStatsCard", ClsCard);
         ctx.AttachChild(page, liveCard);
         _ = CreateScopedText(ref ctx, liveCard, "Live Skwasm Frame Telemetry", "LiveStatsTitle", ClsCardTitle);
-        var telNode = CreateScopedText(ref ctx, liveCard, _telemetryText.Peek(), "LiveStatsVal", ClsCardSub);
+        var telNode = CreateScopedText(ref ctx, liveCard, TelemetryText.Peek(), "LiveStatsVal", ClsCardSub);
         disposables.Add(new ReactiveEffect(() =>
         {
             if (arena.IsAlive(telNode))
             {
-                arena.SetText(telNode, _telemetryText.Value);
+                arena.SetText(telNode, TelemetryText.Value);
             }
         }, scheduler));
 
@@ -1322,11 +1314,11 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
         {
             if (arena.IsAlive(themeLbl))
             {
-                arena.SetText(themeLbl, _isDark.Value ? "Theme: Dark (T)" : "Theme: Light (T)");
+                arena.SetText(themeLbl, IsDark.Value ? "Theme: Dark (T)" : "Theme: Light (T)");
             }
             if (arena.IsAlive(_themeBtnNode))
             {
-                arena.ToggleClass(_themeBtnNode, ClsActionChipActive, _isDark.Value);
+                arena.ToggleClass(_themeBtnNode, ClsActionChipActive, IsDark.Value);
             }
             if (arena.IsAlive(rtlLbl))
             {
@@ -1338,11 +1330,11 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
             }
             if (arena.IsAlive(inspLbl))
             {
-                arena.SetText(inspLbl, _isInspector.Value ? "BoxModel: ON (F12)" : "BoxModel: OFF (F12)");
+                arena.SetText(inspLbl, IsInspectorOn.Value ? "BoxModel: ON (F12)" : "BoxModel: OFF (F12)");
             }
             if (arena.IsAlive(_inspectorBtnNode))
             {
-                arena.ToggleClass(_inspectorBtnNode, ClsActionChipActive, _isInspector.Value);
+                arena.ToggleClass(_inspectorBtnNode, ClsActionChipActive, IsInspectorOn.Value);
             }
             var accent = _activeAccent.Value;
             for (var i = 0; i < _swatchNodes.Count; i++)
@@ -1359,9 +1351,9 @@ public sealed class ResponsiveWorkspaceApp : WowComponent
 
     private void ApplyBreakpointLayout(NodeArena arena)
     {
-        var isPhone = _breakpoint == WorkspaceBreakpoint.Phone;
-        var isTablet = _breakpoint == WorkspaceBreakpoint.Tablet;
-        var isDesktop = _breakpoint == WorkspaceBreakpoint.Desktop;
+        var isPhone = CurrentBreakpoint == WorkspaceBreakpoint.Phone;
+        var isTablet = CurrentBreakpoint == WorkspaceBreakpoint.Tablet;
+        var isDesktop = CurrentBreakpoint == WorkspaceBreakpoint.Desktop;
 
         // Sidebar: Full on Desktop, 64px Icon Rail on Tablet, Hidden (display: none) on Phone
         LayoutStyleTable.Edit(arena, _sidebarNode).Display = isPhone ? LayoutDisplayMode.None : LayoutDisplayMode.Flex;

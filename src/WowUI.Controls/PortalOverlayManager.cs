@@ -140,7 +140,6 @@ public sealed class OverlayOptions
 /// </summary>
 public sealed class OverlayEntry
 {
-    private readonly PortalOverlayManager _manager;
     private DisposableBag _disposables;
 
     internal OverlayEntry(
@@ -153,7 +152,7 @@ public sealed class OverlayEntry
         int backdropZIndex,
         NodeId previousFocusedNode)
     {
-        _manager = manager;
+        Owner = manager;
         Id = id;
         Kind = options.Kind;
         ContentNode = contentNode;
@@ -227,7 +226,7 @@ public sealed class OverlayEntry
     internal bool IsAutoHeightCentered { get; set; }
     internal bool NeedsAnchorReposition { get; set; }
 
-    internal PortalOverlayManager Owner => _manager;
+    internal PortalOverlayManager Owner { get; }
     internal Action<OverlayEntry, OverlayDismissReason>? OnDismissing { get; }
     internal Action<OverlayEntry, OverlayDismissReason>? OnClosed { get; }
     internal ref DisposableBag Disposables => ref _disposables;
@@ -246,7 +245,7 @@ public sealed class OverlayEntry
 
     /// <summary>Closes this overlay through its owning <see cref="PortalOverlayManager"/>.</summary>
     public bool Close(OverlayDismissReason reason = OverlayDismissReason.Programmatic)
-        => _manager.Close(this, reason);
+        => Owner.Close(this, reason);
 
     internal void TeardownNodesAndDisposables(NodeArena arena)
     {
@@ -278,14 +277,9 @@ public sealed class OverlayEntry
 /// </summary>
 public sealed class PortalOverlayManager : IDisposable
 {
-    private static readonly ConditionalWeakTable<NodeArena, PortalOverlayManager> AmbientManagers = new();
-
-    private readonly NodeArena _arena;
-    private readonly NodeId _overlayLayerRoot;
-    private readonly FocusManager? _focusManager;
-    private readonly int _baseZIndex;
+    private static readonly ConditionalWeakTable<NodeArena, PortalOverlayManager> AmbientManagers = [];
     private readonly int _zIndexStep;
-    private readonly List<OverlayEntry> _stack = new(8);
+    private readonly List<OverlayEntry> _stack = [with(8)];
 
     private long _nextEntryId = 1;
     private int _nextZIndex;
@@ -305,12 +299,12 @@ public sealed class PortalOverlayManager : IDisposable
         ArgumentNullException.ThrowIfNull(arena);
         _ = arena.GetDirty(overlayLayerRoot);
 
-        _arena = arena;
-        _overlayLayerRoot = overlayLayerRoot;
-        _focusManager = focusManager;
-        _baseZIndex = baseZIndex;
+        Arena = arena;
+        OverlayLayerRoot = overlayLayerRoot;
+        FocusManager = focusManager;
+        BaseZIndex = baseZIndex;
         _zIndexStep = Math.Max(2, zIndexStep);
-        _nextZIndex = _baseZIndex + _zIndexStep;
+        _nextZIndex = BaseZIndex + _zIndexStep;
 
         arena.SetBoundaries(overlayLayerRoot, arena.GetBoundaries(overlayLayerRoot) | NodeBoundaryFlags.RepaintBoundary);
 
@@ -321,7 +315,7 @@ public sealed class PortalOverlayManager : IDisposable
         rootExt.Width = LayoutLength.Px(0f);
         rootExt.Height = LayoutLength.Px(0f);
         rootExt.SetOverflow(OverflowMode.Visible);
-        rootExt.SetZIndex(_baseZIndex);
+        rootExt.SetZIndex(BaseZIndex);
     }
 
     /// <summary>
@@ -355,16 +349,16 @@ public sealed class PortalOverlayManager : IDisposable
     }
 
     /// <summary>Arena owning the overlay layer and portal nodes.</summary>
-    public NodeArena Arena => _arena;
+    public NodeArena Arena { get; }
 
     /// <summary>Dedicated overlay layer root node (<see cref="NodeBoundaryFlags.RepaintBoundary"/>).</summary>
-    public NodeId OverlayLayerRoot => _overlayLayerRoot;
+    public NodeId OverlayLayerRoot { get; }
 
     /// <summary>Optional <see cref="FocusManager"/> used to save and restore focus across overlay open/close.</summary>
-    public FocusManager? FocusManager => _focusManager;
+    public FocusManager? FocusManager { get; }
 
     /// <summary>Base CSS <c>z-index</c> assigned to <see cref="OverlayLayerRoot"/>.</summary>
-    public int BaseZIndex => _baseZIndex;
+    public int BaseZIndex { get; }
 
     /// <summary>Number of currently open overlays.</summary>
     public int Count => _stack.Count;
@@ -400,7 +394,7 @@ public sealed class PortalOverlayManager : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(options);
-        if (!_arena.IsAlive(_overlayLayerRoot))
+        if (!Arena.IsAlive(OverlayLayerRoot))
         {
             throw new InvalidOperationException("OverlayLayerRoot is no longer alive in NodeArena.");
         }
@@ -421,26 +415,26 @@ public sealed class PortalOverlayManager : IDisposable
             zIndex = AllocateNextZIndex();
         }
         var backdropZIndex = options.ShowBackdrop ? zIndex - 1 : 0;
-        var previousFocus = _focusManager?.FocusedNode ?? NodeId.None;
+        var previousFocus = FocusManager?.FocusedNode ?? NodeId.None;
 
         var backdropNode = NodeId.None;
         if (options.ShowBackdrop)
         {
-            backdropNode = _arena.CreateNode(ElementTag.Overlay, $"{debugName}Backdrop");
-            _arena.GetVisualStyle(backdropNode).BackgroundRgba = options.BackdropColor.Packed;
-            ref var backdropExt = ref LayoutStyleTable.Edit(_arena, backdropNode);
+            backdropNode = Arena.CreateNode(ElementTag.Overlay, $"{debugName}Backdrop");
+            Arena.GetVisualStyle(backdropNode).BackgroundRgba = options.BackdropColor.Packed;
+            ref var backdropExt = ref LayoutStyleTable.Edit(Arena, backdropNode);
             backdropExt.Position = PositionType.Fixed;
             backdropExt.SetInset(LayoutLength.Px(0f));
             backdropExt.SetZIndex(backdropZIndex);
-            _arena.AppendChild(_overlayLayerRoot, backdropNode);
+            Arena.AppendChild(OverlayLayerRoot, backdropNode);
         }
 
-        var contentNode = _arena.CreateNode(ElementTag.Portal, debugName);
-        _arena.SetBoundaries(contentNode, NodeBoundaryFlags.RepaintBoundary);
-        ref var contentExt = ref LayoutStyleTable.Edit(_arena, contentNode);
+        var contentNode = Arena.CreateNode(ElementTag.Portal, debugName);
+        Arena.SetBoundaries(contentNode, NodeBoundaryFlags.RepaintBoundary);
+        ref var contentExt = ref LayoutStyleTable.Edit(Arena, contentNode);
         contentExt.Position = PositionType.Fixed;
         contentExt.SetZIndex(zIndex);
-        _arena.AppendChild(_overlayLayerRoot, contentNode);
+        Arena.AppendChild(OverlayLayerRoot, contentNode);
 
         var entry = new OverlayEntry(
             this,
@@ -462,7 +456,7 @@ public sealed class PortalOverlayManager : IDisposable
         }
         else if (options.CenterInViewport)
         {
-            ref var ext = ref LayoutStyleTable.Edit(_arena, contentNode);
+            ref var ext = ref LayoutStyleTable.Edit(Arena, contentNode);
             ext.Position = PositionType.Fixed;
             ext.SetInset(LayoutLength.Px(0f));
             ext.AutoMargins = AutoMarginEdges.All;
@@ -494,7 +488,7 @@ public sealed class PortalOverlayManager : IDisposable
         }
         else if (options.Width > 0f || options.Height > 0f)
         {
-            ref var ext = ref LayoutStyleTable.Edit(_arena, contentNode);
+            ref var ext = ref LayoutStyleTable.Edit(Arena, contentNode);
             if (options.Width > 0f)
             {
                 ext.Width = LayoutLength.Px(options.Width);
@@ -507,7 +501,7 @@ public sealed class PortalOverlayManager : IDisposable
 
         if (renderContent is not null)
         {
-            var slot = new AnchorSlot(_arena, contentNode);
+            var slot = new AnchorSlot(Arena, contentNode);
             var mounted = false;
             try
             {
@@ -526,7 +520,7 @@ public sealed class PortalOverlayManager : IDisposable
                     }
                     finally
                     {
-                        entry.TeardownNodesAndDisposables(_arena);
+                        entry.TeardownNodesAndDisposables(Arena);
                     }
                 }
             }
@@ -534,22 +528,22 @@ public sealed class PortalOverlayManager : IDisposable
 
         InsertEntryByZOrder(entry);
 
-        if (_focusManager is not null)
+        if (FocusManager is not null)
         {
-            if (!options.InitialFocusNode.IsNone && _arena.IsFocusable(options.InitialFocusNode))
+            if (!options.InitialFocusNode.IsNone && Arena.IsFocusable(options.InitialFocusNode))
             {
-                _ = _focusManager.Focus(options.InitialFocusNode);
+                _ = FocusManager.Focus(options.InitialFocusNode);
             }
             else if (options.AutoFocusFirstTabbable)
             {
-                var tabbable = _focusManager.GetTabOrder(contentNode);
+                var tabbable = FocusManager.GetTabOrder(contentNode);
                 if (tabbable.Length > 0)
                 {
-                    _ = _focusManager.Focus(tabbable[0]);
+                    _ = FocusManager.Focus(tabbable[0]);
                 }
-                else if (_arena.IsFocusable(contentNode))
+                else if (Arena.IsFocusable(contentNode))
                 {
-                    _ = _focusManager.Focus(contentNode);
+                    _ = FocusManager.Focus(contentNode);
                 }
             }
         }
@@ -582,9 +576,9 @@ public sealed class PortalOverlayManager : IDisposable
         for (var i = 0; i < _stack.Count; i++)
         {
             var entry = _stack[i];
-            if (entry.IsOpen && entry.NeedsAnchorReposition && !entry.AnchorNode.IsNone && _arena.IsAlive(entry.AnchorNode))
+            if (entry.IsOpen && entry.NeedsAnchorReposition && !entry.AnchorNode.IsNone && Arena.IsAlive(entry.AnchorNode))
             {
-                var anchorBox = OverlayPositioner.ComputeNodeViewportRect(_arena, entry.AnchorNode);
+                var anchorBox = OverlayPositioner.ComputeNodeViewportRect(Arena, entry.AnchorNode);
                 if (anchorBox.Width > 0f || anchorBox.Height > 0f)
                 {
                     if (RepositionToAnchor(entry, viewportRect).HasValue)
@@ -614,12 +608,12 @@ public sealed class PortalOverlayManager : IDisposable
         for (var i = 0; i < _stack.Count; i++)
         {
             var entry = _stack[i];
-            if (!entry.IsOpen || entry.AnchorNode.IsNone || !_arena.IsAlive(entry.AnchorNode))
+            if (!entry.IsOpen || entry.AnchorNode.IsNone || !Arena.IsAlive(entry.AnchorNode))
             {
                 continue;
             }
 
-            var anchorBox = OverlayPositioner.ComputeNodeViewportRect(_arena, entry.AnchorNode);
+            var anchorBox = OverlayPositioner.ComputeNodeViewportRect(Arena, entry.AnchorNode);
             if (anchorBox.Width <= 0f && anchorBox.Height <= 0f)
             {
                 continue;
@@ -659,7 +653,7 @@ public sealed class PortalOverlayManager : IDisposable
         WowSlot? renderContent = null,
         Action<OverlayEntry, OverlayDismissReason>? onClosed = null)
     {
-        var anchorRect = OverlayPositioner.ComputeNodeViewportRect(_arena, anchorNode);
+        var anchorRect = OverlayPositioner.ComputeNodeViewportRect(Arena, anchorNode);
         var request = new OverlayPlacementRequest(
             anchorRect,
             popupWidth,
@@ -704,18 +698,18 @@ public sealed class PortalOverlayManager : IDisposable
             return false;
         }
 
-        var currentFocus = _focusManager?.FocusedNode ?? NodeId.None;
-        var shouldRestoreFocus = _focusManager is not null
+        var currentFocus = FocusManager?.FocusedNode ?? NodeId.None;
+        var shouldRestoreFocus = FocusManager is not null
             && entry.RestoreFocusOnClose
             && !entry.PreviousFocusedNode.IsNone
-            && (currentFocus.IsNone || IsDescendantOrSelf(_arena, currentFocus, entry.ContentNode));
+            && (currentFocus.IsNone || IsDescendantOrSelf(Arena, currentFocus, entry.ContentNode));
 
         // If an upper overlay saved a PreviousFocusedNode inside the overlay being closed out-of-order,
         // transfer our PreviousFocusedNode upward so focus restoration still returns to a live node.
         for (var i = idx + 1; i < _stack.Count; i++)
         {
             var upper = _stack[i];
-            if (!upper.PreviousFocusedNode.IsNone && IsDescendantOrSelf(_arena, upper.PreviousFocusedNode, entry.ContentNode))
+            if (!upper.PreviousFocusedNode.IsNone && IsDescendantOrSelf(Arena, upper.PreviousFocusedNode, entry.ContentNode))
             {
                 upper.PreviousFocusedNode = entry.PreviousFocusedNode;
             }
@@ -732,29 +726,29 @@ public sealed class PortalOverlayManager : IDisposable
         }
         catch (Exception ex)
         {
-            exceptions ??= new List<Exception>(1);
+            exceptions ??= [with(1)];
             exceptions.Add(ex);
         }
 
         try
         {
-            entry.TeardownNodesAndDisposables(_arena);
+            entry.TeardownNodesAndDisposables(Arena);
         }
         catch (Exception ex)
         {
-            exceptions ??= new List<Exception>(1);
+            exceptions ??= [with(1)];
             exceptions.Add(ex);
         }
 
-        if (shouldRestoreFocus && _arena.IsFocusable(entry.PreviousFocusedNode))
+        if (shouldRestoreFocus && Arena.IsFocusable(entry.PreviousFocusedNode))
         {
             try
             {
-                _ = _focusManager!.Focus(entry.PreviousFocusedNode);
+                _ = FocusManager!.Focus(entry.PreviousFocusedNode);
             }
             catch (Exception ex)
             {
-                exceptions ??= new List<Exception>(1);
+                exceptions ??= [with(1)];
                 exceptions.Add(ex);
             }
         }
@@ -765,7 +759,7 @@ public sealed class PortalOverlayManager : IDisposable
         }
         catch (Exception ex)
         {
-            exceptions ??= new List<Exception>(1);
+            exceptions ??= [with(1)];
             exceptions.Add(ex);
         }
 
@@ -775,7 +769,7 @@ public sealed class PortalOverlayManager : IDisposable
         }
         catch (Exception ex)
         {
-            exceptions ??= new List<Exception>(1);
+            exceptions ??= [with(1)];
             exceptions.Add(ex);
         }
 
@@ -803,7 +797,7 @@ public sealed class PortalOverlayManager : IDisposable
             }
             catch (Exception ex)
             {
-                exceptions ??= new List<Exception>(1);
+                exceptions ??= [with(1)];
                 if (ex is AggregateException agg)
                 {
                     exceptions.AddRange(agg.InnerExceptions);
@@ -841,15 +835,15 @@ public sealed class PortalOverlayManager : IDisposable
         }
         var nextZ = AllocateNextZIndex();
         entry.ZIndex = nextZ;
-        if (_arena.IsAlive(entry.ContentNode))
+        if (Arena.IsAlive(entry.ContentNode))
         {
-            LayoutStyleTable.Edit(_arena, entry.ContentNode).SetZIndex(nextZ);
+            LayoutStyleTable.Edit(Arena, entry.ContentNode).SetZIndex(nextZ);
         }
 
-        if (entry.ShowBackdrop && !entry.BackdropNode.IsNone && _arena.IsAlive(entry.BackdropNode))
+        if (entry.ShowBackdrop && !entry.BackdropNode.IsNone && Arena.IsAlive(entry.BackdropNode))
         {
             entry.BackdropZIndex = nextZ - 1;
-            LayoutStyleTable.Edit(_arena, entry.BackdropNode).SetZIndex(nextZ - 1);
+            LayoutStyleTable.Edit(Arena, entry.BackdropNode).SetZIndex(nextZ - 1);
         }
 
         _stack.RemoveAt(idx);
@@ -881,7 +875,7 @@ public sealed class PortalOverlayManager : IDisposable
         for (var i = _stack.Count - 1; i >= 0; i--)
         {
             var entry = _stack[i];
-            if (!entry.IsOpen || !_arena.IsAlive(entry.ContentNode))
+            if (!entry.IsOpen || !Arena.IsAlive(entry.ContentNode))
             {
                 continue;
             }
@@ -995,7 +989,7 @@ public sealed class PortalOverlayManager : IDisposable
         {
             throw new ArgumentException("OverlayEntry does not belong to this PortalOverlayManager.", nameof(entry));
         }
-        if (!entry.IsOpen || !_arena.IsAlive(entry.ContentNode))
+        if (!entry.IsOpen || !Arena.IsAlive(entry.ContentNode))
         {
             throw new InvalidOperationException("Cannot reposition a closed or destroyed overlay entry.");
         }
@@ -1020,16 +1014,16 @@ public sealed class PortalOverlayManager : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(entry);
-        if (!ReferenceEquals(entry.Owner, this) || !entry.IsOpen || !_arena.IsAlive(entry.ContentNode) || entry.AnchorNode.IsNone || !_arena.IsAlive(entry.AnchorNode))
+        if (!ReferenceEquals(entry.Owner, this) || !entry.IsOpen || !Arena.IsAlive(entry.ContentNode) || entry.AnchorNode.IsNone || !Arena.IsAlive(entry.AnchorNode))
         {
             return null;
         }
 
         var prev = entry.AnchorPlacement;
-        var contentBox = _arena.GetBoxModel(entry.ContentNode).BorderBox;
+        var contentBox = Arena.GetBoxModel(entry.ContentNode).BorderBox;
         var resolvedW = popupWidth ?? (prev is { PopupWidth: > 0f } ? prev.Value.PopupWidth : contentBox.Width);
         var resolvedH = popupHeight ?? (prev is { PopupHeight: > 0f } ? prev.Value.PopupHeight : contentBox.Height);
-        var anchorRect = OverlayPositioner.ComputeNodeViewportRect(_arena, entry.AnchorNode);
+        var anchorRect = OverlayPositioner.ComputeNodeViewportRect(Arena, entry.AnchorNode);
         if (anchorRect.Width > 0f || anchorRect.Height > 0f)
         {
             entry.NeedsAnchorReposition = false;
@@ -1062,7 +1056,7 @@ public sealed class PortalOverlayManager : IDisposable
         for (var i = 0; i < _stack.Count; i++)
         {
             var entry = _stack[i];
-            if (entry.IsOpen && !entry.AnchorNode.IsNone && _arena.IsAlive(entry.AnchorNode))
+            if (entry.IsOpen && !entry.AnchorNode.IsNone && Arena.IsAlive(entry.AnchorNode))
             {
                 if (RepositionToAnchor(entry, viewportRect).HasValue)
                 {
@@ -1082,7 +1076,7 @@ public sealed class PortalOverlayManager : IDisposable
         {
             throw new ArgumentException("OverlayEntry does not belong to this PortalOverlayManager.", nameof(entry));
         }
-        if (!entry.IsOpen || !_arena.IsAlive(entry.ContentNode))
+        if (!entry.IsOpen || !Arena.IsAlive(entry.ContentNode))
         {
             throw new InvalidOperationException("Cannot position a closed or destroyed overlay entry.");
         }
@@ -1098,9 +1092,9 @@ public sealed class PortalOverlayManager : IDisposable
             return;
         }
         _disposed = true;
-        if (AmbientManagers.TryGetValue(_arena, out var current) && ReferenceEquals(current, this))
+        if (AmbientManagers.TryGetValue(Arena, out var current) && ReferenceEquals(current, this))
         {
-            AmbientManagers.Remove(_arena);
+            AmbientManagers.Remove(Arena);
         }
         CloseAll(OverlayDismissReason.OverlayLayerDisposed);
     }
@@ -1155,7 +1149,7 @@ public sealed class PortalOverlayManager : IDisposable
             _ => AlignItems.Start
         };
 
-        ref var ext = ref LayoutStyleTable.Edit(_arena, contentNode);
+        ref var ext = ref LayoutStyleTable.Edit(Arena, contentNode);
         ext.HasJustifyContent = true;
         ext.JustifyContent = justify;
         ext.HasAlignItems = true;
@@ -1165,7 +1159,7 @@ public sealed class PortalOverlayManager : IDisposable
     private void ApplyFixedRectCore(OverlayEntry entry, LayoutRect rect)
     {
         entry.AssignedRect = rect;
-        ref var ext = ref LayoutStyleTable.Edit(_arena, entry.ContentNode);
+        ref var ext = ref LayoutStyleTable.Edit(Arena, entry.ContentNode);
         ext.Position = PositionType.Fixed;
         ext.InsetLeft = LayoutLength.Px(rect.X);
         ext.InsetTop = LayoutLength.Px(rect.Y);
@@ -1186,35 +1180,35 @@ public sealed class PortalOverlayManager : IDisposable
     {
         if (entry.IsAutoHeightCentered)
         {
-            var child = _arena.GetTopology(entry.ContentNode).FirstChild;
+            var child = Arena.GetTopology(entry.ContentNode).FirstChild;
             while (!child.IsNone)
             {
-                if (_arena.IsAlive(child))
+                if (Arena.IsAlive(child))
                 {
-                    ref var childBox = ref _arena.GetBoxModel(child);
+                    ref var childBox = ref Arena.GetBoxModel(child);
                     if ((childBox.BorderBox.Width > 0f || childBox.BorderBox.Height > 0f)
                         && childBox.BorderBox.Contains(x, y))
                     {
                         return true;
                     }
-                    if (!LayoutStacking.HitTest(_arena, child, x, y).IsNone)
+                    if (!LayoutStacking.HitTest(Arena, child, x, y).IsNone)
                     {
                         return true;
                     }
                 }
-                child = _arena.GetTopology(child).NextSibling;
+                child = Arena.GetTopology(child).NextSibling;
             }
             return false;
         }
 
-        ref var box = ref _arena.GetBoxModel(entry.ContentNode);
+        ref var box = ref Arena.GetBoxModel(entry.ContentNode);
         if (box.BorderBox.Width > 0f || box.BorderBox.Height > 0f)
         {
             if (box.BorderBox.Contains(x, y))
             {
                 return true;
             }
-            return !LayoutStacking.HitTest(_arena, entry.ContentNode, x, y).IsNone;
+            return !LayoutStacking.HitTest(Arena, entry.ContentNode, x, y).IsNone;
         }
 
         return entry.AssignedRect is { } assigned && assigned.Contains(x, y);

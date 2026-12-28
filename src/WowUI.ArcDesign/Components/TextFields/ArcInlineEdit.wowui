@@ -29,7 +29,7 @@
         </button>
       } @else {
         <div class="arc-inline-edit-editor" class:arc-inline-edit-focused={IsFocused}>
-          <input ref={_inputNode}
+          <input ref={InputNode}
                  class="arc-inline-edit-input"
                  class:arc-inline-edit-placeholder={IsShowingPlaceholder}
                  state:disabled={Disabled}

@@ -45,7 +45,7 @@
         }
       </div>
       <div class="arc-race-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-race-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight}

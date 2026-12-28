@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using WowUI.Core;
@@ -288,8 +287,8 @@ public static class Win32UiaGeometry
     {
         var scale = MathF.Max(0.5f, scaleFactor);
         return new UiaRect(
-            clientOriginScreenX + (double)logicalClientRect.X * scale,
-            clientOriginScreenY + (double)logicalClientRect.Y * scale,
+            clientOriginScreenX + ((double)logicalClientRect.X * scale),
+            clientOriginScreenY + ((double)logicalClientRect.Y * scale),
             Math.Max(0.0, (double)logicalClientRect.Width * scale),
             Math.Max(0.0, (double)logicalClientRect.Height * scale));
     }
@@ -771,7 +770,7 @@ internal static unsafe partial class Win32UiaNative
         }
 
         var len = GetWindowTextLengthW(hwnd);
-        if (len <= 0 || len > 4096)
+        if (len is <= 0 or > 4096)
         {
             return null;
         }
@@ -889,39 +888,23 @@ internal static unsafe partial class Win32UiaNative
 // =================================================================================================
 
 [GeneratedComClass]
-internal sealed partial class Win32UiaInvokePatternProvider : IInvokeProvider
+internal sealed partial class Win32UiaInvokePatternProvider(Win32UiaAccessibilityBridge bridge, NodeId nodeId, long attachmentGeneration) : IInvokeProvider
 {
-    private readonly Win32UiaAccessibilityBridge _bridge;
-    private readonly NodeId _nodeId;
-    private readonly long _attachmentGeneration;
-
-    public Win32UiaInvokePatternProvider(Win32UiaAccessibilityBridge bridge, NodeId nodeId, long attachmentGeneration)
-    {
-        _bridge = bridge;
-        _nodeId = nodeId;
-        _attachmentGeneration = attachmentGeneration;
-    }
+    private readonly Win32UiaAccessibilityBridge _bridge = bridge;
+    private readonly NodeId _nodeId = nodeId;
+    private readonly long _attachmentGeneration = attachmentGeneration;
 
     public int Invoke() => _bridge.InvokeNode(_nodeId, _attachmentGeneration);
 }
 
 [GeneratedComClass]
-internal sealed partial class Win32UiaFragmentProvider : IRawElementProviderSimple, IRawElementProviderFragment
+internal sealed partial class Win32UiaFragmentProvider(Win32UiaAccessibilityBridge bridge, NodeId nodeId, long attachmentGeneration) : IRawElementProviderSimple, IRawElementProviderFragment
 {
-    private readonly Win32UiaAccessibilityBridge _bridge;
-    private readonly NodeId _nodeId;
-    private readonly long _attachmentGeneration;
+    private readonly Win32UiaAccessibilityBridge _bridge = bridge;
     private Win32UiaInvokePatternProvider? _invokePattern;
 
-    public Win32UiaFragmentProvider(Win32UiaAccessibilityBridge bridge, NodeId nodeId, long attachmentGeneration)
-    {
-        _bridge = bridge;
-        _nodeId = nodeId;
-        _attachmentGeneration = attachmentGeneration;
-    }
-
-    public NodeId NodeId => _nodeId;
-    public long AttachmentGeneration => _attachmentGeneration;
+    public NodeId NodeId { get; } = nodeId;
+    public long AttachmentGeneration { get; } = attachmentGeneration;
 
     public int get_ProviderOptions(out UiaProviderOptions pRetVal)
     {
@@ -930,10 +913,10 @@ internal sealed partial class Win32UiaFragmentProvider : IRawElementProviderSimp
     }
 
     public int GetPatternProvider(int patternId, out nint pRetVal)
-        => _bridge.GetPatternProvider(_nodeId, _attachmentGeneration, patternId, ref _invokePattern, out pRetVal);
+        => _bridge.GetPatternProvider(NodeId, AttachmentGeneration, patternId, ref _invokePattern, out pRetVal);
 
     public int GetPropertyValue(int propertyId, out UiaVariant pRetVal)
-        => _bridge.GetPropertyValue(_nodeId, _attachmentGeneration, propertyId, out pRetVal);
+        => _bridge.GetPropertyValue(NodeId, AttachmentGeneration, propertyId, out pRetVal);
 
     public int get_HostRawElementProvider(out nint pRetVal)
     {
@@ -943,13 +926,13 @@ internal sealed partial class Win32UiaFragmentProvider : IRawElementProviderSimp
     }
 
     public int Navigate(UiaNavigateDirection direction, out nint pRetVal)
-        => _bridge.Navigate(_nodeId, _attachmentGeneration, direction, out pRetVal);
+        => _bridge.Navigate(NodeId, AttachmentGeneration, direction, out pRetVal);
 
     public int GetRuntimeId(out nint pRetVal)
-        => Win32UiaNative.CreateRuntimeIdSafeArray(_nodeId, out pRetVal);
+        => Win32UiaNative.CreateRuntimeIdSafeArray(NodeId, out pRetVal);
 
     public int get_BoundingRectangle(out UiaRect pRetVal)
-        => _bridge.GetBoundingRectangle(_nodeId, _attachmentGeneration, out pRetVal);
+        => _bridge.GetBoundingRectangle(NodeId, AttachmentGeneration, out pRetVal);
 
     public int GetEmbeddedFragmentRoots(out nint pRetVal)
     {
@@ -957,26 +940,20 @@ internal sealed partial class Win32UiaFragmentProvider : IRawElementProviderSimp
         return Win32UiaConstants.SOk;
     }
 
-    public int SetFocus() => _bridge.SetFocusOnNode(_nodeId, _attachmentGeneration);
+    public int SetFocus() => _bridge.SetFocusOnNode(NodeId, AttachmentGeneration);
 
     public int get_FragmentRoot(out nint pRetVal)
-        => _bridge.GetFragmentRootComPointer(_attachmentGeneration, out pRetVal);
+        => _bridge.GetFragmentRootComPointer(AttachmentGeneration, out pRetVal);
 }
 
 [GeneratedComClass]
-internal sealed partial class Win32UiaRootProvider :
+internal sealed partial class Win32UiaRootProvider(Win32UiaAccessibilityBridge bridge, long disconnectGeneration) :
     IRawElementProviderSimple,
     IRawElementProviderFragment,
     IRawElementProviderFragmentRoot
 {
-    private readonly Win32UiaAccessibilityBridge _bridge;
-    private readonly long _disconnectGeneration;
-
-    public Win32UiaRootProvider(Win32UiaAccessibilityBridge bridge, long disconnectGeneration)
-    {
-        _bridge = bridge;
-        _disconnectGeneration = disconnectGeneration;
-    }
+    private readonly Win32UiaAccessibilityBridge _bridge = bridge;
+    private readonly long _disconnectGeneration = disconnectGeneration;
 
     public int get_ProviderOptions(out UiaProviderOptions pRetVal)
     {
@@ -1044,7 +1021,7 @@ internal sealed partial class Win32UiaRootProvider :
 public sealed unsafe class Win32UiaAccessibilityBridge : IAccessibilityBridge
 {
     private readonly Lock _syncLock = new();
-    private readonly Dictionary<NodeId, Win32UiaFragmentProvider> _fragmentProviders = new();
+    private readonly Dictionary<NodeId, Win32UiaFragmentProvider> _fragmentProviders = [];
     private readonly Win32NativeWindow? _window;
     private readonly Func<float>? _scaleFactorProvider;
     private readonly Func<Func<int>, int>? _uiThreadDispatcher;
@@ -2195,7 +2172,7 @@ public sealed unsafe class Win32UiaAccessibilityBridge : IAccessibilityBridge
                 if (kv.Value.AttachmentGeneration != published.AttachmentGeneration
                     || !published.Snapshot.TryFindIndex(kv.Key, out _))
                 {
-                    removed ??= new List<Win32UiaFragmentProvider>();
+                    removed ??= [];
                     removed.Add(kv.Value);
                 }
             }
@@ -2367,7 +2344,7 @@ public static class Win32UiaClientProbe
 
         var coInitHr = Win32UiaNative.CoInitializeEx(0, Win32UiaNative.CoinitMultithreaded);
         var needCoUninit = coInitHr is Win32UiaConstants.SOk or Win32UiaConstants.SFalse;
-        if (coInitHr < 0 && coInitHr != Win32UiaConstants.RpcEChangedMode)
+        if (coInitHr is < 0 and not Win32UiaConstants.RpcEChangedMode)
         {
             return new Win32UiaProbeReport(false, $"CoInitializeEx failed: 0x{coInitHr:X8}", default, [], false, 0, false, 0);
         }
@@ -2603,7 +2580,6 @@ public static class Win32UiaClientProbe
 /// </summary>
 public sealed class Win32UiaLocalProviderSession : IDisposable
 {
-    private nint _rootSimplePtr;
     private IRawElementProviderSimple? _rootSimple;
     private IRawElementProviderFragment? _rootFragment;
     private IRawElementProviderFragmentRoot? _rootFragmentRoot;
@@ -2611,14 +2587,14 @@ public sealed class Win32UiaLocalProviderSession : IDisposable
 
     internal Win32UiaLocalProviderSession(Win32UiaAccessibilityBridge bridge)
     {
-        _rootSimplePtr = bridge.CreateRootProviderComPointer();
-        _rootSimple = Win32UiaNative.WrapComInterface<IRawElementProviderSimple>(_rootSimplePtr);
+        RootSimplePointer = bridge.CreateRootProviderComPointer();
+        _rootSimple = Win32UiaNative.WrapComInterface<IRawElementProviderSimple>(RootSimplePointer);
         _rootFragment = (IRawElementProviderFragment)_rootSimple;
         _rootFragmentRoot = (IRawElementProviderFragmentRoot)_rootSimple;
     }
 
     /// <summary>Raw COM pointer for the fragment root (<c>IRawElementProviderSimple*</c>).</summary>
-    public nint RootSimplePointer => _rootSimplePtr;
+    public nint RootSimplePointer { get; private set; }
 
     /// <summary>Navigates from a fragment COM pointer (pass <c>0</c> for root) in <paramref name="direction"/>, returning both HRESULT and target pointer.</summary>
     public int NavigateWithResult(nint fragmentPtr, UiaNavigateDirection direction, out nint targetPtr)
@@ -2897,10 +2873,10 @@ public sealed class Win32UiaLocalProviderSession : IDisposable
         _rootSimple = null;
         _rootFragment = null;
         _rootFragmentRoot = null;
-        if (_rootSimplePtr != 0)
+        if (RootSimplePointer != 0)
         {
-            _ = Marshal.Release(_rootSimplePtr);
-            _rootSimplePtr = 0;
+            _ = Marshal.Release(RootSimplePointer);
+            RootSimplePointer = 0;
         }
     }
 }

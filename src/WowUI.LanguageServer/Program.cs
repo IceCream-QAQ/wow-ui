@@ -610,15 +610,13 @@ public static class Program
         await stdout.FlushAsync();
     }
 
-    private sealed class FramedStreamReader
+    private sealed class FramedStreamReader(Stream stream)
     {
-        private readonly Stream _stream;
+        private readonly Stream _stream = stream;
         private readonly byte[] _buf = new byte[8192];
-        private readonly List<byte> _headerBuf = new(128);
+        private readonly List<byte> _headerBuf = [with(128)];
         private int _pos;
         private int _len;
-
-        public FramedStreamReader(Stream stream) => _stream = stream;
 
         private async ValueTask<int> ReadByteBufferedAsync()
         {
@@ -714,7 +712,7 @@ public static class Program
                 }
             }
 
-            if (contentLength <= 0 || contentLength > MaxMessageBytes) return null;
+            if (contentLength is <= 0 or > MaxMessageBytes) return null;
             var body = new byte[contentLength];
             if (!await ReadExactAsync(body)) return null;
             return Encoding.UTF8.GetString(body);

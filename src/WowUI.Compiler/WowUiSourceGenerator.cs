@@ -1,8 +1,5 @@
-using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text;
-using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -300,9 +297,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         for (var i = 0; i < summary.Imports.Count; i++)
         {
             var imp = summary.Imports[i];
-            if (imp.Kind == WowImportKind.ComponentFile ||
-                imp.Kind == WowImportKind.StyleFile ||
-                imp.Kind == WowImportKind.SvgFile)
+            if (imp.Kind is WowImportKind.ComponentFile or WowImportKind.StyleFile or WowImportKind.SvgFile)
             {
                 pathImportsList.Add(new WowUiPathImportRef(imp.Kind, imp.Target, imp.Alias));
             }
@@ -316,7 +311,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             var pt = summary.Params[i].TypeName;
             if (!string.IsNullOrWhiteSpace(pt))
             {
-                paramTypeNames ??= new List<string>(summary.Params.Count);
+                paramTypeNames ??= [with(summary.Params.Count)];
                 paramTypeNames.Add(pt.Trim());
             }
         }
@@ -327,7 +322,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             var ud = summary.UsingDirectives[i];
             if (!ud.IsAlias && !ud.IsStatic && !string.IsNullOrWhiteSpace(ud.Target))
             {
-                usingNamespaces ??= new List<string>(summary.UsingDirectives.Count);
+                usingNamespaces ??= [with(summary.UsingDirectives.Count)];
                 usingNamespaces.Add(ud.Target.Trim());
             }
         }
@@ -336,7 +331,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             var imp = summary.Imports[i];
             if (imp.Kind == WowImportKind.NamespaceOrType && !imp.IsAlias && !string.IsNullOrWhiteSpace(imp.Target))
             {
-                usingNamespaces ??= new List<string>(4);
+                usingNamespaces ??= [with(4)];
                 usingNamespaces.Add(imp.Target.Trim());
             }
         }
@@ -347,7 +342,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             var tp = summary.TypeParams[i].Name;
             if (!string.IsNullOrWhiteSpace(tp))
             {
-                typeParamNames ??= new List<string>(summary.TypeParams.Count);
+                typeParamNames ??= [with(summary.TypeParams.Count)];
                 typeParamNames.Add(tp.Trim());
             }
         }
@@ -366,7 +361,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             paramsSignature: paramsSig,
             pathImports: pathImportsList.Count == 0
                 ? EquatableArray<WowUiPathImportRef>.Empty
-                : new EquatableArray<WowUiPathImportRef>(pathImportsList.ToArray()),
+                : new EquatableArray<WowUiPathImportRef>([.. pathImportsList]),
             paramTypeNames: paramTypeNames is null
                 ? EquatableArray<string>.Empty
                 : CopySortedUniqueStrings(paramTypeNames),
@@ -474,12 +469,12 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
 
                     if (isSignal)
                     {
-                        signalMembers ??= new List<string>(4);
+                        signalMembers ??= [with(4)];
                         signalMembers.Add(memberName);
                         if (canInspectSignalField)
                         {
                             var line = variables[v].GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                            inspectableMembers ??= new List<WowUiCodeBehindInspectableMember>(8);
+                            inspectableMembers ??= [with(8)];
                             inspectableMembers.Add(new WowUiCodeBehindInspectableMember(
                                 memberName,
                                 rawFieldType,
@@ -490,7 +485,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                     }
                     else if (trackNonSignal)
                     {
-                        nonSignalMembers ??= new List<string>(4);
+                        nonSignalMembers ??= [with(4)];
                         nonSignalMembers.Add(memberName);
                     }
                 }
@@ -507,12 +502,12 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                 var rawPropType = prop.Type.ToString().Trim();
                 if (isSignal)
                 {
-                    signalMembers ??= new List<string>(4);
+                    signalMembers ??= [with(4)];
                     signalMembers.Add(memberName);
                 }
                 else if (!IsKnownNonInpcType(rawPropType))
                 {
-                    nonSignalMembers ??= new List<string>(4);
+                    nonSignalMembers ??= [with(4)];
                     nonSignalMembers.Add(memberName);
                 }
 
@@ -526,7 +521,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                     if (isSignal && HasPublicPropertyGetter(prop))
                     {
                         var line = prop.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                        inspectableMembers ??= new List<WowUiCodeBehindInspectableMember>(8);
+                        inspectableMembers ??= [with(8)];
                         inspectableMembers.Add(new WowUiCodeBehindInspectableMember(
                             memberName,
                             rawPropType,
@@ -537,7 +532,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                     else if (!isSignal && HasPublicGetAndPublicSet(prop))
                     {
                         var line = prop.Identifier.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                        inspectableMembers ??= new List<WowUiCodeBehindInspectableMember>(8);
+                        inspectableMembers ??= [with(8)];
                         inspectableMembers.Add(new WowUiCodeBehindInspectableMember(
                             memberName,
                             rawPropType,
@@ -574,7 +569,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             nonSignalMembers is null ? EquatableArray<string>.Empty : CopySortedUniqueStrings(nonSignalMembers),
             inspectableMembers is null
                 ? EquatableArray<WowUiCodeBehindInspectableMember>.Empty
-                : new EquatableArray<WowUiCodeBehindInspectableMember>(inspectableMembers.ToArray()),
+                : new EquatableArray<WowUiCodeBehindInspectableMember>([.. inspectableMembers]),
             usingNamespaces is null ? EquatableArray<string>.Empty : CopySortedUniqueStrings(usingNamespaces),
             aliasNames is null ? EquatableArray<string>.Empty : CopySortedUniqueStrings(aliasNames));
     }
@@ -589,15 +584,15 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             {
                 hasPublic = true;
             }
-            else if (kind == SyntaxKind.PrivateKeyword ||
-                     kind == SyntaxKind.ProtectedKeyword ||
-                     kind == SyntaxKind.InternalKeyword ||
-                     kind == SyntaxKind.FileKeyword ||
-                     kind == SyntaxKind.StaticKeyword ||
-                     kind == SyntaxKind.ConstKeyword ||
-                     kind == SyntaxKind.AbstractKeyword ||
-                     kind == SyntaxKind.OverrideKeyword ||
-                     kind == SyntaxKind.ExternKeyword)
+            else if (kind is SyntaxKind.PrivateKeyword or
+                     SyntaxKind.ProtectedKeyword or
+                     SyntaxKind.InternalKeyword or
+                     SyntaxKind.FileKeyword or
+                     SyntaxKind.StaticKeyword or
+                     SyntaxKind.ConstKeyword or
+                     SyntaxKind.AbstractKeyword or
+                     SyntaxKind.OverrideKeyword or
+                     SyntaxKind.ExternKeyword)
             {
                 return false;
             }
@@ -680,7 +675,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                     var alias = u.Alias.Name.Identifier.ValueText;
                     if (!string.IsNullOrEmpty(alias))
                     {
-                        aliasNames ??= new List<string>(4);
+                        aliasNames ??= [with(4)];
                         aliasNames.Add(alias);
                     }
                     continue;
@@ -693,7 +688,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                 AppendNameSyntax(sb, u.Name);
                 if (sb.Length > 0)
                 {
-                    usingNamespaces ??= new List<string>(8);
+                    usingNamespaces ??= [with(8)];
                     usingNamespaces.Add(sb.ToString());
                 }
             }
@@ -757,7 +752,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                 return null;
             }
 
-            enclosingTypes ??= new List<string>(2);
+            enclosingTypes ??= [with(2)];
             enclosingTypes.Add(parentName);
             current = parentType.Parent;
         }
@@ -807,7 +802,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             simpleName,
             typePath,
             qualifiedName,
-            new EquatableArray<string>(memberNames.ToArray()));
+            new EquatableArray<string>([.. memberNames]));
     }
 
     private static bool IsAccessibleInProject(SyntaxTokenList modifiers, SyntaxNode? parent)
@@ -865,7 +860,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             AppendNameSyntax(sb, nsDecl.Name);
             if (sb.Length > 0)
             {
-                parts ??= new List<string>(2);
+                parts ??= [with(2)];
                 parts.Add(sb.ToString());
             }
         }
@@ -1023,7 +1018,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             var imp = pathImports[i];
             if (imp.Kind == WowImportKind.ComponentFile)
             {
-                seenCompTargets ??= new HashSet<string>(StringComparer.Ordinal);
+                seenCompTargets ??= [with(StringComparer.Ordinal)];
                 if (!seenCompTargets.Add(imp.Target))
                 {
                     continue;
@@ -1041,7 +1036,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                     target = headerIndex.FindByPath(res.ActualPath, res.NormalizedPath);
                 }
 
-                compImports ??= new List<WowUiResolvedComponentImport>(4);
+                compImports ??= [with(4)];
                 compImports.Add(new WowUiResolvedComponentImport(
                     importTarget: imp.Target,
                     status: res.Status,
@@ -1058,7 +1053,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             }
             else if (imp.Kind == WowImportKind.StyleFile)
             {
-                seenStyleTargets ??= new HashSet<string>(StringComparer.Ordinal);
+                seenStyleTargets ??= [with(StringComparer.Ordinal)];
                 if (!seenStyleTargets.Add(imp.Target))
                 {
                     continue;
@@ -1076,7 +1071,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                     styleFile = styleIndex.FindByPath(res.ActualPath, res.NormalizedPath);
                 }
 
-                styleImports ??= new List<WowUiResolvedStyleImport>(4);
+                styleImports ??= [with(4)];
                 styleImports.Add(new WowUiResolvedStyleImport(
                     importTarget: imp.Target,
                     status: res.Status,
@@ -1087,7 +1082,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             }
             else if (imp.Kind == WowImportKind.SvgFile)
             {
-                seenSvgTargets ??= new HashSet<string>(StringComparer.Ordinal);
+                seenSvgTargets ??= [with(StringComparer.Ordinal)];
                 if (!seenSvgTargets.Add(imp.Target))
                 {
                     continue;
@@ -1114,7 +1109,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                     generatedClassName = BuildGeneratedSvgClassName(canonicalOriginal, canonicalNormalized);
                 }
 
-                svgImports ??= new List<WowUiResolvedSvgImport>(4);
+                svgImports ??= [with(4)];
                 svgImports.Add(new WowUiResolvedSvgImport(
                     importTarget: imp.Target,
                     status: res.Status,
@@ -1143,13 +1138,13 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             isSecondaryDuplicateExport: isSecondaryDuplicate,
             resolvedComponentImports: compImports is null
                 ? EquatableArray<WowUiResolvedComponentImport>.Empty
-                : new EquatableArray<WowUiResolvedComponentImport>(compImports.ToArray()),
+                : new EquatableArray<WowUiResolvedComponentImport>([.. compImports]),
             importedStyles: styleImports is null
                 ? EquatableArray<WowUiResolvedStyleImport>.Empty
-                : new EquatableArray<WowUiResolvedStyleImport>(styleImports.ToArray()),
+                : new EquatableArray<WowUiResolvedStyleImport>([.. styleImports]),
             resolvedSvgImports: svgImports is null
                 ? EquatableArray<WowUiResolvedSvgImport>.Empty
-                : new EquatableArray<WowUiResolvedSvgImport>(svgImports.ToArray()),
+                : new EquatableArray<WowUiResolvedSvgImport>([.. svgImports]),
             codeBehindSignals: codeBehindSignals,
             codeBehindValueRoots: codeBehindValueRoots,
             codeBehindInspectableMembers: codeBehindInspectable,
@@ -1203,7 +1198,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                 continue;
             }
 
-            matchedByKey ??= new Dictionary<string, WowUiScopedEnumEntry>(StringComparer.Ordinal);
+            matchedByKey ??= [with(StringComparer.Ordinal)];
             var globalQual = "global::" + resolved.QualifiedName;
             matchedByKey[candidate] = new WowUiScopedEnumEntry(candidate, globalQual, resolved.Members);
             if (!matchedByKey.ContainsKey(resolved.QualifiedName))
@@ -1275,7 +1270,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
             }
         }
 
-        candidates ??= new HashSet<string>(StringComparer.Ordinal);
+        candidates ??= [with(StringComparer.Ordinal)];
         candidates.Add(baseType);
     }
 
@@ -1321,7 +1316,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                         break;
                     }
                 }
-                else if (ch == ';' || ch == '{' || ch == '}')
+                else if (ch is ';' or '{' or '}')
                 {
                     break;
                 }
@@ -1517,7 +1512,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         for (var i = 0; i < doc.Imports.Count; i++)
         {
             var imp = doc.Imports[i];
-            if (imp.Kind != WowImportKind.ComponentFile && imp.Kind != WowImportKind.SvgFile)
+            if (imp.Kind is not WowImportKind.ComponentFile and not WowImportKind.SvgFile)
             {
                 continue;
             }
@@ -1565,7 +1560,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                     ? imp.TargetSpan
                     : imp.Span;
 
-            seenPathImportAliases ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            seenPathImportAliases ??= [with(StringComparer.Ordinal)];
             if (seenPathImportAliases.TryGetValue(effectiveAlias, out var existingTarget))
             {
                 var dupLabel = imp.Kind == WowImportKind.SvgFile ? "SVG" : "component";
@@ -1594,14 +1589,14 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
 
             seenPathImportAliases[effectiveAlias] = imp.Target;
 
-            resolvedPathImportTypes ??= new Dictionary<string, string>(StringComparer.Ordinal);
-            resolvedPathImportExportNames ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            resolvedPathImportTypes ??= [with(StringComparer.Ordinal)];
+            resolvedPathImportExportNames ??= [with(StringComparer.Ordinal)];
             resolvedPathImportTypes[imp.Target] = targetFullName;
             resolvedPathImportExportNames[imp.Target] = exportName;
 
             if (resolvedComponent is not null && !resolvedComponent.TargetHasHeaderErrors && !resolvedComponent.TargetHasBaseType)
             {
-                slotInfoByTag ??= new Dictionary<string, ImportedComponentSlotInfo>(StringComparer.Ordinal);
+                slotInfoByTag ??= [with(StringComparer.Ordinal)];
                 slotInfoByTag[effectiveAlias] = new ImportedComponentSlotInfo(
                     exportName,
                     resolvedComponent.TargetDeclaredSlots,
@@ -1679,7 +1674,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         Dictionary<string, int>? externalFileLengths = null;
         if (scopedInput.ImportedStyles.Length > 0)
         {
-            externalFileLengths = new Dictionary<string, int>(StringComparer.Ordinal);
+            externalFileLengths = [with(StringComparer.Ordinal)];
             for (var i = 0; i < scopedInput.ImportedStyles.Length; i++)
             {
                 var st = scopedInput.ImportedStyles[i];
@@ -1698,7 +1693,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         WowUiDiagnosticItem[] diagItems;
         if (doc.Diagnostics.Count == 0)
         {
-            diagItems = Array.Empty<WowUiDiagnosticItem>();
+            diagItems = [];
         }
         else
         {
@@ -1712,13 +1707,11 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                 {
                     maxLen = doc.SourceLength;
                 }
-                else if (externalFileLengths is not null && externalFileLengths.TryGetValue(diagFilePath, out var extLen))
-                {
-                    maxLen = extLen;
-                }
                 else
                 {
-                    maxLen = Math.Max(0, d.StartOffset) + Math.Max(0, d.Length);
+                    maxLen = externalFileLengths is not null && externalFileLengths.TryGetValue(diagFilePath, out var extLen)
+                        ? extLen
+                        : Math.Max(0, d.StartOffset) + Math.Max(0, d.Length);
                 }
 
                 var clampedStart = Math.Max(0, Math.Min(d.StartOffset, maxLen));
@@ -1944,7 +1937,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                     var key = matched.HasValue ? matched.Value.OriginalPath : res.ActualPath;
                     if (!string.IsNullOrEmpty(key))
                     {
-                        referencedOriginalPaths ??= new HashSet<string>(StringComparer.Ordinal);
+                        referencedOriginalPaths ??= [with(StringComparer.Ordinal)];
                         referencedOriginalPaths.Add(key!);
                     }
                 }
@@ -1981,7 +1974,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         WowUiDiagnosticItem[] diagItems;
         if (svgDoc.Diagnostics.Count == 0)
         {
-            diagItems = Array.Empty<WowUiDiagnosticItem>();
+            diagItems = [];
         }
         else
         {
@@ -2139,18 +2132,11 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         return hash;
     }
 
-    private readonly struct ImportedComponentSlotInfo
+    private readonly struct ImportedComponentSlotInfo(string componentName, EquatableArray<string> declaredSlots, bool hasDefaultSlot)
     {
-        public string ComponentName { get; }
-        public EquatableArray<string> DeclaredSlots { get; }
-        public bool HasDefaultSlot { get; }
-
-        public ImportedComponentSlotInfo(string componentName, EquatableArray<string> declaredSlots, bool hasDefaultSlot)
-        {
-            ComponentName = componentName;
-            DeclaredSlots = declaredSlots;
-            HasDefaultSlot = hasDefaultSlot;
-        }
+        public string ComponentName { get; } = componentName;
+        public EquatableArray<string> DeclaredSlots { get; } = declaredSlots;
+        public bool HasDefaultSlot { get; } = hasDefaultSlot;
 
         public bool ContainsSlot(string slotName)
         {
@@ -2165,41 +2151,31 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private sealed class ScopedExternalFileResolver : IWowUiExternalFileResolver
+    private sealed class ScopedExternalFileResolver(WowUiScopedCompileInput scopedInput) : IWowUiExternalFileResolver
     {
-        private readonly WowUiScopedCompileInput _scopedInput;
-
-        public ScopedExternalFileResolver(WowUiScopedCompileInput scopedInput)
-        {
-            _scopedInput = scopedInput;
-        }
-
         public string? ProjectRoot
-            => string.IsNullOrEmpty(_scopedInput.BuildOptions.ProjectDir)
+            => string.IsNullOrEmpty(scopedInput.BuildOptions.ProjectDir)
                 ? null
-                : _scopedInput.BuildOptions.ProjectDir;
+                : scopedInput.BuildOptions.ProjectDir;
 
         public WowPathResolutionResult ResolvePath(string importingFilePath, string relativeImportPath)
         {
-            var comp = _scopedInput.FindResolvedComponentImport(relativeImportPath);
+            var comp = scopedInput.FindResolvedComponentImport(relativeImportPath);
             if (comp is not null)
             {
                 return new WowPathResolutionResult(comp.Status, comp.NormalizedPath, comp.ActualPath, comp.ErrorMessage);
             }
 
-            var style = _scopedInput.FindResolvedStyleImport(relativeImportPath);
+            var style = scopedInput.FindResolvedStyleImport(relativeImportPath);
             if (style is not null)
             {
                 return new WowPathResolutionResult(style.Status, style.NormalizedPath, style.ActualPath, style.ErrorMessage);
             }
 
-            var svg = _scopedInput.FindResolvedSvgImport(relativeImportPath);
-            if (svg is not null)
-            {
-                return new WowPathResolutionResult(svg.Status, svg.NormalizedPath, svg.ActualPath, svg.ErrorMessage);
-            }
-
-            return new WowPathResolutionResult(
+            var svg = scopedInput.FindResolvedSvgImport(relativeImportPath);
+            return svg is not null
+                ? new WowPathResolutionResult(svg.Status, svg.NormalizedPath, svg.ActualPath, svg.ErrorMessage)
+                : new WowPathResolutionResult(
                 WowPathResolutionStatus.NotFound,
                 WowUiPathResolver.NormalizePath(relativeImportPath),
                 errorMessage: $"Imported file '{relativeImportPath}' was not found or is not declared in project inputs.");
@@ -2207,7 +2183,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
 
         public bool TryGetFileText(string normalizedPath, out string text)
         {
-            var styles = _scopedInput.ImportedStyles;
+            var styles = scopedInput.ImportedStyles;
             for (var i = 0; i < styles.Length; i++)
             {
                 var st = styles[i];
@@ -2229,28 +2205,23 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
     // Value-Equatable Incremental Pipeline Models (netstandard2.0 safe)
     // =========================================================================
 
-    private readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>
+    private readonly struct EquatableArray<T>(T[]? items) : IEquatable<EquatableArray<T>>
         where T : IEquatable<T>
     {
-        public static readonly EquatableArray<T> Empty = new EquatableArray<T>(Array.Empty<T>());
+        public static readonly EquatableArray<T> Empty = new([]);
 
-        private readonly T[]? _items;
-
-        public EquatableArray(T[]? items)
-        {
-            _items = items is null || items.Length == 0 ? Array.Empty<T>() : items;
-        }
+        private readonly T[]? _items = items is null || items.Length == 0 ? [] : items;
 
         public int Length => _items?.Length ?? 0;
 
-        public T this[int index] => (_items ?? Array.Empty<T>())[index];
+        public T this[int index] => (_items ?? [])[index];
 
-        public T[] AsArray() => _items ?? Array.Empty<T>();
+        public T[] AsArray() => _items ?? [];
 
         public bool Equals(EquatableArray<T> other)
         {
-            var a = _items ?? Array.Empty<T>();
-            var b = other._items ?? Array.Empty<T>();
+            var a = _items ?? [];
+            var b = other._items ?? [];
             if (ReferenceEquals(a, b)) return true;
             if (a.Length != b.Length) return false;
             for (var i = 0; i < a.Length; i++)
@@ -2264,7 +2235,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
 
         public override int GetHashCode()
         {
-            var a = _items ?? Array.Empty<T>();
+            var a = _items ?? [];
             unchecked
             {
                 var hash = a.Length;
@@ -2277,16 +2248,10 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private readonly struct WowUiBuildOptions : IEquatable<WowUiBuildOptions>
+    private readonly struct WowUiBuildOptions(string modeName, string projectDir) : IEquatable<WowUiBuildOptions>
     {
-        public string ModeName { get; }
-        public string ProjectDir { get; }
-
-        public WowUiBuildOptions(string modeName, string projectDir)
-        {
-            ModeName = modeName ?? "Jit";
-            ProjectDir = projectDir ?? string.Empty;
-        }
+        public string ModeName { get; } = modeName ?? "Jit";
+        public string ProjectDir { get; } = projectDir ?? string.Empty;
 
         public bool Equals(WowUiBuildOptions other)
             => string.Equals(ModeName, other.ModeName, StringComparison.Ordinal)
@@ -2305,16 +2270,10 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private readonly struct WowUiSourceInput : IEquatable<WowUiSourceInput>
+    private readonly struct WowUiSourceInput(string filePath, string sourceText) : IEquatable<WowUiSourceInput>
     {
-        public string FilePath { get; }
-        public string SourceText { get; }
-
-        public WowUiSourceInput(string filePath, string sourceText)
-        {
-            FilePath = filePath ?? string.Empty;
-            SourceText = sourceText ?? string.Empty;
-        }
+        public string FilePath { get; } = filePath ?? string.Empty;
+        public string SourceText { get; } = sourceText ?? string.Empty;
 
         public bool Equals(WowUiSourceInput other)
             => string.Equals(FilePath, other.FilePath, StringComparison.Ordinal)
@@ -2333,18 +2292,11 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private readonly struct WowUiPathImportRef : IEquatable<WowUiPathImportRef>
+    private readonly struct WowUiPathImportRef(WowImportKind kind, string target, string? alias) : IEquatable<WowUiPathImportRef>
     {
-        public WowImportKind Kind { get; }
-        public string Target { get; }
-        public string? Alias { get; }
-
-        public WowUiPathImportRef(WowImportKind kind, string target, string? alias)
-        {
-            Kind = kind;
-            Target = target ?? string.Empty;
-            Alias = alias;
-        }
+        public WowImportKind Kind { get; } = kind;
+        public string Target { get; } = target ?? string.Empty;
+        public string? Alias { get; } = alias;
 
         public bool Equals(WowUiPathImportRef other)
             => Kind == other.Kind
@@ -2365,57 +2317,38 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private sealed class WowUiExportEntry : IEquatable<WowUiExportEntry>
+    private sealed class WowUiExportEntry(
+        string originalPath,
+        string normalizedPath,
+        string @namespace,
+        string componentName,
+        int typeParamCount,
+        bool hasExplicitComponentName,
+        bool hasHeaderErrors,
+        bool hasBaseType,
+        EquatableArray<string> declaredSlots,
+        bool hasDefaultSlot,
+        string paramsSignature,
+        EquatableArray<WowUiPathImportRef> pathImports,
+        EquatableArray<string> paramTypeNames,
+        EquatableArray<string> usingNamespaces,
+        EquatableArray<string> typeParamNames) : IEquatable<WowUiExportEntry>
     {
-        public string OriginalPath { get; }
-        public string NormalizedPath { get; }
-        public string Namespace { get; }
-        public string ComponentName { get; }
-        public int TypeParamCount { get; }
-        public bool HasExplicitComponentName { get; }
-        public bool HasHeaderErrors { get; }
-        public bool HasBaseType { get; }
-        public EquatableArray<string> DeclaredSlots { get; }
-        public bool HasDefaultSlot { get; }
-        public string ParamsSignature { get; }
-        public EquatableArray<WowUiPathImportRef> PathImports { get; }
-        public EquatableArray<string> ParamTypeNames { get; }
-        public EquatableArray<string> UsingNamespaces { get; }
-        public EquatableArray<string> TypeParamNames { get; }
-
-        public WowUiExportEntry(
-            string originalPath,
-            string normalizedPath,
-            string @namespace,
-            string componentName,
-            int typeParamCount,
-            bool hasExplicitComponentName,
-            bool hasHeaderErrors,
-            bool hasBaseType,
-            EquatableArray<string> declaredSlots,
-            bool hasDefaultSlot,
-            string paramsSignature,
-            EquatableArray<WowUiPathImportRef> pathImports,
-            EquatableArray<string> paramTypeNames,
-            EquatableArray<string> usingNamespaces,
-            EquatableArray<string> typeParamNames)
-        {
-            OriginalPath = originalPath ?? string.Empty;
-            NormalizedPath = normalizedPath ?? string.Empty;
-            Namespace = @namespace ?? string.Empty;
-            ComponentName = componentName ?? string.Empty;
-            TypeParamCount = typeParamCount;
-            HasExplicitComponentName = hasExplicitComponentName;
-            HasHeaderErrors = hasHeaderErrors;
-            HasBaseType = hasBaseType;
-            DeclaredSlots = declaredSlots;
-            HasDefaultSlot = hasDefaultSlot;
-            ParamsSignature = paramsSignature ?? string.Empty;
-            PathImports = pathImports;
-            ParamTypeNames = paramTypeNames;
-            UsingNamespaces = usingNamespaces;
-            TypeParamNames = typeParamNames;
-        }
+        public string OriginalPath { get; } = originalPath ?? string.Empty;
+        public string NormalizedPath { get; } = normalizedPath ?? string.Empty;
+        public string Namespace { get; } = @namespace ?? string.Empty;
+        public string ComponentName { get; } = componentName ?? string.Empty;
+        public int TypeParamCount { get; } = typeParamCount;
+        public bool HasExplicitComponentName { get; } = hasExplicitComponentName;
+        public bool HasHeaderErrors { get; } = hasHeaderErrors;
+        public bool HasBaseType { get; } = hasBaseType;
+        public EquatableArray<string> DeclaredSlots { get; } = declaredSlots;
+        public bool HasDefaultSlot { get; } = hasDefaultSlot;
+        public string ParamsSignature { get; } = paramsSignature ?? string.Empty;
+        public EquatableArray<WowUiPathImportRef> PathImports { get; } = pathImports;
+        public EquatableArray<string> ParamTypeNames { get; } = paramTypeNames;
+        public EquatableArray<string> UsingNamespaces { get; } = usingNamespaces;
+        public EquatableArray<string> TypeParamNames { get; } = typeParamNames;
 
         public bool Equals(WowUiExportEntry? other)
         {
@@ -2466,7 +2399,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
 
     private sealed class WowUiHeaderIndex : IEquatable<WowUiHeaderIndex>
     {
-        public static readonly WowUiHeaderIndex Empty = new WowUiHeaderIndex(EquatableArray<WowUiExportEntry>.Empty, Array.Empty<string>());
+        public static readonly WowUiHeaderIndex Empty = new(EquatableArray<WowUiExportEntry>.Empty, []);
 
         public EquatableArray<WowUiExportEntry> Entries { get; }
         public string[] OriginalPaths { get; }
@@ -2537,18 +2470,11 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         public override int GetHashCode() => Entries.GetHashCode();
     }
 
-    private readonly struct WowUiStyleFileInput : IEquatable<WowUiStyleFileInput>
+    private readonly struct WowUiStyleFileInput(string originalPath, string normalizedPath, string sourceText) : IEquatable<WowUiStyleFileInput>
     {
-        public string OriginalPath { get; }
-        public string NormalizedPath { get; }
-        public string SourceText { get; }
-
-        public WowUiStyleFileInput(string originalPath, string normalizedPath, string sourceText)
-        {
-            OriginalPath = originalPath ?? string.Empty;
-            NormalizedPath = normalizedPath ?? string.Empty;
-            SourceText = sourceText ?? string.Empty;
-        }
+        public string OriginalPath { get; } = originalPath ?? string.Empty;
+        public string NormalizedPath { get; } = normalizedPath ?? string.Empty;
+        public string SourceText { get; } = sourceText ?? string.Empty;
 
         public bool Equals(WowUiStyleFileInput other)
             => string.Equals(OriginalPath, other.OriginalPath, StringComparison.Ordinal)
@@ -2571,7 +2497,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
 
     private sealed class WowUiStyleIndex : IEquatable<WowUiStyleIndex>
     {
-        public static readonly WowUiStyleIndex Empty = new WowUiStyleIndex(EquatableArray<WowUiStyleFileInput>.Empty, Array.Empty<string>());
+        public static readonly WowUiStyleIndex Empty = new(EquatableArray<WowUiStyleFileInput>.Empty, []);
 
         public EquatableArray<WowUiStyleFileInput> Files { get; }
         public string[] OriginalPaths { get; }
@@ -2642,18 +2568,11 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         public override int GetHashCode() => Files.GetHashCode();
     }
 
-    private readonly struct WowUiSvgFileInput : IEquatable<WowUiSvgFileInput>
+    private readonly struct WowUiSvgFileInput(string originalPath, string normalizedPath, string sourceText) : IEquatable<WowUiSvgFileInput>
     {
-        public string OriginalPath { get; }
-        public string NormalizedPath { get; }
-        public string SourceText { get; }
-
-        public WowUiSvgFileInput(string originalPath, string normalizedPath, string sourceText)
-        {
-            OriginalPath = originalPath ?? string.Empty;
-            NormalizedPath = normalizedPath ?? string.Empty;
-            SourceText = sourceText ?? string.Empty;
-        }
+        public string OriginalPath { get; } = originalPath ?? string.Empty;
+        public string NormalizedPath { get; } = normalizedPath ?? string.Empty;
+        public string SourceText { get; } = sourceText ?? string.Empty;
 
         public bool Equals(WowUiSvgFileInput other)
             => string.Equals(OriginalPath, other.OriginalPath, StringComparison.Ordinal)
@@ -2674,16 +2593,10 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private readonly struct WowUiSvgIndexEntry : IEquatable<WowUiSvgIndexEntry>
+    private readonly struct WowUiSvgIndexEntry(string originalPath, string normalizedPath) : IEquatable<WowUiSvgIndexEntry>
     {
-        public string OriginalPath { get; }
-        public string NormalizedPath { get; }
-
-        public WowUiSvgIndexEntry(string originalPath, string normalizedPath)
-        {
-            OriginalPath = originalPath ?? string.Empty;
-            NormalizedPath = normalizedPath ?? string.Empty;
-        }
+        public string OriginalPath { get; } = originalPath ?? string.Empty;
+        public string NormalizedPath { get; } = normalizedPath ?? string.Empty;
 
         public bool Equals(WowUiSvgIndexEntry other)
             => string.Equals(OriginalPath, other.OriginalPath, StringComparison.Ordinal)
@@ -2704,7 +2617,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
 
     private sealed class WowUiSvgIndex : IEquatable<WowUiSvgIndex>
     {
-        public static readonly WowUiSvgIndex Empty = new WowUiSvgIndex(EquatableArray<WowUiSvgIndexEntry>.Empty, Array.Empty<string>());
+        public static readonly WowUiSvgIndex Empty = new(EquatableArray<WowUiSvgIndexEntry>.Empty, []);
 
         public EquatableArray<WowUiSvgIndexEntry> Entries { get; }
         public string[] OriginalPaths { get; }
@@ -2775,16 +2688,11 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         public override int GetHashCode() => Entries.GetHashCode();
     }
 
-    private sealed class WowUiReferencedSvgSet : IEquatable<WowUiReferencedSvgSet>
+    private sealed class WowUiReferencedSvgSet(EquatableArray<string> originalPaths) : IEquatable<WowUiReferencedSvgSet>
     {
-        public static readonly WowUiReferencedSvgSet Empty = new WowUiReferencedSvgSet(EquatableArray<string>.Empty);
+        public static readonly WowUiReferencedSvgSet Empty = new(EquatableArray<string>.Empty);
 
-        public EquatableArray<string> OriginalPaths { get; }
-
-        public WowUiReferencedSvgSet(EquatableArray<string> originalPaths)
-        {
-            OriginalPaths = originalPaths;
-        }
+        public EquatableArray<string> OriginalPaths { get; } = originalPaths;
 
         public bool Contains(string originalPath)
         {
@@ -2804,27 +2712,18 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         public override int GetHashCode() => OriginalPaths.GetHashCode();
     }
 
-    private readonly struct WowUiCodeBehindInspectableMember : IEquatable<WowUiCodeBehindInspectableMember>
+    private readonly struct WowUiCodeBehindInspectableMember(
+        string name,
+        string typeName,
+        bool isSignal,
+        string sourceFile,
+        int sourceLine) : IEquatable<WowUiCodeBehindInspectableMember>
     {
-        public string Name { get; }
-        public string TypeName { get; }
-        public bool IsSignal { get; }
-        public string SourceFile { get; }
-        public int SourceLine { get; }
-
-        public WowUiCodeBehindInspectableMember(
-            string name,
-            string typeName,
-            bool isSignal,
-            string sourceFile,
-            int sourceLine)
-        {
-            Name = name ?? string.Empty;
-            TypeName = typeName ?? string.Empty;
-            IsSignal = isSignal;
-            SourceFile = sourceFile ?? string.Empty;
-            SourceLine = sourceLine;
-        }
+        public string Name { get; } = name ?? string.Empty;
+        public string TypeName { get; } = typeName ?? string.Empty;
+        public bool IsSignal { get; } = isSignal;
+        public string SourceFile { get; } = sourceFile ?? string.Empty;
+        public int SourceLine { get; } = sourceLine;
 
         public bool Equals(WowUiCodeBehindInspectableMember other)
             => string.Equals(Name, other.Name, StringComparison.Ordinal)
@@ -2849,36 +2748,24 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private sealed class WowUiCodeBehindEntry : IEquatable<WowUiCodeBehindEntry>
+    private sealed class WowUiCodeBehindEntry(
+        string @namespace,
+        string typeName,
+        int typeParamCount,
+        EquatableArray<string> signalMemberNames,
+        EquatableArray<string> nonSignalMemberNames,
+        EquatableArray<WowUiCodeBehindInspectableMember> inspectableMembers,
+        EquatableArray<string> usingNamespaces,
+        EquatableArray<string> aliasNames) : IEquatable<WowUiCodeBehindEntry>
     {
-        public string Namespace { get; }
-        public string TypeName { get; }
-        public int TypeParamCount { get; }
-        public EquatableArray<string> SignalMemberNames { get; }
-        public EquatableArray<string> NonSignalMemberNames { get; }
-        public EquatableArray<WowUiCodeBehindInspectableMember> InspectableMembers { get; }
-        public EquatableArray<string> UsingNamespaces { get; }
-        public EquatableArray<string> AliasNames { get; }
-
-        public WowUiCodeBehindEntry(
-            string @namespace,
-            string typeName,
-            int typeParamCount,
-            EquatableArray<string> signalMemberNames,
-            EquatableArray<string> nonSignalMemberNames,
-            EquatableArray<WowUiCodeBehindInspectableMember> inspectableMembers,
-            EquatableArray<string> usingNamespaces,
-            EquatableArray<string> aliasNames)
-        {
-            Namespace = @namespace ?? string.Empty;
-            TypeName = typeName ?? string.Empty;
-            TypeParamCount = typeParamCount;
-            SignalMemberNames = signalMemberNames;
-            NonSignalMemberNames = nonSignalMemberNames;
-            InspectableMembers = inspectableMembers;
-            UsingNamespaces = usingNamespaces;
-            AliasNames = aliasNames;
-        }
+        public string Namespace { get; } = @namespace ?? string.Empty;
+        public string TypeName { get; } = typeName ?? string.Empty;
+        public int TypeParamCount { get; } = typeParamCount;
+        public EquatableArray<string> SignalMemberNames { get; } = signalMemberNames;
+        public EquatableArray<string> NonSignalMemberNames { get; } = nonSignalMemberNames;
+        public EquatableArray<WowUiCodeBehindInspectableMember> InspectableMembers { get; } = inspectableMembers;
+        public EquatableArray<string> UsingNamespaces { get; } = usingNamespaces;
+        public EquatableArray<string> AliasNames { get; } = aliasNames;
 
         public bool Equals(WowUiCodeBehindEntry? other)
         {
@@ -2915,7 +2802,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
 
     private sealed class WowUiCodeBehindIndex : IEquatable<WowUiCodeBehindIndex>
     {
-        public static readonly WowUiCodeBehindIndex Empty = new WowUiCodeBehindIndex(EquatableArray<WowUiCodeBehindEntry>.Empty);
+        public static readonly WowUiCodeBehindIndex Empty = new(EquatableArray<WowUiCodeBehindEntry>.Empty);
 
         public EquatableArray<WowUiCodeBehindEntry> Entries { get; }
 
@@ -2991,7 +2878,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
                 var nonSigs = ToSortedArray(kv.Value.NonSignals);
 
                 var inspArr = kv.Value.Inspectables.Count == 0
-                    ? Array.Empty<WowUiCodeBehindInspectableMember>()
+                    ? []
                     : kv.Value.Inspectables.ToArray();
                 if (inspArr.Length > 1)
                 {
@@ -3045,7 +2932,7 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         {
             if (set.Count == 0)
             {
-                return Array.Empty<string>();
+                return [];
             }
             var arr = new string[set.Count];
             set.CopyTo(arr);
@@ -3061,27 +2948,18 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         public override int GetHashCode() => Entries.GetHashCode();
     }
 
-    private sealed class WowUiEnumEntry : IEquatable<WowUiEnumEntry>
+    private sealed class WowUiEnumEntry(
+        string @namespace,
+        string simpleName,
+        string typePath,
+        string qualifiedName,
+        EquatableArray<string> members) : IEquatable<WowUiEnumEntry>
     {
-        public string Namespace { get; }
-        public string SimpleName { get; }
-        public string TypePath { get; }
-        public string QualifiedName { get; }
-        public EquatableArray<string> Members { get; }
-
-        public WowUiEnumEntry(
-            string @namespace,
-            string simpleName,
-            string typePath,
-            string qualifiedName,
-            EquatableArray<string> members)
-        {
-            Namespace = @namespace ?? string.Empty;
-            SimpleName = simpleName ?? string.Empty;
-            TypePath = typePath ?? string.Empty;
-            QualifiedName = qualifiedName ?? string.Empty;
-            Members = members;
-        }
+        public string Namespace { get; } = @namespace ?? string.Empty;
+        public string SimpleName { get; } = simpleName ?? string.Empty;
+        public string TypePath { get; } = typePath ?? string.Empty;
+        public string QualifiedName { get; } = qualifiedName ?? string.Empty;
+        public EquatableArray<string> Members { get; } = members;
 
         public bool Equals(WowUiEnumEntry? other)
         {
@@ -3112,10 +2990,10 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
 
     private sealed class WowUiEnumIndex : IEquatable<WowUiEnumIndex>
     {
-        public static readonly WowUiEnumIndex Empty = new WowUiEnumIndex(
+        public static readonly WowUiEnumIndex Empty = new(
             EquatableArray<WowUiEnumEntry>.Empty,
-            new Dictionary<string, WowUiEnumEntry>(StringComparer.Ordinal),
-            new Dictionary<string, WowUiEnumEntry?>(StringComparer.Ordinal));
+            [with(StringComparer.Ordinal)],
+            [with(StringComparer.Ordinal)]);
 
         public EquatableArray<WowUiEnumEntry> Entries { get; }
         private readonly Dictionary<string, WowUiEnumEntry> _byQualifiedName;
@@ -3203,18 +3081,11 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         public override int GetHashCode() => Entries.GetHashCode();
     }
 
-    private readonly struct WowUiScopedEnumEntry : IEquatable<WowUiScopedEnumEntry>
+    private readonly struct WowUiScopedEnumEntry(string lookupKey, string globalQualifiedTypeName, EquatableArray<string> members) : IEquatable<WowUiScopedEnumEntry>
     {
-        public string LookupKey { get; }
-        public string GlobalQualifiedTypeName { get; }
-        public EquatableArray<string> Members { get; }
-
-        public WowUiScopedEnumEntry(string lookupKey, string globalQualifiedTypeName, EquatableArray<string> members)
-        {
-            LookupKey = lookupKey ?? string.Empty;
-            GlobalQualifiedTypeName = globalQualifiedTypeName ?? string.Empty;
-            Members = members;
-        }
+        public string LookupKey { get; } = lookupKey ?? string.Empty;
+        public string GlobalQualifiedTypeName { get; } = globalQualifiedTypeName ?? string.Empty;
+        public EquatableArray<string> Members { get; } = members;
 
         public bool Equals(WowUiScopedEnumEntry other)
             => string.Equals(LookupKey, other.LookupKey, StringComparison.Ordinal)
@@ -3235,50 +3106,34 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private sealed class WowUiResolvedComponentImport : IEquatable<WowUiResolvedComponentImport>
+    private sealed class WowUiResolvedComponentImport(
+        string importTarget,
+        WowPathResolutionStatus status,
+        string normalizedPath,
+        string? actualPath,
+        string? errorMessage,
+        string? targetNamespace,
+        string? targetComponentName,
+        int targetTypeParamCount,
+        bool targetHasHeaderErrors,
+        bool targetHasBaseType,
+        EquatableArray<string> targetDeclaredSlots,
+        bool targetHasDefaultSlot) : IEquatable<WowUiResolvedComponentImport>
     {
-        public string ImportTarget { get; }
-        public WowPathResolutionStatus Status { get; }
-        public string NormalizedPath { get; }
-        public string? ActualPath { get; }
-        public string? ErrorMessage { get; }
-        public string? TargetNamespace { get; }
-        public string? TargetComponentName { get; }
-        public int TargetTypeParamCount { get; }
-        public bool TargetHasHeaderErrors { get; }
-        public bool TargetHasBaseType { get; }
-        public EquatableArray<string> TargetDeclaredSlots { get; }
-        public bool TargetHasDefaultSlot { get; }
+        public string ImportTarget { get; } = importTarget ?? string.Empty;
+        public WowPathResolutionStatus Status { get; } = status;
+        public string NormalizedPath { get; } = normalizedPath ?? string.Empty;
+        public string? ActualPath { get; } = actualPath;
+        public string? ErrorMessage { get; } = errorMessage;
+        public string? TargetNamespace { get; } = targetNamespace;
+        public string? TargetComponentName { get; } = targetComponentName;
+        public int TargetTypeParamCount { get; } = targetTypeParamCount;
+        public bool TargetHasHeaderErrors { get; } = targetHasHeaderErrors;
+        public bool TargetHasBaseType { get; } = targetHasBaseType;
+        public EquatableArray<string> TargetDeclaredSlots { get; } = targetDeclaredSlots;
+        public bool TargetHasDefaultSlot { get; } = targetHasDefaultSlot;
 
         public bool IsSuccess => Status == WowPathResolutionStatus.Ok;
-
-        public WowUiResolvedComponentImport(
-            string importTarget,
-            WowPathResolutionStatus status,
-            string normalizedPath,
-            string? actualPath,
-            string? errorMessage,
-            string? targetNamespace,
-            string? targetComponentName,
-            int targetTypeParamCount,
-            bool targetHasHeaderErrors,
-            bool targetHasBaseType,
-            EquatableArray<string> targetDeclaredSlots,
-            bool targetHasDefaultSlot)
-        {
-            ImportTarget = importTarget ?? string.Empty;
-            Status = status;
-            NormalizedPath = normalizedPath ?? string.Empty;
-            ActualPath = actualPath;
-            ErrorMessage = errorMessage;
-            TargetNamespace = targetNamespace;
-            TargetComponentName = targetComponentName;
-            TargetTypeParamCount = targetTypeParamCount;
-            TargetHasHeaderErrors = targetHasHeaderErrors;
-            TargetHasBaseType = targetHasBaseType;
-            TargetDeclaredSlots = targetDeclaredSlots;
-            TargetHasDefaultSlot = targetHasDefaultSlot;
-        }
 
         public bool Equals(WowUiResolvedComponentImport? other)
         {
@@ -3321,30 +3176,20 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private sealed class WowUiResolvedStyleImport : IEquatable<WowUiResolvedStyleImport>
+    private sealed class WowUiResolvedStyleImport(
+        string importTarget,
+        WowPathResolutionStatus status,
+        string normalizedPath,
+        string? actualPath,
+        string? errorMessage,
+        string? sourceText) : IEquatable<WowUiResolvedStyleImport>
     {
-        public string ImportTarget { get; }
-        public WowPathResolutionStatus Status { get; }
-        public string NormalizedPath { get; }
-        public string? ActualPath { get; }
-        public string? ErrorMessage { get; }
-        public string? SourceText { get; }
-
-        public WowUiResolvedStyleImport(
-            string importTarget,
-            WowPathResolutionStatus status,
-            string normalizedPath,
-            string? actualPath,
-            string? errorMessage,
-            string? sourceText)
-        {
-            ImportTarget = importTarget ?? string.Empty;
-            Status = status;
-            NormalizedPath = normalizedPath ?? string.Empty;
-            ActualPath = actualPath;
-            ErrorMessage = errorMessage;
-            SourceText = sourceText;
-        }
+        public string ImportTarget { get; } = importTarget ?? string.Empty;
+        public WowPathResolutionStatus Status { get; } = status;
+        public string NormalizedPath { get; } = normalizedPath ?? string.Empty;
+        public string? ActualPath { get; } = actualPath;
+        public string? ErrorMessage { get; } = errorMessage;
+        public string? SourceText { get; } = sourceText;
 
         public bool Equals(WowUiResolvedStyleImport? other)
         {
@@ -3375,35 +3220,24 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private sealed class WowUiResolvedSvgImport : IEquatable<WowUiResolvedSvgImport>
+    private sealed class WowUiResolvedSvgImport(
+        string importTarget,
+        WowPathResolutionStatus status,
+        string normalizedPath,
+        string? actualPath,
+        string? errorMessage,
+        string? exportName,
+        string? generatedClassName) : IEquatable<WowUiResolvedSvgImport>
     {
-        public string ImportTarget { get; }
-        public WowPathResolutionStatus Status { get; }
-        public string NormalizedPath { get; }
-        public string? ActualPath { get; }
-        public string? ErrorMessage { get; }
-        public string? ExportName { get; }
-        public string? GeneratedClassName { get; }
+        public string ImportTarget { get; } = importTarget ?? string.Empty;
+        public WowPathResolutionStatus Status { get; } = status;
+        public string NormalizedPath { get; } = normalizedPath ?? string.Empty;
+        public string? ActualPath { get; } = actualPath;
+        public string? ErrorMessage { get; } = errorMessage;
+        public string? ExportName { get; } = exportName;
+        public string? GeneratedClassName { get; } = generatedClassName;
 
         public bool IsSuccess => Status == WowPathResolutionStatus.Ok;
-
-        public WowUiResolvedSvgImport(
-            string importTarget,
-            WowPathResolutionStatus status,
-            string normalizedPath,
-            string? actualPath,
-            string? errorMessage,
-            string? exportName,
-            string? generatedClassName)
-        {
-            ImportTarget = importTarget ?? string.Empty;
-            Status = status;
-            NormalizedPath = normalizedPath ?? string.Empty;
-            ActualPath = actualPath;
-            ErrorMessage = errorMessage;
-            ExportName = exportName;
-            GeneratedClassName = generatedClassName;
-        }
 
         public bool Equals(WowUiResolvedSvgImport? other)
         {
@@ -3436,48 +3270,32 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private sealed class WowUiScopedCompileInput : IEquatable<WowUiScopedCompileInput>
+    private sealed class WowUiScopedCompileInput(
+        string filePath,
+        string sourceText,
+        WowUiBuildOptions buildOptions,
+        string? duplicateExportCollision,
+        bool isSecondaryDuplicateExport,
+        EquatableArray<WowUiResolvedComponentImport> resolvedComponentImports,
+        EquatableArray<WowUiResolvedStyleImport> importedStyles,
+        EquatableArray<WowUiResolvedSvgImport> resolvedSvgImports,
+        EquatableArray<string> codeBehindSignals,
+        EquatableArray<string> codeBehindValueRoots,
+        EquatableArray<WowUiCodeBehindInspectableMember> codeBehindInspectableMembers,
+        EquatableArray<WowUiScopedEnumEntry> scopedEnums) : IEquatable<WowUiScopedCompileInput>
     {
-        public string FilePath { get; }
-        public string SourceText { get; }
-        public WowUiBuildOptions BuildOptions { get; }
-        public string? DuplicateExportCollision { get; }
-        public bool IsSecondaryDuplicateExport { get; }
-        public EquatableArray<WowUiResolvedComponentImport> ResolvedComponentImports { get; }
-        public EquatableArray<WowUiResolvedStyleImport> ImportedStyles { get; }
-        public EquatableArray<WowUiResolvedSvgImport> ResolvedSvgImports { get; }
-        public EquatableArray<string> CodeBehindSignals { get; }
-        public EquatableArray<string> CodeBehindValueRoots { get; }
-        public EquatableArray<WowUiCodeBehindInspectableMember> CodeBehindInspectableMembers { get; }
-        public EquatableArray<WowUiScopedEnumEntry> ScopedEnums { get; }
-
-        public WowUiScopedCompileInput(
-            string filePath,
-            string sourceText,
-            WowUiBuildOptions buildOptions,
-            string? duplicateExportCollision,
-            bool isSecondaryDuplicateExport,
-            EquatableArray<WowUiResolvedComponentImport> resolvedComponentImports,
-            EquatableArray<WowUiResolvedStyleImport> importedStyles,
-            EquatableArray<WowUiResolvedSvgImport> resolvedSvgImports,
-            EquatableArray<string> codeBehindSignals,
-            EquatableArray<string> codeBehindValueRoots,
-            EquatableArray<WowUiCodeBehindInspectableMember> codeBehindInspectableMembers,
-            EquatableArray<WowUiScopedEnumEntry> scopedEnums)
-        {
-            FilePath = filePath ?? string.Empty;
-            SourceText = sourceText ?? string.Empty;
-            BuildOptions = buildOptions;
-            DuplicateExportCollision = duplicateExportCollision;
-            IsSecondaryDuplicateExport = isSecondaryDuplicateExport;
-            ResolvedComponentImports = resolvedComponentImports;
-            ImportedStyles = importedStyles;
-            ResolvedSvgImports = resolvedSvgImports;
-            CodeBehindSignals = codeBehindSignals;
-            CodeBehindValueRoots = codeBehindValueRoots;
-            CodeBehindInspectableMembers = codeBehindInspectableMembers;
-            ScopedEnums = scopedEnums;
-        }
+        public string FilePath { get; } = filePath ?? string.Empty;
+        public string SourceText { get; } = sourceText ?? string.Empty;
+        public WowUiBuildOptions BuildOptions { get; } = buildOptions;
+        public string? DuplicateExportCollision { get; } = duplicateExportCollision;
+        public bool IsSecondaryDuplicateExport { get; } = isSecondaryDuplicateExport;
+        public EquatableArray<WowUiResolvedComponentImport> ResolvedComponentImports { get; } = resolvedComponentImports;
+        public EquatableArray<WowUiResolvedStyleImport> ImportedStyles { get; } = importedStyles;
+        public EquatableArray<WowUiResolvedSvgImport> ResolvedSvgImports { get; } = resolvedSvgImports;
+        public EquatableArray<string> CodeBehindSignals { get; } = codeBehindSignals;
+        public EquatableArray<string> CodeBehindValueRoots { get; } = codeBehindValueRoots;
+        public EquatableArray<WowUiCodeBehindInspectableMember> CodeBehindInspectableMembers { get; } = codeBehindInspectableMembers;
+        public EquatableArray<WowUiScopedEnumEntry> ScopedEnums { get; } = scopedEnums;
 
         public WowUiResolvedComponentImport? FindResolvedComponentImport(string importTarget)
         {
@@ -3559,42 +3377,28 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private readonly struct WowUiDiagnosticItem : IEquatable<WowUiDiagnosticItem>
+    private readonly struct WowUiDiagnosticItem(
+        string code,
+        string message,
+        WowDiagnosticSeverity severity,
+        string filePath,
+        int startOffset,
+        int length,
+        int line,
+        int column,
+        int endLine,
+        int endColumn) : IEquatable<WowUiDiagnosticItem>
     {
-        public string Code { get; }
-        public string Message { get; }
-        public WowDiagnosticSeverity Severity { get; }
-        public string FilePath { get; }
-        public int StartOffset { get; }
-        public int Length { get; }
-        public int Line { get; }
-        public int Column { get; }
-        public int EndLine { get; }
-        public int EndColumn { get; }
-
-        public WowUiDiagnosticItem(
-            string code,
-            string message,
-            WowDiagnosticSeverity severity,
-            string filePath,
-            int startOffset,
-            int length,
-            int line,
-            int column,
-            int endLine,
-            int endColumn)
-        {
-            Code = code ?? string.Empty;
-            Message = message ?? string.Empty;
-            Severity = severity;
-            FilePath = filePath ?? string.Empty;
-            StartOffset = startOffset;
-            Length = length;
-            Line = line;
-            Column = column;
-            EndLine = endLine;
-            EndColumn = endColumn;
-        }
+        public string Code { get; } = code ?? string.Empty;
+        public string Message { get; } = message ?? string.Empty;
+        public WowDiagnosticSeverity Severity { get; } = severity;
+        public string FilePath { get; } = filePath ?? string.Empty;
+        public int StartOffset { get; } = startOffset;
+        public int Length { get; } = length;
+        public int Line { get; } = line;
+        public int Column { get; } = column;
+        public int EndLine { get; } = endLine;
+        public int EndColumn { get; } = endColumn;
 
         public bool Equals(WowUiDiagnosticItem other)
             => string.Equals(Code, other.Code, StringComparison.Ordinal)
@@ -3629,24 +3433,16 @@ public sealed class WowUiSourceGenerator : IIncrementalGenerator
         }
     }
 
-    private sealed class WowUiEmittedOutput : IEquatable<WowUiEmittedOutput>
+    private sealed class WowUiEmittedOutput(
+        string filePath,
+        string hintName,
+        string? generatedCode,
+        EquatableArray<WowUiDiagnosticItem> diagnostics) : IEquatable<WowUiEmittedOutput>
     {
-        public string FilePath { get; }
-        public string HintName { get; }
-        public string? GeneratedCode { get; }
-        public EquatableArray<WowUiDiagnosticItem> Diagnostics { get; }
-
-        public WowUiEmittedOutput(
-            string filePath,
-            string hintName,
-            string? generatedCode,
-            EquatableArray<WowUiDiagnosticItem> diagnostics)
-        {
-            FilePath = filePath;
-            HintName = hintName;
-            GeneratedCode = generatedCode;
-            Diagnostics = diagnostics;
-        }
+        public string FilePath { get; } = filePath;
+        public string HintName { get; } = hintName;
+        public string? GeneratedCode { get; } = generatedCode;
+        public EquatableArray<WowUiDiagnosticItem> Diagnostics { get; } = diagnostics;
 
         public bool Equals(WowUiEmittedOutput? other)
         {

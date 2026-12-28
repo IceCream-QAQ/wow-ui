@@ -1,4 +1,3 @@
-using WowUI.ArcDesign;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Reactive;
@@ -83,7 +82,7 @@ public sealed class ArcLayoutAndStyleFixesTests
             var thumbExt = LayoutStyleTable.Edit(arena, thumbNode.Value);
             Assert.Equal(token.ThumbOffsetLeft, thumbExt.InsetLeft.Value, precision: 2);
             Assert.Equal(token.ThumbTop, thumbExt.InsetTop.Value, precision: 2);
-            Assert.Equal(railBox.X, thumbAtMin.X + txMin + thumbAtMin.Width * 0.5f, precision: 1);
+            Assert.Equal(railBox.X, thumbAtMin.X + txMin + (thumbAtMin.Width * 0.5f), precision: 1);
             Assert.True(thumbAtMin.X + txMin >= sliderBox.X - 0.01f,
                 $"[{cfg.Density}] Thumb at 0% overflowed left: thumbX={thumbAtMin.X + txMin:0.##} < sliderX={sliderBox.X:0.##}");
 
@@ -96,7 +95,7 @@ public sealed class ArcLayoutAndStyleFixesTests
 
             var thumbAtMax = arena.GetBoxModel(thumbNode.Value).BorderBox;
             var txMax = arena.GetVisualStyle(thumbNode.Value).TranslateX;
-            Assert.Equal(railBox.Right, thumbAtMax.X + txMax + thumbAtMax.Width * 0.5f, precision: 1);
+            Assert.Equal(railBox.Right, thumbAtMax.X + txMax + (thumbAtMax.Width * 0.5f), precision: 1);
             Assert.True(thumbAtMax.X + txMax + thumbAtMax.Width <= sliderBox.Right + 0.01f,
                 $"[{cfg.Density}] Thumb at 100% overflowed right: thumbRight={thumbAtMax.X + txMax + thumbAtMax.Width:0.##} > sliderRight={sliderBox.Right:0.##}");
 

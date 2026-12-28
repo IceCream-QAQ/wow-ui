@@ -265,7 +265,7 @@ public sealed class AntdBasicAndWaveTests
 
         // Wave sits at z-index -1 so hit-testing center of button hits button/label, not the wave ring
         var btnBox = arena.GetBoxModel(btn.RootNode).BorderBox;
-        var hit = layout.HitTest(arena, root, btnBox.X + btnBox.Width * 0.5f, btnBox.Y + btnBox.Height * 0.5f);
+        var hit = layout.HitTest(arena, root, btnBox.X + (btnBox.Width * 0.5f), btnBox.Y + (btnBox.Height * 0.5f));
         Assert.NotEqual(waveNode, hit);
     }
 

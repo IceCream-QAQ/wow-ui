@@ -22,27 +22,21 @@ internal static partial class PreviewExpressionEvaluator
     [GeneratedRegex(@"private\s+(?:readonly\s+)?([A-Za-z_][A-Za-z0-9_<>?.\[\]]*)\s+_([a-z][A-Za-z0-9_]*)\s*=\s*([^;\r\n]+);", RegexOptions.CultureInvariant)]
     private static partial Regex PrivateBackingFieldRegex();
 
-    public sealed class EvalResult
+    public sealed class EvalResult(bool known, object? value)
     {
         public static readonly EvalResult Unknown = new(false, null);
 
-        public EvalResult(bool known, object? value)
-        {
-            IsKnown = known;
-            Value = value;
-        }
-
-        public bool IsKnown { get; }
-        public object? Value { get; }
+        public bool IsKnown { get; } = known;
+        public object? Value { get; } = value;
 
         public static EvalResult Known(object? value) => new(true, value);
     }
 
     public sealed class EvalScope
     {
-        private readonly Dictionary<string, object?> _values = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, string> _computedExpressions = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _evaluating = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, object?> _values = [with(StringComparer.Ordinal)];
+        private readonly Dictionary<string, string> _computedExpressions = [with(StringComparer.Ordinal)];
+        private readonly HashSet<string> _evaluating = [with(StringComparer.Ordinal)];
 
         public EvalScope() { }
 

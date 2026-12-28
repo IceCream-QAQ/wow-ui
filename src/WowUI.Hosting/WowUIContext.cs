@@ -220,7 +220,7 @@ public sealed class WowUIContext
         ArgumentNullException.ThrowIfNull(onFrameTick);
 
         var registration = new FrameDriverRegistration(this, onFrameTick, hasPendingWork);
-        (_frameDrivers ??= new List<FrameDriverRegistration>(2)).Add(registration);
+        (_frameDrivers ??= [with(2)]).Add(registration);
         if (hasPendingWork is null || hasPendingWork())
         {
             _requestFrame();
@@ -272,7 +272,7 @@ public sealed class WowUIContext
         ArgumentNullException.ThrowIfNull(handleBack);
 
         var registration = new BackNavigationRegistration(this, canHandleBack, handleBack);
-        (_backHandlers ??= new List<BackNavigationRegistration>(2)).Add(registration);
+        (_backHandlers ??= [with(2)]).Add(registration);
         NotifyBackNavigationStateChanged();
         return registration;
     }
@@ -318,7 +318,7 @@ public sealed class WowUIContext
     {
         ArgumentNullException.ThrowIfNull(handleDeepLink);
         var registration = new DeepLinkRegistration(this, handleDeepLink);
-        (_deepLinkHandlers ??= new List<DeepLinkRegistration>(2)).Add(registration);
+        (_deepLinkHandlers ??= [with(2)]).Add(registration);
         return registration;
     }
 
@@ -380,20 +380,18 @@ public sealed class WowUIContext
         Action<double> onFrameTick,
         Func<bool>? hasPendingWork) : IDisposable
     {
-        private bool _disposed;
-
         public Action<double> OnFrameTick { get; } = onFrameTick;
         public Func<bool>? HasPendingWork { get; } = hasPendingWork;
-        public bool IsDisposed => _disposed;
+        public bool IsDisposed { get; private set; }
 
         public void Dispose()
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 return;
             }
 
-            _disposed = true;
+            IsDisposed = true;
             owner.UnregisterFrameDriver(this);
         }
     }
@@ -403,20 +401,18 @@ public sealed class WowUIContext
         Func<bool> canHandleBack,
         Func<bool> handleBack) : IDisposable
     {
-        private bool _disposed;
-
         public Func<bool> CanHandleBack { get; } = canHandleBack;
         public Func<bool> HandleBack { get; } = handleBack;
-        public bool IsDisposed => _disposed;
+        public bool IsDisposed { get; private set; }
 
         public void Dispose()
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 return;
             }
 
-            _disposed = true;
+            IsDisposed = true;
             owner.UnregisterBackNavigationHandler(this);
         }
     }
@@ -425,19 +421,17 @@ public sealed class WowUIContext
         WowUIContext owner,
         Func<string, bool> handleDeepLink) : IDisposable
     {
-        private bool _disposed;
-
         public Func<string, bool> HandleDeepLink { get; } = handleDeepLink;
-        public bool IsDisposed => _disposed;
+        public bool IsDisposed { get; private set; }
 
         public void Dispose()
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 return;
             }
 
-            _disposed = true;
+            IsDisposed = true;
             owner.UnregisterDeepLinkHandler(this);
         }
     }

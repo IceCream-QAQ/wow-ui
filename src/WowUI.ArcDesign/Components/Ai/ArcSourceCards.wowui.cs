@@ -23,7 +23,7 @@ public partial class ArcSourceCards
         get
         {
             var src = Sources;
-            if (src is null || src.Count == 0) return Array.Empty<SourceCardRow>();
+            if (src is null || src.Count == 0) return [];
 
             var sel = SelectedIndex;
             var rows = new SourceCardRow[src.Count];

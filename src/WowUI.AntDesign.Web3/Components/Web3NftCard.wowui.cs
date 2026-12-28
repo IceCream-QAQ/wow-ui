@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -12,9 +11,6 @@ namespace WowUI.AntDesign.Web3;
 /// </summary>
 public partial class Web3NftCard
 {
-    private NodeId _collectionNode = NodeId.None;
-    private NodeId _titleNode = NodeId.None;
-    private NodeId _actionButtonNode = NodeId.None;
 
     /// <summary>Optional custom footer slot projected above the card action button (maps to named slot <c>"footer"</c>).</summary>
     public WowSlot? FooterSlot
@@ -24,13 +20,13 @@ public partial class Web3NftCard
     }
 
     /// <summary>Collection label node when visible.</summary>
-    public NodeId CollectionNode => _collectionNode;
+    public NodeId CollectionNode { get; private set; } = NodeId.None;
 
     /// <summary>NFT title text node.</summary>
-    public NodeId TitleNode => _titleNode;
+    public NodeId TitleNode { get; private set; } = NodeId.None;
 
     /// <summary>Card call-to-action button node when <see cref="ShowAction"/> is enabled.</summary>
-    public NodeId ActionButtonNode => _actionButtonNode;
+    public NodeId ActionButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Resolved NFT title (<see cref="Name"/> override or <see cref="Web3NftMetadata.Name"/>).</summary>
     public string EffectiveName => !string.IsNullOrEmpty(Name) ? Name : (Metadata?.Name ?? string.Empty);

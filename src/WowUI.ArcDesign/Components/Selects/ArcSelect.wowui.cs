@@ -31,14 +31,12 @@ public partial class ArcSelect<TValue>
     private readonly ArcScopedState<string> _searchQuery = new(string.Empty);
     private readonly ArcScopedState<int> _highlightedIndex = new(-1);
     private readonly ArcScopedState<bool> _cleared = new(false);
-
-    private NodeId _triggerNode = NodeId.None;
     private NodeId _inlineSearchInputNode = NodeId.None;
     private OverlayEntry? _openEntry;
     private NodeId _portalDropdownNode = NodeId.None;
     private NodeId _portalSearchInputNode = NodeId.None;
     private NodeId _portalListNode = NodeId.None;
-    private readonly List<NodeId> _portalOptionButtons = new(8);
+    private readonly List<NodeId> _portalOptionButtons = [with(8)];
     private DisposableBag _portalListDisposables;
     private TValue? _lastObservedValue;
     private bool _hasObservedValue;
@@ -62,7 +60,7 @@ public partial class ArcSelect<TValue>
     public Action<string>? OnSearch { get; set; }
 
     /// <summary>Trigger button node in <see cref="NodeArena"/>.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     /// <summary>Active search query string.</summary>
     public string SearchQuery
@@ -125,7 +123,7 @@ public partial class ArcSelect<TValue>
         get
         {
             var opts = Options;
-            if (opts is null || opts.Count == 0) return Array.Empty<SelectOptionRow>();
+            if (opts is null || opts.Count == 0) return [];
             var query = _searchQuery.Value;
             var hasQuery = Searchable && !string.IsNullOrWhiteSpace(query);
             var hasSelection = HasSelection;
@@ -302,7 +300,7 @@ public partial class ArcSelect<TValue>
         var start = current < 0 ? (delta > 0 ? -1 : rows.Count) : current;
         for (var step = 1; step <= rows.Count; step++)
         {
-            var idx = (start + delta * step + rows.Count * 2) % rows.Count;
+            var idx = (start + (delta * step) + (rows.Count * 2)) % rows.Count;
             if (!rows[idx].Option.Disabled)
             {
                 _highlightedIndex.Value = idx;
@@ -449,15 +447,15 @@ public partial class ArcSelect<TValue>
 
     private void OpenPortalOverlay(NodeArena arena, PortalOverlayManager manager)
     {
-        if (_openEntry is not null || _triggerNode.IsNone || !arena.IsAlive(_triggerNode)) return;
-        var anchorRect = OverlayPositioner.ComputeNodeViewportRect(arena, _triggerNode);
+        if (_openEntry is not null || TriggerNode.IsNone || !arena.IsAlive(TriggerNode)) return;
+        var anchorRect = OverlayPositioner.ComputeNodeViewportRect(arena, TriggerNode);
         var popupWidth = MathF.Max(180f, anchorRect.Width > 1f ? anchorRect.Width : 220f);
         var rows = FilteredRows;
-        var popupHeight = MathF.Min(280f, MathF.Max(56f, rows.Count * 36f + (Searchable ? 44f : 12f)));
+        var popupHeight = MathF.Min(280f, MathF.Max(56f, (rows.Count * 36f) + (Searchable ? 44f : 12f)));
 
         _openEntry = manager.OpenAnchored(
             kind: OverlayKind.Dropdown,
-            anchorNode: _triggerNode,
+            anchorNode: TriggerNode,
             viewportRect: ResolveViewportRect(ViewportRect),
             popupWidth: popupWidth,
             popupHeight: popupHeight,

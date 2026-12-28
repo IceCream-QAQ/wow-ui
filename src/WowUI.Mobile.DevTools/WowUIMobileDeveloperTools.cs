@@ -69,7 +69,6 @@ internal sealed class WowUIMobileDeveloperToolsRuntime(WowUIMobileDeveloperTools
 internal sealed class MobileDevToolsSessionHandle : IWowUIMobileDeveloperTools
 {
     private readonly WowUIMobileSession _session;
-    private readonly DevToolsAgent _agent;
     private readonly DevToolsRemoteServer? _remoteServer;
     private bool _disposed;
 
@@ -77,7 +76,7 @@ internal sealed class MobileDevToolsSessionHandle : IWowUIMobileDeveloperTools
     {
         _session = session;
         var styleCache = session.Context.ActiveStyleCache ?? new StyleSheetCache();
-        _agent = new DevToolsAgent(
+        Agent = new DevToolsAgent(
             session.Arena,
             session.Pipeline,
             session.Backend,
@@ -88,10 +87,10 @@ internal sealed class MobileDevToolsSessionHandle : IWowUIMobileDeveloperTools
             OnWakeRequested = session.RequestRender
         };
 
-        _agent.AttachOverlay(session.Context.Root);
+        Agent.AttachOverlay(session.Context.Root);
         if (options.ShowLayoutBoundsOverlay)
         {
-            _agent.Overlay.ShowLayoutBounds = true;
+            Agent.Overlay.ShowLayoutBounds = true;
         }
 
         if (options.RemoteServerPort is >= 0 and <= 65535)
@@ -99,7 +98,7 @@ internal sealed class MobileDevToolsSessionHandle : IWowUIMobileDeveloperTools
             try
             {
                 var server = new DevToolsRemoteServer(
-                    _agent,
+                    Agent,
                     () => _session.Context.Root,
                     options.RemoteServerPort);
                 server.Start();
@@ -112,7 +111,7 @@ internal sealed class MobileDevToolsSessionHandle : IWowUIMobileDeveloperTools
         }
     }
 
-    public DevToolsAgent Agent => _agent;
+    public DevToolsAgent Agent { get; }
     public bool IsDevToolsEnabled => !_disposed;
     public string? RemoteEndpointUrl => _remoteServer?.EndpointUrl;
 
@@ -133,6 +132,6 @@ internal sealed class MobileDevToolsSessionHandle : IWowUIMobileDeveloperTools
 
         _disposed = true;
         _remoteServer?.Dispose();
-        _agent.DetachOverlay();
+        Agent.DetachOverlay();
     }
 }

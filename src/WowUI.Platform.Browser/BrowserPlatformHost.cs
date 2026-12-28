@@ -22,10 +22,8 @@ public interface IBrowserRenderSession
 /// </summary>
 public sealed class BrowserPlatformHost : IPlatformHost
 {
-    private readonly IBrowserJsHost _jsHost;
     private readonly FontRegistryOptions? _fontOptions;
     private readonly UiDispatcher _dispatcher;
-    private IRenderBackend? _activeBackend;
     private bool _disposed;
 
     /// <summary>
@@ -43,7 +41,7 @@ public sealed class BrowserPlatformHost : IPlatformHost
         IBrowserJsHost? jsHost = null,
         FontRegistryOptions? fontOptions = null)
     {
-        _jsHost = jsHost ?? CreateDefaultJsHost();
+        JsHost = jsHost ?? CreateDefaultJsHost();
         _fontOptions = fontOptions;
 
         var safeWidth = MathF.Max(1f, width);
@@ -51,16 +49,16 @@ public sealed class BrowserPlatformHost : IPlatformHost
         var safeDpr = MathF.Max(0.5f, devicePixelRatio);
         CurrentMetrics = new WindowMetrics(safeWidth, safeHeight, safeDpr, new SafeAreaInsets(0, 0, 0, 0));
 
-        ImeBridge = new BrowserImeBridge(_jsHost);
-        Clipboard = new BrowserClipboard(_jsHost);
-        FontLoader = new BrowserFontLoader(_jsHost);
-        AriaBridge = new BrowserAriaBridge(_jsHost);
-        Events = new BrowserEventBridge(_jsHost);
-        Notifications = new BrowserNotificationCenter(_jsHost);
-        FileDialogs = new BrowserFileDialogService(_jsHost);
+        ImeBridge = new BrowserImeBridge(JsHost);
+        Clipboard = new BrowserClipboard(JsHost);
+        FontLoader = new BrowserFontLoader(JsHost);
+        AriaBridge = new BrowserAriaBridge(JsHost);
+        Events = new BrowserEventBridge(JsHost);
+        Notifications = new BrowserNotificationCenter(JsHost);
+        FileDialogs = new BrowserFileDialogService(JsHost);
         _dispatcher = new UiDispatcher(wakeUiLoop: ScheduleBrowserDispatcherDrain);
 
-        _jsHost.ConfigureCanvas(safeWidth, safeHeight, safeDpr);
+        JsHost.ConfigureCanvas(safeWidth, safeHeight, safeDpr);
 #if BROWSER
         if (OperatingSystem.IsBrowser())
         {
@@ -79,7 +77,7 @@ public sealed class BrowserPlatformHost : IPlatformHost
     public WindowMetrics CurrentMetrics { get; private set; }
 
     /// <summary>Underlying JS interop bridge (real WASM <c>[JSImport]</c> in browser or mockable host in tests).</summary>
-    public IBrowserJsHost JsHost => _jsHost;
+    public IBrowserJsHost JsHost { get; }
 
     /// <summary>Hidden DOM &lt;input&gt; CJK IME composition bridge.</summary>
     public BrowserImeBridge ImeBridge { get; }
@@ -113,7 +111,7 @@ public sealed class BrowserPlatformHost : IPlatformHost
     IFileDialogService IPlatformHost.FileDialogs => FileDialogs;
 
     /// <summary>Most recently created primary <see cref="IRenderBackend"/> instance, if any.</summary>
-    public IRenderBackend? ActiveBackend => _activeBackend;
+    public IRenderBackend? ActiveBackend { get; private set; }
 
     /// <summary>Raised whenever the browser viewport dimensions or <c>devicePixelRatio</c> change.</summary>
     public event Action<WindowMetrics>? ViewportResized;
@@ -132,7 +130,7 @@ public sealed class BrowserPlatformHost : IPlatformHost
 
         var physW = Math.Max(1, (int)MathF.Ceiling(CurrentMetrics.LogicalWidth * CurrentMetrics.ScaleFactor));
         var physH = Math.Max(1, (int)MathF.Ceiling(CurrentMetrics.LogicalHeight * CurrentMetrics.ScaleFactor));
-        var surface = NativeRenderSurface.CreateWebGl2(_jsHost, physW, physH, CurrentMetrics.ScaleFactor);
+        var surface = NativeRenderSurface.CreateWebGl2(JsHost, physW, physH, CurrentMetrics.ScaleFactor);
         var options = new RenderBackendCreationOptions(
             ExecutionMode: RenderExecutionMode.SingleThreaded,
             Fonts: _fontOptions);
@@ -140,10 +138,10 @@ public sealed class BrowserPlatformHost : IPlatformHost
         var effectiveFactory = factory ?? DefaultRenderBackendFactory;
         var backend = effectiveFactory is not null
             ? effectiveFactory.CreateBackend(in surface, in options)
-            : new MinimalHeadlessBrowserRenderBackend(_jsHost, physW, physH, CurrentMetrics.ScaleFactor);
+            : new MinimalHeadlessBrowserRenderBackend(JsHost, physW, physH, CurrentMetrics.ScaleFactor);
 
         backend.OnSurfaceChanged(physW, physH, CurrentMetrics.ScaleFactor);
-        _activeBackend = backend;
+        ActiveBackend = backend;
         FontLoader.AttachBackend(backend);
         return backend;
     }
@@ -161,11 +159,11 @@ public sealed class BrowserPlatformHost : IPlatformHost
         var safeDpr = MathF.Max(0.5f, devicePixelRatio);
 
         CurrentMetrics = new WindowMetrics(safeW, safeH, safeDpr, CurrentMetrics.SafeArea);
-        _jsHost.ConfigureCanvas(safeW, safeH, safeDpr);
+        JsHost.ConfigureCanvas(safeW, safeH, safeDpr);
 
         var physW = safeW > 0f ? Math.Max(1, (int)MathF.Ceiling(safeW * safeDpr)) : 0;
         var physH = safeH > 0f ? Math.Max(1, (int)MathF.Ceiling(safeH * safeDpr)) : 0;
-        _activeBackend?.OnSurfaceChanged(physW, physH, safeDpr);
+        ActiveBackend?.OnSurfaceChanged(physW, physH, safeDpr);
 
         ViewportResized?.Invoke(CurrentMetrics);
     }
@@ -175,7 +173,7 @@ public sealed class BrowserPlatformHost : IPlatformHost
     {
         ArgumentNullException.ThrowIfNull(onFrame);
         if (_disposed) return;
-        _ = _jsHost.RequestAnimationFrame(_ => onFrame());
+        _ = JsHost.RequestAnimationFrame(_ => onFrame());
     }
 
     /// <summary>Schedules a timestamped single-threaded <c>requestAnimationFrame</c> callback and returns its request handle.</summary>
@@ -183,14 +181,14 @@ public sealed class BrowserPlatformHost : IPlatformHost
     {
         ArgumentNullException.ThrowIfNull(onFrame);
         if (_disposed) return 0;
-        return _jsHost.RequestAnimationFrame(onFrame);
+        return JsHost.RequestAnimationFrame(onFrame);
     }
 
     /// <summary>Cancels a pending <c>requestAnimationFrame</c> callback by request ID.</summary>
     public void CancelAnimationFrame(int requestId)
     {
         if (_disposed || requestId <= 0) return;
-        _jsHost.CancelAnimationFrame(requestId);
+        JsHost.CancelAnimationFrame(requestId);
     }
 
 #if BROWSER
@@ -208,7 +206,7 @@ public sealed class BrowserPlatformHost : IPlatformHost
     {
         if (_disposed) return;
         _disposed = true;
-        _activeBackend = null;
+        ActiveBackend = null;
 
         AriaBridge.Dispose();
         Notifications.Dispose();
@@ -224,7 +222,7 @@ public sealed class BrowserPlatformHost : IPlatformHost
     private void ScheduleBrowserDispatcherDrain()
     {
         if (_disposed) return;
-        _ = _jsHost.RequestAnimationFrame(_ =>
+        _ = JsHost.RequestAnimationFrame(_ =>
         {
             if (!_disposed)
             {
@@ -240,47 +238,35 @@ public sealed class BrowserPlatformHost : IPlatformHost
     private static InMemoryBrowserJsHost CreateDefaultJsHost() => new();
 #endif
 
-    private sealed class MinimalHeadlessBrowserRenderBackend : IRenderBackend
+    private sealed class MinimalHeadlessBrowserRenderBackend(IBrowserJsHost jsHost, int physicalWidth, int physicalHeight, float scaleFactor) : IRenderBackend
     {
-        private readonly IBrowserJsHost _jsHost;
-        private int _physicalWidth;
-        private int _physicalHeight;
-        private float _scaleFactor;
-        private int _submittedFrames;
+        private readonly IBrowserJsHost _jsHost = jsHost;
         private byte[] _lastRgba = [];
         private bool _captureArmed;
         private bool _hasCaptured;
         private FrameCaptureResult _lastCapture;
         private bool _disposed;
 
-        public MinimalHeadlessBrowserRenderBackend(IBrowserJsHost jsHost, int physicalWidth, int physicalHeight, float scaleFactor)
-        {
-            _jsHost = jsHost;
-            _physicalWidth = Math.Max(0, physicalWidth);
-            _physicalHeight = Math.Max(0, physicalHeight);
-            _scaleFactor = scaleFactor > 0f ? scaleFactor : 1f;
-        }
-
         public string BackendName => "Browser.Headless";
 
         public RenderExecutionMode ExecutionMode => RenderExecutionMode.SingleThreaded;
 
-        public int SubmittedFrames => _submittedFrames;
+        public int SubmittedFrames { get; private set; }
 
-        public int SurfacePhysicalWidth => _physicalWidth;
+        public int SurfacePhysicalWidth { get; private set; } = Math.Max(0, physicalWidth);
 
-        public int SurfacePhysicalHeight => _physicalHeight;
+        public int SurfacePhysicalHeight { get; private set; } = Math.Max(0, physicalHeight);
 
-        public float SurfaceScaleFactor => _scaleFactor;
+        public float SurfaceScaleFactor { get; private set; } = scaleFactor > 0f ? scaleFactor : 1f;
 
-        public bool SupportsSurfaceCapture => !_disposed && _physicalWidth > 0 && _physicalHeight > 0;
+        public bool SupportsSurfaceCapture => !_disposed && SurfacePhysicalWidth > 0 && SurfacePhysicalHeight > 0;
 
         public void OnSurfaceChanged(int physicalWidth, int physicalHeight, float scaleFactor)
         {
             if (_disposed) return;
-            _physicalWidth = Math.Max(0, physicalWidth);
-            _physicalHeight = Math.Max(0, physicalHeight);
-            _scaleFactor = scaleFactor > 0f ? scaleFactor : 1f;
+            SurfacePhysicalWidth = Math.Max(0, physicalWidth);
+            SurfacePhysicalHeight = Math.Max(0, physicalHeight);
+            SurfaceScaleFactor = scaleFactor > 0f ? scaleFactor : 1f;
         }
 
         public void SubmitFrame(DisplayList displayList, float viewportWidth, float viewportHeight, float scaleFactor)
@@ -289,9 +275,9 @@ public sealed class BrowserPlatformHost : IPlatformHost
             if (_disposed || viewportWidth <= 0f || viewportHeight <= 0f) return;
 
             var scale = MathF.Max(0.5f, scaleFactor);
-            _scaleFactor = scale;
-            var w = _physicalWidth > 0 ? _physicalWidth : Math.Max(1, (int)MathF.Ceiling(viewportWidth * scale));
-            var h = _physicalHeight > 0 ? _physicalHeight : Math.Max(1, (int)MathF.Ceiling(viewportHeight * scale));
+            SurfaceScaleFactor = scale;
+            var w = SurfacePhysicalWidth > 0 ? SurfacePhysicalWidth : Math.Max(1, (int)MathF.Ceiling(viewportWidth * scale));
+            var h = SurfacePhysicalHeight > 0 ? SurfacePhysicalHeight : Math.Max(1, (int)MathF.Ceiling(viewportHeight * scale));
             var byteLen = checked(w * h * 4);
             if (_lastRgba.Length != byteLen)
             {
@@ -311,7 +297,7 @@ public sealed class BrowserPlatformHost : IPlatformHost
                 _lastRgba[i + 3] = a;
             }
 
-            _submittedFrames++;
+            SubmittedFrames++;
             _jsHost.PresentRgbaPixels(_lastRgba, w, h);
 
             if (_captureArmed)
@@ -345,17 +331,17 @@ public sealed class BrowserPlatformHost : IPlatformHost
 
         public bool TryCapturePresentedFrame(out FrameCaptureResult result)
         {
-            if (_disposed || _submittedFrames <= 0 || _physicalWidth <= 0 || _physicalHeight <= 0 || _lastRgba.Length < _physicalWidth * _physicalHeight * 4)
+            if (_disposed || SubmittedFrames <= 0 || SurfacePhysicalWidth <= 0 || SurfacePhysicalHeight <= 0 || _lastRgba.Length < SurfacePhysicalWidth * SurfacePhysicalHeight * 4)
             {
                 result = FrameCaptureResult.Failure("No headless browser frame has been presented yet.");
                 return false;
             }
 
-            result = BuildCaptureResult(_physicalWidth, _physicalHeight);
+            result = BuildCaptureResult(SurfacePhysicalWidth, SurfacePhysicalHeight);
             return result.Succeeded;
         }
 
-        public GpuCacheStats GetCacheStats() => new(BackendName, _submittedFrames > 0 ? 1 : 0, 0, 0, _lastRgba.LongLength);
+        public GpuCacheStats GetCacheStats() => new(BackendName, SubmittedFrames > 0 ? 1 : 0, 0, 0, _lastRgba.LongLength);
 
         public void Dispose()
         {

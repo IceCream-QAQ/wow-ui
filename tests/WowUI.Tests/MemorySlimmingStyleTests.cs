@@ -298,7 +298,7 @@ public sealed class MemorySlimmingStyleTests
                 Algorithms = (t & 1) == 0 ? [ThemeAlgorithm.Default] : [ThemeAlgorithm.Dark],
                 Token = new SeedTokenPatch
                 {
-                    ColorPrimary = new ColorRgba((byte)(15 + t * 11), (byte)(90 + t * 7), (byte)(240 - t * 9), 255)
+                    ColorPrimary = new ColorRgba((byte)(15 + (t * 11)), (byte)(90 + (t * 7)), (byte)(240 - (t * 9)), 255)
                 }
             });
             if (t == 0) firstTheme = theme;

@@ -1,14 +1,9 @@
 using System.Net;
-using System.Net.Http;
 using System.Net.WebSockets;
-using System.Reactive.Subjects;
 using System.Text;
-using System.Text.Json;
-using R3;
 using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.DevTools;
-using WowUI.DevTools.Protocol;
 using WowUI.Layout;
 using WowUI.Reactive;
 using WowUI.Reactive.R3;
@@ -28,7 +23,7 @@ public sealed class M12SecurityAndCoreRuntimeTests
     private sealed class ManualTimeProvider : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
-        private readonly List<ManualTimer> _timers = new();
+        private readonly List<ManualTimer> _timers = [];
 
         public int ActiveTimerCount => _timers.Count(t => !t.IsDisposed);
 

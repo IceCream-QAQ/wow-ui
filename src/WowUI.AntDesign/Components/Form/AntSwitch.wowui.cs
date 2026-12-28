@@ -91,16 +91,8 @@ public static class AntSwitchStyles
 public sealed partial class AntSwitch
 {
     private bool _checked;
-    private bool _disabled;
-    private bool _loading;
-    private AntSwitchSize _size = AntSwitchSize.Default;
-    private string? _checkedText;
-    private string? _uncheckedText;
     private SwitchToken _activeToken;
     private bool _hasToken;
-
-    private NodeId _thumbNode = NodeId.None;
-    private NodeId _innerTextNode = NodeId.None;
 
     /// <summary>Click wave ripple effect triggered on toggle.</summary>
     public AntWaveEffect Wave { get; } = new();
@@ -123,43 +115,43 @@ public sealed partial class AntSwitch
     /// <summary>Disables interaction when <see langword="true"/>.</summary>
     public bool Disabled
     {
-        get => _disabled;
-        set { if (_disabled == value) return; _disabled = value; SyncState(animateThumb: false); }
+        get;
+        set { if (field == value) return; field = value; SyncState(animateThumb: false); }
     }
 
     /// <summary>Marks the switch as loading (dims opacity, blocks toggles, suppresses wave).</summary>
     public bool Loading
     {
-        get => _loading;
-        set { if (_loading == value) return; _loading = value; SyncState(animateThumb: false); }
+        get;
+        set { if (field == value) return; field = value; SyncState(animateThumb: false); }
     }
 
     /// <summary>Track/handle size preset (<c>Default</c> or <c>Small</c>).</summary>
     public AntSwitchSize Size
     {
-        get => _size;
-        set { if (_size == value) return; _size = value; SyncState(animateThumb: false); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncState(animateThumb: false); }
+    } = AntSwitchSize.Default;
 
     /// <summary>Optional text label displayed inside the track when <see cref="Checked"/> is <see langword="true"/>.</summary>
     public string? CheckedText
     {
-        get => _checkedText;
-        set { _checkedText = value; SyncInnerText(); }
+        get;
+        set { field = value; SyncInnerText(); }
     }
 
     /// <summary>Optional text label displayed inside the track when <see cref="Checked"/> is <see langword="false"/>.</summary>
     public string? UncheckedText
     {
-        get => _uncheckedText;
-        set { _uncheckedText = value; SyncInnerText(); }
+        get;
+        set { field = value; SyncInnerText(); }
     }
 
     /// <summary>Sliding circular thumb handle node (animated via <see cref="AnimatableProperty.TranslateX"/>).</summary>
-    public NodeId ThumbNode => _thumbNode;
+    public NodeId ThumbNode { get; private set; } = NodeId.None;
 
     /// <summary>Inner checked/unchecked text label node.</summary>
-    public NodeId InnerTextNode => _innerTextNode;
+    public NodeId InnerTextNode { get; private set; } = NodeId.None;
 
     /// <summary>Target compositor <c>TranslateX</c> offset of <see cref="ThumbNode"/> for the current state and size.</summary>
     public float TargetThumbTranslateX
@@ -168,9 +160,9 @@ public sealed partial class AntSwitch
         {
             if (!_checked) return 0f;
             var token = GetEffectiveToken();
-            var trackW = _size == AntSwitchSize.Small ? token.TrackMinWidthSM : token.TrackMinWidth;
-            var handleW = _size == AntSwitchSize.Small ? token.HandleSizeSM : token.HandleSize;
-            return MathF.Max(0f, trackW - handleW - token.TrackPadding * 2f);
+            var trackW = Size == AntSwitchSize.Small ? token.TrackMinWidthSM : token.TrackMinWidth;
+            var handleW = Size == AntSwitchSize.Small ? token.HandleSizeSM : token.HandleSize;
+            return MathF.Max(0f, trackW - handleW - (token.TrackPadding * 2f));
         }
     }
 
@@ -180,14 +172,14 @@ public sealed partial class AntSwitch
     /// <summary>Toggles <see cref="Checked"/> when enabled and not loading, animating the thumb smoothly if motion is enabled.</summary>
     public bool Toggle()
     {
-        if (_disabled || _loading) return false;
+        if (Disabled || Loading) return false;
         _checked = !_checked;
         SyncState(animateThumb: true);
 
         if (IsMountedAlive && MountedArena is not null)
         {
             var theme = CurrentTheme;
-            _ = Wave.Trigger(MountedArena, RootNode, in theme, theme.Alias.ColorPrimary, Animations, _disabled, _loading);
+            _ = Wave.Trigger(MountedArena, RootNode, in theme, theme.Alias.ColorPrimary, Animations, Disabled, Loading);
         }
 
         CheckedChanged?.Invoke(_checked);
@@ -231,14 +223,14 @@ public sealed partial class AntSwitch
         ref var trackExt = ref extTable.GetMut(arena, trackNode);
         trackExt.Position = PositionType.Relative;
 
-        _innerTextNode = ctx.CreateText(trackNode, GetCurrentInnerText(), "ant-switch-inner");
-        StyleResolver.SetNodeScope(arena, _innerTextNode, AntSwitchStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_innerTextNode, AntSwitchStyles.ClassInner, true);
+        InnerTextNode = ctx.CreateText(trackNode, GetCurrentInnerText(), "ant-switch-inner");
+        StyleResolver.SetNodeScope(arena, InnerTextNode, AntSwitchStyles.StyleKey.ScopeId);
+        arena.ToggleClass(InnerTextNode, AntSwitchStyles.ClassInner, true);
 
-        _thumbNode = ctx.CreateElement(ElementTag.Div, "ant-switch-handle");
-        StyleResolver.SetNodeScope(arena, _thumbNode, AntSwitchStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_thumbNode, AntSwitchStyles.ClassHandle, true);
-        arena.AppendChild(trackNode, _thumbNode);
+        ThumbNode = ctx.CreateElement(ElementTag.Div, "ant-switch-handle");
+        StyleResolver.SetNodeScope(arena, ThumbNode, AntSwitchStyles.StyleKey.ScopeId);
+        arena.ToggleClass(ThumbNode, AntSwitchStyles.ClassHandle, true);
+        arena.AppendChild(trackNode, ThumbNode);
 
         var token = GetEffectiveToken();
         ApplyVisualClasses(arena, trackNode);
@@ -246,14 +238,14 @@ public sealed partial class AntSwitch
 
         void HandleClick(RoutedEvent evt)
         {
-            if (_disabled || _loading) return;
+            if (Disabled || Loading) return;
             evt.StopPropagation();
             _ = Toggle();
         }
 
         void HandleKeyDown(RoutedEvent evt)
         {
-            if (_disabled || _loading) return;
+            if (Disabled || Loading) return;
             var key = (VirtualKey)evt.KeyCode;
             if (key is VirtualKey.Space or VirtualKey.Enter)
             {
@@ -305,15 +297,15 @@ public sealed partial class AntSwitch
         if (MountedArena is not null)
         {
             Wave.Cancel(MountedArena, Animations);
-            if (!_thumbNode.IsNone)
+            if (!ThumbNode.IsNone)
             {
                 var anim = Animations ?? StyleResolver.GetAnimationController(MountedArena);
-                anim?.CancelTransitions(_thumbNode);
+                anim?.CancelTransitions(ThumbNode);
             }
         }
         Wave.Detach();
-        _thumbNode = NodeId.None;
-        _innerTextNode = NodeId.None;
+        ThumbNode = NodeId.None;
+        InnerTextNode = NodeId.None;
         base.OnUnmounting();
     }
 
@@ -321,13 +313,13 @@ public sealed partial class AntSwitch
         => _hasToken ? _activeToken : SwitchToken.FromAlias(CurrentTheme.Alias);
 
     private string GetCurrentInnerText()
-        => _checked ? (_checkedText ?? string.Empty) : (_uncheckedText ?? string.Empty);
+        => _checked ? (CheckedText ?? string.Empty) : (UncheckedText ?? string.Empty);
 
     private void SyncInnerText()
     {
-        if (MountedArena is { } arena && !_innerTextNode.IsNone && arena.IsAlive(_innerTextNode))
+        if (MountedArena is { } arena && !InnerTextNode.IsNone && arena.IsAlive(InnerTextNode))
         {
-            arena.SetText(_innerTextNode, GetCurrentInnerText());
+            arena.SetText(InnerTextNode, GetCurrentInnerText());
         }
     }
 
@@ -335,8 +327,8 @@ public sealed partial class AntSwitch
     {
         if (!IsMountedAlive || MountedArena is null) return;
         var token = GetEffectiveToken();
-        var liveThumbX = !_thumbNode.IsNone && MountedArena.IsAlive(_thumbNode)
-            ? MountedArena.GetVisualStyle(_thumbNode).TranslateX
+        var liveThumbX = !ThumbNode.IsNone && MountedArena.IsAlive(ThumbNode)
+            ? MountedArena.GetVisualStyle(ThumbNode).TranslateX
             : 0f;
         ApplyVisualClasses(MountedArena, RootNode);
         SyncInnerText();
@@ -347,16 +339,16 @@ public sealed partial class AntSwitch
     private void ApplyVisualClasses(NodeArena arena, NodeId trackNode)
     {
         arena.SetStateFlag(trackNode, ElementStateFlags.Checked, _checked);
-        arena.SetStateFlag(trackNode, ElementStateFlags.Disabled, _disabled);
-        arena.SetStateFlag(trackNode, ElementStateFlags.Loading, _loading);
+        arena.SetStateFlag(trackNode, ElementStateFlags.Disabled, Disabled);
+        arena.SetStateFlag(trackNode, ElementStateFlags.Loading, Loading);
         arena.ToggleClass(trackNode, AntSwitchStyles.ClassChecked, _checked);
-        arena.ToggleClass(trackNode, AntSwitchStyles.ClassSmall, _size == AntSwitchSize.Small);
-        arena.ToggleClass(trackNode, AntSwitchStyles.ClassDisabled, _disabled);
-        arena.ToggleClass(trackNode, AntSwitchStyles.ClassLoading, _loading);
+        arena.ToggleClass(trackNode, AntSwitchStyles.ClassSmall, Size == AntSwitchSize.Small);
+        arena.ToggleClass(trackNode, AntSwitchStyles.ClassDisabled, Disabled);
+        arena.ToggleClass(trackNode, AntSwitchStyles.ClassLoading, Loading);
 
-        if (!_thumbNode.IsNone && arena.IsAlive(_thumbNode))
+        if (!ThumbNode.IsNone && arena.IsAlive(ThumbNode))
         {
-            arena.ToggleClass(_thumbNode, AntSwitchStyles.ClassHandleSmall, _size == AntSwitchSize.Small);
+            arena.ToggleClass(ThumbNode, AntSwitchStyles.ClassHandleSmall, Size == AntSwitchSize.Small);
         }
 
         var innerText = GetCurrentInnerText();
@@ -366,17 +358,17 @@ public sealed partial class AntSwitch
             role: SemanticsRole.CheckBox,
             name: string.IsNullOrEmpty(innerText) ? "Switch" : innerText,
             helpText: "Switch",
-            isEnabled: !_disabled && !_loading,
-            isFocusable: !_disabled && !_loading,
+            isEnabled: !Disabled && !Loading,
+            isFocusable: !Disabled && !Loading,
             isChecked: _checked);
     }
 
     private void ApplyThumbPosition(NodeArena arena, bool animate, in SwitchToken token, float? fromXOverride = null)
     {
-        if (_thumbNode.IsNone || !arena.IsAlive(_thumbNode)) return;
+        if (ThumbNode.IsNone || !arena.IsAlive(ThumbNode)) return;
 
         var extTable = LayoutStyleTable.For(arena);
-        ref var thumbExt = ref extTable.GetMut(arena, _thumbNode);
+        ref var thumbExt = ref extTable.GetMut(arena, ThumbNode);
         thumbExt.Position = PositionType.Absolute;
         thumbExt.InsetTop = LayoutLength.Px(token.TrackPadding);
         thumbExt.InsetLeft = LayoutLength.Px(token.TrackPadding);
@@ -392,13 +384,13 @@ public sealed partial class AntSwitch
 
         if (shouldAnimate)
         {
-            var currentX = fromXOverride ?? arena.GetVisualStyle(_thumbNode).TranslateX;
+            var currentX = fromXOverride ?? arena.GetVisualStyle(ThumbNode).TranslateX;
             // Record final inline target so StyleResolver never resets TranslateX after transition ends,
             // then drive smooth CompositorOnly interpolation from currentX -> targetX.
-            StyleResolver.SetInlineTransform(arena, _thumbNode, targetX, 0f, 1f);
+            StyleResolver.SetInlineTransform(arena, ThumbNode, targetX, 0f, 1f);
             _ = anim!.StartTransition(
                 arena,
-                _thumbNode,
+                ThumbNode,
                 AnimatableProperty.TranslateX,
                 from: currentX,
                 to: targetX,
@@ -407,8 +399,8 @@ public sealed partial class AntSwitch
         }
         else
         {
-            anim?.CancelTransitions(_thumbNode, AnimatableProperty.TranslateX);
-            StyleResolver.SetInlineTransform(arena, _thumbNode, targetX, 0f, 1f);
+            anim?.CancelTransitions(ThumbNode, AnimatableProperty.TranslateX);
+            StyleResolver.SetInlineTransform(arena, ThumbNode, targetX, 0f, 1f);
         }
     }
 }

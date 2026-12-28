@@ -47,13 +47,6 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
     where TKey : notnull
 {
     private const float HeightEpsilon = 0.001f;
-
-    private readonly NodeArena _arena;
-    private readonly NodeId _scrollContainerNode;
-    private readonly NodeId _contentNode;
-    private readonly NodeId _topSpacerNode;
-    private readonly NodeId _bottomSpacerNode;
-    private readonly ScrollViewController _scrollController;
     private readonly bool _ownsScrollController;
     private readonly ReactiveScheduler _scheduler;
     private readonly Func<TItem, TKey> _keySelector;
@@ -67,7 +60,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
     private readonly float _fallbackViewportHeight;
     private readonly VariableHeightIndex? _variableHeights;
 
-    private readonly List<IndexedVirtualItem> _windowBuffer = new(32);
+    private readonly List<IndexedVirtualItem> _windowBuffer = [with(32)];
     private Dictionary<TKey, MountedItemState> _mountedState;
     private Dictionary<TKey, MountedItemState> _nextMountedState;
 
@@ -75,8 +68,6 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
     private INotifyCollectionChanged? _notifySource;
     private NotifyCollectionChangedEventHandler? _collectionChangedHandler;
     private int _pendingDeferredRefresh;
-
-    private VirtualRange _currentRange;
     private float _explicitViewportHeight;
     private float? _pendingScrollOffsetY;
     private bool _hasMountedOnce;
@@ -109,8 +100,8 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             ? opts.FixedItemHeight
             : 40f;
 
-        _arena = arena;
-        _scrollContainerNode = scrollContainerNode;
+        Arena = arena;
+        ScrollContainerNode = scrollContainerNode;
         _keySelector = keySelector;
         _userMountItem = mountItem;
         _userUpdateItem = updateItem;
@@ -130,26 +121,26 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
         _nextMountedState = new Dictionary<TKey, MountedItemState>(32, comparer);
 
         // Create non-shrinking vertical content host so item heights are never compressed by the scrollport height.
-        _contentNode = arena.CreateNode(ElementTag.Div, "VirtualListContent");
-        ref var contentSpec = ref arena.GetLayoutSpec(_contentNode);
+        ContentNode = arena.CreateNode(ElementTag.Div, "VirtualListContent");
+        ref var contentSpec = ref arena.GetLayoutSpec(ContentNode);
         contentSpec.IsFlexRow = false;
         contentSpec.FlexShrink = 0f;
         contentSpec.AlignItems = (byte)AlignItems.Stretch;
-        arena.AppendChild(scrollContainerNode, _contentNode);
+        arena.AppendChild(scrollContainerNode, ContentNode);
 
-        _topSpacerNode = arena.CreateNode(ElementTag.Div, "VirtualListTopSpacer");
-        ref var topSpec = ref arena.GetLayoutSpec(_topSpacerNode);
+        TopSpacerNode = arena.CreateNode(ElementTag.Div, "VirtualListTopSpacer");
+        ref var topSpec = ref arena.GetLayoutSpec(TopSpacerNode);
         topSpec.HasExplicitHeight = true;
         topSpec.Height = 0f;
         topSpec.FlexShrink = 0f;
-        arena.AppendChild(_contentNode, _topSpacerNode);
+        arena.AppendChild(ContentNode, TopSpacerNode);
 
-        _bottomSpacerNode = arena.CreateNode(ElementTag.Div, "VirtualListBottomSpacer");
-        ref var bottomSpec = ref arena.GetLayoutSpec(_bottomSpacerNode);
+        BottomSpacerNode = arena.CreateNode(ElementTag.Div, "VirtualListBottomSpacer");
+        ref var bottomSpec = ref arena.GetLayoutSpec(BottomSpacerNode);
         bottomSpec.HasExplicitHeight = true;
         bottomSpec.Height = 0f;
         bottomSpec.FlexShrink = 0f;
-        arena.AppendChild(_contentNode, _bottomSpacerNode);
+        arena.AppendChild(ContentNode, BottomSpacerNode);
 
         if (scrollController is not null)
         {
@@ -157,54 +148,54 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             {
                 throw new ArgumentException("ScrollViewController must belong to the same NodeArena and ScrollContainerNode.", nameof(scrollController));
             }
-            _scrollController = scrollController;
+            ScrollController = scrollController;
             _ownsScrollController = false;
         }
         else
         {
-            _scrollController = new ScrollViewController(
+            ScrollController = new ScrollViewController(
                 arena,
                 scrollContainerNode,
                 profile: opts.PhysicsProfile,
                 overflowX: opts.OverflowX,
                 overflowY: OverflowMode.Scroll,
                 attachWheelListener: true,
-                overscrollVisualNode: _contentNode);
+                overscrollVisualNode: ContentNode);
             _ownsScrollController = true;
         }
 
         _reconciler = new KeyedListReconciler<IndexedVirtualItem, TKey>(
             arena,
-            _contentNode,
+            ContentNode,
             entry => _keySelector(entry.Item),
             MountIndexedItem,
             UpdateIndexedItem,
-            trailingAnchor: SlotAnchor.BeforeNode(_bottomSpacerNode),
+            trailingAnchor: SlotAnchor.BeforeNode(BottomSpacerNode),
             keyComparer: comparer);
 
-        _scrollController.Scrolled += OnScrolled;
+        ScrollController.Scrolled += OnScrolled;
     }
 
     /// <summary>Arena owning the virtualized list nodes.</summary>
-    public NodeArena Arena => _arena;
+    public NodeArena Arena { get; }
 
     /// <summary>Scroll container node hosting this virtualized list.</summary>
-    public NodeId ScrollContainerNode => _scrollContainerNode;
+    public NodeId ScrollContainerNode { get; }
 
     /// <summary>Non-shrinking inner flex-column wrapper holding <see cref="TopSpacerNode"/>, visible items, and <see cref="BottomSpacerNode"/>.</summary>
-    public NodeId ContentNode => _contentNode;
+    public NodeId ContentNode { get; }
 
     /// <summary>Spacer node representing the cumulative height of items scrolled above the visible window.</summary>
-    public NodeId TopSpacerNode => _topSpacerNode;
+    public NodeId TopSpacerNode { get; }
 
     /// <summary>Spacer node representing the cumulative height of items below the visible window.</summary>
-    public NodeId BottomSpacerNode => _bottomSpacerNode;
+    public NodeId BottomSpacerNode { get; }
 
     /// <summary>Associated <see cref="ScrollViewController"/> driving inertial scroll offsets.</summary>
-    public ScrollViewController ScrollController => _scrollController;
+    public ScrollViewController ScrollController { get; }
 
     /// <summary>Currently materialized virtual window range and spacer heights.</summary>
-    public VirtualRange CurrentRange => _currentRange;
+    public VirtualRange CurrentRange { get; private set; }
 
     /// <summary>Total number of logical items in the bound data source.</summary>
     public int ItemCount => _items?.Count ?? 0;
@@ -290,7 +281,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
     public void SyncWithLayout()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_arena.IsAlive(_scrollContainerNode))
+        if (!Arena.IsAlive(ScrollContainerNode))
         {
             return;
         }
@@ -298,11 +289,11 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
         if (_pendingScrollOffsetY.HasValue)
         {
             var pendingY = _pendingScrollOffsetY.Value;
-            var state = LayoutStyleTable.GetScrollState(_arena, _scrollContainerNode);
+            var state = LayoutStyleTable.GetScrollState(Arena, ScrollContainerNode);
             if (state.HasComputedBounds)
             {
                 _pendingScrollOffsetY = null;
-                _ = _scrollController.ScrollTo(_scrollController.ScrollOffsetX, pendingY, animated: false);
+                _ = ScrollController.ScrollTo(ScrollController.ScrollOffsetX, pendingY, animated: false);
             }
         }
 
@@ -395,13 +386,13 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
     /// </summary>
     public bool TryGetMountedItemNode(int globalIndex, out NodeId node)
     {
-        if (globalIndex < _currentRange.StartIndex || globalIndex >= _currentRange.EndIndexExclusive)
+        if (globalIndex < CurrentRange.StartIndex || globalIndex >= CurrentRange.EndIndexExclusive)
         {
             node = NodeId.None;
             return false;
         }
 
-        var localIndex = globalIndex - _currentRange.StartIndex;
+        var localIndex = globalIndex - CurrentRange.StartIndex;
         if ((uint)localIndex >= (uint)_reconciler.Count)
         {
             node = NodeId.None;
@@ -420,7 +411,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var count = ItemCount;
-        if (count <= 0 || !_arena.IsAlive(_scrollContainerNode))
+        if (count <= 0 || !Arena.IsAlive(ScrollContainerNode))
         {
             return false;
         }
@@ -431,7 +422,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
         var viewportHeight = ResolveViewportHeight();
         var totalHeight = TotalContentHeight;
         var maxScrollY = MathF.Max(0f, totalHeight - viewportHeight);
-        var currentY = _pendingScrollOffsetY ?? _scrollController.ScrollOffsetY;
+        var currentY = _pendingScrollOffsetY ?? ScrollController.ScrollOffsetY;
 
         float desiredY;
         switch (alignment)
@@ -440,7 +431,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
                 desiredY = itemTop;
                 break;
             case ScrollAlignment.Center:
-                desiredY = itemTop + (itemHeight - viewportHeight) * 0.5f;
+                desiredY = itemTop + ((itemHeight - viewportHeight) * 0.5f);
                 break;
             case ScrollAlignment.End:
                 desiredY = itemTop + itemHeight - viewportHeight;
@@ -464,10 +455,10 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
         var targetY = Math.Clamp(desiredY, 0f, maxScrollY);
         _pendingScrollOffsetY = null;
 
-        var moved = _scrollController.ScrollTo(_scrollController.ScrollOffsetX, targetY, animated);
+        var moved = ScrollController.ScrollTo(ScrollController.ScrollOffsetX, targetY, animated);
         if (!animated)
         {
-            var actualY = _scrollController.ScrollOffsetY;
+            var actualY = ScrollController.ScrollOffsetY;
             if (MathF.Abs(actualY - targetY) > 0.5f)
             {
                 // Layout has not yet recomputed expanded MaxScrollY after data growth; materialize window at targetY immediately
@@ -490,7 +481,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
         }
         _disposed = true;
 
-        _scrollController.Scrolled -= OnScrolled;
+        ScrollController.Scrolled -= OnScrolled;
         DetachCollectionChanged();
 
         try
@@ -503,17 +494,17 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             _nextMountedState.Clear();
             _windowBuffer.Clear();
             _items = null;
-            _currentRange = default;
+            CurrentRange = default;
             _pendingScrollOffsetY = null;
 
             if (_ownsScrollController)
             {
-                _scrollController.Dispose();
+                ScrollController.Dispose();
             }
 
-            if (_arena.IsAlive(_contentNode))
+            if (Arena.IsAlive(ContentNode))
             {
-                _arena.DestroySubtree(_contentNode);
+                Arena.DestroySubtree(ContentNode);
             }
         }
     }
@@ -598,7 +589,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
 
     private void RefreshWindow(bool forceReconcile)
     {
-        if (_disposed || !_arena.IsAlive(_scrollContainerNode) || !_arena.IsAlive(_contentNode))
+        if (_disposed || !Arena.IsAlive(ScrollContainerNode) || !Arena.IsAlive(ContentNode))
         {
             return;
         }
@@ -610,13 +601,13 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
         var totalHeight = TotalContentHeight;
         var maxScrollY = MathF.Max(0f, totalHeight - viewportHeight);
 
-        var rawScrollY = _pendingScrollOffsetY ?? _scrollController.ScrollOffsetY;
+        var rawScrollY = _pendingScrollOffsetY ?? ScrollController.ScrollOffsetY;
         var effectiveScrollY = Math.Clamp(rawScrollY, 0f, maxScrollY);
 
         if (!_pendingScrollOffsetY.HasValue && rawScrollY > maxScrollY + HeightEpsilon)
         {
             // List shrunk below current scroll offset; clamp scroll offset so the visible window stays valid.
-            _ = LayoutStyleTable.SetScrollOffset(_arena, _scrollContainerNode, _scrollController.ScrollOffsetX, effectiveScrollY);
+            _ = LayoutStyleTable.SetScrollOffset(Arena, ScrollContainerNode, ScrollController.ScrollOffsetX, effectiveScrollY);
         }
 
         var nextRange = count <= 0
@@ -626,18 +617,18 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
                 : VirtualListEngine.ComputeRange(count, _fixedItemHeight, effectiveScrollY, viewportHeight, _overscan);
 
         var rangeChanged = !_hasMountedOnce
-            || nextRange.StartIndex != _currentRange.StartIndex
-            || nextRange.EndIndexExclusive != _currentRange.EndIndexExclusive
-            || MathF.Abs(nextRange.TopSpacerHeight - _currentRange.TopSpacerHeight) > HeightEpsilon
-            || MathF.Abs(nextRange.BottomSpacerHeight - _currentRange.BottomSpacerHeight) > HeightEpsilon;
+            || nextRange.StartIndex != CurrentRange.StartIndex
+            || nextRange.EndIndexExclusive != CurrentRange.EndIndexExclusive
+            || MathF.Abs(nextRange.TopSpacerHeight - CurrentRange.TopSpacerHeight) > HeightEpsilon
+            || MathF.Abs(nextRange.BottomSpacerHeight - CurrentRange.BottomSpacerHeight) > HeightEpsilon;
 
         if (!rangeChanged && !forceReconcile)
         {
             return;
         }
 
-        UpdateSpacerHeight(_topSpacerNode, nextRange.TopSpacerHeight);
-        UpdateSpacerHeight(_bottomSpacerNode, nextRange.BottomSpacerHeight);
+        UpdateSpacerHeight(TopSpacerNode, nextRange.TopSpacerHeight);
+        UpdateSpacerHeight(BottomSpacerNode, nextRange.BottomSpacerHeight);
 
         _windowBuffer.Clear();
         if (items is not null && nextRange.EndIndexExclusive > nextRange.StartIndex)
@@ -660,7 +651,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
         (_mountedState, _nextMountedState) = (_nextMountedState, _mountedState);
         _nextMountedState.Clear();
 
-        _currentRange = nextRange;
+        CurrentRange = nextRange;
         _hasMountedOnce = true;
 
         if (rangeChanged)
@@ -704,13 +695,13 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
     private void UpdateSpacerHeight(NodeId spacerNode, float height)
     {
         var safeHeight = float.IsFinite(height) ? MathF.Max(0f, height) : 0f;
-        ref var spec = ref _arena.GetLayoutSpec(spacerNode);
+        ref var spec = ref Arena.GetLayoutSpec(spacerNode);
         if (!spec.HasExplicitHeight || MathF.Abs(spec.Height - safeHeight) > HeightEpsilon || spec.FlexShrink != 0f)
         {
             spec.HasExplicitHeight = true;
             spec.Height = safeHeight;
             spec.FlexShrink = 0f;
-            _arena.MarkDirty(spacerNode, DirtyFlags.Layout);
+            Arena.MarkDirty(spacerNode, DirtyFlags.Layout);
         }
     }
 
@@ -721,19 +712,19 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             return _explicitViewportHeight;
         }
 
-        var scrollState = LayoutStyleTable.GetScrollState(_arena, _scrollContainerNode);
+        var scrollState = LayoutStyleTable.GetScrollState(Arena, ScrollContainerNode);
         if (scrollState.HasComputedBounds && scrollState.ViewportHeight > 0f)
         {
             return scrollState.ViewportHeight;
         }
 
-        ref var spec = ref _arena.GetLayoutSpec(_scrollContainerNode);
+        ref var spec = ref Arena.GetLayoutSpec(ScrollContainerNode);
         if (spec.HasExplicitHeight && spec.Height > 0f)
         {
             return MathF.Max(0f, spec.Height - spec.Border.Vertical);
         }
 
-        var ext = LayoutStyleTable.GetStyle(_arena, _scrollContainerNode);
+        var ext = LayoutStyleTable.GetStyle(Arena, ScrollContainerNode);
         if (ext.Height.IsPixels && ext.Height.Value > 0f)
         {
             return MathF.Max(0f, ext.Height.Value - spec.Border.Vertical);
@@ -775,40 +766,38 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
     {
         private float[] _heights = [];
         private double[] _bit = [];
-        private int _count;
         private int _highestPowerOfTwo;
-        private double _totalHeight;
 
-        public int Count => _count;
-        public double TotalHeightDouble => _totalHeight;
+        public int Count { get; private set; }
+        public double TotalHeightDouble { get; private set; }
 
         public void Rebuild(int count, Func<int, float> provider)
         {
-            _count = Math.Max(0, count);
-            _totalHeight = 0.0;
-            _highestPowerOfTwo = ComputeHighestPowerOfTwo(_count);
+            Count = Math.Max(0, count);
+            TotalHeightDouble = 0.0;
+            _highestPowerOfTwo = ComputeHighestPowerOfTwo(Count);
 
-            if (_count == 0)
+            if (Count == 0)
             {
                 return;
             }
 
-            EnsureCapacity(_count);
-            Array.Clear(_bit, 0, _count + 1);
+            EnsureCapacity(Count);
+            Array.Clear(_bit, 0, Count + 1);
 
-            for (var i = 0; i < _count; i++)
+            for (var i = 0; i < Count; i++)
             {
                 var h = SanitizeHeight(provider(i));
                 _heights[i] = h;
-                _totalHeight += h;
+                TotalHeightDouble += h;
             }
 
             // O(N) linear-time Fenwick tree construction.
-            for (var i = 1; i <= _count; i++)
+            for (var i = 1; i <= Count; i++)
             {
                 _bit[i] += _heights[i - 1];
                 var parent = i + (i & -i);
-                if (parent <= _count)
+                if (parent <= Count)
                 {
                     _bit[parent] += _bit[i];
                 }
@@ -823,9 +812,9 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             {
                 return 0.0;
             }
-            if (index >= _count)
+            if (index >= Count)
             {
-                return _totalHeight;
+                return TotalHeightDouble;
             }
 
             var sum = 0.0;
@@ -846,9 +835,9 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             }
 
             _heights[index] = nextHeight;
-            _totalHeight += delta;
+            TotalHeightDouble += delta;
 
-            for (var i = index + 1; i <= _count; i += i & -i)
+            for (var i = index + 1; i <= Count; i += i & -i)
             {
                 _bit[i] += delta;
             }
@@ -857,13 +846,13 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
         public void AppendHeight(float rawHeight)
         {
             var h = SanitizeHeight(rawHeight);
-            var nextCount = _count + 1;
+            var nextCount = Count + 1;
             EnsureCapacity(nextCount);
 
-            _heights[_count] = h;
-            _count = nextCount;
-            _totalHeight += h;
-            _highestPowerOfTwo = ComputeHighestPowerOfTwo(_count);
+            _heights[Count] = h;
+            Count = nextCount;
+            TotalHeightDouble += h;
+            _highestPowerOfTwo = ComputeHighestPowerOfTwo(Count);
 
             // Compute _bit[nextCount] in O(log N) by summing disjoint preceding Fenwick buckets.
             var lowbit = nextCount & -nextCount;
@@ -877,41 +866,41 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
 
         public VirtualRange ComputeRange(float scrollOffsetY, float viewportHeight, int overscan)
         {
-            if (_count <= 0)
+            if (Count <= 0)
             {
                 return new VirtualRange(0, 0, 0f, 0f);
             }
 
-            var clampedScroll = Math.Clamp((double)scrollOffsetY, 0.0, _totalHeight);
+            var clampedScroll = Math.Clamp((double)scrollOffsetY, 0.0, TotalHeightDouble);
             var firstIndex = FindIndexAtOffset(clampedScroll, out _);
-            if (firstIndex >= _count)
+            if (firstIndex >= Count)
             {
-                firstIndex = _count - 1;
+                firstIndex = Count - 1;
             }
 
             var startIndex = Math.Max(0, firstIndex - overscan);
 
             var viewportBottom = clampedScroll + Math.Max(0.0, viewportHeight);
             int visibleEndExclusive;
-            if (viewportBottom >= _totalHeight)
+            if (viewportBottom >= TotalHeightDouble)
             {
-                visibleEndExclusive = _count;
+                visibleEndExclusive = Count;
             }
             else
             {
                 var endPos = FindIndexAtOffset(viewportBottom, out var prefixAtEnd);
-                visibleEndExclusive = endPos < _count && prefixAtEnd < viewportBottom
+                visibleEndExclusive = endPos < Count && prefixAtEnd < viewportBottom
                     ? endPos + 1
                     : endPos;
                 if (visibleEndExclusive <= firstIndex)
                 {
-                    visibleEndExclusive = Math.Min(_count, firstIndex + 1);
+                    visibleEndExclusive = Math.Min(Count, firstIndex + 1);
                 }
             }
 
-            var endExclusive = Math.Min(_count, visibleEndExclusive + overscan);
+            var endExclusive = Math.Min(Count, visibleEndExclusive + overscan);
             var topSpacer = (float)GetOffsetDouble(startIndex);
-            var bottomSpacer = (float)Math.Max(0.0, _totalHeight - GetOffsetDouble(endExclusive));
+            var bottomSpacer = (float)Math.Max(0.0, TotalHeightDouble - GetOffsetDouble(endExclusive));
             return new VirtualRange(startIndex, endExclusive, topSpacer, bottomSpacer);
         }
 
@@ -929,7 +918,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             while (bitMask > 0)
             {
                 var next = pos + bitMask;
-                if (next <= _count && sum + _bit[next] <= y)
+                if (next <= Count && sum + _bit[next] <= y)
                 {
                     sum += _bit[next];
                     pos = next;

@@ -1,6 +1,5 @@
 using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Layout;
 using WowUI.Reactive;
 using WowUI.Style;
 
@@ -25,22 +24,19 @@ public partial class ArcDialog
     private static readonly ushort ClsBtn = CssAtomRegistry.Intern("arc-dialog-btn");
     private static readonly ushort ClsBtnPrimary = CssAtomRegistry.Intern("arc-dialog-btn-primary");
     private static readonly ushort ClsBtnDanger = CssAtomRegistry.Intern("arc-dialog-btn-danger");
-
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
-    private OverlayEntry? _openEntry;
     private ColorRgba _scrimBg = ArcNeutralColors.Light.Scrim;
     private bool _closingInternally;
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; falls back to a self-managed portal host.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -65,7 +61,7 @@ public partial class ArcDialog
     }
 
     /// <summary>Active <see cref="OverlayEntry"/> while open, or <see langword="null"/>.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Dialog surface node inside the active portal, or <see cref="NodeId.None"/>.</summary>
     public NodeId DialogNode { get; private set; } = NodeId.None;
@@ -135,9 +131,9 @@ public partial class ArcDialog
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (_overlayManager is not null)
+        if (OverlayManager is not null)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = OverlayManager;
         }
         else if (PortalOverlayManager.TryGetForArena(arena) is { } ambientOverlays)
         {
@@ -162,7 +158,7 @@ public partial class ArcDialog
         disposables.Add(new ReactiveEffect(() =>
         {
             var maskClosable = MaskClosable;
-            if (_openEntry is { IsOpen: true } entry)
+            if (ActiveOverlay is { IsOpen: true } entry)
             {
                 entry.DismissOnClickOutside = maskClosable;
                 entry.DismissOnEscape = Keyboard;
@@ -190,7 +186,7 @@ public partial class ArcDialog
         _scrimBg = token.ScrimBg;
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
 
-        if (_openEntry is { IsOpen: true } entry)
+        if (ActiveOverlay is { IsOpen: true } entry)
         {
             if (!entry.BackdropNode.IsNone && arena.IsAlive(entry.BackdropNode))
             {
@@ -207,7 +203,7 @@ public partial class ArcDialog
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null)
+        if (ActiveOverlay is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null)
         {
             return;
         }
@@ -237,9 +233,9 @@ public partial class ArcDialog
             Width = effectiveWidth,
             OnClosed = (entry, reason) =>
             {
-                if (ReferenceEquals(_openEntry, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
-                    _openEntry = null;
+                    ActiveOverlay = null;
                     ClearHandles();
                 }
 
@@ -252,7 +248,7 @@ public partial class ArcDialog
             }
         };
 
-        _openEntry = _activeOverlays.Open(options, (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>
+        ActiveOverlay = _activeOverlays.Open(options, (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>
         {
             var surface = c.CreateElement(ElementTag.Div, "arc-dialog-surface");
             StyleResolver.SetNodeScope(arena, surface, scopeId);
@@ -402,7 +398,7 @@ public partial class ArcDialog
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } entry && _activeOverlays is not null)
+        if (ActiveOverlay is { IsOpen: true } entry && _activeOverlays is not null)
         {
             _closingInternally = true;
             try
@@ -414,7 +410,7 @@ public partial class ArcDialog
                 _closingInternally = false;
             }
         }
-        _openEntry = null;
+        ActiveOverlay = null;
         ClearHandles();
     }
 

@@ -121,7 +121,7 @@ public partial class ArcKeycapKeyboard
 
     private static string MapVirtualKey(VirtualKey vk)
     {
-        if (vk >= VirtualKey.A && vk <= VirtualKey.Z)
+        if (vk is >= VirtualKey.A and <= VirtualKey.Z)
         {
             return new string((char)('A' + (vk - VirtualKey.A)), 1);
         }

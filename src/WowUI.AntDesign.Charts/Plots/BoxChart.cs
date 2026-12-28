@@ -109,8 +109,8 @@ public sealed class BoxChart : ChartCanvasBase
             // Whisker stems and horizontal caps
             Span<(float X, float Y)> lowerWhisker = [(cx, yMin), (cx, yQ1)];
             Span<(float X, float Y)> upperWhisker = [(cx, yQ3), (cx, yMax)];
-            Span<(float X, float Y)> minCap = [(cx - capW * 0.5f, yMin), (cx + capW * 0.5f, yMin)];
-            Span<(float X, float Y)> maxCap = [(cx - capW * 0.5f, yMax), (cx + capW * 0.5f, yMax)];
+            Span<(float X, float Y)> minCap = [(cx - (capW * 0.5f), yMin), (cx + (capW * 0.5f), yMin)];
+            Span<(float X, float Y)> maxCap = [(cx - (capW * 0.5f), yMax), (cx + (capW * 0.5f), yMax)];
 
             context.AddLayer(ChartPathBuilder.CreateLineLayer(lowerWhisker, vw, vh, color, 1.5f));
             context.AddLayer(ChartPathBuilder.CreateLineLayer(upperWhisker, vw, vh, color, 1.5f));
@@ -121,7 +121,7 @@ public sealed class BoxChart : ChartCanvasBase
             var boxTop = MathF.Min(yQ1, yQ3);
             var boxH = MathF.Max(2f, MathF.Abs(yQ1 - yQ3));
             context.AddLayer(ChartPathBuilder.CreateRectLayer(
-                cx - boxW * 0.5f,
+                cx - (boxW * 0.5f),
                 boxTop,
                 boxW,
                 boxH,
@@ -133,14 +133,14 @@ public sealed class BoxChart : ChartCanvasBase
                 strokeWidth: 1.8f));
 
             // Bold median line
-            Span<(float X, float Y)> medLine = [(cx - boxW * 0.5f, yMed), (cx + boxW * 0.5f, yMed)];
+            Span<(float X, float Y)> medLine = [(cx - (boxW * 0.5f), yMed), (cx + (boxW * 0.5f), yMed)];
             context.AddLayer(ChartPathBuilder.CreateLineLayer(medLine, vw, vh, color, 2.5f));
 
             var topY = MathF.Min(yMax, yMin);
             var totalH = MathF.Max(10f, MathF.Abs(yMin - yMax));
             var formatted = $"Med {LinearScale.FormatValue(d.Median)} (Q1 {LinearScale.FormatValue(d.Q1)} – Q3 {LinearScale.FormatValue(d.Q3)})";
             var tip = new ChartTooltipInfo(d.Category, series, formatted, cx, yMed);
-            context.AddHitRegion(new ChartHitRegion(cx - boxW * 0.5f, topY, boxW, totalH, tip, series));
+            context.AddHitRegion(new ChartHitRegion(cx - (boxW * 0.5f), topY, boxW, totalH, tip, series));
         }
     }
 }

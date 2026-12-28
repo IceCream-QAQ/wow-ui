@@ -84,7 +84,7 @@
 
       <div class="arc-ce-edit-bar" class:arc-ce-edit-readonly={ReadOnly}>
         <text class="arc-ce-edit-prefix">{EditLinePrefix}</text>
-        <input ref={_lineInputNode}
+        <input ref={InputNode}
                class="arc-ce-edit-input"
                state:disabled={ReadOnly}
                tabindex={ReadOnly ? -1 : 0}

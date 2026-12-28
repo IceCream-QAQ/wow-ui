@@ -26,12 +26,11 @@ public sealed record AntCascaderOption(
 /// </summary>
 public partial class AntCascader : IAntFormStatusTarget
 {
-    private readonly ScopedState<string[]> _selectedPath = new(Array.Empty<string>());
-    private readonly ScopedState<List<string[]>> _multiplePaths = new(new List<string[]>());
-    private readonly List<string> _activeExpandPath = new();
+    private readonly ScopedState<string[]> _selectedPath = new([]);
+    private readonly ScopedState<List<string[]>> _multiplePaths = new([]);
+    private readonly List<string> _activeExpandPath = [];
     private string _searchQuery = string.Empty;
     private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private OverlayEntry? _openEntry;
@@ -43,16 +42,16 @@ public partial class AntCascader : IAntFormStatusTarget
     public IReadOnlyList<string[]> SelectedPaths => _multiplePaths.Value;
 
     /// <summary>Root cascader option tree.</summary>
-    public IReadOnlyList<AntCascaderOption> Options { get; set; } = Array.Empty<AntCascaderOption>();
+    public IReadOnlyList<AntCascaderOption> Options { get; set; } = [];
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/>.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseDropdown();
@@ -73,7 +72,7 @@ public partial class AntCascader : IAntFormStatusTarget
     public IReadOnlyList<string> SelectedPath
     {
         get => _selectedPath.Value;
-        set => _selectedPath.Value = value is null ? Array.Empty<string>() : [.. value];
+        set => _selectedPath.Value = value is null ? [] : [.. value];
     }
 
     /// <summary>True while the cascading popup is open.</summary>
@@ -114,7 +113,7 @@ public partial class AntCascader : IAntFormStatusTarget
 
     public void Clear()
     {
-        SelectPath(Array.Empty<string>());
+        SelectPath([]);
         CloseDropdown();
     }
 
@@ -160,13 +159,13 @@ public partial class AntCascader : IAntFormStatusTarget
         {
             if (columns[i].Count > maxItems) maxItems = columns[i].Count;
         }
-        var popupHeight = MathF.Min(200f, maxItems * 36f + 16f);
+        var popupHeight = MathF.Min(200f, (maxItems * 36f) + 16f);
 
         _openEntry = _activeOverlays.OpenAnchored(
             kind: OverlayKind.Dropdown,
             anchorNode: _triggerNode,
             viewportRect: ResolveViewportRect(ViewportRect),
-            popupWidth: MathF.Max(140f, columns.Count * 132f + 16f),
+            popupWidth: MathF.Max(140f, (columns.Count * 132f) + 16f),
             popupHeight: popupHeight,
             placement: OverlayPlacement.BottomLeft,
             offset: 4f,
@@ -305,7 +304,7 @@ public partial class AntCascader : IAntFormStatusTarget
             if (existingIdx >= 0) nextList.RemoveAt(existingIdx);
             else nextList.Add(committed);
             _multiplePaths.Value = nextList;
-            _selectedPath.Value = nextList.Count > 0 ? nextList[^1] : Array.Empty<string>();
+            _selectedPath.Value = nextList.Count > 0 ? nextList[^1] : [];
         }
         else
         {
@@ -372,7 +371,7 @@ public partial class AntCascader : IAntFormStatusTarget
                 if (string.Equals(current[k].Value, val, StringComparison.Ordinal)) { matched = current[k]; break; }
             }
             labels[i] = matched?.Label ?? val;
-            current = matched?.Children ?? Array.Empty<AntCascaderOption>();
+            current = matched?.Children ?? [];
         }
         return labels;
     }

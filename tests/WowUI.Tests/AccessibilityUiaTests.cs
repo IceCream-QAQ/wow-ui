@@ -262,7 +262,7 @@ public sealed class AccessibilityUiaTests
         bridge.Attach(arena, root, id =>
         {
             var local = arena.GetBoxModel(id).BorderBox;
-            return new LayoutRect(100f + local.X * 1.5f, 50f + local.Y * 1.5f, local.Width * 1.5f, local.Height * 1.5f);
+            return new LayoutRect(100f + (local.X * 1.5f), 50f + (local.Y * 1.5f), local.Width * 1.5f, local.Height * 1.5f);
         });
 
         // Inactive client: zero notifications recorded and zero snapshot builds.
@@ -409,7 +409,7 @@ public sealed class AccessibilityUiaTests
         bridge.Attach(arena, root, id =>
         {
             var b = arena.GetBoxModel(id).BorderBox;
-            return new LayoutRect(50f + b.X * 1.5f, 40f + b.Y * 1.5f, b.Width * 1.5f, b.Height * 1.5f);
+            return new LayoutRect(50f + (b.X * 1.5f), 40f + (b.Y * 1.5f), b.Width * 1.5f, b.Height * 1.5f);
         });
 
         using var session = Win32UiaClientProbe.OpenLocalProviderSession(bridge);
@@ -571,7 +571,7 @@ public sealed class AccessibilityUiaTests
                 Interlocked.Increment(ref mapperOffThreadCalls);
             }
             var b = arena.GetBoxModel(id).BorderBox;
-            return new LayoutRect(200f + b.X * 2f, 100f + b.Y * 2f, b.Width * 2f, b.Height * 2f);
+            return new LayoutRect(200f + (b.X * 2f), 100f + (b.Y * 2f), b.Width * 2f, b.Height * 2f);
         });
 
         using var session = Win32UiaClientProbe.OpenLocalProviderSession(bridge);

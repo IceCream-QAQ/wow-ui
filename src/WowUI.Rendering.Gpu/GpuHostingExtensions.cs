@@ -1,4 +1,3 @@
-using WowUI.Core;
 using WowUI.Hosting;
 using WowUI.Rendering.Abstractions;
 

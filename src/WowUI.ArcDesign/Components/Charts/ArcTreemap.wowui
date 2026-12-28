@@ -17,7 +17,7 @@
         <text class="arc-treemap-title">{Title}</text>
       }
       <div class="arc-treemap-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-treemap-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight}

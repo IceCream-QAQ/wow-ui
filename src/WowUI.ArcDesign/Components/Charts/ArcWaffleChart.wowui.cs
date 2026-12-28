@@ -14,11 +14,10 @@ public partial class ArcWaffleChart
     private readonly ArcScopedState<int> _hoveredCategory = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently hovered category index, or <c>-1</c>.</summary>
     public int HoveredCategoryIndex => _hoveredCategory.Value;
@@ -35,7 +34,7 @@ public partial class ArcWaffleChart
         {
             _ = _themeRevision.Value;
             var list = Items;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var totalCells = EffectiveGridSize * EffectiveGridSize;
             var counts = AllocateCells(list, totalCells);
@@ -65,7 +64,7 @@ public partial class ArcWaffleChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -180,7 +179,7 @@ public partial class ArcWaffleChart
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -190,7 +189,7 @@ public partial class ArcWaffleChart
         var grid = EffectiveGridSize;
         var token = ResolveCurrentChartToken();
         var gap = token.IsCompact ? 2.5f : 3f;
-        var cellSize = MathF.Max(2f, (size - gap * (grid - 1)) / grid);
+        var cellSize = MathF.Max(2f, (size - (gap * (grid - 1))) / grid);
         var step = cellSize + gap;
         if (lx < 0f || ly < 0f || lx > size || ly > size)
         {
@@ -200,14 +199,14 @@ public partial class ArcWaffleChart
 
         var col = (int)(lx / step);
         var row = (int)(ly / step);
-        if (col < 0 || col >= grid || row < 0 || row >= grid || (lx - col * step) > cellSize || (ly - row * step) > cellSize)
+        if (col < 0 || col >= grid || row < 0 || row >= grid || (lx - (col * step)) > cellSize || (ly - (row * step)) > cellSize)
         {
             HandleCanvasPointerLeave();
             return;
         }
 
         var rowFromBottom = (grid - 1) - row;
-        var linearIndex = rowFromBottom * grid + col;
+        var linearIndex = (rowFromBottom * grid) + col;
         var totalCells = grid * grid;
         var counts = AllocateCells(list, totalCells);
 
@@ -258,18 +257,18 @@ public partial class ArcWaffleChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var size = ResolvedSize;
         var grid = EffectiveGridSize;
         var totalCells = grid * grid;
         var token = ResolveCurrentChartToken();
         var gap = token.IsCompact ? 2.5f : 3f;
-        var cellSize = MathF.Max(2f, (size - gap * (grid - 1)) / grid);
+        var cellSize = MathF.Max(2f, (size - (gap * (grid - 1))) / grid);
         var radius = MathF.Min(token.RadiusXS, cellSize * 0.28f);
 
         var list = Items;
-        var counts = list is { Count: > 0 } ? AllocateCells(list, totalCells) : Array.Empty<int>();
+        var counts = list is { Count: > 0 } ? AllocateCells(list, totalCells) : [];
         var hasAllocated = false;
         for (var i = 0; i < counts.Length; i++)
         {
@@ -290,7 +289,7 @@ public partial class ArcWaffleChart
                 token.IsDark ? token.SurfaceMuted : token.BorderSubtle,
                 token.Border,
                 0.5f);
-            VectorPathTable.For(arena).SetLayer(arena, _canvasNode, in emptyLayer);
+            VectorPathTable.For(arena).SetLayer(arena, CanvasNode, in emptyLayer);
             return;
         }
 
@@ -317,7 +316,7 @@ public partial class ArcWaffleChart
                 opacity: !hasHover || i == hoveredCat ? 1f : 0.35f));
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static void AppendWaffleCell(

@@ -41,7 +41,7 @@
           <ArcIcon Name={PrefixIcon} Size={EffectiveIconSize} />
         </div>
       }
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-input-control"
              class:arc-input-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

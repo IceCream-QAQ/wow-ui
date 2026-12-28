@@ -25,31 +25,25 @@ public readonly record struct MacOsAccessibilityElement(
 /// </summary>
 public sealed class MacOsAccessibilityBridge : IAccessibilityBridge
 {
-    private readonly List<NodeId> _focusNotifications = new();
-    private readonly List<AccessibilityPropertyChange> _propertyNotifications = new();
+    private readonly List<NodeId> _focusNotifications = [];
+    private readonly List<AccessibilityPropertyChange> _propertyNotifications = [];
     private NodeArena? _arena;
     private NodeId _root = NodeId.None;
     private Func<NodeId, LayoutRect>? _screenBoundsMapper;
-    private double _primaryScreenHeight = 1080.0;
     private SemanticsSnapshot? _snapshot;
     private MacOsAccessibilityElement[]? _projected;
     private bool _dirty = true;
-    private bool _clientActive;
     private bool _disposed;
 
     public bool IsAttached => _arena is not null && !_root.IsNone;
-    public bool IsClientActive => _clientActive;
+    public bool IsClientActive { get; private set; }
     public int SnapshotBuildCount { get; private set; }
     public int TreeChangeCount { get; private set; }
     public IReadOnlyList<NodeId> FocusNotifications => _focusNotifications;
     public IReadOnlyList<AccessibilityPropertyChange> PropertyNotifications => _propertyNotifications;
 
     /// <summary>Primary display height in points used to flip top-left bounds into Cocoa bottom-left screen coordinates.</summary>
-    public double PrimaryScreenHeight
-    {
-        get => _primaryScreenHeight;
-        set => _primaryScreenHeight = Math.Max(1.0, value);
-    }
+    public double PrimaryScreenHeight { get; set => field = Math.Max(1.0, value); } = 1080.0;
 
     /// <summary>Maps a WowUI <see cref="SemanticsRole"/> to its canonical macOS <c>NSAccessibilityRole</c> string.</summary>
     public static string MapRole(SemanticsRole role) => role switch
@@ -87,7 +81,7 @@ public sealed class MacOsAccessibilityBridge : IAccessibilityBridge
     /// <summary>Activates or deactivates client projection (invoked when VoiceOver or an accessibility test client connects).</summary>
     public void SetClientActive(bool active)
     {
-        _clientActive = active;
+        IsClientActive = active;
         if (active)
         {
             _dirty = true;
@@ -121,7 +115,7 @@ public sealed class MacOsAccessibilityBridge : IAccessibilityBridge
     {
         if (_disposed || !IsAttached) return;
         _dirty = true;
-        if (_clientActive)
+        if (IsClientActive)
         {
             TreeChangeCount++;
         }
@@ -129,7 +123,7 @@ public sealed class MacOsAccessibilityBridge : IAccessibilityBridge
 
     public void NotifyFocusChanged(NodeId focusedNode)
     {
-        if (_disposed || !IsAttached || !_clientActive) return;
+        if (_disposed || !IsAttached || !IsClientActive) return;
         _focusNotifications.Add(focusedNode);
         _dirty = true;
     }
@@ -140,7 +134,7 @@ public sealed class MacOsAccessibilityBridge : IAccessibilityBridge
         string? oldValue = null,
         string? newValue = null)
     {
-        if (_disposed || !IsAttached || !_clientActive) return;
+        if (_disposed || !IsAttached || !IsClientActive) return;
         _propertyNotifications.Add(new AccessibilityPropertyChange(node, property, oldValue, newValue));
         _dirty = true;
     }
@@ -169,7 +163,7 @@ public sealed class MacOsAccessibilityBridge : IAccessibilityBridge
             var screenBounds = _screenBoundsMapper is not null
                 ? _screenBoundsMapper(entry.NodeId)
                 : entry.LocalBounds;
-            var cocoaFrame = ConvertBoundsToCocoaScreen(screenBounds, _primaryScreenHeight);
+            var cocoaFrame = ConvertBoundsToCocoaScreen(screenBounds, PrimaryScreenHeight);
 
             result[i] = new MacOsAccessibilityElement(
                 NodeId: entry.NodeId,

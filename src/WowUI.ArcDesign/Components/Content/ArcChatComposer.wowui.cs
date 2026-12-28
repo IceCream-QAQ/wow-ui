@@ -21,19 +21,17 @@ public partial class ArcChatComposer
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private string _lastSyncedValue = string.Empty;
-    private NodeId _inputNode = NodeId.None;
-    private IClipboard _clipboard = ArcTablesContentShared.DefaultClipboard;
     private bool _suppressSync;
 
     /// <summary>Clipboard implementation for copy/cut/paste keyboard shortcuts.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTablesContentShared.DefaultClipboard;
-    }
+        get;
+        set => field = value ?? ArcTablesContentShared.DefaultClipboard;
+    } = ArcTablesContentShared.DefaultClipboard;
 
     /// <summary>Underlying <see cref="ElementTag.Input"/> node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Current draft message text.</summary>
     public string CurrentText => _localText.Value;
@@ -41,7 +39,7 @@ public partial class ArcChatComposer
     /// <summary>True while the message input holds focus.</summary>
     public bool IsFocused => _focused.Value;
 
-    internal IReadOnlyList<ArcChatAttachment> SafeAttachments => Attachments ?? Array.Empty<ArcChatAttachment>();
+    internal IReadOnlyList<ArcChatAttachment> SafeAttachments => Attachments ?? [];
 
     internal bool CanSend => !Disabled && !Generating && (!string.IsNullOrWhiteSpace(_localText.Value) || SafeAttachments.Count > 0);
 
@@ -125,9 +123,9 @@ public partial class ArcChatComposer
             }
         }, scheduler));
 
-        if (!_inputNode.IsNone)
+        if (!InputNode.IsNone)
         {
-            var inputNode = _inputNode;
+            var inputNode = InputNode;
 
             void OnModelTextChanged()
             {
@@ -258,7 +256,7 @@ public partial class ArcChatComposer
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }

@@ -20,16 +20,15 @@ public partial class ArcProviderKeys
         string DisplaySecret);
 
     private readonly ArcScopedState<int> _stateVersion = new(0);
-    private readonly Dictionary<string, bool> _revealedIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _revealedIds = [with(StringComparer.Ordinal)];
     private string? _lastCopiedId;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Clipboard integration used by <see cref="CopyKey"/>.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+        get;
+        set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard;
+    } = ArcTextEditHelper.DefaultSharedClipboard;
 
     private string ActiveCountLabel
     {
@@ -52,7 +51,7 @@ public partial class ArcProviderKeys
         {
             _ = _stateVersion.Value;
             var src = Keys;
-            if (src is null || src.Count == 0) return Array.Empty<ProviderKeyRow>();
+            if (src is null || src.Count == 0) return [];
 
             var rows = new ProviderKeyRow[src.Count];
             for (var i = 0; i < src.Count; i++)
@@ -91,7 +90,7 @@ public partial class ArcProviderKeys
         var item = FindKey(keyId);
         if (item is null) return false;
         var payload = !string.IsNullOrEmpty(item.FullValue) ? item.FullValue : ArcAiHelper.MaskProviderKey(item);
-        _ = _clipboard.SetText(payload);
+        _ = Clipboard.SetText(payload);
         _lastCopiedId = item.Id;
         _stateVersion.Value = _stateVersion.Peek() + 1;
         OnCopy?.Invoke(item);

@@ -71,7 +71,7 @@ public enum MermaidViewMode : byte
 public sealed record MermaidNode(string Id, string Label, MermaidNodeShape Shape = MermaidNodeShape.Rect)
 {
     /// <summary>Optional class members or entity attributes rendered below the node label.</summary>
-    public IReadOnlyList<string> Details { get; init; } = ImmutableArray<string>.Empty;
+    public IReadOnlyList<string> Details { get; init; } = [];
 
     /// <summary>Optional fill/stroke override from Mermaid flowchart directives.</summary>
     public MermaidNodeStyle? Style { get; init; }
@@ -118,7 +118,7 @@ public sealed record MermaidDiagram(
     IReadOnlyList<MermaidPieSlice>? PieSlices = null)
 {
     /// <summary>Flowchart subgraph groups parsed from <c>subgraph</c>/<c>end</c>.</summary>
-    public IReadOnlyList<MermaidSubgraph> Subgraphs { get; init; } = ImmutableArray<MermaidSubgraph>.Empty;
+    public IReadOnlyList<MermaidSubgraph> Subgraphs { get; init; } = [];
 }
 
 /// <summary>Positioned text overlay label rendered over a Mermaid vector canvas.</summary>
@@ -137,7 +137,7 @@ public sealed record MermaidDiagramInfo(
     public MermaidDiagram? ParsedDiagram { get; init; }
 
     /// <summary>Positioned node, edge, and legend text overlays matching <see cref="VectorSpec"/>.</summary>
-    public IReadOnlyList<MermaidLabelOverlay> Labels { get; init; } = ImmutableArray<MermaidLabelOverlay>.Empty;
+    public IReadOnlyList<MermaidLabelOverlay> Labels { get; init; } = [];
 }
 
 /// <summary>
@@ -157,8 +157,8 @@ public static class MermaidParser
             return new MermaidDiagram(
                 MermaidDiagramKind.Unknown,
                 MermaidDirection.TopDown,
-                ImmutableArray<MermaidNode>.Empty,
-                ImmutableArray<MermaidEdge>.Empty);
+                [],
+                []);
         }
 
         var normalized = content.Contains('\r')
@@ -309,7 +309,7 @@ public static class MermaidParser
             nodes.ToImmutableArray(),
             edges.ToImmutableArray(),
             title,
-            pieSlices.Count > 0 ? pieSlices.ToImmutableArray() : ImmutableArray<MermaidPieSlice>.Empty)
+            pieSlices.Count > 0 ? pieSlices.ToImmutableArray() : [])
         {
             Subgraphs = parsedSubgraphs.MoveToImmutable()
         };
@@ -365,7 +365,7 @@ public static class MermaidParser
             var newIndex = subgraphIds.Count;
             subgraphIds.Add(id);
             subgraphLabels.Add(label);
-            subgraphNodes.Add(new List<string>(4));
+            subgraphNodes.Add([with(4)]);
             activeSubgraphStack.Push(newIndex);
             return true;
         }
@@ -1400,10 +1400,10 @@ public static class MermaidVectorBuilder
 
         if (count == 0)
         {
-            return new MermaidDiagramInfo(kindName, ImmutableArray<string>.Empty, 0, null, 220f * zoom, 90f * zoom)
+            return new MermaidDiagramInfo(kindName, [], 0, null, 220f * zoom, 90f * zoom)
             {
                 ParsedDiagram = diagram,
-                Labels = ImmutableArray<MermaidLabelOverlay>.Empty
+                Labels = []
             };
         }
 
@@ -1452,7 +1452,7 @@ public static class MermaidVectorBuilder
         }
 
         var buckets = new List<int>[maxLayer + 1];
-        for (var l = 0; l <= maxLayer; l++) buckets[l] = new List<int>(2);
+        for (var l = 0; l <= maxLayer; l++) buckets[l] = [with(2)];
         for (var i = 0; i < count; i++) buckets[layer[i]].Add(i);
 
         var maxPerLayer = 1;
@@ -1465,12 +1465,12 @@ public static class MermaidVectorBuilder
         var reverseAxis = diagram.Direction is MermaidDirection.RightLeft or MermaidDirection.BottomTop;
 
         var viewW = isHorizontal
-            ? Padding * 2f + (maxLayer + 1) * nodeWidth + maxLayer * HorizontalGap
-            : Padding * 2f + maxPerLayer * nodeWidth + Math.Max(0, maxPerLayer - 1) * HorizontalGap;
+            ? (Padding * 2f) + ((maxLayer + 1) * nodeWidth) + (maxLayer * HorizontalGap)
+            : (Padding * 2f) + (maxPerLayer * nodeWidth) + (Math.Max(0, maxPerLayer - 1) * HorizontalGap);
 
         var viewH = isHorizontal
-            ? Padding * 2f + maxPerLayer * nodeHeight + Math.Max(0, maxPerLayer - 1) * VerticalGap
-            : Padding * 2f + (maxLayer + 1) * nodeHeight + maxLayer * VerticalGap;
+            ? (Padding * 2f) + (maxPerLayer * nodeHeight) + (Math.Max(0, maxPerLayer - 1) * VerticalGap)
+            : (Padding * 2f) + ((maxLayer + 1) * nodeHeight) + (maxLayer * VerticalGap);
 
         var centers = new (float X, float Y)[count];
         var labels = new List<MermaidLabelOverlay>(count + edges.Count);
@@ -1485,17 +1485,17 @@ public static class MermaidVectorBuilder
                 float cx, cy;
                 if (isHorizontal)
                 {
-                    var groupSpan = bucket.Count * nodeHeight + (bucket.Count - 1) * VerticalGap;
+                    var groupSpan = (bucket.Count * nodeHeight) + ((bucket.Count - 1) * VerticalGap);
                     var startY = (viewH - groupSpan) * 0.5f;
-                    cx = Padding + effectiveLayer * (nodeWidth + HorizontalGap) + nodeWidth * 0.5f;
-                    cy = startY + slot * (nodeHeight + VerticalGap) + nodeHeight * 0.5f;
+                    cx = Padding + (effectiveLayer * (nodeWidth + HorizontalGap)) + (nodeWidth * 0.5f);
+                    cy = startY + (slot * (nodeHeight + VerticalGap)) + (nodeHeight * 0.5f);
                 }
                 else
                 {
-                    var groupSpan = bucket.Count * nodeWidth + (bucket.Count - 1) * HorizontalGap;
+                    var groupSpan = (bucket.Count * nodeWidth) + ((bucket.Count - 1) * HorizontalGap);
                     var startX = (viewW - groupSpan) * 0.5f;
-                    cx = startX + slot * (nodeWidth + HorizontalGap) + nodeWidth * 0.5f;
-                    cy = Padding + effectiveLayer * (nodeHeight + VerticalGap) + nodeHeight * 0.5f;
+                    cx = startX + (slot * (nodeWidth + HorizontalGap)) + (nodeWidth * 0.5f);
+                    cy = Padding + (effectiveLayer * (nodeHeight + VerticalGap)) + (nodeHeight * 0.5f);
                 }
                 centers[idx] = (cx, cy);
                 labels.Add(new MermaidLabelOverlay(nodes[idx].Label, cx * zoom, cy * zoom, IsEdgeLabel: false));
@@ -1549,15 +1549,15 @@ public static class MermaidVectorBuilder
             {
                 if (!idToIndex.TryGetValue(subgraph.NodeIds[nodeIndex], out var idx)) continue;
                 found = true;
-                minX = MathF.Min(minX, centers[idx].X - nodeWidth * 0.5f);
-                minY = MathF.Min(minY, centers[idx].Y - nodeHeight * 0.5f);
-                maxX = MathF.Max(maxX, centers[idx].X + nodeWidth * 0.5f);
-                maxY = MathF.Max(maxY, centers[idx].Y + nodeHeight * 0.5f);
+                minX = MathF.Min(minX, centers[idx].X - (nodeWidth * 0.5f));
+                minY = MathF.Min(minY, centers[idx].Y - (nodeHeight * 0.5f));
+                maxX = MathF.Max(maxX, centers[idx].X + (nodeWidth * 0.5f));
+                maxY = MathF.Max(maxY, centers[idx].Y + (nodeHeight * 0.5f));
             }
             if (!found) continue;
-            var subgraphPadding = MathF.Max(10f, 16f - subgraphIndex * 2f);
+            var subgraphPadding = MathF.Max(10f, 16f - (subgraphIndex * 2f));
             var subgraphPath = VectorPath.CreateBuilder(8);
-            AppendRoundedRect(subgraphPath, minX - subgraphPadding, minY - subgraphPadding, maxX - minX + subgraphPadding * 2f, maxY - minY + subgraphPadding * 2f, 8f);
+            AppendRoundedRect(subgraphPath, minX - subgraphPadding, minY - subgraphPadding, maxX - minX + (subgraphPadding * 2f), maxY - minY + (subgraphPadding * 2f), 8f);
             subgraphLayers.Add(new VectorPathLayer(
                 subgraphPath.Build(),
                 viewW,
@@ -1584,7 +1584,7 @@ public static class MermaidVectorBuilder
             var (x2, y2) = centers[ti];
             var dx = x2 - x1;
             var dy = y2 - y1;
-            var dist = MathF.Sqrt(dx * dx + dy * dy);
+            var dist = MathF.Sqrt((dx * dx) + (dy * dy));
             if (dist < 1f) continue;
 
             var ux = dx / dist;
@@ -1592,10 +1592,10 @@ public static class MermaidVectorBuilder
             var padStart = ComputeShapeEdgePadding(nodes[fi].Shape, ux, uy, nodeWidth, nodeHeight);
             var padEnd = ComputeShapeEdgePadding(nodes[ti].Shape, ux, uy, nodeWidth, nodeHeight) + 2f;
 
-            var sx = x1 + ux * padStart;
-            var sy = y1 + uy * padStart;
-            var ex = x2 - ux * padEnd;
-            var ey = y2 - uy * padEnd;
+            var sx = x1 + (ux * padStart);
+            var sy = y1 + (uy * padStart);
+            var ex = x2 - (ux * padEnd);
+            var ey = y2 - (uy * padEnd);
 
             var styledThick = edge.Thick || edge.Style is { StrokeWidth: >= 2.5f };
             if (edge.Style is { } customStyle
@@ -1687,10 +1687,10 @@ public static class MermaidVectorBuilder
         var count = nodes.Count;
         if (count == 0)
         {
-            return new MermaidDiagramInfo(kindName, ImmutableArray<string>.Empty, 0, null, 220f * zoom, 90f * zoom)
+            return new MermaidDiagramInfo(kindName, [], 0, null, 220f * zoom, 90f * zoom)
             {
                 ParsedDiagram = diagram,
-                Labels = ImmutableArray<MermaidLabelOverlay>.Empty
+                Labels = []
             };
         }
 
@@ -1734,7 +1734,7 @@ public static class MermaidVectorBuilder
         var maxLayer = 0;
         for (var i = 0; i < count; i++) maxLayer = Math.Max(maxLayer, layer[i]);
         var buckets = new List<int>[maxLayer + 1];
-        for (var i = 0; i <= maxLayer; i++) buckets[i] = new List<int>(2);
+        for (var i = 0; i <= maxLayer; i++) buckets[i] = [with(2)];
         for (var i = 0; i < count; i++) buckets[layer[i]].Add(i);
 
         var axisSizes = new float[maxLayer + 1];
@@ -1760,7 +1760,7 @@ public static class MermaidVectorBuilder
                 }
             }
             axisSizes[l] = axis;
-            crossSizes[l] = cross + Math.Max(0, bucket.Count - 1) * (isHorizontal ? VerticalGap : HorizontalGap);
+            crossSizes[l] = cross + (Math.Max(0, bucket.Count - 1) * (isHorizontal ? VerticalGap : HorizontalGap));
         }
 
         var axisOffsets = new float[maxLayer + 1];
@@ -1773,7 +1773,7 @@ public static class MermaidVectorBuilder
         totalAxis -= isHorizontal ? HorizontalGap : VerticalGap;
 
         var crossExtent = Padding * 2f;
-        for (var l = 0; l <= maxLayer; l++) crossExtent = MathF.Max(crossExtent, Padding * 2f + crossSizes[l]);
+        for (var l = 0; l <= maxLayer; l++) crossExtent = MathF.Max(crossExtent, (Padding * 2f) + crossSizes[l]);
         var viewW = isHorizontal ? Padding + totalAxis : crossExtent;
         var viewH = isHorizontal ? crossExtent : Padding + totalAxis;
 
@@ -1796,14 +1796,14 @@ public static class MermaidVectorBuilder
                 float cy;
                 if (isHorizontal)
                 {
-                    cx = axisOffsets[effectiveLayer] + axisSizes[effectiveLayer] * 0.5f;
-                    cy = cursor + size.Height * 0.5f;
+                    cx = axisOffsets[effectiveLayer] + (axisSizes[effectiveLayer] * 0.5f);
+                    cy = cursor + (size.Height * 0.5f);
                     cursor += size.Height + VerticalGap;
                 }
                 else
                 {
-                    cx = cursor + size.Width * 0.5f;
-                    cy = axisOffsets[effectiveLayer] + axisSizes[effectiveLayer] * 0.5f;
+                    cx = cursor + (size.Width * 0.5f);
+                    cy = axisOffsets[effectiveLayer] + (axisSizes[effectiveLayer] * 0.5f);
                     cursor += size.Width + HorizontalGap;
                 }
                 centers[idx] = (cx, cy);
@@ -1828,15 +1828,15 @@ public static class MermaidVectorBuilder
             var (x2, y2) = centers[ti];
             var dx = x2 - x1;
             var dy = y2 - y1;
-            var dist = MathF.Sqrt(dx * dx + dy * dy);
+            var dist = MathF.Sqrt((dx * dx) + (dy * dy));
             if (dist < 1f) continue;
             var ux = dx / dist;
             var uy = dy / dist;
-            var sx = x1 + ux * ComputeShapeEdgePadding(nodes[fi].Shape, ux, uy, metrics[fi].Width, metrics[fi].Height);
-            var sy = y1 + uy * ComputeShapeEdgePadding(nodes[fi].Shape, ux, uy, metrics[fi].Width, metrics[fi].Height);
+            var sx = x1 + (ux * ComputeShapeEdgePadding(nodes[fi].Shape, ux, uy, metrics[fi].Width, metrics[fi].Height));
+            var sy = y1 + (uy * ComputeShapeEdgePadding(nodes[fi].Shape, ux, uy, metrics[fi].Width, metrics[fi].Height));
             var endPadding = ComputeShapeEdgePadding(nodes[ti].Shape, ux, uy, metrics[ti].Width, metrics[ti].Height) + 2f;
-            var ex = x2 - ux * endPadding;
-            var ey = y2 - uy * endPadding;
+            var ex = x2 - (ux * endPadding);
+            var ey = y2 - (uy * endPadding);
             var target = edge.Thick ? thickEdgeBuilder : edgeBuilder;
             if (edge.Dashed) AppendDashedLine(target, sx, sy, ex, ey, 6f, 4f);
             else target.MoveTo(sx, sy).LineTo(ex, ey);
@@ -1858,7 +1858,7 @@ public static class MermaidVectorBuilder
     private static string BuildStructuredNodeLabel(MermaidNode node)
     {
         if (node.Details.Count == 0) return node.Label;
-        var builder = new StringBuilder(node.Label.Length + node.Details.Count * 12);
+        var builder = new StringBuilder(node.Label.Length + (node.Details.Count * 12));
         builder.Append(node.Label);
         for (var i = 0; i < node.Details.Count; i++)
         {
@@ -1875,10 +1875,10 @@ public static class MermaidVectorBuilder
 
         if (pCount == 0)
         {
-            return new MermaidDiagramInfo("sequenceDiagram", ImmutableArray<string>.Empty, 0, null, 220f * zoom, 90f * zoom)
+            return new MermaidDiagramInfo("sequenceDiagram", [], 0, null, 220f * zoom, 90f * zoom)
             {
                 ParsedDiagram = diagram,
-                Labels = ImmutableArray<MermaidLabelOverlay>.Empty
+                Labels = []
             };
         }
 
@@ -1893,8 +1893,8 @@ public static class MermaidVectorBuilder
         var colWidth = MathF.Max(128f, boxWidth + 32f);
         const float headerHeight = 36f;
         const float rowHeight = 42f;
-        var viewW = Padding * 2f + pCount * colWidth;
-        var viewH = Padding * 2f + headerHeight + Math.Max(1, messages.Count) * rowHeight + 22f;
+        var viewW = (Padding * 2f) + (pCount * colWidth);
+        var viewH = (Padding * 2f) + headerHeight + (Math.Max(1, messages.Count) * rowHeight) + 22f;
 
         var idToCol = new Dictionary<string, int>(pCount, StringComparer.Ordinal);
         var nodeIds = ImmutableArray.CreateBuilder<string>(pCount);
@@ -1902,7 +1902,7 @@ public static class MermaidVectorBuilder
         var labels = new List<MermaidLabelOverlay>(pCount + messages.Count);
 
         var shapeBuilder = VectorPath.CreateBuilder(pCount * 8);
-        var edgeBuilder = VectorPath.CreateBuilder(pCount * 8 + messages.Count * 4);
+        var edgeBuilder = VectorPath.CreateBuilder((pCount * 8) + (messages.Count * 4));
         var arrowBuilder = VectorPath.CreateBuilder(Math.Max(4, messages.Count * 4));
 
         var boxTop = Padding;
@@ -1913,11 +1913,11 @@ public static class MermaidVectorBuilder
         {
             idToCol[participants[i].Id] = i;
             nodeIds.Add(participants[i].Id);
-            var cx = Padding + i * colWidth + colWidth * 0.5f;
+            var cx = Padding + (i * colWidth) + (colWidth * 0.5f);
             colCenters[i] = cx;
-            AppendRoundedRect(shapeBuilder, cx - boxWidth * 0.5f, boxTop, boxWidth, headerHeight, 6f);
+            AppendRoundedRect(shapeBuilder, cx - (boxWidth * 0.5f), boxTop, boxWidth, headerHeight, 6f);
             AppendDashedLine(edgeBuilder, cx, lifelineTop, cx, lifelineBottom, 5f, 4f);
-            labels.Add(new MermaidLabelOverlay(participants[i].Label, cx * zoom, (boxTop + headerHeight * 0.5f) * zoom, IsEdgeLabel: false));
+            labels.Add(new MermaidLabelOverlay(participants[i].Label, cx * zoom, (boxTop + (headerHeight * 0.5f)) * zoom, IsEdgeLabel: false));
         }
 
         for (var m = 0; m < messages.Count; m++)
@@ -1925,7 +1925,7 @@ public static class MermaidVectorBuilder
             var msg = messages[m];
             if (!idToCol.TryGetValue(msg.FromId, out var fi) || !idToCol.TryGetValue(msg.ToId, out var ti)) continue;
 
-            var y = lifelineTop + (m + 0.65f) * rowHeight;
+            var y = lifelineTop + ((m + 0.65f) * rowHeight);
             var sx = colCenters[fi];
             var ex = colCenters[ti];
             if (MathF.Abs(ex - sx) < 1f)
@@ -1940,7 +1940,7 @@ public static class MermaidVectorBuilder
             else
             {
                 var dir = ex > sx ? 1f : -1f;
-                var targetX = ex - dir * 3f;
+                var targetX = ex - (dir * 3f);
                 if (msg.Dashed)
                 {
                     AppendDashedLine(edgeBuilder, sx, y, targetX, y, 6f, 4f);
@@ -1967,13 +1967,13 @@ public static class MermaidVectorBuilder
 
     private static MermaidDiagramInfo BuildPie(MermaidDiagram diagram, MarkdownTheme theme, float zoom)
     {
-        var slices = diagram.PieSlices ?? ImmutableArray<MermaidPieSlice>.Empty;
+        var slices = diagram.PieSlices ?? [];
         if (slices.Count == 0)
         {
-            return new MermaidDiagramInfo("pie", ImmutableArray<string>.Empty, 0, null, 220f * zoom, 90f * zoom)
+            return new MermaidDiagramInfo("pie", [], 0, null, 220f * zoom, 90f * zoom)
             {
                 ParsedDiagram = diagram,
-                Labels = ImmutableArray<MermaidLabelOverlay>.Empty
+                Labels = []
             };
         }
 
@@ -1988,8 +1988,8 @@ public static class MermaidVectorBuilder
         const float radius = 64f;
         const float cx = Padding + radius + 8f;
         const float cy = Padding + radius + 8f;
-        const float viewW = Padding * 2f + radius * 2f + 168f;
-        var viewH = MathF.Max(Padding * 2f + radius * 2f + 16f, Padding * 2f + slices.Count * 24f);
+        const float viewW = (Padding * 2f) + (radius * 2f) + 168f;
+        var viewH = MathF.Max((Padding * 2f) + (radius * 2f) + 16f, (Padding * 2f) + (slices.Count * 24f));
 
         var layers = new List<VectorPathLayer>(slices.Count);
         var labels = new List<MermaidLabelOverlay>(slices.Count);
@@ -2014,7 +2014,7 @@ public static class MermaidVectorBuilder
 
             var pct = MathF.Round(fraction * 100f, 1);
             var legendText = string.Create(CultureInfo.InvariantCulture, $"{slices[i].Label} ({pct:0.#}%)");
-            labels.Add(new MermaidLabelOverlay(legendText, (cx + radius + 72f) * zoom, (Padding + 14f + i * 24f) * zoom, IsEdgeLabel: false));
+            labels.Add(new MermaidLabelOverlay(legendText, (cx + radius + 72f) * zoom, (Padding + 14f + (i * 24f)) * zoom, IsEdgeLabel: false));
             startAngle += sweep;
         }
 
@@ -2032,8 +2032,8 @@ public static class MermaidVectorBuilder
         b.MoveTo(cx, cy);
         for (var i = 0; i <= steps; i++)
         {
-            var a = startAngle + sweepAngle * (i / (float)steps);
-            b.LineTo(cx + MathF.Cos(a) * r, cy + MathF.Sin(a) * r);
+            var a = startAngle + (sweepAngle * (i / (float)steps));
+            b.LineTo(cx + (MathF.Cos(a) * r), cy + (MathF.Sin(a) * r));
         }
         b.Close();
         return b.Build();
@@ -2153,8 +2153,8 @@ public static class MermaidVectorBuilder
 
     private static void AppendNodeShape(VectorPathBuilder builder, MermaidNodeShape shape, float cx, float cy, float width, float height)
     {
-        var left = cx - width * 0.5f;
-        var top = cy - height * 0.5f;
+        var left = cx - (width * 0.5f);
+        var top = cy - (height * 0.5f);
         switch (shape)
         {
             case MermaidNodeShape.Diamond:
@@ -2212,7 +2212,7 @@ public static class MermaidVectorBuilder
     {
         var dx = x2 - x1;
         var dy = y2 - y1;
-        var total = MathF.Sqrt(dx * dx + dy * dy);
+        var total = MathF.Sqrt((dx * dx) + (dy * dy));
         if (total < 0.5f) return;
 
         var ux = dx / total;
@@ -2221,7 +2221,7 @@ public static class MermaidVectorBuilder
         for (var d = 0f; d < total; d += step)
         {
             var segEnd = MathF.Min(total, d + dashLen);
-            builder.MoveTo(x1 + ux * d, y1 + uy * d).LineTo(x1 + ux * segEnd, y1 + uy * segEnd);
+            builder.MoveTo(x1 + (ux * d), y1 + (uy * d)).LineTo(x1 + (ux * segEnd), y1 + (uy * segEnd));
         }
     }
 
@@ -2229,12 +2229,12 @@ public static class MermaidVectorBuilder
     {
         var px = -uy;
         var py = ux;
-        var baseX = tipX - ux * size;
-        var baseY = tipY - uy * size;
+        var baseX = tipX - (ux * size);
+        var baseY = tipY - (uy * size);
         var halfW = size * 0.52f;
         builder.MoveTo(tipX, tipY)
-            .LineTo(baseX + px * halfW, baseY + py * halfW)
-            .LineTo(baseX - px * halfW, baseY - py * halfW)
+            .LineTo(baseX + (px * halfW), baseY + (py * halfW))
+            .LineTo(baseX - (px * halfW), baseY - (py * halfW))
             .Close();
     }
 }
@@ -2248,11 +2248,7 @@ public static class MermaidVectorBuilder
 public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
 {
     private readonly MarkdownTextBlock _sourceBlock;
-    private string _code = string.Empty;
     private string? _lastRenderedCode;
-    private bool _isClosed = true;
-    private float _zoom = 1f;
-    private MermaidViewMode _viewMode = MermaidViewMode.Diagram;
     private MarkdownTheme _lastTheme = MarkdownTheme.Light;
     private ITextMeasurer? _lastMeasurer;
     private MarkdownNodeUpdateContext? _lastContext;
@@ -2284,44 +2280,36 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
     }
 
     /// <summary>Raw Mermaid DSL source text.</summary>
-    public string Code => _code;
+    public string Code { get; private set; } = string.Empty;
 
     /// <summary>True when the Mermaid fence is closed and the native diagram is eligible for display.</summary>
-    public bool IsClosed => _isClosed;
+    public bool IsClosed { get; private set; } = true;
 
     /// <summary>Parsed diagram metadata, native GPU vector spec, and positioned text overlays.</summary>
     public MermaidDiagramInfo? Diagram { get; private set; }
 
     /// <summary>Active display mode (<see cref="MermaidViewMode.Diagram"/> or <see cref="MermaidViewMode.Code"/>).</summary>
-    public MermaidViewMode ViewMode
-    {
-        get => _viewMode;
-        set
+    public MermaidViewMode ViewMode { get; set
         {
-            if (_viewMode == value) return;
-            _viewMode = value;
-            _sourceBlock.IsVisible = _viewMode == MermaidViewMode.Code || !_isClosed || Diagram?.VectorSpec is null;
+            if (field == value) return;
+            field = value;
+            _sourceBlock.IsVisible = field == MermaidViewMode.Code || !IsClosed || Diagram?.VectorSpec is null;
             if (_lastContext is not null)
             {
                 SyncArena(_lastContext);
                 _lastContext.Renderer.NotifyMarkdownVisualContentChanged();
             }
-        }
-    }
+        } } = MermaidViewMode.Diagram;
 
     /// <summary>Diagram zoom multiplier clamped to <c>[0.25, 3.0]</c>.</summary>
-    public float Zoom
-    {
-        get => _zoom;
-        set
+    public float Zoom { get; set
         {
             var clamped = Math.Clamp(float.IsFinite(value) ? value : 1f, 0.25f, 3f);
-            if (MathF.Abs(_zoom - clamped) < 0.0001f) return;
-            _zoom = clamped;
+            if (MathF.Abs(field - clamped) < 0.0001f) return;
+            field = clamped;
             RebuildDiagram(_lastTheme, ResolveTextMeasurer(_lastContext));
             if (_lastContext is not null) SyncArena(_lastContext);
-        }
-    }
+        } } = 1f;
 
     /// <summary>True immediately after a successful copy operation (resets when <see cref="Code"/> changes).</summary>
     public bool IsCopied { get; private set; }
@@ -2336,18 +2324,18 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
     public event EventHandler<CodeBlockCopyEventArgs>? CopyingToClipboard;
 
     /// <summary>Toggles between <see cref="MermaidViewMode.Diagram"/> and <see cref="MermaidViewMode.Code"/>.</summary>
-    public void ToggleViewMode() => ViewMode = _viewMode == MermaidViewMode.Diagram ? MermaidViewMode.Code : MermaidViewMode.Diagram;
+    public void ToggleViewMode() => ViewMode = ViewMode == MermaidViewMode.Diagram ? MermaidViewMode.Code : MermaidViewMode.Diagram;
 
     /// <summary>Increases <see cref="Zoom"/> by <paramref name="step"/>.</summary>
-    public void ZoomIn(float step = 0.25f) => Zoom = _zoom + MathF.Abs(step);
+    public void ZoomIn(float step = 0.25f) => Zoom = Zoom + MathF.Abs(step);
 
     /// <summary>Decreases <see cref="Zoom"/> by <paramref name="step"/>.</summary>
-    public void ZoomOut(float step = 0.25f) => Zoom = _zoom - MathF.Abs(step);
+    public void ZoomOut(float step = 0.25f) => Zoom = Zoom - MathF.Abs(step);
 
     /// <summary>Copies the raw Mermaid DSL source to the clipboard.</summary>
     public bool Copy(IClipboard? clipboardOverride = null)
     {
-        var args = new CodeBlockCopyEventArgs(_code, "mermaid");
+        var args = new CodeBlockCopyEventArgs(Code, "mermaid");
         CopyingToClipboard?.Invoke(this, args);
         if (args.Handled)
         {
@@ -2363,7 +2351,7 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
             return true;
         }
         var target = clipboardOverride ?? Clipboard ?? InputServicesAmbient.TryGetClipboard(Control.AttachedArena);
-        if (target is not null && target.SetText(_code))
+        if (target is not null && target.SetText(Code))
         {
             IsCopied = true;
             SyncCopyLabel();
@@ -2397,9 +2385,9 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
         CopyCommand = context.Renderer.CodeBlockCopyCommand;
         context.Renderer.WireMermaidBlockEvents(this);
 
-        var closedChanged = _isClosed != syntax.IsClosed;
-        _isClosed = syntax.IsClosed;
-        _sourceBlock.IsVisible = _viewMode == MermaidViewMode.Code || !_isClosed || Diagram?.VectorSpec is null;
+        var closedChanged = IsClosed != syntax.IsClosed;
+        IsClosed = syntax.IsClosed;
+        _sourceBlock.IsVisible = ViewMode == MermaidViewMode.Code || !IsClosed || Diagram?.VectorSpec is null;
         if (string.Equals(_lastRenderedCode, syntax.Code, StringComparison.Ordinal)
             && !closedChanged
             && !context.ForceVisualSync)
@@ -2407,18 +2395,18 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
             return NodeUpdateResult.Unchanged;
         }
 
-        if (!string.Equals(_code, syntax.Code, StringComparison.Ordinal))
+        if (!string.Equals(Code, syntax.Code, StringComparison.Ordinal))
         {
             IsCopied = false;
         }
-        _code = syntax.Code;
+        Code = syntax.Code;
         _lastRenderedCode = syntax.Code;
         _sourceBlock.HighlightStyles = context.HighlightStyles;
         _sourceBlock.SetPlainText(syntax.Code, syntax.Span);
         var measurer = ResolveTextMeasurer(context);
         _lastMeasurer = measurer;
         RebuildDiagram(context.Theme, measurer);
-        _sourceBlock.IsVisible = _viewMode == MermaidViewMode.Code || !_isClosed || Diagram?.VectorSpec is null;
+        _sourceBlock.IsVisible = ViewMode == MermaidViewMode.Code || !IsClosed || Diagram?.VectorSpec is null;
         SyncArena(context);
         return NodeUpdateResult.Applied;
     }
@@ -2469,8 +2457,8 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
             Color = context.Theme.MutedForeground
         });
 
-        arena.SetText(_toggleBtnTextNode, _viewMode == MermaidViewMode.Diagram ? "Code" : "Diagram");
-        SemanticsTree.SetSemantics(arena, _toggleBtnNode, role: SemanticsRole.Button, name: _viewMode == MermaidViewMode.Diagram ? "Show Mermaid code" : "Show Mermaid diagram");
+        arena.SetText(_toggleBtnTextNode, ViewMode == MermaidViewMode.Diagram ? "Code" : "Diagram");
+        SemanticsTree.SetSemantics(arena, _toggleBtnNode, role: SemanticsRole.Button, name: ViewMode == MermaidViewMode.Diagram ? "Show Mermaid code" : "Show Mermaid diagram");
         SemanticsTree.SetSemantics(arena, _zoomOutBtnNode, role: SemanticsRole.Button, name: "Zoom out Mermaid diagram");
         SemanticsTree.SetSemantics(arena, _zoomInBtnNode, role: SemanticsRole.Button, name: "Zoom in Mermaid diagram");
         SyncCopyLabel();
@@ -2481,7 +2469,7 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
         StyleActionButton(arena, _copyBtnNode, _copyBtnTextNode, context.Theme);
 
         // Keep the source as a real fallback while streaming or when the user selects Code.
-        var showSource = _viewMode == MermaidViewMode.Code || !_isClosed || Diagram?.VectorSpec is null;
+        var showSource = ViewMode == MermaidViewMode.Code || !IsClosed || Diagram?.VectorSpec is null;
         _sourceBlock.IsVisible = showSource;
         LayoutStyleTable.Edit(arena, _stageViewportNode).Display = showSource ? LayoutDisplayMode.None : LayoutDisplayMode.Flex;
         LayoutStyleTable.Edit(arena, _stageNode).Display = showSource ? LayoutDisplayMode.None : LayoutDisplayMode.Flex;
@@ -2549,8 +2537,8 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
 
     private void RebuildDiagram(MarkdownTheme theme, ITextMeasurer? textMeasurer = null)
     {
-        var parsed = MermaidParser.Parse(_code);
-        Diagram = MermaidVectorBuilder.Build(parsed, theme, _zoom, textMeasurer);
+        var parsed = MermaidParser.Parse(Code);
+        Diagram = MermaidVectorBuilder.Build(parsed, theme, Zoom, textMeasurer);
     }
 
     private void SyncCopyLabel()
@@ -2655,7 +2643,7 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
             arena.SetText(labelNode, overlay.Text);
             arena.AppendChild(_labelLayerNode, labelNode);
 
-            var clampedFontSize = Math.Clamp(overlay.IsEdgeLabel ? 11f * _zoom : 12f * _zoom, 9f, 24f);
+            var clampedFontSize = Math.Clamp(overlay.IsEdgeLabel ? 11f * Zoom : 12f * Zoom, 9f, 24f);
             var isMultiline = overlay.Text.Contains('\n');
             var measured = textMeasurer.Measure(new TextMeasureRequest(
                 overlay.Text,
@@ -2664,8 +2652,8 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
                 LineHeight: 1.3f));
             var padX = overlay.IsEdgeLabel ? 5f : 0f;
             var padY = overlay.IsEdgeLabel ? 1f : 0f;
-            var boxWidth = MathF.Max(20f, MathF.Ceiling(measured.Width) + 6f + padX * 2f);
-            var boxHeight = MathF.Max(clampedFontSize * 1.25f, MathF.Ceiling(measured.Height) + padY * 2f);
+            var boxWidth = MathF.Max(20f, MathF.Ceiling(measured.Width) + 6f + (padX * 2f));
+            var boxHeight = MathF.Max(clampedFontSize * 1.25f, MathF.Ceiling(measured.Height) + (padY * 2f));
 
             var labelDecl = new StyleDeclaration
             {
@@ -2686,8 +2674,8 @@ public sealed class MermaidBlockNode : BlockNode<MarkdownMermaidBlock>
 
             ref var ext = ref LayoutStyleTable.Edit(arena, labelNode);
             ext.Position = PositionType.Absolute;
-            ext.InsetLeft = LayoutLength.Px(MathF.Max(0f, overlay.X - boxWidth * 0.5f));
-            ext.InsetTop = LayoutLength.Px(MathF.Max(0f, overlay.Y - boxHeight * 0.5f));
+            ext.InsetLeft = LayoutLength.Px(MathF.Max(0f, overlay.X - (boxWidth * 0.5f)));
+            ext.InsetTop = LayoutLength.Px(MathF.Max(0f, overlay.Y - (boxHeight * 0.5f)));
         }
     }
 

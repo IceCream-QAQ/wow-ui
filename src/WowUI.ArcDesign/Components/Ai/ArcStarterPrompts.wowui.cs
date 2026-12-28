@@ -18,7 +18,7 @@ public partial class ArcStarterPrompts
         get
         {
             var src = Prompts;
-            if (src is null || src.Count == 0) return Array.Empty<StarterPromptRow>();
+            if (src is null || src.Count == 0) return [];
             var rows = new StarterPromptRow[src.Count];
             for (var i = 0; i < src.Count; i++)
             {

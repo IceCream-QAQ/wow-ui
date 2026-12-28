@@ -85,35 +85,30 @@ public partial class ArcTable<TRow, TKey>
         public int Index { get; set; } = index;
     }
 
-    private readonly ArcScopedState<IReadOnlyList<ArcTableColumn<TRow>>> _columns = new(Array.Empty<ArcTableColumn<TRow>>());
-    private readonly ArcScopedState<IReadOnlyList<TRow>> _rows = new(Array.Empty<TRow>());
+    private readonly ArcScopedState<IReadOnlyList<ArcTableColumn<TRow>>> _columns = new([]);
+    private readonly ArcScopedState<IReadOnlyList<TRow>> _rows = new([]);
     private readonly ArcScopedState<Func<TRow, bool>?> _rowFilter = new(null);
     private readonly ArcScopedState<string?> _sortColumnKey = new(null);
     private readonly ArcScopedState<ArcTableSortDirection> _sortDirection = new(ArcTableSortDirection.None);
     private readonly ArcScopedState<int> _dataRevision = new(0);
     private readonly ArcScopedState<int> _selectionRevision = new(0);
 
-    private readonly List<TRow> _processedRows = new();
-    private readonly Dictionary<string, NodeId> _headerCellNodes = new(StringComparer.Ordinal);
+    private readonly List<TRow> _processedRows = [];
+    private readonly Dictionary<string, NodeId> _headerCellNodes = [with(StringComparer.Ordinal)];
     private Dictionary<TKey, MountedRowBinding>? _mountedRows;
-    private VirtualListHost<TRow, TKey>? _virtualList;
-    private Func<TRow, TKey>? _keySelector;
-    private bool _hasSelectedRowKey;
-    private TKey? _selectedRowKey;
-    private int _overscan = 3;
 
     /// <summary>Typed column descriptors.</summary>
     public IReadOnlyList<ArcTableColumn<TRow>> Columns
     {
         get => _columns.Value;
-        set => _columns.Value = value ?? Array.Empty<ArcTableColumn<TRow>>();
+        set => _columns.Value = value ?? [];
     }
 
     /// <summary>Source rows to filter, sort, and virtualize.</summary>
     public IReadOnlyList<TRow> Rows
     {
         get => _rows.Value;
-        set => _rows.Value = value ?? Array.Empty<TRow>();
+        set => _rows.Value = value ?? [];
     }
 
     /// <summary>Alias for <see cref="Rows"/> for data-source compatibility.</summary>
@@ -124,11 +119,7 @@ public partial class ArcTable<TRow, TKey>
     }
 
     /// <summary>Stable key selector invoked for every row.</summary>
-    public Func<TRow, TKey>? KeySelector
-    {
-        get => _keySelector;
-        set => _keySelector = value;
-    }
+    public Func<TRow, TKey>? KeySelector { get; set; }
 
     /// <summary>Optional equality comparer for row keys.</summary>
     public IEqualityComparer<TKey>? KeyComparer { get; set; }
@@ -141,11 +132,7 @@ public partial class ArcTable<TRow, TKey>
     }
 
     /// <summary>Extra rows buffered above and below the visible viewport (default <c>3</c>).</summary>
-    public int Overscan
-    {
-        get => _overscan;
-        set => _overscan = Math.Max(0, value);
-    }
+    public int Overscan { get; set => field = Math.Max(0, value); } = 3;
 
     /// <summary>Callback raised when row selection changes.</summary>
     public Action<TKey?, TRow?>? OnSelectionChange { get; set; }
@@ -157,10 +144,10 @@ public partial class ArcTable<TRow, TKey>
     public ArcTableSortDirection SortDirection => _sortDirection.Value;
 
     /// <summary>Currently selected row key when <see cref="HasSelectedRow"/> is <see langword="true"/>.</summary>
-    public TKey? SelectedRowKey => _selectedRowKey;
+    public TKey? SelectedRowKey { get; private set; }
 
     /// <summary>True when a row is currently selected.</summary>
-    public bool HasSelectedRow => _hasSelectedRowKey;
+    public bool HasSelectedRow { get; private set; }
 
     /// <summary>Filtered and sorted row snapshot currently displayed.</summary>
     public IReadOnlyList<TRow> ProcessedRows => _processedRows;
@@ -175,7 +162,7 @@ public partial class ArcTable<TRow, TKey>
     public NodeId EmptyNode { get; private set; } = NodeId.None;
 
     /// <summary>Underlying <see cref="VirtualListHost{TItem, TKey}"/> driving virtual windowing.</summary>
-    public VirtualListHost<TRow, TKey>? VirtualList => _virtualList;
+    public VirtualListHost<TRow, TKey>? VirtualList { get; private set; }
 
     /// <summary>Returns the header cell node for <paramref name="columnKey"/>, or <see cref="NodeId.None"/>.</summary>
     public NodeId GetHeaderCellNode(string columnKey)
@@ -184,7 +171,7 @@ public partial class ArcTable<TRow, TKey>
     /// <summary>Attempts to retrieve the mounted row node for a processed row index.</summary>
     public bool TryGetMountedRowNode(int processedRowIndex, out NodeId rowNode)
     {
-        if (_virtualList is not null && _virtualList.TryGetMountedItemNode(processedRowIndex, out rowNode))
+        if (VirtualList is not null && VirtualList.TryGetMountedItemNode(processedRowIndex, out rowNode))
         {
             return true;
         }
@@ -244,8 +231,8 @@ public partial class ArcTable<TRow, TKey>
     /// <summary>Selects the row matching <paramref name="key"/>.</summary>
     public void SelectRow(TKey key)
     {
-        _selectedRowKey = key;
-        _hasSelectedRowKey = true;
+        SelectedRowKey = key;
+        HasSelectedRow = true;
         _selectionRevision.Value = _selectionRevision.Peek() + 1;
 
         TRow? matched = default;
@@ -259,9 +246,9 @@ public partial class ArcTable<TRow, TKey>
     /// <summary>Clears any active row selection.</summary>
     public void ClearSelection()
     {
-        if (!_hasSelectedRowKey) return;
-        _selectedRowKey = default;
-        _hasSelectedRowKey = false;
+        if (!HasSelectedRow) return;
+        SelectedRowKey = default;
+        HasSelectedRow = false;
         _selectionRevision.Value = _selectionRevision.Peek() + 1;
         OnSelectionChange?.Invoke(default, default);
     }
@@ -274,11 +261,11 @@ public partial class ArcTable<TRow, TKey>
 
     /// <summary>Scrolls the virtualized table body to bring <paramref name="processedRowIndex"/> into view.</summary>
     public void ScrollToRow(int processedRowIndex, ScrollAlignment alignment = ScrollAlignment.Start, bool animated = false)
-        => _virtualList?.ScrollToIndex(processedRowIndex, alignment, animated);
+        => VirtualList?.ScrollToIndex(processedRowIndex, alignment, animated);
 
     /// <summary>Synchronizes the underlying virtual window with the latest layout bounds.</summary>
     public void SyncWithLayout()
-        => _virtualList?.SyncWithLayout();
+        => VirtualList?.SyncWithLayout();
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
@@ -392,7 +379,7 @@ public partial class ArcTable<TRow, TKey>
                     arena.AddEventListener(th, EventKind.Click, _ => ToggleSort(colKey));
                     arena.AddEventListener(th, EventKind.KeyDown, evt =>
                     {
-                        if (evt.KeyCode == (ushort)VirtualKey.Enter || evt.KeyCode == (ushort)VirtualKey.Space)
+                        if (evt.KeyCode is ((ushort)VirtualKey.Enter) or ((ushort)VirtualKey.Space))
                         {
                             evt.PreventDefault();
                             ToggleSort(colKey);
@@ -434,9 +421,9 @@ public partial class ArcTable<TRow, TKey>
 
         TKey ResolveKey(TRow row)
         {
-            if (_keySelector is not null)
+            if (KeySelector is not null)
             {
-                return _keySelector(row);
+                return KeySelector(row);
             }
             throw new InvalidOperationException("ArcTable.KeySelector must be set when binding non-empty Rows.");
         }
@@ -455,7 +442,7 @@ public partial class ArcTable<TRow, TKey>
                 StyleResolver.SetNodeScope(arena, rowNode, scopeId);
                 arena.ToggleClass(rowNode, ClassRow, true);
                 arena.ToggleClass(rowNode, ClassRowStriped, Striped && (globalIndex & 1) == 1);
-                arena.ToggleClass(rowNode, ClassRowSelected, _hasSelectedRowKey && keyComparer.Equals(_selectedRowKey!, key));
+                arena.ToggleClass(rowNode, ClassRowSelected, HasSelectedRow && keyComparer.Equals(SelectedRowKey!, key));
 
                 ref var rowExt = ref LayoutStyleTable.Edit(arena, rowNode);
                 rowExt.Height = LayoutLength.Px(rowH);
@@ -507,7 +494,7 @@ public partial class ArcTable<TRow, TKey>
             options: new VirtualListOptions
             {
                 FixedItemHeight = initialRowHeight,
-                Overscan = _overscan,
+                Overscan = Overscan,
                 FallbackViewportHeight = effectiveViewportHeight
             },
             updateItem: (row, globalIndex, _) =>
@@ -520,7 +507,7 @@ public partial class ArcTable<TRow, TKey>
                 if (arena.IsAlive(binding.RowNode))
                 {
                     arena.ToggleClass(binding.RowNode, ClassRowStriped, Striped && (globalIndex & 1) == 1);
-                    arena.ToggleClass(binding.RowNode, ClassRowSelected, _hasSelectedRowKey && keyComparer.Equals(_selectedRowKey!, key));
+                    arena.ToggleClass(binding.RowNode, ClassRowSelected, HasSelectedRow && keyComparer.Equals(SelectedRowKey!, key));
                 }
 
                 var cols = _columns.Peek();
@@ -537,10 +524,10 @@ public partial class ArcTable<TRow, TKey>
             scheduler: scheduler,
             keyComparer: keyComparer);
 
-        _virtualList = virtualList;
+        VirtualList = virtualList;
         disposables.Add(new ActionDisposable(() =>
         {
-            _virtualList = null;
+            VirtualList = null;
             _mountedRows = null;
             mountedRows.Clear();
             _headerCellNodes.Clear();
@@ -619,7 +606,7 @@ public partial class ArcTable<TRow, TKey>
                 var rowNode = kv.Value.RowNode;
                 if (!arena.IsAlive(rowNode)) continue;
                 arena.ToggleClass(rowNode, ClassRowStriped, isStriped && (kv.Value.Index & 1) == 1);
-                arena.ToggleClass(rowNode, ClassRowSelected, _hasSelectedRowKey && keyComparer.Equals(_selectedRowKey!, kv.Key));
+                arena.ToggleClass(rowNode, ClassRowSelected, HasSelectedRow && keyComparer.Equals(SelectedRowKey!, kv.Key));
             }
         }, scheduler));
 

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Numerics;
-using WowUI.AntDesign;
 using WowUI.AntDesign.Web3;
 using WowUI.Core;
 using WowUI.Platform.Abstractions;

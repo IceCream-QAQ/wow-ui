@@ -189,7 +189,7 @@ public sealed class SankeyChart : ChartCanvasBase
             if (col.Count == 0) continue;
             var colSum = 0.0;
             for (var j = 0; j < col.Count; j++) colSum += nodeFlow[col[j]];
-            var availH = Math.Max(12.0, plot.Height - nodePad * Math.Max(0, col.Count - 1));
+            var availH = Math.Max(12.0, plot.Height - (nodePad * Math.Max(0, col.Count - 1)));
             if (colSum > 1e-12)
             {
                 var candidate = availH / colSum;
@@ -210,7 +210,7 @@ public sealed class SankeyChart : ChartCanvasBase
             totalH += nodePad * Math.Max(0, col.Count - 1);
 
             var yCursor = plot.Top + MathF.Max(0f, (plot.Height - totalH) * 0.5f);
-            var xPos = plot.Left + c * colStep;
+            var xPos = plot.Left + (c * colStep);
             for (var j = 0; j < col.Count; j++)
             {
                 var idx = col[j];
@@ -258,7 +258,7 @@ public sealed class SankeyChart : ChartCanvasBase
             var color = context.Token.GetSeriesColor(i);
             context.AddLayer(ChartPathBuilder.CreateRectLayer(nx, ny, nodeW, nh, vw, vh, color, radius: 2f));
 
-            var tip = new ChartTooltipInfo(nodeNames[i], "Node", LinearScale.FormatValue(nodeFlow[i]), nx + nodeW * 0.5f, ny + nh * 0.5f);
+            var tip = new ChartTooltipInfo(nodeNames[i], "Node", LinearScale.FormatValue(nodeFlow[i]), nx + (nodeW * 0.5f), ny + (nh * 0.5f));
             context.AddHitRegion(new ChartHitRegion(nx, ny, nodeW, nh, tip, nodeNames[i]));
         }
     }

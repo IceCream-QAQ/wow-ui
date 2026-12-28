@@ -124,9 +124,9 @@ public sealed class VennChart : ChartCanvasBase
             }
             else
             {
-                var ang = (-90f + i * (360f / visibleSingles.Count)) * (MathF.PI / 180f);
-                cx = plot.CenterX + orbit * MathF.Cos(ang);
-                cy = plot.CenterY + orbit * MathF.Sin(ang);
+                var ang = (-90f + (i * (360f / visibleSingles.Count))) * (MathF.PI / 180f);
+                cx = plot.CenterX + (orbit * MathF.Cos(ang));
+                cy = plot.CenterY + (orbit * MathF.Sin(ang));
             }
 
             positions[s.Id] = (cx, cy, r);
@@ -143,9 +143,9 @@ public sealed class VennChart : ChartCanvasBase
 
             var dx = cx - plot.CenterX;
             var dy = cy - plot.CenterY;
-            var dist = MathF.Sqrt(dx * dx + dy * dy);
-            var lblX = dist > 1f ? cx + (dx / dist) * (r * 0.34f) : cx;
-            var lblY = dist > 1f ? cy + (dy / dist) * (r * 0.34f) : cy;
+            var dist = MathF.Sqrt((dx * dx) + (dy * dy));
+            var lblX = dist > 1f ? cx + ((dx / dist) * (r * 0.34f)) : cx;
+            var lblY = dist > 1f ? cy + ((dy / dist) * (r * 0.34f)) : cy;
             context.AddTextAnnotation(
                 lblX,
                 lblY,

@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace WowUI.Compiler.Core;
 
 /// <summary>
@@ -54,42 +51,32 @@ public enum DesignTokenValueKind
 /// <summary>
 /// Immutable compile-time metadata describing a single property on a WowUI Design Token type.
 /// </summary>
-public sealed class DesignTokenMemberMetadata
+/// <remarks>Initializes a new <see cref="DesignTokenMemberMetadata"/> entry.</remarks>
+public sealed class DesignTokenMemberMetadata(
+    string name,
+    string typeName,
+    DesignTokenTier tier,
+    DesignTokenValueKind valueKind,
+    string ownerTypeName,
+    string description)
 {
     /// <summary>C# property name (e.g. <c>ColorPrimary</c>).</summary>
-    public string Name { get; }
+    public string Name { get; } = name;
 
     /// <summary>C# type name (e.g. <c>ColorRgba</c>, <c>float</c>, <c>BoxShadowToken</c>).</summary>
-    public string TypeName { get; }
+    public string TypeName { get; } = typeName;
 
     /// <summary>Design Token tier owning this property.</summary>
-    public DesignTokenTier Tier { get; }
+    public DesignTokenTier Tier { get; } = tier;
 
     /// <summary>Semantic value classification used for completion icons and docs.</summary>
-    public DesignTokenValueKind ValueKind { get; }
+    public DesignTokenValueKind ValueKind { get; } = valueKind;
 
     /// <summary>Simple type name of the owning token struct (e.g. <c>AliasToken</c>, <c>ButtonToken</c>).</summary>
-    public string OwnerTypeName { get; }
+    public string OwnerTypeName { get; } = ownerTypeName;
 
     /// <summary>Human-readable documentation summary for LSP completion details and hover cards.</summary>
-    public string Description { get; }
-
-    /// <summary>Initializes a new <see cref="DesignTokenMemberMetadata"/> entry.</summary>
-    public DesignTokenMemberMetadata(
-        string name,
-        string typeName,
-        DesignTokenTier tier,
-        DesignTokenValueKind valueKind,
-        string ownerTypeName,
-        string description)
-    {
-        Name = name;
-        TypeName = typeName;
-        Tier = tier;
-        ValueKind = valueKind;
-        OwnerTypeName = ownerTypeName;
-        Description = description;
-    }
+    public string Description { get; } = description;
 }
 
 /// <summary>
@@ -164,22 +151,22 @@ public sealed class DesignTokenTypeMetadata
 /// </summary>
 public static class DesignTokenCatalog
 {
-    private static readonly DesignTokenTypeMetadata SeedTokenType = BuildSeedToken();
-    private static readonly DesignTokenTypeMetadata MapTokenType = BuildMapToken();
-    private static readonly DesignTokenTypeMetadata AliasTokenType = BuildAliasToken();
     private static readonly DesignTokenTypeMetadata SemanticPaletteType = BuildSemanticColorPalette();
+    private static readonly DesignTokenTypeMetadata SeedTokenValue = BuildSeedToken();
+    private static readonly DesignTokenTypeMetadata MapTokenValue = BuildMapToken();
+    private static readonly DesignTokenTypeMetadata AliasTokenValue = BuildAliasToken();
     private static readonly DesignTokenTypeMetadata[] ComponentTypesArray = BuildComponentTokenTypes();
     private static readonly DesignTokenTypeMetadata[] AllTokenTypesArray = BuildAllTokenTypes();
     private static readonly Dictionary<string, DesignTokenTypeMetadata> LookupByName = BuildLookup();
 
     /// <summary>Metadata for Tier 1 <c>WowUI.Style.SeedToken</c>.</summary>
-    public static DesignTokenTypeMetadata SeedToken => SeedTokenType;
+    public static DesignTokenTypeMetadata SeedToken => SeedTokenValue;
 
     /// <summary>Metadata for Tier 2 <c>WowUI.Style.MapToken</c>.</summary>
-    public static DesignTokenTypeMetadata MapToken => MapTokenType;
+    public static DesignTokenTypeMetadata MapToken => MapTokenValue;
 
     /// <summary>Metadata for Tier 3 <c>WowUI.Style.AliasToken</c>.</summary>
-    public static DesignTokenTypeMetadata AliasToken => AliasTokenType;
+    public static DesignTokenTypeMetadata AliasToken => AliasTokenValue;
 
     /// <summary>Metadata for all 22 Ant Design v5 component token structs.</summary>
     public static IReadOnlyList<DesignTokenTypeMetadata> ComponentTokenTypes => ComponentTypesArray;
@@ -195,7 +182,7 @@ public static class DesignTokenCatalog
     {
         if (string.IsNullOrWhiteSpace(tokenTypeName))
         {
-            metadata = AliasTokenType;
+            metadata = AliasToken;
             return true;
         }
 
@@ -208,7 +195,7 @@ public static class DesignTokenCatalog
         var lastDot = normalized.LastIndexOf('.');
         if (lastDot >= 0 && lastDot + 1 < normalized.Length)
         {
-            var simple = normalized.Substring(lastDot + 1);
+            var simple = normalized[(lastDot + 1)..];
             if (LookupByName.TryGetValue(simple, out metadata))
             {
                 return true;
@@ -239,7 +226,7 @@ public static class DesignTokenCatalog
 
         if (!TryGetTokenType(rootTokenTypeName, out var current) || current is null)
         {
-            current = AliasTokenType;
+            current = AliasToken;
         }
 
         var segments = memberPath!.Trim().Split('.');
@@ -286,7 +273,7 @@ public static class DesignTokenCatalog
     {
         if (!TryGetTokenType(rootTokenTypeName, out var current) || current is null)
         {
-            current = AliasTokenType;
+            current = AliasToken;
         }
 
         if (string.IsNullOrWhiteSpace(prefixPath))
@@ -304,13 +291,13 @@ public static class DesignTokenCatalog
             if (!current.TryGetMember(seg, out var member) || member is null)
             {
                 targetType = null;
-                return Array.Empty<DesignTokenMemberMetadata>();
+                return [];
             }
 
             if (!TryGetNestedType(member.TypeName, out var nextType) || nextType is null)
             {
                 targetType = null;
-                return Array.Empty<DesignTokenMemberMetadata>();
+                return [];
             }
 
             current = nextType;
@@ -335,7 +322,7 @@ public static class DesignTokenCatalog
         var trimmed = raw.Trim();
         if (trimmed.StartsWith("global::", StringComparison.Ordinal))
         {
-            trimmed = trimmed.Substring("global::".Length);
+            trimmed = trimmed["global::".Length..];
         }
         return trimmed;
     }
@@ -343,16 +330,16 @@ public static class DesignTokenCatalog
     private static DesignTokenTypeMetadata[] BuildAllTokenTypes()
     {
         var all = new DesignTokenTypeMetadata[3 + ComponentTypesArray.Length];
-        all[0] = SeedTokenType;
-        all[1] = MapTokenType;
-        all[2] = AliasTokenType;
+        all[0] = SeedToken;
+        all[1] = MapToken;
+        all[2] = AliasToken;
         Array.Copy(ComponentTypesArray, 0, all, 3, ComponentTypesArray.Length);
         return all;
     }
 
     private static Dictionary<string, DesignTokenTypeMetadata> BuildLookup()
     {
-        var map = new Dictionary<string, DesignTokenTypeMetadata>(AllTokenTypesArray.Length * 2 + 2, StringComparer.Ordinal);
+        var map = new Dictionary<string, DesignTokenTypeMetadata>((AllTokenTypesArray.Length * 2) + 2, StringComparer.Ordinal);
         for (var i = 0; i < AllTokenTypesArray.Length; i++)
         {
             var item = AllTokenTypesArray[i];
@@ -371,7 +358,7 @@ public static class DesignTokenCatalog
         string typeName,
         DesignTokenValueKind kind,
         string description)
-        => new DesignTokenMemberMetadata(name, typeName, tier, kind, owner, description);
+        => new(name, typeName, tier, kind, owner, description);
 
     private static void AddSemanticRamp(
         List<DesignTokenMemberMetadata> list,
@@ -736,8 +723,8 @@ public static class DesignTokenCatalog
         members[0] = M(typeName, DesignTokenTier.Component, "Alias", "AliasToken", DesignTokenValueKind.Composite, "Parent Tier 3 AliasToken");
         for (var i = 0; i < specs.Length; i++)
         {
-            var s = specs[i];
-            members[i + 1] = M(typeName, DesignTokenTier.Component, s.Name, s.TypeName, s.Kind, s.Description);
+            var (Name, TypeName, Kind, Description) = specs[i];
+            members[i + 1] = M(typeName, DesignTokenTier.Component, Name, TypeName, Kind, Description);
         }
         return new DesignTokenTypeMetadata(
             typeName,
@@ -751,8 +738,8 @@ public static class DesignTokenCatalog
 
     private static DesignTokenTypeMetadata[] BuildComponentTokenTypes()
     {
-        return new DesignTokenTypeMetadata[]
-        {
+        return
+        [
             // Basic (4): Button, Typography, Divider, Space
             BuildComponentToken(
                 "ButtonToken",
@@ -1154,6 +1141,6 @@ public static class DesignTokenCatalog
                 ("TipColor", "ColorRgba", DesignTokenValueKind.Color, "Spinner tip label color"),
                 ("MaskBg", "ColorRgba", DesignTokenValueKind.Color, "Spinning container translucent mask color"),
                 ("SpinDurationMs", "float", DesignTokenValueKind.DurationMs, "Full 360-degree spin cycle duration in ms (1200ms)"))
-        };
+        ];
     }
 }

@@ -13,19 +13,17 @@ public partial class AntPopconfirm
 {
     private readonly ScopedState<bool> _uncontrolledOpen = new(false);
     private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
-    private OverlayEntry? _openEntry;
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/>.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -46,7 +44,7 @@ public partial class AntPopconfirm
     public bool IsOpen => Open ?? _uncontrolledOpen.Value;
 
     /// <summary>Active portal entry while open.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Opens or closes the popconfirm programmatically.</summary>
     public void SetOpen(bool open)
@@ -122,7 +120,7 @@ public partial class AntPopconfirm
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is not null || MountedArena is not { } arena || _activeOverlays is null || _triggerNode.IsNone) return;
+        if (ActiveOverlay is not null || MountedArena is not { } arena || _activeOverlays is null || _triggerNode.IsNone) return;
 
         var locale = AntConfigContext.GetLocale(arena);
         var clsInner = CssAtomRegistry.Intern("ant-popconfirm-inner");
@@ -133,7 +131,7 @@ public partial class AntPopconfirm
         var clsDesc = CssAtomRegistry.Intern("ant-popconfirm-description");
         var clsBtns = CssAtomRegistry.Intern("ant-popconfirm-buttons");
 
-        _openEntry = _activeOverlays.OpenAnchored(
+        ActiveOverlay = _activeOverlays.OpenAnchored(
             kind: OverlayKind.Popover,
             anchorNode: _triggerNode,
             viewportRect: ResolveViewportRect(ViewportRect),
@@ -206,8 +204,8 @@ public partial class AntPopconfirm
             },
             onClosed: (_, reason) =>
             {
-                _openEntry = null;
-                if (reason != OverlayDismissReason.Programmatic && reason != OverlayDismissReason.OverlayLayerDisposed)
+                ActiveOverlay = null;
+                if (reason is not OverlayDismissReason.Programmatic and not OverlayDismissReason.OverlayLayerDisposed)
                 {
                     if (!Open.HasValue) _uncontrolledOpen.Value = false;
                     OnCancel?.Invoke();
@@ -218,10 +216,10 @@ public partial class AntPopconfirm
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is not null && _activeOverlays is not null)
+        if (ActiveOverlay is not null && _activeOverlays is not null)
         {
-            var entry = _openEntry;
-            _openEntry = null;
+            var entry = ActiveOverlay;
+            ActiveOverlay = null;
             _activeOverlays.Close(entry, OverlayDismissReason.Programmatic);
         }
     }

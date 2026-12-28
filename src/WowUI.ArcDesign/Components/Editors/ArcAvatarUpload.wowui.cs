@@ -10,11 +10,10 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcAvatarUpload
 {
-    private NodeId _imageNode = NodeId.None;
     private WowUI.Reactive.ReactiveScheduler? _mountedScheduler;
 
     /// <summary>Underlying <see cref="ElementTag.Image"/> node when <see cref="ImageUrl"/> is set.</summary>
-    public NodeId ImageNode => _imageNode;
+    public NodeId ImageNode { get; private set; } = NodeId.None;
 
     /// <summary>
     /// Optional native or mock <see cref="IFileDialogService"/> used when <see cref="OnPickFile"/> is not set.
@@ -157,10 +156,10 @@ public partial class ArcAvatarUpload
         disposables.Add(new WowUI.Reactive.ReactiveEffect(() =>
         {
             var url = ImageUrl;
-            if (!_imageNode.IsNone && arena.IsAlive(_imageNode))
+            if (!ImageNode.IsNone && arena.IsAlive(ImageNode))
             {
-                arena.SetText(_imageNode, url ?? string.Empty);
-                arena.MarkDirty(_imageNode, DirtyFlags.Paint);
+                arena.SetText(ImageNode, url ?? string.Empty);
+                arena.MarkDirty(ImageNode, DirtyFlags.Paint);
             }
         }, scheduler));
         ApplyRootSemantics(arena, rootNode, role: SemanticsRole.Group, name: "Avatar Upload", isEnabled: !Disabled);

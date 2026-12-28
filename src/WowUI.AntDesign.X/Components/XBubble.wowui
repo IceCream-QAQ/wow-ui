@@ -47,7 +47,7 @@
             }
           </div>
         }
-        <div ref={_bodyNode}
+        <div ref={BodyNode}
              class="x-bubble-body"
              class:x-bubble-body-user={IsUserSurface}
              class:x-bubble-body-assistant={IsAssistantSurface}
@@ -63,7 +63,7 @@
           } @else if (Loading) {
             <text class="x-bubble-loading-dots">...</text>
           } @else {
-            <text ref={_textNode} class="x-bubble-text">{DisplayedContent}</text>
+            <text ref={TextNode} class="x-bubble-text">{DisplayedContent}</text>
           }
         </div>
         @if (HasSlot("footer") || !string.IsNullOrEmpty(Footer)) {

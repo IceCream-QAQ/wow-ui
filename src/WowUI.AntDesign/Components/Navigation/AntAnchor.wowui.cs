@@ -25,17 +25,17 @@ public partial class AntAnchor
 {
     internal sealed record FlatAnchorEntry(AntAnchorItem Item, int Depth)
     {
-        public EdgeInsets IndentPadding => new(4f, 8f, 4f, 12f + Depth * 14f);
+        public EdgeInsets IndentPadding => new(4f, 8f, 4f, 12f + (Depth * 14f));
     }
 
-    private readonly ScopedState<IReadOnlyList<AntAnchorItem>> _items = new(Array.Empty<AntAnchorItem>());
+    private readonly ScopedState<IReadOnlyList<AntAnchorItem>> _items = new([]);
     private readonly ScopedState<string> _activeKey = new(string.Empty);
 
     /// <summary>Anchor navigation items (may contain nested <see cref="AntAnchorItem.Children"/>).</summary>
     public IReadOnlyList<AntAnchorItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<AntAnchorItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Currently highlighted anchor item key.</summary>

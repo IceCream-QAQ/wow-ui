@@ -18,7 +18,7 @@
          style:width={DiameterPx}
          style:height={DiameterPx}
          onKeyDown={HandleKeyDown}>
-      <path ref={_ringNode}
+      <path ref={RingNode}
             class="arc-radial-ring"
             style:width={DiameterPx}
             style:height={DiameterPx} />

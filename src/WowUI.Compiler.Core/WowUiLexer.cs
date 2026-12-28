@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace WowUI.Compiler.Core;
 
 /// <summary>Token kinds produced by <see cref="WowUiLexer"/> across top-level sections and template markup.</summary>
@@ -31,21 +28,14 @@ public enum WowTokenKind
 }
 
 /// <summary>Positioned lexical token carrying exact UTF-16 <see cref="WowSourceSpan"/> coordinates.</summary>
-public readonly struct WowToken : IEquatable<WowToken>
+public readonly struct WowToken(WowTokenKind kind, string text, WowSourceSpan span) : IEquatable<WowToken>
 {
-    public WowTokenKind Kind { get; }
-    public string Text { get; }
-    public WowSourceSpan Span { get; }
+    public WowTokenKind Kind { get; } = kind;
+    public string Text { get; } = text ?? string.Empty;
+    public WowSourceSpan Span { get; } = span;
 
     public int StartOffset => Span.StartOffset;
     public int Length => Span.Length;
-
-    public WowToken(WowTokenKind kind, string text, WowSourceSpan span)
-    {
-        Kind = kind;
-        Text = text ?? string.Empty;
-        Span = span;
-    }
 
     public bool Equals(WowToken other)
         => Kind == other.Kind &&
@@ -72,137 +62,85 @@ public readonly struct WowToken : IEquatable<WowToken>
 }
 
 /// <summary>Parsed attribute inside a section header tag such as <c>&lt;style scoped lang="less" token="ButtonToken"&gt;</c>.</summary>
-internal readonly struct WowSectionAttribute
+internal readonly struct WowSectionAttribute(string name, string? value, bool hasValue, WowSourceSpan span, WowSourceSpan valueSpan)
 {
-    public string Name { get; }
-    public string? Value { get; }
-    public bool HasValue { get; }
-    public WowSourceSpan Span { get; }
-    public WowSourceSpan ValueSpan { get; }
-
-    public WowSectionAttribute(string name, string? value, bool hasValue, WowSourceSpan span, WowSourceSpan valueSpan)
-    {
-        Name = name;
-        Value = value;
-        HasValue = hasValue;
-        Span = span;
-        ValueSpan = valueSpan;
-    }
+    public string Name { get; } = name;
+    public string? Value { get; } = value;
+    public bool HasValue { get; } = hasValue;
+    public WowSourceSpan Span { get; } = span;
+    public WowSourceSpan ValueSpan { get; } = valueSpan;
 }
 
 /// <summary>Parsed top-level section (<c>&lt;script&gt;</c>, <c>&lt;template&gt;</c>, or <c>&lt;style&gt;</c>).</summary>
-internal sealed class WowSectionSlice
+internal sealed class WowSectionSlice(
+    string tagName,
+    List<WowSectionAttribute> attributes,
+    WowSourceSpan openTagSpan,
+    WowSourceSpan contentSpan,
+    WowSourceSpan closeTagSpan,
+    string content,
+    bool hasCloseTag)
 {
-    public string TagName { get; }
-    public List<WowSectionAttribute> Attributes { get; }
-    public WowSourceSpan OpenTagSpan { get; }
-    public WowSourceSpan ContentSpan { get; }
-    public WowSourceSpan CloseTagSpan { get; }
-    public string Content { get; }
-    public bool HasCloseTag { get; }
-
-    public WowSectionSlice(
-        string tagName,
-        List<WowSectionAttribute> attributes,
-        WowSourceSpan openTagSpan,
-        WowSourceSpan contentSpan,
-        WowSourceSpan closeTagSpan,
-        string content,
-        bool hasCloseTag)
-    {
-        TagName = tagName;
-        Attributes = attributes;
-        OpenTagSpan = openTagSpan;
-        ContentSpan = contentSpan;
-        CloseTagSpan = closeTagSpan;
-        Content = content;
-        HasCloseTag = hasCloseTag;
-    }
+    public string TagName { get; } = tagName;
+    public List<WowSectionAttribute> Attributes { get; } = attributes;
+    public WowSourceSpan OpenTagSpan { get; } = openTagSpan;
+    public WowSourceSpan ContentSpan { get; } = contentSpan;
+    public WowSourceSpan CloseTagSpan { get; } = closeTagSpan;
+    public string Content { get; } = content;
+    public bool HasCloseTag { get; } = hasCloseTag;
 }
 
 /// <summary>Parsed top-level directive line (<c>@namespace</c>, <c>@using</c>, <c>@import</c>, <c>@param</c>).</summary>
-internal readonly struct WowTopLevelDirectiveToken
+internal readonly struct WowTopLevelDirectiveToken(string keyword, string body, int bodyOffset, int bodyLength, WowSourceSpan span)
 {
-    public string Keyword { get; }
-    public string Body { get; }
-    public int BodyOffset { get; }
-    public int BodyLength { get; }
-    public WowSourceSpan Span { get; }
-
-    public WowTopLevelDirectiveToken(string keyword, string body, int bodyOffset, int bodyLength, WowSourceSpan span)
-    {
-        Keyword = keyword;
-        Body = body;
-        BodyOffset = bodyOffset;
-        BodyLength = bodyLength;
-        Span = span;
-    }
+    public string Keyword { get; } = keyword;
+    public string Body { get; } = body;
+    public int BodyOffset { get; } = bodyOffset;
+    public int BodyLength { get; } = bodyLength;
+    public WowSourceSpan Span { get; } = span;
 }
 
 /// <summary>Parsed top-level <c>@component Name(...) { ... }</c> declaration slice.</summary>
-internal sealed class WowComponentSlice
+internal sealed class WowComponentSlice(
+    WowSourceSpan keywordSpan,
+    WowSourceSpan headerSpan,
+    int headerBodyStartOffset,
+    int headerBodyEndOffset,
+    bool hasBody,
+    int bodyOpenBraceOffset,
+    int bodyCloseBraceOffset,
+    bool hasCloseBrace,
+    WowSourceSpan bodySpan,
+    WowSourceSpan fullSpan,
+    bool hasReturn,
+    int returnKeywordOffset,
+    bool returnHasParens,
+    int templateStartOffset,
+    int templateEndOffset,
+    int returnEndOffset,
+    bool returnParenUnclosed,
+    int trailingCodeStartOffset,
+    int trailingCodeEndOffset)
 {
-    public WowSourceSpan KeywordSpan { get; }
-    public WowSourceSpan HeaderSpan { get; }
-    public int HeaderBodyStartOffset { get; }
-    public int HeaderBodyEndOffset { get; }
-    public bool HasBody { get; }
-    public int BodyOpenBraceOffset { get; }
-    public int BodyCloseBraceOffset { get; }
-    public bool HasCloseBrace { get; }
-    public WowSourceSpan BodySpan { get; }
-    public WowSourceSpan FullSpan { get; }
-    public bool HasReturn { get; }
-    public int ReturnKeywordOffset { get; }
-    public bool ReturnHasParens { get; }
-    public int TemplateStartOffset { get; }
-    public int TemplateEndOffset { get; }
-    public int ReturnEndOffset { get; }
-    public bool ReturnParenUnclosed { get; }
-    public int TrailingCodeStartOffset { get; }
-    public int TrailingCodeEndOffset { get; }
-
-    public WowComponentSlice(
-        WowSourceSpan keywordSpan,
-        WowSourceSpan headerSpan,
-        int headerBodyStartOffset,
-        int headerBodyEndOffset,
-        bool hasBody,
-        int bodyOpenBraceOffset,
-        int bodyCloseBraceOffset,
-        bool hasCloseBrace,
-        WowSourceSpan bodySpan,
-        WowSourceSpan fullSpan,
-        bool hasReturn,
-        int returnKeywordOffset,
-        bool returnHasParens,
-        int templateStartOffset,
-        int templateEndOffset,
-        int returnEndOffset,
-        bool returnParenUnclosed,
-        int trailingCodeStartOffset,
-        int trailingCodeEndOffset)
-    {
-        KeywordSpan = keywordSpan;
-        HeaderSpan = headerSpan;
-        HeaderBodyStartOffset = headerBodyStartOffset;
-        HeaderBodyEndOffset = headerBodyEndOffset;
-        HasBody = hasBody;
-        BodyOpenBraceOffset = bodyOpenBraceOffset;
-        BodyCloseBraceOffset = bodyCloseBraceOffset;
-        HasCloseBrace = hasCloseBrace;
-        BodySpan = bodySpan;
-        FullSpan = fullSpan;
-        HasReturn = hasReturn;
-        ReturnKeywordOffset = returnKeywordOffset;
-        ReturnHasParens = returnHasParens;
-        TemplateStartOffset = templateStartOffset;
-        TemplateEndOffset = templateEndOffset;
-        ReturnEndOffset = returnEndOffset;
-        ReturnParenUnclosed = returnParenUnclosed;
-        TrailingCodeStartOffset = trailingCodeStartOffset;
-        TrailingCodeEndOffset = trailingCodeEndOffset;
-    }
+    public WowSourceSpan KeywordSpan { get; } = keywordSpan;
+    public WowSourceSpan HeaderSpan { get; } = headerSpan;
+    public int HeaderBodyStartOffset { get; } = headerBodyStartOffset;
+    public int HeaderBodyEndOffset { get; } = headerBodyEndOffset;
+    public bool HasBody { get; } = hasBody;
+    public int BodyOpenBraceOffset { get; } = bodyOpenBraceOffset;
+    public int BodyCloseBraceOffset { get; } = bodyCloseBraceOffset;
+    public bool HasCloseBrace { get; } = hasCloseBrace;
+    public WowSourceSpan BodySpan { get; } = bodySpan;
+    public WowSourceSpan FullSpan { get; } = fullSpan;
+    public bool HasReturn { get; } = hasReturn;
+    public int ReturnKeywordOffset { get; } = returnKeywordOffset;
+    public bool ReturnHasParens { get; } = returnHasParens;
+    public int TemplateStartOffset { get; } = templateStartOffset;
+    public int TemplateEndOffset { get; } = templateEndOffset;
+    public int ReturnEndOffset { get; } = returnEndOffset;
+    public bool ReturnParenUnclosed { get; } = returnParenUnclosed;
+    public int TrailingCodeStartOffset { get; } = trailingCodeStartOffset;
+    public int TrailingCodeEndOffset { get; } = trailingCodeEndOffset;
 }
 
 /// <summary>
@@ -261,7 +199,7 @@ public static class WowUiLexer
                 var scriptStart = comp.BodyOpenBraceOffset + 1;
                 if (scriptEnd > scriptStart)
                 {
-                    var rawScript = source.Substring(scriptStart, scriptEnd - scriptStart);
+                    var rawScript = source[scriptStart..scriptEnd];
                     if (!string.IsNullOrWhiteSpace(rawScript))
                     {
                         tokens.Add(new WowToken(
@@ -334,9 +272,9 @@ public static class WowUiLexer
         out List<WowComponentSlice> components,
         List<WowDiagnostic> diagnostics)
     {
-        directives = new List<WowTopLevelDirectiveToken>();
-        sections = new List<WowSectionSlice>();
-        components = new List<WowComponentSlice>();
+        directives = [];
+        sections = [];
+        components = [];
 
         var pos = 0;
         var len = source.Length;
@@ -375,7 +313,7 @@ public static class WowUiLexer
                     kwEnd++;
                 }
 
-                var keyword = source.Substring(lineStart, kwEnd - lineStart);
+                var keyword = source[lineStart..kwEnd];
                 var bodyStart = kwEnd;
                 while (bodyStart < trimmedEnd && (source[bodyStart] == ' ' || source[bodyStart] == '\t'))
                 {
@@ -434,7 +372,7 @@ public static class WowUiLexer
                         openSpan,
                         contentSpan,
                         WowSourceSpan.Empty,
-                        source.Substring(contentStart, recoveryEnd - contentStart),
+                        source[contentStart..recoveryEnd],
                         hasCloseTag: false));
                     pos = recoveryEnd;
                 }
@@ -448,7 +386,7 @@ public static class WowUiLexer
                         openSpan,
                         contentSpan,
                         closeSpan,
-                        source.Substring(contentStart, closeStart - contentStart),
+                        source[contentStart..closeStart],
                         hasCloseTag: true));
                     pos = closeEnd;
                 }
@@ -787,7 +725,7 @@ public static class WowUiLexer
                 }
                 else
                 {
-                    if (c == ';' || c == '}')
+                    if (c is ';' or '}')
                     {
                         templateEnd = pos;
                         return true;
@@ -818,7 +756,7 @@ public static class WowUiLexer
                 while (nameStart < len && char.IsWhiteSpace(source[nameStart])) nameStart++;
                 var nameEnd = nameStart;
                 while (nameEnd < len && IsTemplateTagNameChar(source[nameEnd])) nameEnd++;
-                var closeName = source.Substring(nameStart, nameEnd - nameStart);
+                var closeName = source[nameStart..nameEnd];
                 var gt = FindTemplateTagEnd(source, nameEnd);
                 pos = gt >= 0 ? gt + 1 : len;
 
@@ -832,7 +770,7 @@ public static class WowUiLexer
                 var nameStart = pos + 1;
                 var nameEnd = nameStart;
                 while (nameEnd < len && IsTemplateTagNameChar(source[nameEnd])) nameEnd++;
-                var openName = source.Substring(nameStart, nameEnd - nameStart);
+                var openName = source[nameStart..nameEnd];
                 var gt = FindTemplateTagEndStopOnLt(source, nameEnd, out var isSelfClosing);
                 if (gt < 0)
                 {
@@ -853,7 +791,7 @@ public static class WowUiLexer
             if (c == '@' && TryPeekControlKeyword(source, pos, len, out var kw, out var kwEnd))
             {
                 pos = kwEnd;
-                if (kw == "@if" || kw == "@for" || kw == "@switch")
+                if (kw is "@if" or "@for" or "@switch")
                 {
                     SkipTemplateWsAndHtmlComments(source, ref pos, len);
                     if (pos < len && source[pos] == '(')
@@ -901,7 +839,7 @@ public static class WowUiLexer
             }
 
             // Close brace '}' for an active control-flow block
-            if (c == '}' && frames.Count > 0 && frames[frames.Count - 1] == 1)
+            if (c == '}' && frames.Count > 0 && frames[^1] == 1)
             {
                 frames.RemoveAt(frames.Count - 1);
                 pos++;
@@ -959,7 +897,7 @@ public static class WowUiLexer
         var toPopElements = elementTags.Count - matchTagIdx;
         while (toPopElements > 0 && frames.Count > 0)
         {
-            var top = frames[frames.Count - 1];
+            var top = frames[^1];
             frames.RemoveAt(frames.Count - 1);
             if (top == 0)
             {
@@ -976,7 +914,7 @@ public static class WowUiLexer
         while (pos < len)
         {
             var c = source[pos];
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 var q = c;
                 pos++;
@@ -1239,7 +1177,7 @@ public static class WowUiLexer
                 continue;
             }
 
-            var name = source.Substring(nameStart, pos - nameStart);
+            var name = source[nameStart..pos];
             while (pos < len && char.IsWhiteSpace(source[pos])) pos++;
 
             if (pos < len && source[pos] == '=')
@@ -1266,7 +1204,7 @@ public static class WowUiLexer
                             lineMap.GetSpan(nameStart, Math.Max(1, pos - nameStart))));
                     }
 
-                    var val = source.Substring(valStart, valEnd - valStart);
+                    var val = source[valStart..valEnd];
                     attrs.Add(new WowSectionAttribute(
                         name,
                         val,
@@ -1278,7 +1216,7 @@ public static class WowUiLexer
                 {
                     var valStart = pos;
                     while (pos < len && !char.IsWhiteSpace(source[pos]) && source[pos] != '>' && source[pos] != '/') pos++;
-                    var val = source.Substring(valStart, pos - valStart);
+                    var val = source[valStart..pos];
                     attrs.Add(new WowSectionAttribute(
                         name,
                         val,
@@ -1449,7 +1387,7 @@ public static class WowUiLexer
                 while (pos < len && source[pos] != '\r' && source[pos] != '\n') pos++;
                 continue;
             }
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 var q = c;
                 pos++;
@@ -1510,7 +1448,7 @@ public static class WowUiLexer
                 pos++;
                 continue;
             }
-            if (c == '"' || c == '\'') inQuote = c;
+            if (c is '"' or '\'') inQuote = c;
             else if (c == '{') braceDepth++;
             else if (c == '}' && braceDepth > 0) braceDepth--;
             else if (c == '>' && braceDepth == 0) return pos;
@@ -1777,7 +1715,7 @@ public static class WowUiLexer
             var c = source[pos];
             if (c == '\\' && pos + 1 < end) { pos += 2; continue; }
             if (c == '\'') { pos++; return; }
-            if (c == '\r' || c == '\n') return;
+            if (c is '\r' or '\n') return;
             pos++;
         }
     }
@@ -1851,7 +1789,7 @@ public static class WowUiLexer
                 pos = closeIdx >= 0 && closeIdx + 3 <= end ? closeIdx + 3 : end;
                 tokens.Add(new WowToken(
                     WowTokenKind.HtmlComment,
-                    source.Substring(cStart, pos - cStart),
+                    source[cStart..pos],
                     lineMap.GetSpan(cStart, pos - cStart)));
                 continue;
             }
@@ -1887,7 +1825,7 @@ public static class WowUiLexer
                 var pStart = pos;
                 if (TrySkipBalancedParens(source, ref pos, end))
                 {
-                    tokens.Add(new WowToken(WowTokenKind.ParenGroup, source.Substring(pStart, pos - pStart), lineMap.GetSpan(pStart, pos - pStart)));
+                    tokens.Add(new WowToken(WowTokenKind.ParenGroup, source[pStart..pos], lineMap.GetSpan(pStart, pos - pStart)));
                     continue;
                 }
             }
@@ -1897,7 +1835,7 @@ public static class WowUiLexer
                 var bStart = pos;
                 if (TrySkipBalancedBraces(source, ref pos, end))
                 {
-                    tokens.Add(new WowToken(WowTokenKind.BraceExpression, source.Substring(bStart, pos - bStart), lineMap.GetSpan(bStart, pos - bStart)));
+                    tokens.Add(new WowToken(WowTokenKind.BraceExpression, source[bStart..pos], lineMap.GetSpan(bStart, pos - bStart)));
                     continue;
                 }
                 tokens.Add(new WowToken(WowTokenKind.OpenBrace, "{", lineMap.GetSpan(pos, 1)));
@@ -1917,7 +1855,7 @@ public static class WowUiLexer
             while (pos < end)
             {
                 var tc = source[pos];
-                if (tc == '<' || tc == '{' || tc == '}') break;
+                if (tc is '<' or '{' or '}') break;
                 if (tc == '@' && TryPeekControlKeyword(source, pos, end, out _, out _)) break;
                 pos++;
             }
@@ -1968,7 +1906,7 @@ public static class WowUiLexer
                 pos++;
                 continue;
             }
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 var q = c;
                 var sStart = pos++;
@@ -1980,7 +1918,7 @@ public static class WowUiLexer
                 if (pos < end && source[pos] == q) pos++;
                 tokens.Add(new WowToken(
                     WowTokenKind.StringLiteral,
-                    source.Substring(sStart, pos - sStart),
+                    source[sStart..pos],
                     lineMap.GetSpan(sStart, pos - sStart)));
                 continue;
             }
@@ -1994,7 +1932,7 @@ public static class WowUiLexer
                 }
                 tokens.Add(new WowToken(
                     WowTokenKind.BraceExpression,
-                    source.Substring(bStart, pos - bStart),
+                    source[bStart..pos],
                     lineMap.GetSpan(bStart, pos - bStart)));
                 continue;
             }
@@ -2008,7 +1946,7 @@ public static class WowUiLexer
             {
                 tokens.Add(new WowToken(
                     WowTokenKind.Identifier,
-                    source.Substring(idStart, pos - idStart),
+                    source[idStart..pos],
                     lineMap.GetSpan(idStart, pos - idStart)));
             }
             else
@@ -2077,8 +2015,8 @@ public static class WowUiLexer
         if (cursor == start) return false;
         if (cursor < end && IsIdentPart(source[cursor])) return false;
 
-        var word = source.Substring(start, cursor - start);
-        if (word == "if" || word == "else" || word == "for" || word == "switch" || word == "case" || word == "default")
+        var word = source[start..cursor];
+        if (word is "if" or "else" or "for" or "switch" or "case" or "default")
         {
             keyword = "@" + word;
             nextPos = cursor;
@@ -2089,7 +2027,7 @@ public static class WowUiLexer
     }
 
     internal static bool IsAsciiLetter(char c)
-        => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z';
 
     internal static bool IsIdentPart(char c)
         => IsAsciiLetter(c) || (c >= '0' && c <= '9') || c == '_';

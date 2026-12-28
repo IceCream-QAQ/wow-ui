@@ -622,7 +622,7 @@ public sealed class ReactiveComputedTests
         {
             var v = count.Value;
             observed.Add(v);
-            if (v > 0 && v < 4)
+            if (v is > 0 and < 4)
             {
                 count.Value = v + 1;
             }

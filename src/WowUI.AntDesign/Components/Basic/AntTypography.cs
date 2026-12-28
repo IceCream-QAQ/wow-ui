@@ -205,86 +205,77 @@ public static class AntTypography
 /// </summary>
 public sealed partial class AntTitle
 {
-    private int _level = 1;
-    private string _text = string.Empty;
-    private AntTypographyType _type;
-    private bool _italic;
-    private bool _underline;
-    private bool _delete;
-    private bool _disabled;
-    private bool _ellipsis;
-    private uint _maxLines;
     private TypographyToken _activeToken;
     private bool _hasToken;
 
     /// <summary>Heading level from 1 (largest, 38px) through 5 (16px).</summary>
     public int Level
     {
-        get => _level;
+        get;
         set
         {
             if (value is < 1 or > 5)
             {
                 throw new ArgumentOutOfRangeException(nameof(value), value, "AntTitle.Level must be between 1 and 5.");
             }
-            if (_level == value) return;
-            _level = value;
+            if (field == value) return;
+            field = value;
             SyncProps();
         }
-    }
+    } = 1;
 
     /// <summary>Heading text content.</summary>
     public string Text
     {
-        get => _text;
+        get;
         set
         {
             var next = value ?? string.Empty;
-            if (string.Equals(_text, next, StringComparison.Ordinal)) return;
-            _text = next;
+            if (string.Equals(field, next, StringComparison.Ordinal)) return;
+            field = next;
             if (IsMountedAlive && MountedArena is not null)
             {
-                MountedArena.SetText(RootNode, _text);
+                MountedArena.SetText(RootNode, field);
             }
         }
-    }
+    } = string.Empty;
 
     /// <summary>Semantic tone override.</summary>
     public AntTypographyType Type
     {
-        get => _type;
-        set { if (_type == value) return; _type = value; SyncProps(); }
+        get;
+        set { if (field == value) return; field = value; SyncProps(); }
     }
 
     /// <summary>Applies italic slant via rich paragraph typography.</summary>
-    public bool Italic { get => _italic; set { if (_italic == value) return; _italic = value; SyncProps(); } }
+    public bool Italic { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Applies underline decoration via rich paragraph typography.</summary>
-    public bool Underline { get => _underline; set { if (_underline == value) return; _underline = value; SyncProps(); } }
+    public bool Underline { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Applies strikethrough decoration via rich paragraph typography.</summary>
-    public bool Delete { get => _delete; set { if (_delete == value) return; _delete = value; SyncProps(); } }
+    public bool Delete { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Applies disabled muted text color.</summary>
-    public bool Disabled { get => _disabled; set { if (_disabled == value) return; _disabled = value; SyncProps(); } }
+    public bool Disabled { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Enables ellipsis truncation when text overflows <see cref="EffectiveMaxLines"/>.</summary>
-    public bool Ellipsis { get => _ellipsis; set { if (_ellipsis == value) return; _ellipsis = value; SyncProps(); } }
+    public bool Ellipsis { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Maximum rendered line count (defaults to 1 when <see cref="Ellipsis"/> is true and <c>MaxLines == 0</c>).</summary>
-    public uint MaxLines { get => _maxLines; set { if (_maxLines == value) return; _maxLines = value; SyncProps(); } }
+    public uint MaxLines { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Optional <see cref="RenderFramePipeline"/> receiving rich <see cref="TextParagraphStyle"/> metadata.</summary>
     public RenderFramePipeline? Pipeline { get; set; }
 
     /// <summary>Effective line cap taking <see cref="Ellipsis"/> into account.</summary>
-    public uint EffectiveMaxLines => _maxLines > 0u ? _maxLines : (_ellipsis ? 1u : 0u);
+    public uint EffectiveMaxLines => MaxLines > 0u ? MaxLines : (Ellipsis ? 1u : 0u);
 
     /// <summary>Builds the rich <see cref="TextParagraphStyle"/> representing this heading's typography and decorations.</summary>
     public TextParagraphStyle BuildParagraphStyle(in TypographyToken token)
     {
         var a = token.Alias;
-        var lineHeight = _level switch
+        var lineHeight = Level switch
         {
             1 => a.LineHeightHeading1,
             2 => a.LineHeightHeading2,
@@ -294,17 +285,17 @@ public sealed partial class AntTitle
         };
 
         var decorations = TextDecorations.None;
-        if (_underline) decorations |= TextDecorations.Underline;
-        if (_delete) decorations |= TextDecorations.LineThrough;
+        if (Underline) decorations |= TextDecorations.Underline;
+        if (Delete) decorations |= TextDecorations.LineThrough;
 
         return new TextParagraphStyle
         {
             FontWeight = token.TitleFontWeight,
-            FontStyle = _italic ? TextFontStyle.Italic : TextFontStyle.Normal,
+            FontStyle = Italic ? TextFontStyle.Italic : TextFontStyle.Normal,
             LineHeight = lineHeight,
             Decorations = decorations,
             MaxLines = EffectiveMaxLines,
-            Ellipsis = _ellipsis ? "..." : null
+            Ellipsis = Ellipsis ? "..." : null
         };
     }
 
@@ -348,7 +339,7 @@ public sealed partial class AntTitle
     {
         var node = rootNode;
         var arena = ctx.Arena;
-        arena.SetText(node, _text);
+        arena.SetText(node, Text);
         ApplyProps(arena, node);
         BindConfigThemeIfPresent(arena, node, ref disposables);
     }
@@ -390,33 +381,33 @@ public sealed partial class AntTitle
 
     private void ApplyProps(NodeArena arena, NodeId node)
     {
-        arena.ToggleClass(node, AntTypographyStyles.ClassH1, _level == 1);
-        arena.ToggleClass(node, AntTypographyStyles.ClassH2, _level == 2);
-        arena.ToggleClass(node, AntTypographyStyles.ClassH3, _level == 3);
-        arena.ToggleClass(node, AntTypographyStyles.ClassH4, _level == 4);
-        arena.ToggleClass(node, AntTypographyStyles.ClassH5, _level == 5);
+        arena.ToggleClass(node, AntTypographyStyles.ClassH1, Level == 1);
+        arena.ToggleClass(node, AntTypographyStyles.ClassH2, Level == 2);
+        arena.ToggleClass(node, AntTypographyStyles.ClassH3, Level == 3);
+        arena.ToggleClass(node, AntTypographyStyles.ClassH4, Level == 4);
+        arena.ToggleClass(node, AntTypographyStyles.ClassH5, Level == 5);
 
-        arena.ToggleClass(node, AntTypographyStyles.ClassSecondary, _type == AntTypographyType.Secondary);
-        arena.ToggleClass(node, AntTypographyStyles.ClassSuccess, _type == AntTypographyType.Success);
-        arena.ToggleClass(node, AntTypographyStyles.ClassWarning, _type == AntTypographyType.Warning);
-        arena.ToggleClass(node, AntTypographyStyles.ClassDanger, _type == AntTypographyType.Danger);
+        arena.ToggleClass(node, AntTypographyStyles.ClassSecondary, Type == AntTypographyType.Secondary);
+        arena.ToggleClass(node, AntTypographyStyles.ClassSuccess, Type == AntTypographyType.Success);
+        arena.ToggleClass(node, AntTypographyStyles.ClassWarning, Type == AntTypographyType.Warning);
+        arena.ToggleClass(node, AntTypographyStyles.ClassDanger, Type == AntTypographyType.Danger);
 
-        arena.ToggleClass(node, AntTypographyStyles.ClassItalic, _italic);
-        arena.ToggleClass(node, AntTypographyStyles.ClassUnderline, _underline);
-        arena.ToggleClass(node, AntTypographyStyles.ClassDelete, _delete);
-        arena.ToggleClass(node, AntTypographyStyles.ClassDisabled, _disabled);
-        arena.ToggleClass(node, AntTypographyStyles.ClassEllipsis, _ellipsis);
-        arena.SetStateFlag(node, ElementStateFlags.Disabled, _disabled);
+        arena.ToggleClass(node, AntTypographyStyles.ClassItalic, Italic);
+        arena.ToggleClass(node, AntTypographyStyles.ClassUnderline, Underline);
+        arena.ToggleClass(node, AntTypographyStyles.ClassDelete, Delete);
+        arena.ToggleClass(node, AntTypographyStyles.ClassDisabled, Disabled);
+        arena.ToggleClass(node, AntTypographyStyles.ClassEllipsis, Ellipsis);
+        arena.SetStateFlag(node, ElementStateFlags.Disabled, Disabled);
 
-        StyleResolver.SetDataAttribute(arena, node, "data-level", _level.ToString(CultureInfo.InvariantCulture));
-        StyleResolver.SetDataAttribute(arena, node, "data-italic", _italic ? "true" : null);
-        StyleResolver.SetDataAttribute(arena, node, "data-underline", _underline ? "true" : null);
-        StyleResolver.SetDataAttribute(arena, node, "data-delete", _delete ? "true" : null);
-        StyleResolver.SetDataAttribute(arena, node, "data-ellipsis", _ellipsis ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, node, "data-level", Level.ToString(CultureInfo.InvariantCulture));
+        StyleResolver.SetDataAttribute(arena, node, "data-italic", Italic ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, node, "data-underline", Underline ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, node, "data-delete", Delete ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, node, "data-ellipsis", Ellipsis ? "true" : null);
 
         var table = LayoutStyleTable.For(arena);
         ref var ext = ref table.GetMut(arena, node);
-        ext.SetOverflow(_ellipsis || EffectiveMaxLines > 0u ? OverflowMode.Hidden : OverflowMode.Visible);
+        ext.SetOverflow(Ellipsis || EffectiveMaxLines > 0u ? OverflowMode.Hidden : OverflowMode.Visible);
     }
 }
 
@@ -427,53 +418,45 @@ public sealed partial class AntTitle
 /// </summary>
 public sealed partial class AntText
 {
-    private string _text = string.Empty;
-    private AntTypographyType _type;
-    private bool _strong;
-    private bool _italic;
-    private bool _underline;
-    private bool _delete;
-    private bool _code;
-    private bool _disabled;
     private TypographyToken _activeToken;
     private bool _hasToken;
 
     /// <summary>Text content.</summary>
     public string Text
     {
-        get => _text;
+        get;
         set
         {
             var next = value ?? string.Empty;
-            if (string.Equals(_text, next, StringComparison.Ordinal)) return;
-            _text = next;
+            if (string.Equals(field, next, StringComparison.Ordinal)) return;
+            field = next;
             if (IsMountedAlive && MountedArena is not null)
             {
-                MountedArena.SetText(RootNode, _text);
+                MountedArena.SetText(RootNode, field);
             }
         }
-    }
+    } = string.Empty;
 
     /// <summary>Semantic tone (<c>Default</c>/<c>Secondary</c>/<c>Success</c>/<c>Warning</c>/<c>Danger</c>).</summary>
-    public AntTypographyType Type { get => _type; set { if (_type == value) return; _type = value; SyncProps(); } }
+    public AntTypographyType Type { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Bold emphasis (<c>FontWeightStrong = 600</c>).</summary>
-    public bool Strong { get => _strong; set { if (_strong == value) return; _strong = value; SyncProps(); } }
+    public bool Strong { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Italic slant.</summary>
-    public bool Italic { get => _italic; set { if (_italic == value) return; _italic = value; SyncProps(); } }
+    public bool Italic { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Underline decoration.</summary>
-    public bool Underline { get => _underline; set { if (_underline == value) return; _underline = value; SyncProps(); } }
+    public bool Underline { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Strikethrough (<c>LineThrough</c>) decoration.</summary>
-    public bool Delete { get => _delete; set { if (_delete == value) return; _delete = value; SyncProps(); } }
+    public bool Delete { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Inline code badge styling (background fill, border, radius, padding, 85% font size).</summary>
-    public bool Code { get => _code; set { if (_code == value) return; _code = value; SyncProps(); } }
+    public bool Code { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Disabled text appearance.</summary>
-    public bool Disabled { get => _disabled; set { if (_disabled == value) return; _disabled = value; SyncProps(); } }
+    public bool Disabled { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Optional <see cref="RenderFramePipeline"/> receiving rich <see cref="TextParagraphStyle"/> metadata.</summary>
     public RenderFramePipeline? Pipeline { get; set; }
@@ -482,13 +465,13 @@ public sealed partial class AntText
     public TextParagraphStyle BuildParagraphStyle(in TypographyToken token)
     {
         var decorations = TextDecorations.None;
-        if (_underline) decorations |= TextDecorations.Underline;
-        if (_delete) decorations |= TextDecorations.LineThrough;
+        if (Underline) decorations |= TextDecorations.Underline;
+        if (Delete) decorations |= TextDecorations.LineThrough;
 
         return new TextParagraphStyle
         {
-            FontWeight = _strong ? token.Alias.FontWeightStrong : 400,
-            FontStyle = _italic ? TextFontStyle.Italic : TextFontStyle.Normal,
+            FontWeight = Strong ? token.Alias.FontWeightStrong : 400,
+            FontStyle = Italic ? TextFontStyle.Italic : TextFontStyle.Normal,
             LineHeight = token.Alias.LineHeight,
             Decorations = decorations
         };
@@ -534,7 +517,7 @@ public sealed partial class AntText
     {
         var node = rootNode;
         var arena = ctx.Arena;
-        arena.SetText(node, _text);
+        arena.SetText(node, Text);
         ApplyProps(arena, node);
         BindConfigThemeIfPresent(arena, node, ref disposables);
     }
@@ -576,22 +559,22 @@ public sealed partial class AntText
 
     private void ApplyProps(NodeArena arena, NodeId node)
     {
-        arena.ToggleClass(node, AntTypographyStyles.ClassSecondary, _type == AntTypographyType.Secondary);
-        arena.ToggleClass(node, AntTypographyStyles.ClassSuccess, _type == AntTypographyType.Success);
-        arena.ToggleClass(node, AntTypographyStyles.ClassWarning, _type == AntTypographyType.Warning);
-        arena.ToggleClass(node, AntTypographyStyles.ClassDanger, _type == AntTypographyType.Danger);
-        arena.ToggleClass(node, AntTypographyStyles.ClassStrong, _strong);
-        arena.ToggleClass(node, AntTypographyStyles.ClassItalic, _italic);
-        arena.ToggleClass(node, AntTypographyStyles.ClassUnderline, _underline);
-        arena.ToggleClass(node, AntTypographyStyles.ClassDelete, _delete);
-        arena.ToggleClass(node, AntTypographyStyles.ClassCode, _code);
-        arena.ToggleClass(node, AntTypographyStyles.ClassDisabled, _disabled);
-        arena.SetStateFlag(node, ElementStateFlags.Disabled, _disabled);
+        arena.ToggleClass(node, AntTypographyStyles.ClassSecondary, Type == AntTypographyType.Secondary);
+        arena.ToggleClass(node, AntTypographyStyles.ClassSuccess, Type == AntTypographyType.Success);
+        arena.ToggleClass(node, AntTypographyStyles.ClassWarning, Type == AntTypographyType.Warning);
+        arena.ToggleClass(node, AntTypographyStyles.ClassDanger, Type == AntTypographyType.Danger);
+        arena.ToggleClass(node, AntTypographyStyles.ClassStrong, Strong);
+        arena.ToggleClass(node, AntTypographyStyles.ClassItalic, Italic);
+        arena.ToggleClass(node, AntTypographyStyles.ClassUnderline, Underline);
+        arena.ToggleClass(node, AntTypographyStyles.ClassDelete, Delete);
+        arena.ToggleClass(node, AntTypographyStyles.ClassCode, Code);
+        arena.ToggleClass(node, AntTypographyStyles.ClassDisabled, Disabled);
+        arena.SetStateFlag(node, ElementStateFlags.Disabled, Disabled);
 
-        StyleResolver.SetDataAttribute(arena, node, "data-italic", _italic ? "true" : null);
-        StyleResolver.SetDataAttribute(arena, node, "data-underline", _underline ? "true" : null);
-        StyleResolver.SetDataAttribute(arena, node, "data-delete", _delete ? "true" : null);
-        StyleResolver.SetDataAttribute(arena, node, "data-code", _code ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, node, "data-italic", Italic ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, node, "data-underline", Underline ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, node, "data-delete", Delete ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, node, "data-code", Code ? "true" : null);
     }
 }
 
@@ -601,72 +584,61 @@ public sealed partial class AntText
 /// </summary>
 public sealed partial class AntParagraph
 {
-    private string _text = string.Empty;
-    private AntTypographyType _type;
-    private bool _strong;
-    private bool _italic;
-    private bool _underline;
-    private bool _delete;
-    private bool _code;
-    private bool _disabled;
-    private bool _ellipsis;
-    private uint _maxLines;
     private TypographyToken _activeToken;
     private bool _hasToken;
-    private string _ellipsisSymbol = "...";
 
     /// <summary>Paragraph text content.</summary>
     public string Text
     {
-        get => _text;
+        get;
         set
         {
             var next = value ?? string.Empty;
-            if (string.Equals(_text, next, StringComparison.Ordinal)) return;
-            _text = next;
+            if (string.Equals(field, next, StringComparison.Ordinal)) return;
+            field = next;
             if (IsMountedAlive && MountedArena is not null)
             {
-                MountedArena.SetText(RootNode, _text);
+                MountedArena.SetText(RootNode, field);
             }
         }
-    }
+    } = string.Empty;
 
     /// <summary>Semantic text tone.</summary>
-    public AntTypographyType Type { get => _type; set { if (_type == value) return; _type = value; SyncProps(); } }
+    public AntTypographyType Type { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Bold emphasis.</summary>
-    public bool Strong { get => _strong; set { if (_strong == value) return; _strong = value; SyncProps(); } }
+    public bool Strong { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Italic slant.</summary>
-    public bool Italic { get => _italic; set { if (_italic == value) return; _italic = value; SyncProps(); } }
+    public bool Italic { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Underline decoration.</summary>
-    public bool Underline { get => _underline; set { if (_underline == value) return; _underline = value; SyncProps(); } }
+    public bool Underline { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Strikethrough decoration.</summary>
-    public bool Delete { get => _delete; set { if (_delete == value) return; _delete = value; SyncProps(); } }
+    public bool Delete { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Inline code surface styling.</summary>
-    public bool Code { get => _code; set { if (_code == value) return; _code = value; SyncProps(); } }
+    public bool Code { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Disabled text appearance.</summary>
-    public bool Disabled { get => _disabled; set { if (_disabled == value) return; _disabled = value; SyncProps(); } }
+    public bool Disabled { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Truncates overflowing lines with <see cref="EllipsisSymbol"/>.</summary>
-    public bool Ellipsis { get => _ellipsis; set { if (_ellipsis == value) return; _ellipsis = value; SyncProps(); } }
+    public bool Ellipsis { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Maximum number of lines to display (<c>0</c> = unlimited unless <see cref="Ellipsis"/> is true, which defaults to 1).</summary>
-    public uint MaxLines { get => _maxLines; set { if (_maxLines == value) return; _maxLines = value; SyncProps(); } }
+    public uint MaxLines { get; set { if (field == value) return; field = value; SyncProps(); } }
 
     /// <summary>Ellipsis glyph string appended when truncated (default <c>"..."</c>).</summary>
     public string EllipsisSymbol
     {
-        get => _ellipsisSymbol;
-        set { _ellipsisSymbol = string.IsNullOrEmpty(value) ? "..." : value; SyncProps(); }
-    }
+        get;
+        set { field = string.IsNullOrEmpty(value) ? "..." : value; SyncProps(); }
+    } = "...";
 
     /// <summary>Effective maximum lines applied to <see cref="TextParagraphStyle"/>.</summary>
-    public uint EffectiveMaxLines => _maxLines > 0u ? _maxLines : (_ellipsis ? 1u : 0u);
+    public uint EffectiveMaxLines => MaxLines > 0u ? MaxLines : (Ellipsis ? 1u : 0u);
 
     /// <summary>Optional <see cref="RenderFramePipeline"/> receiving rich <see cref="TextParagraphStyle"/> metadata.</summary>
     public RenderFramePipeline? Pipeline { get; set; }
@@ -675,17 +647,17 @@ public sealed partial class AntParagraph
     public TextParagraphStyle BuildParagraphStyle(in TypographyToken token)
     {
         var decorations = TextDecorations.None;
-        if (_underline) decorations |= TextDecorations.Underline;
-        if (_delete) decorations |= TextDecorations.LineThrough;
+        if (Underline) decorations |= TextDecorations.Underline;
+        if (Delete) decorations |= TextDecorations.LineThrough;
 
         return new TextParagraphStyle
         {
-            FontWeight = _strong ? token.Alias.FontWeightStrong : 400,
-            FontStyle = _italic ? TextFontStyle.Italic : TextFontStyle.Normal,
+            FontWeight = Strong ? token.Alias.FontWeightStrong : 400,
+            FontStyle = Italic ? TextFontStyle.Italic : TextFontStyle.Normal,
             LineHeight = token.Alias.LineHeight,
             Decorations = decorations,
             MaxLines = EffectiveMaxLines,
-            Ellipsis = _ellipsis ? _ellipsisSymbol : null
+            Ellipsis = Ellipsis ? EllipsisSymbol : null
         };
     }
 
@@ -729,7 +701,7 @@ public sealed partial class AntParagraph
     {
         var node = rootNode;
         var arena = ctx.Arena;
-        arena.SetText(node, _text);
+        arena.SetText(node, Text);
         ApplyProps(arena, node);
         BindConfigThemeIfPresent(arena, node, ref disposables);
     }
@@ -771,25 +743,25 @@ public sealed partial class AntParagraph
 
     private void ApplyProps(NodeArena arena, NodeId node)
     {
-        arena.ToggleClass(node, AntTypographyStyles.ClassSecondary, _type == AntTypographyType.Secondary);
-        arena.ToggleClass(node, AntTypographyStyles.ClassSuccess, _type == AntTypographyType.Success);
-        arena.ToggleClass(node, AntTypographyStyles.ClassWarning, _type == AntTypographyType.Warning);
-        arena.ToggleClass(node, AntTypographyStyles.ClassDanger, _type == AntTypographyType.Danger);
-        arena.ToggleClass(node, AntTypographyStyles.ClassStrong, _strong);
-        arena.ToggleClass(node, AntTypographyStyles.ClassItalic, _italic);
-        arena.ToggleClass(node, AntTypographyStyles.ClassUnderline, _underline);
-        arena.ToggleClass(node, AntTypographyStyles.ClassDelete, _delete);
-        arena.ToggleClass(node, AntTypographyStyles.ClassCode, _code);
-        arena.ToggleClass(node, AntTypographyStyles.ClassDisabled, _disabled);
-        arena.ToggleClass(node, AntTypographyStyles.ClassEllipsis, _ellipsis);
-        arena.SetStateFlag(node, ElementStateFlags.Disabled, _disabled);
+        arena.ToggleClass(node, AntTypographyStyles.ClassSecondary, Type == AntTypographyType.Secondary);
+        arena.ToggleClass(node, AntTypographyStyles.ClassSuccess, Type == AntTypographyType.Success);
+        arena.ToggleClass(node, AntTypographyStyles.ClassWarning, Type == AntTypographyType.Warning);
+        arena.ToggleClass(node, AntTypographyStyles.ClassDanger, Type == AntTypographyType.Danger);
+        arena.ToggleClass(node, AntTypographyStyles.ClassStrong, Strong);
+        arena.ToggleClass(node, AntTypographyStyles.ClassItalic, Italic);
+        arena.ToggleClass(node, AntTypographyStyles.ClassUnderline, Underline);
+        arena.ToggleClass(node, AntTypographyStyles.ClassDelete, Delete);
+        arena.ToggleClass(node, AntTypographyStyles.ClassCode, Code);
+        arena.ToggleClass(node, AntTypographyStyles.ClassDisabled, Disabled);
+        arena.ToggleClass(node, AntTypographyStyles.ClassEllipsis, Ellipsis);
+        arena.SetStateFlag(node, ElementStateFlags.Disabled, Disabled);
 
         var maxLines = EffectiveMaxLines;
-        StyleResolver.SetDataAttribute(arena, node, "data-ellipsis", _ellipsis ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, node, "data-ellipsis", Ellipsis ? "true" : null);
         StyleResolver.SetDataAttribute(arena, node, "data-max-lines", maxLines > 0u ? maxLines.ToString(CultureInfo.InvariantCulture) : null);
 
         var table = LayoutStyleTable.For(arena);
         ref var ext = ref table.GetMut(arena, node);
-        ext.SetOverflow(_ellipsis || maxLines > 0u ? OverflowMode.Hidden : OverflowMode.Visible);
+        ext.SetOverflow(Ellipsis || maxLines > 0u ? OverflowMode.Hidden : OverflowMode.Visible);
     }
 }

@@ -17,7 +17,7 @@
     <div class="arc-color-picker"
          class:arc-color-picker-open={Open}
          class:arc-color-picker-disabled={Disabled}>
-      <button ref={_triggerNode}
+      <button ref={TriggerNode}
               class="arc-color-trigger"
               class:arc-color-trigger-sm={Size == ArcControlSize.Small}
               class:arc-color-trigger-lg={Size == ArcControlSize.Large}

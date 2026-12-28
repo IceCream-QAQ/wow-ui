@@ -158,8 +158,8 @@ public sealed class BidirectionalBarChart : ChartCanvasBase
         var vw = context.CanvasWidth;
         var vh = context.CanvasHeight;
         var halfWidth = MathF.Max(8f, (plot.Width - centerGap) * 0.5f);
-        var leftSpine = plot.CenterX - centerGap * 0.5f;
-        var rightSpine = plot.CenterX + centerGap * 0.5f;
+        var leftSpine = plot.CenterX - (centerGap * 0.5f);
+        var rightSpine = plot.CenterX + (centerGap * 0.5f);
         var yScale = new BandScale(categories, plot.Top, plot.Bottom, paddingInner: 0.25f, paddingOuter: 0.15f);
         var barH = MathF.Max(3f, yScale.Bandwidth * 0.72f);
 
@@ -188,7 +188,7 @@ public sealed class BidirectionalBarChart : ChartCanvasBase
         for (var i = 0; i < categories.Count; i++)
         {
             var cy = yScale.GetCenter(i);
-            var by = cy - barH * 0.5f;
+            var by = cy - (barH * 0.5f);
 
             if (context.IsSeriesVisible(effLeftLabel) && leftVals[i] > 0.0)
             {

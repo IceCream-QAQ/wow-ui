@@ -56,7 +56,7 @@ public sealed class AntUploadRequestContext
 public partial class AntUpload
 {
     private static long s_nextPickedUid;
-    private readonly ScopedState<AntUploadFile[]> _files = new(Array.Empty<AntUploadFile>());
+    private readonly ScopedState<AntUploadFile[]> _files = new([]);
     private WowUI.Reactive.ReactiveScheduler? _mountedScheduler;
 
     /// <summary>Optional callback invoked when the upload trigger area is clicked (e.g. open OS file picker).</summary>
@@ -81,7 +81,7 @@ public partial class AntUpload
     public IReadOnlyList<AntUploadFile> FileList
     {
         get => _files.Value;
-        set => _files.Value = value is null ? Array.Empty<AntUploadFile>() : [.. value];
+        set => _files.Value = value is null ? [] : [.. value];
     }
 
     /// <summary>Enqueues a file, runs <see cref="BeforeUpload"/>, enforces <see cref="MaxCount"/>, and starts <see cref="CustomRequest"/>.</summary>
@@ -165,12 +165,12 @@ public partial class AntUpload
     /// </summary>
     public async Task<IReadOnlyList<AntUploadFile>> PickFilesAsync(CancellationToken cancellationToken = default)
     {
-        if (Disabled) return Array.Empty<AntUploadFile>();
+        if (Disabled) return [];
 
         var service = ResolveFileDialogService();
         if (service is not { IsSupported: true })
         {
-            return Array.Empty<AntUploadFile>();
+            return [];
         }
 
         List<AntUploadFile> candidates;
@@ -183,10 +183,10 @@ public partial class AntUpload
                     AllowMultiple = Multiple
                 },
                 cancellationToken).ConfigureAwait(false);
-            if (folders.Count == 0) return Array.Empty<AntUploadFile>();
+            if (folders.Count == 0) return [];
 
             var limit = Multiple ? folders.Count : Math.Min(1, folders.Count);
-            candidates = new List<AntUploadFile>(limit);
+            candidates = [with(limit)];
             for (var i = 0; i < limit; i++)
             {
                 var folderPath = folders[i];
@@ -211,10 +211,10 @@ public partial class AntUpload
                     Filters = filters
                 },
                 cancellationToken).ConfigureAwait(false);
-            if (picked.Count == 0) return Array.Empty<AntUploadFile>();
+            if (picked.Count == 0) return [];
 
             var limit = Multiple ? picked.Count : Math.Min(1, picked.Count);
-            candidates = new List<AntUploadFile>(limit);
+            candidates = [with(limit)];
             for (var i = 0; i < limit; i++)
             {
                 var item = picked[i];

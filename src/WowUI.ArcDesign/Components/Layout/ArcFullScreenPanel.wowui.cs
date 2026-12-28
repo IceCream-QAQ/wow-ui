@@ -12,17 +12,15 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcFullScreenPanel
 {
-    private NodeId _panelNode = NodeId.None;
-    private NodeId _bodyNode = NodeId.None;
 
     /// <summary>Optional declarative child components mounted inside the panel body.</summary>
     public IReadOnlyList<WowComponent>? Children { get; set; }
 
     /// <summary>Root container <see cref="NodeId"/> whose positioning switches between relative and fixed full-viewport.</summary>
-    public NodeId PanelNode => _panelNode;
+    public NodeId PanelNode { get; private set; } = NodeId.None;
 
     /// <summary>Inner scrollable body <see cref="NodeId"/> hosting slotted and declarative children.</summary>
-    public NodeId BodyNode => _bodyNode;
+    public NodeId BodyNode { get; private set; } = NodeId.None;
 
     private bool ShowHeader => ShowToggle || !string.IsNullOrEmpty(Title);
     private ArcIconName ToggleIcon => IsFullScreen ? ArcIconName.Minimize2 : ArcIconName.Maximize2;
@@ -64,7 +62,7 @@ public partial class ArcFullScreenPanel
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
 
-        var bodyTarget = !_bodyNode.IsNone && arena.IsAlive(_bodyNode) ? _bodyNode : rootNode;
+        var bodyTarget = !BodyNode.IsNone && arena.IsAlive(BodyNode) ? BodyNode : rootNode;
         MountDeclarativeChildren(Children, ref ctx, bodyTarget, ref disposables);
 
         disposables.Add(new ReactiveEffect(() =>
@@ -80,10 +78,10 @@ public partial class ArcFullScreenPanel
 
     private void ApplyFullScreenLayout(NodeArena arena, bool active)
     {
-        if (_panelNode.IsNone || !arena.IsAlive(_panelNode)) return;
+        if (PanelNode.IsNone || !arena.IsAlive(PanelNode)) return;
 
         var table = LayoutStyleTable.For(arena);
-        ref var ext = ref table.GetMut(arena, _panelNode);
+        ref var ext = ref table.GetMut(arena, PanelNode);
         if (active)
         {
             ext.Position = PositionType.Fixed;
@@ -101,7 +99,7 @@ public partial class ArcFullScreenPanel
             ext.HasZIndex = false;
             ext.ZIndex = 0;
         }
-        arena.MarkDirty(_panelNode, DirtyFlags.Layout);
+        arena.MarkDirty(PanelNode, DirtyFlags.Layout);
     }
 
     protected override void RegisterOwnStyleSheet(

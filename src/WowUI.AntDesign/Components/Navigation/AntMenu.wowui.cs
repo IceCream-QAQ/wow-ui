@@ -56,29 +56,29 @@ public partial class AntMenu
         IReadOnlyList<string> KeyPath,
         EdgeInsets Padding);
 
-    private readonly ScopedState<IReadOnlyList<AntMenuItem>> _items = new(Array.Empty<AntMenuItem>());
-    private readonly ScopedState<string[]> _selectedKeys = new(Array.Empty<string>());
-    private readonly ScopedState<string[]> _openKeys = new(Array.Empty<string>());
+    private readonly ScopedState<IReadOnlyList<AntMenuItem>> _items = new([]);
+    private readonly ScopedState<string[]> _selectedKeys = new([]);
+    private readonly ScopedState<string[]> _openKeys = new([]);
 
     /// <summary>Menu tree items.</summary>
     public IReadOnlyList<AntMenuItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<AntMenuItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Currently selected item keys.</summary>
     public IReadOnlyList<string> SelectedKeys
     {
         get => _selectedKeys.Value;
-        set => _selectedKeys.Value = value is null ? Array.Empty<string>() : [.. value];
+        set => _selectedKeys.Value = value is null ? [] : [.. value];
     }
 
     /// <summary>Currently expanded SubMenu keys.</summary>
     public IReadOnlyList<string> OpenKeys
     {
         get => _openKeys.Value;
-        set => _openKeys.Value = value is null ? Array.Empty<string>() : [.. value];
+        set => _openKeys.Value = value is null ? [] : [.. value];
     }
 
     internal IReadOnlyList<FlatMenuRow> VisibleRows
@@ -89,7 +89,7 @@ public partial class AntMenu
             var sel = _selectedKeys.Value;
             var open = _openKeys.Value;
             var rows = new List<FlatMenuRow>(src.Count);
-            Flatten(src, depth: 0, pathPrefix: Array.Empty<string>(), sel, open, rows);
+            Flatten(src, depth: 0, pathPrefix: [], sel, open, rows);
             return rows;
         }
     }
@@ -223,7 +223,7 @@ public partial class AntMenu
         string[] openKeys,
         List<FlatMenuRow> dest)
     {
-        var indent = InlineCollapsed ? 12f : 16f + depth * InlineIndent;
+        var indent = InlineCollapsed ? 12f : 16f + (depth * InlineIndent);
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i];

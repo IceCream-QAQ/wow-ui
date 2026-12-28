@@ -44,7 +44,7 @@ public partial class ArcMorphLoader
         get
         {
             var msgs = Messages;
-            if (msgs is null || msgs.Count <= 1) return Array.Empty<MorphStepDot>();
+            if (msgs is null || msgs.Count <= 1) return [];
             var activeIdx = EffectiveActiveIndex;
             var arr = new MorphStepDot[msgs.Count];
             for (var i = 0; i < msgs.Count; i++)

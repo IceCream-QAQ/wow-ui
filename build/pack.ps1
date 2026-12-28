@@ -260,7 +260,7 @@ $steps.Add(@{ Name = 'Verify nupkg layout'; Action = {
                         return New-StepResult $false "WowUI nuspec missing core dependency '$reqDep'" @($nuspecText)
                     }
                 }
-                foreach ($forbiddenDep in @('WowUI.DevTools', 'WowUI.DevTools.Protocol', 'WowUI.HotReload', 'WowUI.Compiler.Core', 'WowUI.Desktop.DevTools', 'WowUI.Mobile.DevTools', 'SkiaSharp', 'Avalonia.NImpeller')) {
+                foreach ($forbiddenDep in @('WowUI.DevTools', 'WowUI.DevTools.Protocol', 'WowUI.HotReload', 'WowUI.Compiler.Core', 'WowUI.Desktop.DevTools', 'WowUI.Mobile.DevTools', 'SkiaSharp', 'NImpeller', 'Avalonia.NImpeller')) {
                     if ($nuspecText -match ('<dependency id="' + [regex]::Escape($forbiddenDep) + '"')) {
                         return New-StepResult $false "WowUI platform-neutral nuspec must not depend on '$forbiddenDep'" @($nuspecText)
                     }
@@ -323,7 +323,7 @@ $steps.Add(@{ Name = 'Verify nupkg layout'; Action = {
                 }
             }
             if ($id -eq 'WowUI.Desktop' -or $id -eq 'WowUI.Platform.Desktop' -or $id -eq 'WowUI.Mobile' -or $id -eq 'WowUI.Platform.Mobile' -or $id -eq 'WowUI.Browser' -or $id -eq 'WowUI.Platform.Browser') {
-                foreach ($optInDep in @('WowUI.Rendering.Impeller', 'Avalonia.NImpeller', 'WowUI.Rendering.Web', 'SkiaSharp')) {
+                foreach ($optInDep in @('WowUI.Rendering.Impeller', 'NImpeller', 'Avalonia.NImpeller', 'WowUI.Rendering.Web', 'SkiaSharp')) {
                     if ($nuspecText -match ('<dependency id="' + [regex]::Escape($optInDep) + '"')) {
                         return New-StepResult $false "$id nuspec must not hard-depend on opt-in package '$optInDep'" @($nuspecText)
                     }
@@ -673,11 +673,11 @@ return 0;
         }
 
         try {
-            $nimpellerVersion = Get-CentralPackageProperty -Root $repoRoot -Name 'AvaloniaNImpellerVersion'
+            $nimpellerVersion = Get-CentralPackageProperty -Root $repoRoot -Name 'NImpellerVersion'
             Initialize-SmokeWorkspace -TempRoot $tempRoot -PackagesDir $packagesDir -Seeds @(
                 @('communitytoolkit.mvvm', $null),
                 @('sdcb.simdcodecs.', $null),
-                @('avalonia.nimpeller', $nimpellerVersion),
+                @('nimpeller', $nimpellerVersion),
                 @('microsoft.extensions.', $null))
 
             $sharedCsprojPath = Join-Path $sharedLibDir 'SharedUiLib.csproj'
@@ -981,11 +981,11 @@ namespace DesktopSmoke
 
         $prevNuGetPackages = $env:NUGET_PACKAGES
         try {
-            $nimpellerVersion = Get-CentralPackageProperty -Root $repoRoot -Name 'AvaloniaNImpellerVersion'
+            $nimpellerVersion = Get-CentralPackageProperty -Root $repoRoot -Name 'NImpellerVersion'
             Initialize-SmokeWorkspace -TempRoot $tempRoot -PackagesDir $packagesDir -Seeds @(
                 @('communitytoolkit.mvvm', $null),
                 @('sdcb.simdcodecs.', $null),
-                @('avalonia.nimpeller', $nimpellerVersion),
+                @('nimpeller', $nimpellerVersion),
                 @('skiasharp', $null),
                 @('microsoft.extensions.', $null))
             $env:NUGET_PACKAGES = $packagesDir

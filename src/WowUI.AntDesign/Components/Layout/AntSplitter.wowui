@@ -12,7 +12,7 @@
   Action<float[]>? OnResizeEnd
 ) {
   return (
-    <div ref={_containerNode}
+    <div ref={ContainerNode}
          class="ant-splitter"
          class:ant-splitter-vertical={Layout == AntSplitterLayout.Vertical}
          onPointerMove={HandlePointerMove}

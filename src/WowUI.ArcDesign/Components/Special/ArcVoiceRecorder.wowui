@@ -22,7 +22,7 @@
         <text class="arc-voice-recorder-time">{FormattedDuration}</text>
       </div>
 
-      <path ref={_meterNode} class="arc-voice-recorder-meter" />
+      <path ref={MeterCanvasNode} class="arc-voice-recorder-meter" />
 
       <div class="arc-voice-recorder-actions">
         @if (!Recording && !Paused) {

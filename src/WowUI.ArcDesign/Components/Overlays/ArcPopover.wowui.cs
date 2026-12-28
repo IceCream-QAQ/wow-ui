@@ -25,11 +25,8 @@ public partial class ArcPopover
     private static readonly ushort ClsContent = CssAtomRegistry.Intern("arc-popover-content");
 
     private readonly ArcScopedState<bool> _uncontrolledOpen = new(false);
-    private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
-    private OverlayEntry? _openEntry;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _hoverTimer;
     private bool _hasPendingTransition;
@@ -43,11 +40,11 @@ public partial class ArcPopover
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; falls back to an owned portal host.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -87,10 +84,10 @@ public partial class ArcPopover
     public bool IsOpen => Open ?? _uncontrolledOpen.Value;
 
     /// <summary>Trigger wrapper node anchored by <see cref="OverlayPositioner"/>.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     /// <summary>Active portal overlay entry while open, or <see langword="null"/>.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Mounted popover card node while open, or <see cref="NodeId.None"/>.</summary>
     public NodeId PopoverNode { get; private set; } = NodeId.None;
@@ -117,7 +114,7 @@ public partial class ArcPopover
     /// <summary>Recomputes anchor placement while open.</summary>
     public void RepositionIfOpen()
     {
-        if (_activeOverlays is not null && _openEntry is { IsOpen: true } entry && !_triggerNode.IsNone)
+        if (_activeOverlays is not null && ActiveOverlay is { IsOpen: true } entry && !TriggerNode.IsNone)
         {
             _ = _activeOverlays.RepositionToAnchor(
                 entry,
@@ -153,9 +150,9 @@ public partial class ArcPopover
     {
         var arena = ctx.Arena;
         _mountedScheduler = ReactiveScheduler.Current;
-        if (_overlayManager is not null)
+        if (OverlayManager is not null)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = OverlayManager;
         }
         else if (PortalOverlayManager.TryGetForArena(arena) is { } ambientOverlays)
         {
@@ -214,7 +211,7 @@ public partial class ArcPopover
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null || _triggerNode.IsNone)
+        if (ActiveOverlay is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null || TriggerNode.IsNone)
         {
             return;
         }
@@ -226,9 +223,9 @@ public partial class ArcPopover
         var w = float.IsFinite(PopupWidth) && PopupWidth > 0f ? PopupWidth : 260f;
         var h = float.IsFinite(PopupHeight) && PopupHeight > 0f ? PopupHeight : 120f;
 
-        _openEntry = _activeOverlays.OpenAnchored(
+        ActiveOverlay = _activeOverlays.OpenAnchored(
             kind: OverlayKind.Popover,
-            anchorNode: _triggerNode,
+            anchorNode: TriggerNode,
             viewportRect: ResolveViewportRect(ViewportRect),
             popupWidth: w,
             popupHeight: h,
@@ -315,9 +312,9 @@ public partial class ArcPopover
             },
             onClosed: (entry, reason) =>
             {
-                if (ReferenceEquals(_openEntry, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
-                    _openEntry = null;
+                    ActiveOverlay = null;
                     PopoverNode = NodeId.None;
                 }
                 _isPopupHovered = false;
@@ -333,7 +330,7 @@ public partial class ArcPopover
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } entry && _activeOverlays is not null)
+        if (ActiveOverlay is { IsOpen: true } entry && _activeOverlays is not null)
         {
             _closingInternally = true;
             try
@@ -345,7 +342,7 @@ public partial class ArcPopover
                 _closingInternally = false;
             }
         }
-        _openEntry = null;
+        ActiveOverlay = null;
         PopoverNode = NodeId.None;
     }
 

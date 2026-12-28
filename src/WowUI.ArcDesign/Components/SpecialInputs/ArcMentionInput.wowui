@@ -27,7 +27,7 @@
         <div class="arc-mention-trigger-icon">
           <ArcIcon Name={TriggerChar == '#' ? ArcIconName.Hash : ArcIconName.AtSign} Size={14f} />
         </div>
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="arc-mention-control"
                class:arc-mention-placeholder={IsShowingPlaceholder}
                state:disabled={Disabled}

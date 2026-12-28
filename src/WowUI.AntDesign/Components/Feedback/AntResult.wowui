@@ -13,7 +13,7 @@
     <div class="ant-result">
       <div class="ant-result-icon">
         @if (IsIllustrationStatus && !Icon.HasValue) {
-          <path ref={_illustrationNode} class="ant-result-illustration" style:width={180f} style:height={140f} />
+          <path ref={IllustrationNode} class="ant-result-illustration" style:width={180f} style:height={140f} />
         } @else {
           <AntIcon Name={EffectiveIcon} Size={72f} Color={EffectiveIconColor} />
         }

@@ -174,15 +174,14 @@ public interface IWowUIWindowManager
 internal struct DesktopSessionList
 {
     private WowUIDesktopSession[]? _items;
-    private int _count;
 
-    public readonly int Count => _count;
+    public int Count { get; private set; }
     public readonly WowUIDesktopSession this[int index] => _items![index];
 
     public readonly int IndexOf(WowUIDesktopSession item)
     {
         var items = _items;
-        for (var i = 0; i < _count; i++)
+        for (var i = 0; i < Count; i++)
         {
             if (ReferenceEquals(items![i], item)) return i;
         }
@@ -195,20 +194,20 @@ internal struct DesktopSessionList
         {
             _items = new WowUIDesktopSession[4];
         }
-        else if (_count == _items.Length)
+        else if (Count == _items.Length)
         {
             var next = new WowUIDesktopSession[_items.Length * 2];
-            for (var i = 0; i < _count; i++) next[i] = _items[i];
+            for (var i = 0; i < Count; i++) next[i] = _items[i];
             _items = next;
         }
-        _items[_count++] = item;
+        _items[Count++] = item;
     }
 
     public bool Remove(WowUIDesktopSession item)
     {
         var idx = IndexOf(item);
         if (idx < 0) return false;
-        var last = --_count;
+        var last = --Count;
         for (var i = idx; i < last; i++) _items![i] = _items[i + 1];
         _items![last] = null!;
         return true;
@@ -221,7 +220,7 @@ internal struct DesktopSessionList
         if (idx < 0)
         {
             Add(item);
-            idx = _count - 1;
+            idx = Count - 1;
         }
         for (var i = idx; i > 0; i--) _items![i] = _items[i - 1];
         _items![0] = item;
@@ -229,9 +228,9 @@ internal struct DesktopSessionList
 
     public readonly WowUIDesktopSession[] ToArray()
     {
-        if (_count == 0) return [];
-        var copy = new WowUIDesktopSession[_count];
-        for (var i = 0; i < _count; i++) copy[i] = _items![i];
+        if (Count == 0) return [];
+        var copy = new WowUIDesktopSession[Count];
+        for (var i = 0; i < Count; i++) copy[i] = _items![i];
         return copy;
     }
 }
@@ -241,14 +240,12 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
     private DesktopSessionList _openWindows;
     private DesktopSessionList _activationHistory;
     private WowUIDesktopApplication? _application;
-    private WowUIDesktopSession? _mainWindow;
-    private WowUIDesktopSession? _activeWindow;
     internal int CascadeCloseDepth;
     private bool _suppressDeactivateToNull;
 
-    public WowUIDesktopSession? MainWindow => _mainWindow;
+    public WowUIDesktopSession? MainWindow { get; private set; }
 
-    public WowUIDesktopSession? ActiveWindow => _activeWindow;
+    public WowUIDesktopSession? ActiveWindow { get; private set; }
 
     public IReadOnlyList<WowUIDesktopSession> OpenWindows => _openWindows.ToArray();
 
@@ -263,7 +260,7 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
         {
             for (var i = 0; i < _openWindows.Count; i++)
             {
-                if (!ReferenceEquals(_openWindows[i], _mainWindow)) return true;
+                if (!ReferenceEquals(_openWindows[i], MainWindow)) return true;
             }
             return false;
         }
@@ -346,7 +343,7 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
         // If the primary window's scheduler holds un-flushed work (for example when a secondary window is ticked
         // before the primary window, or while the primary window is minimized), flush it first so shared design-system
         // provider notifications propagate to secondary windows on the very same tick while preserving scheduler isolation.
-        if (_mainWindow is { IsDisposed: false } mainWin
+        if (MainWindow is { IsDisposed: false } mainWin
             && mainWin.Scheduler.CheckAccess()
             && mainWin.Scheduler.HasPendingWork)
         {
@@ -360,7 +357,7 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
         for (var i = 0; i < snapshot.Length; i++)
         {
             var session = snapshot[i];
-            if (ReferenceEquals(session, _mainWindow) || session.IsDisposed) continue;
+            if (ReferenceEquals(session, MainWindow) || session.IsDisposed) continue;
 
             if (session.Window.IsClosing || !session.Window.PollEvents())
             {
@@ -388,7 +385,7 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
         for (var i = 0; i < _openWindows.Count; i++)
         {
             var session = _openWindows[i];
-            if (ReferenceEquals(session, _mainWindow) || session.IsDisposed || session.Window.IsClosing) continue;
+            if (ReferenceEquals(session, MainWindow) || session.IsDisposed || session.Window.IsClosing) continue;
             if (session.Window.IsMinimized || session.Window.LogicalWidth <= 0f || session.Window.LogicalHeight <= 0f) continue;
 
             if (session.Pipeline.NeedsFrame(
@@ -405,7 +402,7 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
 
     internal void RegisterMainWindow(WowUIDesktopSession session)
     {
-        _mainWindow = session;
+        MainWindow = session;
         RegisterSecondaryWindow(session);
     }
 
@@ -439,10 +436,10 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
 
     internal void UnregisterWindow(WowUIDesktopSession session)
     {
-        if (ReferenceEquals(_mainWindow, session)) _mainWindow = null;
+        if (ReferenceEquals(MainWindow, session)) MainWindow = null;
         _ = _activationHistory.Remove(session);
         var removed = _openWindows.Remove(session);
-        if (ReferenceEquals(_activeWindow, session))
+        if (ReferenceEquals(ActiveWindow, session))
         {
             SyncFallbackActiveWindow(excluding: session);
         }
@@ -468,7 +465,7 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
             return;
         }
 
-        if (ReferenceEquals(_activeWindow, session))
+        if (ReferenceEquals(ActiveWindow, session))
         {
             SyncFallbackActiveWindow(excluding: session);
         }
@@ -478,7 +475,7 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
     {
         if (CascadeCloseDepth > 0 || CloseActivationPolicy == WindowCloseActivationPolicy.None) return;
 
-        if (!forceSubtreeWasActive && !closingSession.Window.IsActive && !ReferenceEquals(_activeWindow, closingSession))
+        if (!forceSubtreeWasActive && !closingSession.Window.IsActive && !ReferenceEquals(ActiveWindow, closingSession))
         {
             return;
         }
@@ -577,8 +574,8 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
 
     private void SetActiveWindowCore(WowUIDesktopSession? next)
     {
-        if (ReferenceEquals(_activeWindow, next)) return;
-        _activeWindow = next;
+        if (ReferenceEquals(ActiveWindow, next)) return;
+        ActiveWindow = next;
         ActiveWindowChanged?.Invoke(next);
     }
 
@@ -652,7 +649,7 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
         for (var i = _openWindows.Count - 1; i >= 0; i--)
         {
             var session = _openWindows[i];
-            if (!ReferenceEquals(session, _mainWindow) && !session.IsDisposed) secondary.Add(session);
+            if (!ReferenceEquals(session, MainWindow) && !session.IsDisposed) secondary.Add(session);
         }
         CascadeCloseDepth++;
         try
@@ -667,7 +664,7 @@ internal sealed class WowUIDesktopWindowManager : IWowUIWindowManager
 
     private WowUIWindowOpenOptions BuildModalOptions(WowUIDesktopSession? owner, WowUIWindowOpenOptions? options)
     {
-        var resolvedOwner = owner ?? options?.Owner ?? _mainWindow
+        var resolvedOwner = owner ?? options?.Owner ?? MainWindow
             ?? throw new InvalidOperationException("Cannot open a modal window without an active owner window.");
         if (resolvedOwner.IsClosed)
         {

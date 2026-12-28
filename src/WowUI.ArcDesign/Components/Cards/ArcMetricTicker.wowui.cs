@@ -20,14 +20,14 @@ public sealed record ArcTickerMetric(
 /// </summary>
 public partial class ArcMetricTicker
 {
-    private readonly ArcScopedState<IReadOnlyList<ArcTickerMetric>> _items = new(Array.Empty<ArcTickerMetric>());
+    private readonly ArcScopedState<IReadOnlyList<ArcTickerMetric>> _items = new([]);
     private readonly ArcScopedState<string?> _selectedKey = new(null);
 
     /// <summary>Metrics displayed in the ticker strip.</summary>
     public IReadOnlyList<ArcTickerMetric> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<ArcTickerMetric>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Key of the most recently clicked metric tile, or <see langword="null"/>.</summary>
@@ -89,7 +89,7 @@ public partial class ArcMetricTicker
     private void HandleItemKeyDown(RoutedEvent evt, ArcTickerMetric item)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             HandleItemClick(item);

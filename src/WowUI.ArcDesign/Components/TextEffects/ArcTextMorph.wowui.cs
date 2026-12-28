@@ -23,8 +23,6 @@ public partial class ArcTextMorph
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _cycleTimer;
     private double _elapsedMs;
-    private string _previousText = string.Empty;
-    private int _morphGeneration;
 
     /// <summary>Controllable clock driving <see cref="AutoCycle"/> phrase transitions.</summary>
     public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
@@ -50,10 +48,10 @@ public partial class ArcTextMorph
     }
 
     /// <summary>Phrase displayed immediately before the most recent transition.</summary>
-    public string PreviousText => _previousText;
+    public string PreviousText { get; private set; } = string.Empty;
 
     /// <summary>Number of phrase transitions performed.</summary>
-    public int MorphGeneration => _morphGeneration;
+    public int MorphGeneration { get; private set; }
 
     private string NormalizedIndexAttr => NormalizedActiveIndex.ToString(CultureInfo.InvariantCulture);
 
@@ -83,8 +81,8 @@ public partial class ArcTextMorph
         var nextIdx = NormalizeIndex(index, count);
         if (nextIdx == prevIdx) return;
 
-        _previousText = Texts![prevIdx] ?? string.Empty;
-        _morphGeneration++;
+        PreviousText = Texts![prevIdx] ?? string.Empty;
+        MorphGeneration++;
         _elapsedMs = 0d;
         ActiveIndex = nextIdx;
         TriggerMorphAnimation();

@@ -30,7 +30,6 @@ public partial class AntDatePicker : IAntFormStatusTarget
     private readonly ScopedState<TimeOnly> _selectedTime = new(new TimeOnly(0, 0, 0));
     private NodeId _triggerNode = NodeId.None;
     private NodeId _timeHeaderNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private OverlayEntry? _openEntry;
@@ -41,11 +40,11 @@ public partial class AntDatePicker : IAntFormStatusTarget
     /// <summary>Optional external <see cref="PortalOverlayManager"/>.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 ClosePanel();
@@ -382,7 +381,7 @@ public partial class AntDatePicker : IAntFormStatusTarget
 
                         if (selectedVal > 0)
                         {
-                            scroller.ScrollTo(0f, MathF.Max(0f, selectedVal * 30f - 60f), animated: false);
+                            scroller.ScrollTo(0f, MathF.Max(0f, (selectedVal * 30f) - 60f), animated: false);
                         }
                     }
 
@@ -467,7 +466,7 @@ public partial class AntDatePicker : IAntFormStatusTarget
         return Picker switch
         {
             AntDatePickerMode.Year => d.Year.ToString(CultureInfo.InvariantCulture),
-            AntDatePickerMode.Quarter => $"{d.Year}-Q{(d.Month - 1) / 3 + 1}",
+            AntDatePickerMode.Quarter => $"{d.Year}-Q{((d.Month - 1) / 3) + 1}",
             AntDatePickerMode.Month => d.ToString("yyyy-MM", CultureInfo.InvariantCulture),
             AntDatePickerMode.Week => FormatIsoWeek(d),
             _ => ShowTime
@@ -523,7 +522,7 @@ public partial class AntDatePicker : IAntFormStatusTarget
         for (var q = 1; q <= 4; q++)
         {
             var quarter = q;
-            var isSelected = CurrentDate is { } cd && cd.Year == displayYear && ((cd.Month - 1) / 3 + 1) == quarter;
+            var isSelected = CurrentDate is { } cd && cd.Year == displayYear && (((cd.Month - 1) / 3) + 1) == quarter;
             var qBtn = new AntButton
             {
                 Type = isSelected ? AntButtonType.Primary : AntButtonType.Text,
@@ -531,7 +530,7 @@ public partial class AntDatePicker : IAntFormStatusTarget
                 Text = $"Q{quarter}",
                 OnClick = () =>
                 {
-                    SelectDate(new DateOnly(displayYear, (quarter - 1) * 3 + 1, 1));
+                    SelectDate(new DateOnly(displayYear, ((quarter - 1) * 3) + 1, 1));
                     ClosePanel();
                 }
             };
@@ -600,7 +599,7 @@ public partial class AntDatePicker : IAntFormStatusTarget
             arena.AppendChild(wrap, row);
             for (var col = 0; col < 3; col++)
             {
-                var cellIdx = r * 3 + col;
+                var cellIdx = (r * 3) + col;
                 var yBtn = new AntButton
                 {
                     Type = AntButtonType.Text,

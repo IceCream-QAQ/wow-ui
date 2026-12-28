@@ -70,7 +70,7 @@ public partial class ArcMorphSelect
         get
         {
             var opts = Options;
-            if (opts is null || opts.Count == 0) return Array.Empty<MorphOptionRow>();
+            if (opts is null || opts.Count == 0) return [];
             var current = SelectedValue;
             var rows = new MorphOptionRow[opts.Count];
             for (var i = 0; i < opts.Count; i++)

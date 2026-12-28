@@ -17,9 +17,6 @@ namespace WowUI.AntDesign;
 public partial class AntImage
 {
     private readonly ScopedState<bool> _isLoaded = new(false);
-    private NodeId _imageNode = NodeId.None;
-    private ImageKey _loadedImageKey = ImageKey.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private OverlayEntry? _previewEntry;
@@ -27,19 +24,15 @@ public partial class AntImage
     private NodeId _previewCardNode = NodeId.None;
     private NodeId _previewImageNode = NodeId.None;
     private NodeId _previewFallbackIconNode = NodeId.None;
-    private float _previewScale = 1f;
-    private float _previewRotateDeg;
-    private bool _flipX;
-    private bool _flipY;
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/> for the preview lightbox.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 ClosePreview();
@@ -60,26 +53,26 @@ public partial class AntImage
     public AsyncImageLoader? ImageLoader { get; set; }
 
     /// <summary>Underlying <see cref="ElementTag.Image"/> node for binding decoded GPU textures.</summary>
-    public NodeId ImageNode => _imageNode;
+    public NodeId ImageNode { get; private set; } = NodeId.None;
 
     /// <summary>True once <see cref="Src"/> (or <see cref="Fallback"/>) has decoded and bound its texture to <see cref="ImageNode"/>.</summary>
     public bool IsLoaded => _isLoaded.Value;
 
     /// <summary>Currently bound decoded <see cref="ImageKey"/>, or <see cref="ImageKey.None"/> while loading or failed.</summary>
-    public ImageKey LoadedImageKey => _loadedImageKey;
+    public ImageKey LoadedImageKey { get; private set; } = ImageKey.None;
 
     /// <summary>True while the preview lightbox overlay is open.</summary>
     public bool IsPreviewOpen => _previewEntry is not null;
 
     /// <summary>Current zoom factor in the preview lightbox (<c>0.5..5.0</c>).</summary>
-    public float PreviewScale => _previewScale;
+    public float PreviewScale { get; private set; } = 1f;
 
     /// <summary>Current clockwise rotation angle (degrees) in the preview lightbox.</summary>
-    public float PreviewRotateDeg => _previewRotateDeg;
+    public float PreviewRotateDeg { get; private set; }
 
     /// <summary>Current horizontal/vertical flip flags in preview mode.</summary>
-    public bool PreviewFlipX => _flipX;
-    public bool PreviewFlipY => _flipY;
+    public bool PreviewFlipX { get; private set; }
+    public bool PreviewFlipY { get; private set; }
 
     private string? DisplayCaption => !string.IsNullOrEmpty(Alt) ? Alt : Src;
 
@@ -87,10 +80,10 @@ public partial class AntImage
     public void OpenPreview()
     {
         if (!Preview || _previewEntry is not null || MountedArena is not { } arena || _activeOverlays is null) return;
-        _previewScale = 1f;
-        _previewRotateDeg = 0f;
-        _flipX = false;
-        _flipY = false;
+        PreviewScale = 1f;
+        PreviewRotateDeg = 0f;
+        PreviewFlipX = false;
+        PreviewFlipY = false;
 
         var clsWrap = CssAtomRegistry.Intern("ant-image-preview-wrap");
         var clsStage = CssAtomRegistry.Intern("ant-image-preview-stage");
@@ -215,20 +208,20 @@ public partial class AntImage
         }
     }
 
-    public void ZoomIn() { _previewScale = Math.Clamp(_previewScale + 0.25f, 0.5f, 5f); SyncPreviewMeta(); }
-    public void ZoomOut() { _previewScale = Math.Clamp(_previewScale - 0.25f, 0.5f, 5f); SyncPreviewMeta(); }
-    public void RotateLeft() { _previewRotateDeg -= 90f; SyncPreviewMeta(); }
-    public void RotateRight() { _previewRotateDeg += 90f; SyncPreviewMeta(); }
-    public void ToggleFlipX() { _flipX = !_flipX; SyncPreviewMeta(); }
-    public void ToggleFlipY() { _flipY = !_flipY; SyncPreviewMeta(); }
+    public void ZoomIn() { PreviewScale = Math.Clamp(PreviewScale + 0.25f, 0.5f, 5f); SyncPreviewMeta(); }
+    public void ZoomOut() { PreviewScale = Math.Clamp(PreviewScale - 0.25f, 0.5f, 5f); SyncPreviewMeta(); }
+    public void RotateLeft() { PreviewRotateDeg -= 90f; SyncPreviewMeta(); }
+    public void RotateRight() { PreviewRotateDeg += 90f; SyncPreviewMeta(); }
+    public void ToggleFlipX() { PreviewFlipX = !PreviewFlipX; SyncPreviewMeta(); }
+    public void ToggleFlipY() { PreviewFlipY = !PreviewFlipY; SyncPreviewMeta(); }
 
     private ImageKey ResolveActiveImageKey(RenderFramePipeline? pipeline)
     {
-        if (!_loadedImageKey.IsNone)
+        if (!LoadedImageKey.IsNone)
         {
-            return _loadedImageKey;
+            return LoadedImageKey;
         }
-        if (pipeline is not null && !_imageNode.IsNone && pipeline.GetNodeImage(_imageNode) is { Key: var manualKey } && !manualKey.IsNone)
+        if (pipeline is not null && !ImageNode.IsNone && pipeline.GetNodeImage(ImageNode) is { Key: var manualKey } && !manualKey.IsNone)
         {
             return manualKey;
         }
@@ -267,14 +260,14 @@ public partial class AntImage
 
     private string FormatPreviewMeta()
     {
-        var flip = (_flipX, _flipY) switch
+        var flip = (PreviewFlipX, PreviewFlipY) switch
         {
             (true, true) => " · Flip XY",
             (true, false) => " · Flip X",
             (false, true) => " · Flip Y",
             _ => string.Empty
         };
-        return string.Format(CultureInfo.InvariantCulture, "{0:0}% · {1:0}°{2}", _previewScale * 100f, _previewRotateDeg, flip);
+        return string.Format(CultureInfo.InvariantCulture, "{0:0}% · {1:0}°{2}", PreviewScale * 100f, PreviewRotateDeg, flip);
     }
 
     private void SyncPreviewMeta()
@@ -296,9 +289,9 @@ public partial class AntImage
     {
         StyleResolver.SetInlineStyle(arena, card, new StyleDeclaration
         {
-            ScaleX = _flipX ? -_previewScale : _previewScale,
-            ScaleY = _flipY ? -_previewScale : _previewScale,
-            RotationDeg = _previewRotateDeg
+            ScaleX = PreviewFlipX ? -PreviewScale : PreviewScale,
+            ScaleY = PreviewFlipY ? -PreviewScale : PreviewScale,
+            RotationDeg = PreviewRotateDeg
         });
         StyleResolver.ResolveNode(arena, card);
     }
@@ -329,11 +322,11 @@ public partial class AntImage
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (!_imageNode.IsNone)
+            if (!ImageNode.IsNone)
             {
-                NodeImageBinding.Unbind(arena, _imageNode);
+                NodeImageBinding.Unbind(arena, ImageNode);
             }
-            _loadedImageKey = ImageKey.None;
+            LoadedImageKey = ImageKey.None;
             _isLoaded.Value = false;
             ClosePreview();
             _activeOverlays = null;
@@ -346,7 +339,7 @@ public partial class AntImage
             var currentSrc = Src;
             var currentFallback = Fallback;
             var currentFit = Fit;
-            if (_imageNode.IsNone || !arena.IsAlive(_imageNode))
+            if (ImageNode.IsNone || !arena.IsAlive(ImageNode))
             {
                 return;
             }
@@ -354,20 +347,20 @@ public partial class AntImage
             var syncLoaded = false;
             NodeImageBinding.BindSource(
                 arena,
-                _imageNode,
+                ImageNode,
                 currentSrc,
                 currentFit,
                 fallback: currentFallback,
                 onLoaded: (key, _) =>
                 {
                     syncLoaded = true;
-                    _loadedImageKey = key;
+                    LoadedImageKey = key;
                     _isLoaded.Value = true;
                     SyncPreviewImage();
                 },
                 onError: () =>
                 {
-                    _loadedImageKey = ImageKey.None;
+                    LoadedImageKey = ImageKey.None;
                     _isLoaded.Value = false;
                     SyncPreviewImage();
                     OnError?.Invoke();
@@ -378,15 +371,15 @@ public partial class AntImage
             if (!syncLoaded)
             {
                 var activePipeline = Pipeline ?? NodeImageBinding.TryGetPipeline(arena);
-                var existing = activePipeline?.GetNodeImage(_imageNode);
+                var existing = activePipeline?.GetNodeImage(ImageNode);
                 if (string.IsNullOrWhiteSpace(currentSrc) && existing is { Key: var manualKey } && !manualKey.IsNone)
                 {
-                    _loadedImageKey = manualKey;
+                    LoadedImageKey = manualKey;
                     _isLoaded.Value = true;
                 }
                 else
                 {
-                    _loadedImageKey = ImageKey.None;
+                    LoadedImageKey = ImageKey.None;
                     _isLoaded.Value = false;
                 }
                 SyncPreviewImage();

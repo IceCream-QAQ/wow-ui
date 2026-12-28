@@ -53,7 +53,7 @@
         }
       } @else {
         <div class="ant-progress-circle-inner" style:width={Size} style:height={Size}>
-          <path ref={_arcPathNode} class="ant-progress-arc" style:width={Size} style:height={Size} />
+          <path ref={ArcPathNode} class="ant-progress-arc" style:width={Size} style:height={Size} />
           @if (ShowInfo) {
             <div class="ant-progress-circle-label">
               @if (Format is null && EffectiveStatus == AntProgressStatus.Success) {

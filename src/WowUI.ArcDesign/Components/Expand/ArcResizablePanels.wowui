@@ -21,10 +21,10 @@
          onPointerMove={HandlePointerMove}
          onPointerUp={HandlePointerUp}
          onPointerCancel={HandlePointerCancel}>
-      <div ref={_firstPaneNode} class="arc-split-pane arc-split-first">
+      <div ref={FirstPaneNode} class="arc-split-pane arc-split-first">
         <slot name="first" />
       </div>
-      <div ref={_dividerNode}
+      <div ref={DividerNode}
            class="arc-split-divider"
            class:arc-split-divider-dragging={IsDragging}
            tabindex="0"
@@ -40,7 +40,7 @@
           </button>
         }
       </div>
-      <div ref={_secondPaneNode} class="arc-split-pane arc-split-second">
+      <div ref={SecondPaneNode} class="arc-split-pane arc-split-second">
         <slot name="second" />
       </div>
     </div>

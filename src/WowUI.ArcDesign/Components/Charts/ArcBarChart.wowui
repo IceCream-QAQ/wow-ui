@@ -27,7 +27,7 @@
         </div>
       }
       <div class="arc-bar-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-bar-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight}

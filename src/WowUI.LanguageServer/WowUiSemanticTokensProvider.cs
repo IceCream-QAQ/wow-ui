@@ -62,8 +62,9 @@ public static class WowUiSemanticTokensProvider
 
     private const int ModDeclaration = 1 << 0;
 
-    private static readonly HashSet<string> CSharpKeywords = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> CSharpKeywords =
+    [
+        with(StringComparer.Ordinal),
         "abstract", "add", "alias", "and", "as", "ascending", "async", "await", "base", "bool",
         "break", "by", "byte", "case", "catch", "char", "checked", "class", "const", "continue",
         "decimal", "default", "delegate", "descending", "do", "double", "dynamic", "else", "enum",
@@ -77,23 +78,26 @@ public static class WowUiSemanticTokensProvider
         "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
         "unmanaged", "unsafe", "ushort", "using", "var", "virtual", "void", "volatile", "when",
         "where", "while", "with", "yield"
-    };
+    ];
 
-    private static readonly HashSet<string> KnownStructs = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> KnownStructs =
+    [
+        with(StringComparer.Ordinal),
         "ColorRgba", "NodeId", "EdgeInsets", "LayoutRect", "BoxShadow", "DateTime", "TimeSpan",
         "Guid", "CancellationToken", "KeyModifiers", "Vector2", "Matrix3x2", "Span", "ReadOnlySpan"
-    };
+    ];
 
-    private static readonly HashSet<string> KnownEnums = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> KnownEnums =
+    [
+        with(StringComparer.Ordinal),
         "VirtualKey", "ElementTag", "ThemeAlgorithm", "DisplayMode", "FlexDirection",
         "JustifyContent", "AlignItems", "PositionType", "OverflowMode", "CursorKind",
         "DesktopKey", "TouchPhase", "EventPhase", "ElementStateFlags"
-    };
+    ];
 
-    private static readonly HashSet<string> KnownClasses = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> KnownClasses =
+    [
+        with(StringComparer.Ordinal),
         "Signal", "IReadOnlySignal", "Computed", "ReactiveEffect", "ObservableObject", "RelayCommand", "AsyncRelayCommand",
         "RoutedEvent", "NodeArena", "ConfigProvider", "ThemeConfig", "SeedTokenPatch", "AliasToken",
         "MapToken", "SeedToken", "ButtonToken", "List", "Dictionary", "HashSet", "Queue", "Stack",
@@ -102,10 +106,11 @@ public static class WowUiSemanticTokensProvider
         "Exception", "InvalidOperationException", "ArgumentException", "ArgumentNullException",
         "FastColor", "StyleResolver", "ReactiveScheduler", "WowComponent", "DeclarativeComponent",
         "AntComponentBase", "Ui", "UiAsyncRuntime"
-    };
+    ];
 
-    private static readonly HashSet<string> CssValueKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> CssValueKeywords =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "flex", "inline-flex", "grid", "inline-grid", "block", "inline", "inline-block", "none",
         "auto", "row", "row-reverse", "column", "column-reverse", "wrap", "nowrap", "wrap-reverse",
         "center", "start", "end", "flex-start", "flex-end", "space-between", "space-around",
@@ -114,25 +119,26 @@ public static class WowUiSemanticTokensProvider
         "currentColor", "inherit", "initial", "unset", "bold", "bolder", "lighter", "normal",
         "italic", "oblique", "pointer", "default", "not-allowed", "ease", "ease-in", "ease-out",
         "ease-in-out", "linear", "infinite", "inset", "all", "important"
-    };
+    ];
 
-    private static readonly HashSet<string> CssFunctions = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> CssFunctions =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "lighten", "darken", "fade", "mix", "saturate", "desaturate", "spin", "calc", "min", "max",
         "clamp", "var", "env", "rgb", "rgba", "hsl", "hsla", "linear-gradient", "radial-gradient",
         "minmax", "repeat", "url", "cubic-bezier", "steps", "translate", "translateX", "translateY",
         "scale", "rotate", "blur"
-    };
+    ];
 
     private readonly record struct RawToken(int Line, int Character, int Length, int TokenType, int Modifiers);
 
     private sealed class CSharpSymbolTable
     {
-        public HashSet<string> Types { get; } = new(StringComparer.Ordinal);
-        public HashSet<string> Properties { get; } = new(StringComparer.Ordinal);
-        public HashSet<string> Fields { get; } = new(StringComparer.Ordinal);
-        public HashSet<string> Methods { get; } = new(StringComparer.Ordinal);
-        public HashSet<string> Parameters { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> Types { get; } = [with(StringComparer.Ordinal)];
+        public HashSet<string> Properties { get; } = [with(StringComparer.Ordinal)];
+        public HashSet<string> Fields { get; } = [with(StringComparer.Ordinal)];
+        public HashSet<string> Methods { get; } = [with(StringComparer.Ordinal)];
+        public HashSet<string> Parameters { get; } = [with(StringComparer.Ordinal)];
     }
 
     internal static LspSemanticTokensResult Compute(IncrementalTextBuffer buffer, IndexedWowDocument indexed)
@@ -293,7 +299,7 @@ public static class WowUiSemanticTokensProvider
                 i = SkipBlockComment(source, i + 2, end);
                 continue;
             }
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 i = SkipSimpleQuoted(source, i, end, c);
                 continue;
@@ -303,7 +309,7 @@ public static class WowUiSemanticTokensProvider
             {
                 var wStart = i;
                 while (i < end && IsIdentPart(source[i])) i++;
-                var word = source.Substring(wStart, i - wStart);
+                var word = source[wStart..i];
 
                 if (word is "class" or "struct" or "record" or "interface" or "enum")
                 {
@@ -312,7 +318,7 @@ public static class WowUiSemanticTokensProvider
                     {
                         var nStart = p;
                         while (p < end && IsIdentPart(source[p])) p++;
-                        table.Types.Add(source.Substring(nStart, p - nStart));
+                        table.Types.Add(source[nStart..p]);
                     }
                 }
                 else if (word is "public" or "private" or "protected" or "internal")
@@ -323,7 +329,7 @@ public static class WowUiSemanticTokensProvider
                     {
                         var mStart = p;
                         while (p < end && IsIdentPart(source[p])) p++;
-                        var mod = source.Substring(mStart, p - mStart);
+                        var mod = source[mStart..p];
                         if (mod is "static" or "readonly" or "const" or "sealed" or "abstract" or "virtual" or "override" or "partial" or "async" or "new" or "required" or "unsafe")
                         {
                             p = SkipWs(source, p, end);
@@ -342,7 +348,7 @@ public static class WowUiSemanticTokensProvider
                         {
                             var nameStart = p;
                             while (p < end && IsIdentPart(source[p])) p++;
-                            var memberName = source.Substring(nameStart, p - nameStart);
+                            var memberName = source[nameStart..p];
                             var after = SkipWs(source, p, end);
                             if (after < end && source[after] == '(')
                             {
@@ -411,7 +417,7 @@ public static class WowUiSemanticTokensProvider
             {
                 var wStart = p;
                 while (p < end && IsIdentPart(source[p])) p++;
-                lastIdent = source.Substring(wStart, p - wStart);
+                lastIdent = source[wStart..p];
                 continue;
             }
             p++;
@@ -450,7 +456,7 @@ public static class WowUiSemanticTokensProvider
                     var kwStart = p;
                     p++;
                     while (p < lineEnd && IsIdentPart(source[p])) p++;
-                    var directive = source.Substring(kwStart, p - kwStart);
+                    var directive = source[kwStart..p];
                     if (directive is "@namespace" or "@using" or "@import" or "@param" or "@inherits" or "@typeparam" or "@stylekey" or "@codebehind" or "@inject" or "@viewmodel")
                     {
                         AddSpanToken(lineMap, tokens, kwStart, p - kwStart, TokKeyword, 0);
@@ -840,7 +846,7 @@ public static class WowUiSemanticTokensProvider
             {
                 var wStart = i;
                 while (i < end && IsIdentPart(source[i])) i++;
-                var word = source.Substring(wStart, i - wStart);
+                var word = source[wStart..i];
                 var afterWs = SkipWs(source, i, end);
                 var nextChar = afterWs < end ? source[afterWs] : '\0';
 
@@ -1051,7 +1057,7 @@ public static class WowUiSemanticTokensProvider
                 var p = exprStart;
                 while (p < end && depth > 0)
                 {
-                    if (source[p] == '"' || source[p] == '\'')
+                    if (source[p] is '"' or '\'')
                     {
                         p = SkipSimpleQuoted(source, p, end, source[p]);
                         continue;
@@ -1117,7 +1123,7 @@ public static class WowUiSemanticTokensProvider
                 var dStart = i;
                 i++;
                 while (i < end && IsIdentPart(source[i])) i++;
-                var dir = source.Substring(dStart, i - dStart);
+                var dir = source[dStart..i];
                 if (dir is "@if" or "@else" or "@for" or "@switch" or "@case" or "@default")
                 {
                     AddSpanToken(lineMap, tokens, dStart, dir.Length, TokKeyword, 0);
@@ -1141,7 +1147,7 @@ public static class WowUiSemanticTokensProvider
                 {
                     var tStart = p;
                     while (p < end && (IsIdentPart(source[p]) || source[p] == '-' || source[p] == '.')) p++;
-                    var tagName = source.Substring(tStart, p - tStart);
+                    var tagName = source[tStart..p];
                     var isComponent = char.IsUpper(tagName[0]) || tagName.Contains('.');
                     AddSpanToken(lineMap, tokens, tStart, tagName.Length, isComponent ? TokClass : TokKeyword, 0);
 
@@ -1183,7 +1189,7 @@ public static class WowUiSemanticTokensProvider
             if (c == '/' && i + 1 < end && source[i + 1] == '>') return i + 2;
             if (char.IsWhiteSpace(c)) { i++; continue; }
 
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 var sStart = i;
                 i = SkipSimpleQuoted(source, i, end, c);
@@ -1207,7 +1213,7 @@ public static class WowUiSemanticTokensProvider
             {
                 var aStart = i;
                 while (i < end && (IsIdentPart(source[i]) || source[i] == '-' || source[i] == ':')) i++;
-                var attr = source.Substring(aStart, i - aStart);
+                var attr = source[aStart..i];
                 var colonIdx = attr.IndexOf(':');
                 if (colonIdx > 0)
                 {
@@ -1310,7 +1316,7 @@ public static class WowUiSemanticTokensProvider
                 var atStart = i;
                 i++;
                 while (i < end && (IsIdentPart(source[i]) || source[i] == '-')) i++;
-                var name = source.Substring(atStart, i - atStart);
+                var name = source[atStart..i];
                 if (name is "@keyframes" or "@media" or "@supports" or "@import" or "@font-face" or "@layer")
                 {
                     AddSpanToken(lineMap, tokens, atStart, name.Length, TokMacro, 0);
@@ -1480,7 +1486,7 @@ public static class WowUiSemanticTokensProvider
                 continue;
             }
 
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 var sStart = i;
                 i = SkipSimpleQuoted(source, i, end, c);
@@ -1502,7 +1508,7 @@ public static class WowUiSemanticTokensProvider
             {
                 var wStart = i;
                 while (i < end && (IsIdentPart(source[i]) || source[i] == '-')) i++;
-                var word = source.Substring(wStart, i - wStart);
+                var word = source[wStart..i];
                 var afterW = SkipWs(source, i, end);
                 if (afterW < end && source[afterW] == '(')
                 {
@@ -1683,7 +1689,7 @@ public static class WowUiSemanticTokensProvider
         {
             if (s[p] == '\\' && p + 1 < end) { p += 2; continue; }
             if (s[p] == quote) return p + 1;
-            if (s[p] == '\r' || s[p] == '\n') return p;
+            if (s[p] is '\r' or '\n') return p;
             p++;
         }
         return end;
@@ -1721,7 +1727,7 @@ public static class WowUiSemanticTokensProvider
         var p = start;
         while (p < end && depth > 0)
         {
-            if (s[p] == '"' || s[p] == '\'')
+            if (s[p] is '"' or '\'')
             {
                 p = SkipSimpleQuoted(s, p, end, s[p]);
                 continue;

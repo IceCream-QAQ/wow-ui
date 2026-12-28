@@ -970,8 +970,8 @@ public sealed class ComponentInteropRuntimeTests
     private static (string StyleKind, bool IsCodeBehind) SplitVariant(string variant)
     {
         var dash = variant.IndexOf('-', StringComparison.Ordinal);
-        var styleKind = variant.Substring(0, dash);
-        var logicKind = variant.Substring(dash + 1);
+        var styleKind = variant[..dash];
+        var logicKind = variant[(dash + 1)..];
         return (styleKind, string.Equals(logicKind, "back", StringComparison.Ordinal));
     }
 
@@ -1170,16 +1170,15 @@ public sealed class ComponentInteropRuntimeTests
     {
         private readonly List<TaskCompletionSource> _pending = [];
         private readonly List<CancellationTokenRegistration> _registrations = [];
-        private readonly List<string> _submittedTexts = [];
         private readonly List<CancellationToken> _tokens = [];
 
-        public int CallCount => _submittedTexts.Count;
-        public List<string> SubmittedTexts => _submittedTexts;
+        public int CallCount => SubmittedTexts.Count;
+        public List<string> SubmittedTexts { get; } = [];
         public CancellationToken LastToken => _tokens[^1];
 
         public Task HandleSaveAsync(string text, CancellationToken ct)
         {
-            _submittedTexts.Add(text);
+            SubmittedTexts.Add(text);
             _tokens.Add(ct);
 
             var tcs = new TaskCompletionSource();
@@ -1223,7 +1222,7 @@ public sealed class ComponentInteropRuntimeTests
         : AnalyzerConfigOptionsProvider
     {
         private readonly DictionaryAnalyzerConfigOptions _global = new(globalProps);
-        private readonly DictionaryAnalyzerConfigOptions _empty = new(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+        private readonly DictionaryAnalyzerConfigOptions _empty = new([with(StringComparer.OrdinalIgnoreCase)]);
 
         public override AnalyzerConfigOptions GlobalOptions => _global;
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => _empty;
@@ -1238,7 +1237,7 @@ public sealed class ComponentInteropRuntimeTests
 
     private sealed class InMemoryExternalFileResolver : IWowUiExternalFileResolver
     {
-        private readonly Dictionary<string, string> _filesByNormalizedPath = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _filesByNormalizedPath = [with(StringComparer.Ordinal)];
         private readonly List<string> _knownPaths = [];
 
         public InMemoryExternalFileResolver(string? projectRoot, params (string Path, string Text)[] files)

@@ -633,11 +633,10 @@ public sealed class ReactiveSchedulerTests
 
     private sealed class TestViewModel : ObservableObject
     {
-        private string _label = "initial";
         public string Label
         {
-            get => _label;
-            set => SetProperty(ref _label, value);
-        }
+            get;
+            set => SetProperty(ref field, value);
+        } = "initial";
     }
 }

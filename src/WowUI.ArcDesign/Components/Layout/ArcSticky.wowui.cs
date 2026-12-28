@@ -13,8 +13,6 @@ namespace WowUI.ArcDesign;
 public partial class ArcSticky
 {
     private readonly ArcScopedState<bool?> _explicitStuck = new(null);
-    private NodeId _contentNode = NodeId.None;
-    private ScrollViewController? _targetScrollView;
     private bool _subscribedToScrollView;
     private bool _lastNotifiedStuck;
     private bool _hasNotifiedStuck;
@@ -46,23 +44,19 @@ public partial class ArcSticky
     }
 
     /// <summary>Inner content node whose positioning toggles between <see cref="PositionType.Static"/> and <see cref="PositionType.Fixed"/>.</summary>
-    public NodeId ContentNode => _contentNode;
+    public NodeId ContentNode { get; private set; } = NodeId.None;
 
     /// <summary>Optional <see cref="ScrollViewController"/> monitored for vertical scroll offset changes.</summary>
-    public ScrollViewController? TargetScrollView
-    {
-        get => _targetScrollView;
-        set
+    public ScrollViewController? TargetScrollView { get; set
         {
-            if (ReferenceEquals(_targetScrollView, value)) return;
+            if (ReferenceEquals(field, value)) return;
             DetachScrollView();
-            _targetScrollView = value;
-            if (IsMountedAlive && _targetScrollView is not null)
+            field = value;
+            if (IsMountedAlive && field is not null)
             {
                 AttachScrollView();
             }
-        }
-    }
+        } }
 
     /// <summary>Clears any explicit <see cref="IsStuck"/> override so sticky state resumes tracking scroll offset.</summary>
     public void ClearStuckOverride() => _explicitStuck.Value = null;
@@ -112,16 +106,16 @@ public partial class ArcSticky
 
     private void AttachScrollView()
     {
-        if (_subscribedToScrollView || _targetScrollView is null) return;
-        _targetScrollView.Scrolled += OnTargetScrolled;
+        if (_subscribedToScrollView || TargetScrollView is null) return;
+        TargetScrollView.Scrolled += OnTargetScrolled;
         _subscribedToScrollView = true;
-        _ = UpdateScroll(_targetScrollView.ScrollOffsetY);
+        _ = UpdateScroll(TargetScrollView.ScrollOffsetY);
     }
 
     private void DetachScrollView()
     {
-        if (!_subscribedToScrollView || _targetScrollView is null) return;
-        _targetScrollView.Scrolled -= OnTargetScrolled;
+        if (!_subscribedToScrollView || TargetScrollView is null) return;
+        TargetScrollView.Scrolled -= OnTargetScrolled;
         _subscribedToScrollView = false;
     }
 
@@ -136,7 +130,7 @@ public partial class ArcSticky
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
 
-        if (_targetScrollView is not null)
+        if (TargetScrollView is not null)
         {
             AttachScrollView();
         }
@@ -157,13 +151,13 @@ public partial class ArcSticky
 
     private void ApplyStickyLayout(bool stuck)
     {
-        if (MountedArena is not { } arena || _contentNode.IsNone || !arena.IsAlive(_contentNode))
+        if (MountedArena is not { } arena || ContentNode.IsNone || !arena.IsAlive(ContentNode))
         {
             return;
         }
 
         var table = LayoutStyleTable.For(arena);
-        ref var ext = ref table.GetMut(arena, _contentNode);
+        ref var ext = ref table.GetMut(arena, ContentNode);
         if (stuck)
         {
             ext.Position = PositionType.Fixed;
@@ -177,7 +171,7 @@ public partial class ArcSticky
             ext.HasZIndex = false;
             ext.ZIndex = 0;
         }
-        arena.MarkDirty(_contentNode, DirtyFlags.Layout);
+        arena.MarkDirty(ContentNode, DirtyFlags.Layout);
     }
 
     protected override void RegisterOwnStyleSheet(

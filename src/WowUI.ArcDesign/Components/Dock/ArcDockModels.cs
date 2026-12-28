@@ -72,7 +72,7 @@ public sealed record ArcDockPaneSnapshot(
     /// <summary>Restores an <see cref="ArcDockPaneModel"/> without reflection.</summary>
     public ArcDockPaneModel ToModel()
     {
-        var icon = Icon >= 0 && Icon <= ArcIconCatalog.BuiltInCount
+        var icon = Icon is >= 0 and <= ArcIconCatalog.BuiltInCount
             ? (ArcIconName)Icon
             : ArcIconName.None;
         return new ArcDockPaneModel(

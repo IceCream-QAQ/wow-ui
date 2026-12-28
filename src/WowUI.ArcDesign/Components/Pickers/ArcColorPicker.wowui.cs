@@ -39,8 +39,6 @@ public partial class ArcColorPicker
     private readonly ArcScopedState<float> _val = new(0.94f);
     private readonly ArcScopedState<float> _alpha = new(1f);
     private readonly ArcScopedState<string> _hexDraft = new(string.Empty);
-
-    private NodeId _triggerNode = NodeId.None;
     private NodeId _svPadNode = NodeId.None;
     private NodeId _svPathNode = NodeId.None;
     private NodeId _lastSvPathNode = NodeId.None;
@@ -65,7 +63,7 @@ public partial class ArcColorPicker
     public Action<bool>? OnOpenChange { get; set; }
 
     /// <summary>Trigger node in <see cref="NodeArena"/>.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     /// <summary>Resolved effective RGBA color (defaults to Arc Blue when <see cref="Value"/> is default-initialized).</summary>
     public ColorRgba EffectiveColor
@@ -217,8 +215,8 @@ public partial class ArcColorPicker
         if (delta > 0.0001f)
         {
             if (max == r) h = 60f * (((g - b) / delta) % 6f);
-            else if (max == g) h = 60f * ((b - r) / delta + 2f);
-            else h = 60f * ((r - g) / delta + 4f);
+            else if (max == g) h = 60f * (((b - r) / delta) + 2f);
+            else h = 60f * (((r - g) / delta) + 4f);
             if (h < 0f) h += 360f;
         }
 
@@ -231,7 +229,7 @@ public partial class ArcColorPicker
     private static ColorRgba HsvToRgba(float h, float s, float v, float a)
     {
         var c = v * s;
-        var x = c * (1f - MathF.Abs((h / 60f) % 2f - 1f));
+        var x = c * (1f - MathF.Abs(((h / 60f) % 2f) - 1f));
         var m = v - c;
         float r1, g1, b1;
         if (h < 60f) { r1 = c; g1 = x; b1 = 0f; }

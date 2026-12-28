@@ -14,11 +14,10 @@ public partial class ArcActivityHeatmap
     private readonly ArcScopedState<int> _hoveredCell = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Hovered linear cell index (<c>col * EffectiveRows + row</c>), or <c>-1</c>.</summary>
     public int HoveredCellIndex => _hoveredCell.Value;
@@ -73,7 +72,7 @@ public partial class ArcActivityHeatmap
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -166,7 +165,7 @@ public partial class ArcActivityHeatmap
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -178,10 +177,10 @@ public partial class ArcActivityHeatmap
         var rows = EffectiveRows;
         var token = ResolveCurrentChartToken();
         var gap = token.IsCompact ? 2.5f : 3.5f;
-        var cellSize = MathF.Min(MathF.Max(2f, (w - gap * (cols - 1)) / cols), MathF.Max(2f, (h - gap * (rows - 1)) / rows));
+        var cellSize = MathF.Min(MathF.Max(2f, (w - (gap * (cols - 1))) / cols), MathF.Max(2f, (h - (gap * (rows - 1))) / rows));
         var step = cellSize + gap;
-        var gridW = cols * cellSize + (cols - 1) * gap;
-        var gridH = rows * cellSize + (rows - 1) * gap;
+        var gridW = (cols * cellSize) + ((cols - 1) * gap);
+        var gridH = (rows * cellSize) + ((rows - 1) * gap);
         var originX = (w - gridW) * 0.5f;
         var originY = (h - gridH) * 0.5f;
 
@@ -195,13 +194,13 @@ public partial class ArcActivityHeatmap
 
         var col = (int)(relX / step);
         var row = (int)(relY / step);
-        if (col < 0 || col >= cols || row < 0 || row >= rows || (relX - col * step) > cellSize || (relY - row * step) > cellSize)
+        if (col < 0 || col >= cols || row < 0 || row >= rows || (relX - (col * step)) > cellSize || (relY - (row * step)) > cellSize)
         {
             HandleCanvasPointerLeave();
             return;
         }
 
-        var idx = col * rows + row;
+        var idx = (col * rows) + row;
         if (_hoveredCell.Peek() != idx)
         {
             _hoveredCell.Value = idx;
@@ -242,7 +241,7 @@ public partial class ArcActivityHeatmap
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -252,11 +251,11 @@ public partial class ArcActivityHeatmap
         var ramp = BuildIntensityRamp(in token);
 
         var gap = token.IsCompact ? 2.5f : 3.5f;
-        var cellW = MathF.Max(2f, (w - gap * (cols - 1)) / cols);
-        var cellH = MathF.Max(2f, (h - gap * (rows - 1)) / rows);
+        var cellW = MathF.Max(2f, (w - (gap * (cols - 1))) / cols);
+        var cellH = MathF.Max(2f, (h - (gap * (rows - 1))) / rows);
         var cellSize = MathF.Min(cellW, cellH);
-        var gridW = cols * cellSize + (cols - 1) * gap;
-        var gridH = rows * cellSize + (rows - 1) * gap;
+        var gridW = (cols * cellSize) + ((cols - 1) * gap);
+        var gridH = (rows * cellSize) + ((rows - 1) * gap);
         var originX = (w - gridW) * 0.5f;
         var originY = (h - gridH) * 0.5f;
         var radius = MathF.Min(token.RadiusXS, cellSize * 0.28f);
@@ -284,7 +283,7 @@ public partial class ArcActivityHeatmap
         {
             for (var row = 0; row < rows; row++)
             {
-                var idx = col * rows + row;
+                var idx = (col * rows) + row;
                 var val = data is not null && idx < data.Count
                     ? Math.Max(0.0, ArcChartVectorHelper.Sanitize(data[idx]))
                     : 0.0;
@@ -306,8 +305,8 @@ public partial class ArcActivityHeatmap
                     };
                 }
 
-                var cx = originX + col * (cellSize + gap);
-                var cy = originY + row * (cellSize + gap);
+                var cx = originX + (col * (cellSize + gap));
+                var cy = originY + (row * (cellSize + gap));
                 ArcChartVectorHelper.AppendRoundedRect(builders[level], cx, cy, cellSize, cellSize, radius);
             }
         }
@@ -333,13 +332,13 @@ public partial class ArcActivityHeatmap
         {
             var hCol = hovered / rows;
             var hRow = hovered % rows;
-            var hx = originX + hCol * (cellSize + gap);
-            var hy = originY + hRow * (cellSize + gap);
+            var hx = originX + (hCol * (cellSize + gap));
+            var hy = originY + (hRow * (cellSize + gap));
             var hiBuilder = new VectorPathBuilder(12);
             ArcChartVectorHelper.AppendRoundedRect(hiBuilder, hx, hy, cellSize, cellSize, radius);
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(hiBuilder.Build(), w, h, token.Foreground, 1.5f));
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

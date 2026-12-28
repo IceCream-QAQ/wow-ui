@@ -36,7 +36,7 @@ public partial class ArcAiWorkflow
         get
         {
             var src = Stages;
-            if (src is null || src.Count == 0) return Array.Empty<WorkflowStageRow>();
+            if (src is null || src.Count == 0) return [];
             var active = ActiveStageIndex;
             var rows = new WorkflowStageRow[src.Count];
             for (var i = 0; i < src.Count; i++)

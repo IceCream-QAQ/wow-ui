@@ -112,19 +112,17 @@ public sealed class WowLocalizationOptions
 /// </summary>
 public sealed class WowLocalizationService : IWowLocalizer
 {
-    private readonly ReactiveScheduler _scheduler;
     private readonly Signal<string> _culture;
     private readonly Signal<LayoutDirection> _direction;
     private readonly Signal<int> _catalogVersion;
     private readonly Lock _catalogLock = new();
     private readonly List<ILocalizationCatalog> _catalogs = [];
-    private LayoutDirection? _directionOverride;
 
     /// <summary>Creates a new <see cref="WowLocalizationService"/> configured from <paramref name="options"/> and bound to <paramref name="scheduler"/> (or <see cref="ReactiveScheduler.Current"/>).</summary>
     public WowLocalizationService(WowLocalizationOptions? options = null, ReactiveScheduler? scheduler = null)
     {
         var opts = options ?? new WowLocalizationOptions();
-        _scheduler = scheduler ?? ReactiveScheduler.Current;
+        Scheduler = scheduler ?? ReactiveScheduler.Current;
 
         var initialCulture = CultureDirectionHelper.NormalizeCultureTag(opts.DefaultCulture);
         if (initialCulture.Length == 0)
@@ -135,12 +133,12 @@ public sealed class WowLocalizationService : IWowLocalizer
         var fallback = CultureDirectionHelper.NormalizeCultureTag(opts.FallbackCulture);
         FallbackCulture = fallback.Length > 0 ? fallback : "en-US";
 
-        _directionOverride = opts.DirectionOverride;
-        var initialDirection = _directionOverride ?? CultureDirectionHelper.GetDirection(initialCulture);
+        DirectionOverride = opts.DirectionOverride;
+        var initialDirection = DirectionOverride ?? CultureDirectionHelper.GetDirection(initialCulture);
 
-        _culture = new Signal<string>(initialCulture, _scheduler);
-        _direction = new Signal<LayoutDirection>(initialDirection, _scheduler);
-        _catalogVersion = new Signal<int>(0, _scheduler);
+        _culture = new Signal<string>(initialCulture, Scheduler);
+        _direction = new Signal<LayoutDirection>(initialDirection, Scheduler);
+        _catalogVersion = new Signal<int>(0, Scheduler);
 
         for (var i = 0; i < opts.Catalogs.Count; i++)
         {
@@ -164,10 +162,10 @@ public sealed class WowLocalizationService : IWowLocalizer
     public string FallbackCulture { get; }
 
     /// <summary>Explicit layout direction override currently active, or <see langword="null"/> when following BCP-47 auto-detection.</summary>
-    public LayoutDirection? DirectionOverride => _directionOverride;
+    public LayoutDirection? DirectionOverride { get; private set; }
 
     /// <summary>Owning <see cref="ReactiveScheduler"/> for this service's reactive signals.</summary>
-    public ReactiveScheduler Scheduler => _scheduler;
+    public ReactiveScheduler Scheduler { get; }
 
     /// <summary>Appends <paramref name="catalog"/> at runtime with highest lookup priority and notifies reactive observers.</summary>
     public void AddCatalog(ILocalizationCatalog catalog)
@@ -178,13 +176,13 @@ public sealed class WowLocalizationService : IWowLocalizer
             _catalogs.Add(catalog);
         }
 
-        if (_scheduler.CheckAccess())
+        if (Scheduler.CheckAccess())
         {
             _catalogVersion.Value = _catalogVersion.Peek() + 1;
         }
         else
         {
-            _scheduler.PostToFrame(() => _catalogVersion.Value = _catalogVersion.Peek() + 1);
+            Scheduler.PostToFrame(() => _catalogVersion.Value = _catalogVersion.Peek() + 1);
         }
     }
 
@@ -193,10 +191,10 @@ public sealed class WowLocalizationService : IWowLocalizer
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(culture);
         var normalized = CultureDirectionHelper.NormalizeCultureTag(culture);
-        _directionOverride = directionOverride;
+        DirectionOverride = directionOverride;
         var nextDirection = directionOverride ?? CultureDirectionHelper.GetDirection(normalized);
 
-        _scheduler.Batch(() =>
+        Scheduler.Batch(() =>
         {
             _culture.Value = normalized;
             _direction.Value = nextDirection;
@@ -206,7 +204,7 @@ public sealed class WowLocalizationService : IWowLocalizer
     /// <inheritdoc />
     public void SetDirectionOverride(LayoutDirection? directionOverride)
     {
-        _directionOverride = directionOverride;
+        DirectionOverride = directionOverride;
         _direction.Value = directionOverride ?? CultureDirectionHelper.GetDirection(_culture.Peek());
     }
 
@@ -279,9 +277,9 @@ public sealed class WowLocalizationService : IWowLocalizer
 /// </summary>
 public static class LocalizationAmbient
 {
-    private static readonly ConditionalWeakTable<NodeArena, IWowLocalizer> ArenaLocalizers = new();
-    private static readonly ConditionalWeakTable<NodeArena, Stack<IWowLocalizer>> SubtreeStacks = new();
-    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, IWowLocalizer>> SubtreeScopes = new();
+    private static readonly ConditionalWeakTable<NodeArena, IWowLocalizer> ArenaLocalizers = [];
+    private static readonly ConditionalWeakTable<NodeArena, Stack<IWowLocalizer>> SubtreeStacks = [];
+    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, IWowLocalizer>> SubtreeScopes = [];
 
     /// <summary>Registers <paramref name="localizer"/> as the arena-wide ambient localizer until the returned handle is disposed.</summary>
     public static IDisposable Register(NodeArena arena, IWowLocalizer localizer)
@@ -354,7 +352,7 @@ public static class LocalizationAmbient
         ArgumentNullException.ThrowIfNull(arena);
         ArgumentNullException.ThrowIfNull(localizer);
 
-        var map = SubtreeScopes.GetValue(arena, static _ => new Dictionary<NodeId, IWowLocalizer>());
+        var map = SubtreeScopes.GetValue(arena, static _ => []);
         map[rootNode] = localizer;
         return new ActionDisposable(() =>
         {
@@ -421,7 +419,6 @@ public static class WowLocalizationHostingExtensions
 /// </summary>
 public sealed class LocalizationDesignSystem : IWowUIDesignSystem
 {
-    private readonly IWowLocalizer _localizer;
     private readonly WowLocalizationOptions _options;
 
     /// <summary>Creates a new <see cref="LocalizationDesignSystem"/> driven by <paramref name="localizer"/> and <paramref name="options"/>.</summary>
@@ -429,7 +426,7 @@ public sealed class LocalizationDesignSystem : IWowUIDesignSystem
     {
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(options);
-        _localizer = localizer;
+        Localizer = localizer;
         _options = options;
     }
 
@@ -437,13 +434,13 @@ public sealed class LocalizationDesignSystem : IWowUIDesignSystem
     public string Name => "WowUI Localization";
 
     /// <summary>Application-wide localizer attached to hosted windows.</summary>
-    public IWowLocalizer Localizer => _localizer;
+    public IWowLocalizer Localizer { get; }
 
     /// <inheritdoc />
     public IDisposable? Attach(WowUIContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var localizer = (context.Services.GetService(typeof(IWowLocalizer)) as IWowLocalizer) ?? _localizer;
+        var localizer = (context.Services.GetService(typeof(IWowLocalizer)) as IWowLocalizer) ?? Localizer;
         var ambientHandle = LocalizationAmbient.Register(context.Arena, localizer);
         context.Localizer = localizer;
 
@@ -485,7 +482,7 @@ public sealed class LocalizationDesignSystem : IWowUIDesignSystem
         ArgumentNullException.ThrowIfNull(context);
         if (_options.SyncRootDirection)
         {
-            context.Direction = ReactiveScheduler.RunUntracked(() => _localizer.Direction);
+            context.Direction = ReactiveScheduler.RunUntracked(() => Localizer.Direction);
         }
     }
 

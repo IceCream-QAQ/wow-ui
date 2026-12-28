@@ -21,33 +21,25 @@ namespace WowUI.Reactive.Rx;
 /// prefer <c>WowUI.Reactive.R3</c> as the primary zero-allocation reactive stream adapter.
 /// </para>
 /// </remarks>
-public sealed class WowUiRxFrameScheduler : LocalScheduler, ISchedulerPeriodic
+/// <remarks>
+/// Creates an Rx.NET frame scheduler bound to <paramref name="scheduler"/> (or the ambient
+/// <see cref="ReactiveScheduler.Current"/>) and timed by <paramref name="timeProvider"/>
+/// (or <see cref="System.TimeProvider.System"/>).
+/// </remarks>
+public sealed class WowUiRxFrameScheduler(ReactiveScheduler? scheduler = null, TimeProvider? timeProvider = null) : LocalScheduler, ISchedulerPeriodic
 {
-    private readonly ReactiveScheduler _scheduler;
-    private readonly TimeProvider _timeProvider;
-
-    /// <summary>
-    /// Creates an Rx.NET frame scheduler bound to <paramref name="scheduler"/> (or the ambient
-    /// <see cref="ReactiveScheduler.Current"/>) and timed by <paramref name="timeProvider"/>
-    /// (or <see cref="System.TimeProvider.System"/>).
-    /// </summary>
-    public WowUiRxFrameScheduler(ReactiveScheduler? scheduler = null, TimeProvider? timeProvider = null)
-    {
-        _scheduler = scheduler ?? ReactiveScheduler.Current;
-        _timeProvider = timeProvider ?? TimeProvider.System;
-    }
 
     /// <summary>The WowUI reactive scheduler onto which scheduled work is marshalled.</summary>
-    public ReactiveScheduler ReactiveScheduler => _scheduler;
+    public ReactiveScheduler ReactiveScheduler { get; } = scheduler ?? ReactiveScheduler.Current;
 
     /// <summary>The time source backing <see cref="Now"/> and delayed timers.</summary>
-    public TimeProvider TimeProvider => _timeProvider;
+    public TimeProvider TimeProvider { get; } = timeProvider ?? TimeProvider.System;
 
     /// <inheritdoc />
-    public override DateTimeOffset Now => _timeProvider.GetUtcNow();
+    public override DateTimeOffset Now => TimeProvider.GetUtcNow();
 
     /// <inheritdoc />
-    public override IStopwatch StartStopwatch() => new TimeProviderStopwatch(_timeProvider);
+    public override IStopwatch StartStopwatch() => new TimeProviderStopwatch(TimeProvider);
 
     /// <inheritdoc />
     public IDisposable SchedulePeriodic<TState>(TState state, TimeSpan period, Func<TState, TState> action)
@@ -68,10 +60,10 @@ public sealed class WowUiRxFrameScheduler : LocalScheduler, ISchedulerPeriodic
         if (dueTime <= TimeSpan.Zero)
         {
             var d = new SingleAssignmentDisposable();
-            _scheduler.PostToFrame(() =>
+            ReactiveScheduler.PostToFrame(() =>
             {
                 if (d.IsDisposed) return;
-                using (_scheduler.EnterScope())
+                using (ReactiveScheduler.EnterScope())
                 {
                     d.Disposable = action(this, state);
                 }
@@ -84,26 +76,19 @@ public sealed class WowUiRxFrameScheduler : LocalScheduler, ISchedulerPeriodic
         return workItem;
     }
 
-    private sealed class TimerWorkItem<TState> : IDisposable
+    private sealed class TimerWorkItem<TState>(WowUiRxFrameScheduler owner, TState state, Func<IScheduler, TState, IDisposable> action) : IDisposable
     {
-        private readonly WowUiRxFrameScheduler _owner;
-        private readonly TState _state;
-        private readonly Func<IScheduler, TState, IDisposable> _action;
+        private readonly WowUiRxFrameScheduler _owner = owner;
+        private readonly TState _state = state;
+        private readonly Func<IScheduler, TState, IDisposable> _action = action;
         private readonly SingleAssignmentDisposable _inner = new();
         private ITimer? _timer;
         private int _disposed;
 
-        public TimerWorkItem(WowUiRxFrameScheduler owner, TState state, Func<IScheduler, TState, IDisposable> action)
-        {
-            _owner = owner;
-            _state = state;
-            _action = action;
-        }
-
         public void Start(TimeSpan dueTime)
         {
             // Create paused first so _timer is always assigned before the callback can fire.
-            var timer = _owner._timeProvider.CreateTimer(
+            var timer = _owner.TimeProvider.CreateTimer(
                 static s => ((TimerWorkItem<TState>)s!).OnTimer(),
                 this,
                 Timeout.InfiniteTimeSpan,
@@ -130,13 +115,13 @@ public sealed class WowUiRxFrameScheduler : LocalScheduler, ISchedulerPeriodic
         {
             DisposeTimer();
             if (Volatile.Read(ref _disposed) != 0) return;
-            _owner._scheduler.PostToFrame(ExecuteOnOwnerThread);
+            _owner.ReactiveScheduler.PostToFrame(ExecuteOnOwnerThread);
         }
 
         private void ExecuteOnOwnerThread()
         {
             if (Volatile.Read(ref _disposed) != 0) return;
-            using (_owner._scheduler.EnterScope())
+            using (_owner.ReactiveScheduler.EnterScope())
             {
                 _inner.Disposable = _action(_owner, _state);
             }
@@ -177,7 +162,7 @@ public sealed class WowUiRxFrameScheduler : LocalScheduler, ISchedulerPeriodic
         {
             // Enforce a sensible minimum cadence when TimeSpan.Zero is passed to prevent 100ns timer storms.
             var effectivePeriod = period < TimeSpan.FromMilliseconds(1) ? TimeSpan.FromMilliseconds(1) : period;
-            var timer = _owner._timeProvider.CreateTimer(
+            var timer = _owner.TimeProvider.CreateTimer(
                 static s => ((PeriodicWorkItem<TState>)s!).OnTimer(),
                 this,
                 Timeout.InfiniteTimeSpan,
@@ -206,7 +191,7 @@ public sealed class WowUiRxFrameScheduler : LocalScheduler, ISchedulerPeriodic
             // Coalesce overlapping ticks so stalled UI frames cannot build an unbounded backlog.
             if (Interlocked.Exchange(ref _tickPending, 1) == 0)
             {
-                _owner._scheduler.PostToFrame(_executeTickAction);
+                _owner.ReactiveScheduler.PostToFrame(_executeTickAction);
             }
         }
 
@@ -216,7 +201,7 @@ public sealed class WowUiRxFrameScheduler : LocalScheduler, ISchedulerPeriodic
             if (Volatile.Read(ref _disposed) != 0) return;
             try
             {
-                using (_owner._scheduler.EnterScope())
+                using (_owner.ReactiveScheduler.EnterScope())
                 {
                     _state = _action(_state);
                 }

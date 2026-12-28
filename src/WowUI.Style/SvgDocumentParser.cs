@@ -122,13 +122,13 @@ public static class SvgDocumentParser
     {
         if (string.IsNullOrWhiteSpace(svgXml))
         {
-            return new SvgParseResult(null, 0f, 0f, 0f, 0f, Array.Empty<string>(), "SVG XML content is null or empty.");
+            return new SvgParseResult(null, 0f, 0f, 0f, 0f, [], "SVG XML content is null or empty.");
         }
 
         if (svgXml.Length > MaxDocumentCharacters)
         {
             return new SvgParseResult(
-                null, 0f, 0f, 0f, 0f, Array.Empty<string>(),
+                null, 0f, 0f, 0f, 0f, [],
                 $"SVG XML document exceeds the maximum allowed length of {MaxDocumentCharacters} characters.");
         }
 
@@ -201,7 +201,7 @@ public static class SvgDocumentParser
             return new SvgParseResult(null, 0f, 0f, 0f, 0f, warnings, scanner.ErrorMessage);
         }
 
-        var spec = new NodeVectorPathSpec(layers.Count == 0 ? Array.Empty<VectorPathLayer>() : layers.ToArray());
+        var spec = new NodeVectorPathSpec(layers.Count == 0 ? [] : layers.ToArray());
         return new SvgParseResult(
             spec,
             viewBox.X,
@@ -881,7 +881,7 @@ public static class SvgDocumentParser
                 {
                     if (needValue)
                     {
-                        valueSpan = _text.Slice(valStart, _pos - valStart);
+                        valueSpan = _text[valStart.._pos];
                     }
                     _pos++; // skip closing quote
                     return true;
@@ -913,7 +913,7 @@ public static class SvgDocumentParser
             {
                 sb = _decodeBuffer ??= new StringBuilder();
                 sb.Clear();
-                sb.Append(_text.Slice(valStart, _pos - valStart));
+                sb.Append(_text[valStart.._pos]);
             }
 
             while (_pos < _text.Length)
@@ -1158,7 +1158,7 @@ public static class SvgDocumentParser
                 return Fail("Malformed SVG XML: unterminated entity or character reference.");
             }
 
-            var entity = _text.Slice(start, _pos - start);
+            var entity = _text[start.._pos];
             _pos++; // skip ';'
 
             if (entity.IsEmpty)
@@ -1201,7 +1201,7 @@ public static class SvgDocumentParser
                     for (var i = 1; i < entity.Length; i++)
                     {
                         var ch = entity[i];
-                        if (ch < '0' || ch > '9')
+                        if (ch is < '0' or > '9')
                         {
                             return Fail("Malformed SVG XML: invalid decimal character reference.");
                         }
@@ -1271,7 +1271,7 @@ public static class SvgDocumentParser
 
             if (_pos < _text.Length && _text[_pos] == ':')
             {
-                var prefix = _text.Slice(qStart, _pos - qStart);
+                var prefix = _text[qStart.._pos];
                 isXmlns = prefix.Equals("xmlns", StringComparison.Ordinal);
                 _pos++; // skip ':'
                 localStart = _pos;
@@ -1345,7 +1345,7 @@ public static class SvgDocumentParser
             if (char.IsHighSurrogate(c) && _pos + 1 < _text.Length && char.IsLowSurrogate(_text[_pos + 1]))
             {
                 var cp = char.ConvertToUtf32(c, _text[_pos + 1]);
-                if (cp >= 0x10000 && cp <= 0xEFFFF)
+                if (cp is >= 0x10000 and <= 0xEFFFF)
                 {
                     _pos += 2;
                     return true;
@@ -1372,7 +1372,7 @@ public static class SvgDocumentParser
             if (char.IsHighSurrogate(c) && _pos + 1 < _text.Length && char.IsLowSurrogate(_text[_pos + 1]))
             {
                 var cp = char.ConvertToUtf32(c, _text[_pos + 1]);
-                if (cp >= 0x10000 && cp <= 0xEFFFF)
+                if (cp is >= 0x10000 and <= 0xEFFFF)
                 {
                     _pos += 2;
                     return true;
@@ -1392,31 +1392,16 @@ public static class SvgDocumentParser
             => c is ' ' or '\t' or '\r' or '\n';
 
         private static bool IsValidXmlBmpChar(char c)
-            => (c >= 0x20 && c <= 0xD7FF)
-                || c is '\t' or '\n' or '\r'
-                || (c >= 0xE000 && c <= 0xFFFD);
+            => c is >= (char)0x20 and <= (char)0xD7FF or '\t' or '\n' or '\r'
+                or >= (char)0xE000 and <= (char)0xFFFD;
 
         private static bool IsValidXmlCodePoint(int codePoint)
             => codePoint is 0x9 or 0xA or 0xD
-                || (codePoint >= 0x20 && codePoint <= 0xD7FF)
-                || (codePoint >= 0xE000 && codePoint <= 0xFFFD)
-                || (codePoint >= 0x10000 && codePoint <= 0x10FFFF);
+                or >= 0x20 and <= 0xD7FF or >= 0xE000 and <= 0xFFFD or >= 0x10000 and <= 0x10FFFF;
 
         private static bool IsNcNameStartChar(char c)
-            => (c >= 'A' && c <= 'Z')
-                || (c >= 'a' && c <= 'z')
-                || c == '_'
-                || (c >= 0xC0 && c <= 0xD6)
-                || (c >= 0xD8 && c <= 0xF6)
-                || (c >= 0xF8 && c <= 0x2FF)
-                || (c >= 0x370 && c <= 0x37D)
-                || (c >= 0x37F && c <= 0x1FFF)
-                || (c >= 0x200C && c <= 0x200D)
-                || (c >= 0x2070 && c <= 0x218F)
-                || (c >= 0x2C00 && c <= 0x2FEF)
-                || (c >= 0x3001 && c <= 0xD7FF)
-                || (c >= 0xF900 && c <= 0xFDCF)
-                || (c >= 0xFDF0 && c <= 0xFFFD);
+            => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or '_'
+                or >= (char)0xC0 and <= (char)0xD6 or >= (char)0xD8 and <= (char)0xF6 or >= (char)0xF8 and <= (char)0x2FF or >= (char)0x370 and <= (char)0x37D or >= (char)0x37F and <= (char)0x1FFF or >= (char)0x200C and <= (char)0x200D or >= (char)0x2070 and <= (char)0x218F or >= (char)0x2C00 and <= (char)0x2FEF or >= (char)0x3001 and <= (char)0xD7FF or >= (char)0xF900 and <= (char)0xFDCF or >= (char)0xFDF0 and <= (char)0xFFFD;
 
         private static bool IsNcNameChar(char c)
             => IsNcNameStartChar(c)
@@ -1429,9 +1414,9 @@ public static class SvgDocumentParser
 
         private static int HexValue(char c)
         {
-            if (c >= '0' && c <= '9') return c - '0';
-            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+            if (c is >= '0' and <= '9') return c - '0';
+            if (c is >= 'a' and <= 'f') return c - 'a' + 10;
+            if (c is >= 'A' and <= 'F') return c - 'A' + 10;
             return -1;
         }
     }
@@ -1977,7 +1962,7 @@ public static class SvgDocumentParser
             }
 
             if (pos == nameStart) break;
-            var fnName = input.Slice(nameStart, pos - nameStart);
+            var fnName = input[nameStart..pos];
 
             SkipWs(input, ref pos);
             if (pos >= len || input[pos] != '(') break;
@@ -2138,7 +2123,7 @@ public static class SvgDocumentParser
         while (pos < span.Length)
         {
             var c = span[pos];
-            if (c == ',' || c == ' ' || c == '\t' || c == '\r' || c == '\n')
+            if (c is ',' or ' ' or '\t' or '\r' or '\n')
             {
                 pos++;
             }
@@ -2198,7 +2183,7 @@ public static class SvgDocumentParser
             }
         }
 
-        return float.TryParse(span.Slice(start, pos - start), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+        return float.TryParse(span[start..pos], NumberStyles.Float, CultureInfo.InvariantCulture, out value)
             && float.IsFinite(value);
     }
 }

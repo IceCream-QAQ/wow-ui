@@ -38,7 +38,7 @@ public sealed class XSources : XDeclarativeComponentBase
     public XSources(ReactiveScheduler? scheduler = null)
     {
         var sched = scheduler ?? ReactiveScheduler.Current;
-        _items = new Signal<IReadOnlyList<XSourceItem>>(Array.Empty<XSourceItem>(), sched);
+        _items = new Signal<IReadOnlyList<XSourceItem>>([], sched);
         _title = new Signal<string?>(null, sched);
         _inline = new Signal<bool>(false, sched);
         _controlledActiveKey = new Signal<string?>(null, sched);
@@ -53,7 +53,7 @@ public sealed class XSources : XDeclarativeComponentBase
     public IReadOnlyList<XSourceItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<XSourceItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Optional custom header title (defaults to localized <see cref="XLocale.SourcesTitle"/>).</summary>

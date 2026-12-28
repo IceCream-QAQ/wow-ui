@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -14,12 +13,6 @@ public partial class Web3ConnectButton
 {
     private readonly ScopedState<Web3Context?> _explicitContext = new();
     private readonly ScopedState<Web3Context?> _ambientContext = new();
-    private NodeId _actionButtonNode = NodeId.None;
-    private NodeId _chainPillNode = NodeId.None;
-    private NodeId _balanceNode = NodeId.None;
-    private NodeId _profileButtonNode = NodeId.None;
-    private NodeId _disconnectButtonNode = NodeId.None;
-    private NodeId _labelNode = NodeId.None;
 
     /// <summary>Optional explicit <see cref="Web3Context"/> overriding enclosing <see cref="Web3ConfigProvider"/>.</summary>
     public Web3Context? ExplicitContext
@@ -32,22 +25,22 @@ public partial class Web3ConnectButton
     public Action<Web3Account>? OnProfileClick { get; set; }
 
     /// <summary>Active action button node when disconnected or connecting.</summary>
-    public NodeId ActionButtonNode => _actionButtonNode;
+    public NodeId ActionButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Chain selector pill node when connected and <see cref="ShowChainSelector"/> is enabled.</summary>
-    public NodeId ChainPillNode => _chainPillNode;
+    public NodeId ChainPillNode { get; private set; } = NodeId.None;
 
     /// <summary>Balance label node when connected and <see cref="ShowBalance"/> is enabled.</summary>
-    public NodeId BalanceNode => _balanceNode;
+    public NodeId BalanceNode { get; private set; } = NodeId.None;
 
     /// <summary>Connected account/ENS pill button node.</summary>
-    public NodeId ProfileButtonNode => _profileButtonNode;
+    public NodeId ProfileButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Connected disconnect button node.</summary>
-    public NodeId DisconnectButtonNode => _disconnectButtonNode;
+    public NodeId DisconnectButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Primary text label node inside the active button.</summary>
-    public NodeId LabelNode => _labelNode;
+    public NodeId LabelNode { get; private set; } = NodeId.None;
 
     /// <summary>Effective connected account (explicit <see cref="Account"/> prop or ambient <see cref="Web3Context.Account"/>).</summary>
     public Web3Account? EffectiveAccount => Account ?? ActiveContext?.Account.Value;

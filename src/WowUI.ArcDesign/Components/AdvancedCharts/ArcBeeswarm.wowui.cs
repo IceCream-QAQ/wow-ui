@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -22,14 +21,13 @@ public partial class ArcBeeswarm
     private readonly ArcScopedState<int> _hoveredIndex = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private readonly List<ArcBeeswarmLayoutDot> _placedDots = new();
-    private NodeId _canvasNode = NodeId.None;
+    private readonly List<ArcBeeswarmLayoutDot> _placedDots = [];
     private uint _lastThemeHash;
     private double _minVal;
     private double _maxVal;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently selected point index, or <c>-1</c> when none is selected.</summary>
     public int SelectedIndex => _selectedIndex.Value;
@@ -100,7 +98,7 @@ public partial class ArcBeeswarm
         {
             _ = _themeRevision.Value;
             var list = Items;
-            if (list is null || list.Count == 0) return Array.Empty<ArcAdvancedChartChip>();
+            if (list is null || list.Count == 0) return [];
 
             var order = new List<string>(4);
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -118,7 +116,7 @@ public partial class ArcBeeswarm
                 counts[g] = cnt + 1;
             }
 
-            if (order.Count == 0) return Array.Empty<ArcAdvancedChartChip>();
+            if (order.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var result = new ArcAdvancedChartChip[order.Count];
@@ -161,7 +159,7 @@ public partial class ArcBeeswarm
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -246,7 +244,7 @@ public partial class ArcBeeswarm
             var dx = lx - dot.X;
             var dy = ly - dot.Y;
             var hitR = dot.Radius + 7f;
-            var dSq = dx * dx + dy * dy;
+            var dSq = (dx * dx) + (dy * dy);
             if (dSq <= hitR * hitR && dSq < bestDistSq)
             {
                 bestDistSq = dSq;
@@ -258,7 +256,7 @@ public partial class ArcBeeswarm
 
     private void HandleCanvasPointerDown(RoutedEvent evt)
     {
-        if (_placedDots.Count == 0 || MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (_placedDots.Count == 0 || MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             return;
         }
@@ -274,7 +272,7 @@ public partial class ArcBeeswarm
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -323,7 +321,7 @@ public partial class ArcBeeswarm
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -353,7 +351,7 @@ public partial class ArcBeeswarm
             const int ticks = 4;
             for (var t = 0; t <= ticks; t++)
             {
-                var tx = PadX + (w - PadX * 2f) * (t / (float)ticks);
+                var tx = PadX + ((w - (PadX * 2f)) * (t / (float)ticks));
                 axisBuilder.MoveTo(tx, axisY - 3f).LineTo(tx, axisY + 3f);
             }
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(axisBuilder.Build(), w, h, token.AxisLine, 1.25f));
@@ -394,7 +392,7 @@ public partial class ArcBeeswarm
                 return cmp != 0 ? cmp : a.CompareTo(b);
             });
 
-            var minDist = r * 2f + 1.5f;
+            var minDist = (r * 2f) + 1.5f;
             var minDistSq = minDist * minDist;
             var usableW = plotRight - plotLeft;
             var candidates = new List<float>(32);
@@ -404,7 +402,7 @@ public partial class ArcBeeswarm
                 var origIdx = sortedIndices[k];
                 var v = ArcChartVectorHelper.Sanitize(list[origIdx].Value);
                 var tx = (float)((v - effectiveMin) / range);
-                var px = plotLeft + Math.Clamp(tx, 0f, 1f) * usableW;
+                var px = plotLeft + (Math.Clamp(tx, 0f, 1f) * usableW);
 
                 candidates.Clear();
                 candidates.Add(centerY);
@@ -415,7 +413,7 @@ public partial class ArcBeeswarm
                     var dx = px - prev.X;
                     if (MathF.Abs(dx) >= minDist) continue;
 
-                    var rem = minDistSq - dx * dx;
+                    var rem = minDistSq - (dx * dx);
                     var offset = MathF.Sqrt(MathF.Max(0f, rem)) + 0.05f;
                     var upper = prev.Y - offset;
                     var lower = prev.Y + offset;
@@ -452,7 +450,7 @@ public partial class ArcBeeswarm
                         var dx = px - prev.X;
                         if (MathF.Abs(dx) >= minDist) continue;
                         var dy = cy - prev.Y;
-                        var dSq = dx * dx + dy * dy;
+                        var dSq = (dx * dx) + (dy * dy);
                         if (dSq < nearestSq) nearestSq = dSq;
                         if (dSq < minDistSq - 0.02f)
                         {
@@ -508,7 +506,7 @@ public partial class ArcBeeswarm
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static void ComputeMinMax(IReadOnlyList<ArcBeeswarmPoint>? list, out double minVal, out double maxVal)

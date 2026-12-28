@@ -40,18 +40,17 @@ internal sealed class ArcChartHoverTooltipHost : IDisposable
     private NodeId _titleNode = NodeId.None;
     private NodeId _subtitleNode = NodeId.None;
     private NodeId _rowsNode = NodeId.None;
-    private readonly List<RowHandles> _rowPool = new(6);
+    private readonly List<RowHandles> _rowPool = [with(6)];
     private string _lastSignature = string.Empty;
     private uint _lastThemeKey;
-    private ArcChartTooltipInfo? _current;
 
     private readonly record struct RowHandles(NodeId Row, NodeId Swatch, NodeId Label, NodeId Value);
 
     /// <summary>Most recently displayed hover tooltip payload, or <see langword="null"/> when hidden.</summary>
-    public ArcChartTooltipInfo? Current => _current;
+    public ArcChartTooltipInfo? Current { get; private set; }
 
     /// <summary>True while the floating tooltip overlay is currently mounted and visible.</summary>
-    public bool IsVisible => _current is not null && !_cardNode.IsNone && _arena is not null && _arena.IsAlive(_cardNode);
+    public bool IsVisible => Current is not null && !_cardNode.IsNone && _arena is not null && _arena.IsAlive(_cardNode);
 
     /// <summary>Displays or updates the floating tooltip near (<paramref name="info"/>.ViewportX, ViewportY).</summary>
     public void Show(NodeArena arena, NodeId ownerRoot, in ArcChartToken token, ArcChartTooltipInfo info)
@@ -65,7 +64,7 @@ internal sealed class ArcChartHoverTooltipHost : IDisposable
 
         var themeKey = unchecked((token.SurfaceRaised.Packed * 397u) ^ token.Foreground.Packed ^ (token.IsDark ? 1u : 0u));
         EnsureMounted(arena, ownerRoot, in token);
-        _current = info;
+        Current = info;
         if (_cardNode.IsNone || !arena.IsAlive(_cardNode)) return;
 
         var sig = BuildSignature(info);
@@ -88,7 +87,7 @@ internal sealed class ArcChartHoverTooltipHost : IDisposable
     /// <summary>Hides and tears down the floating tooltip without leaking any arena nodes.</summary>
     public void Hide()
     {
-        _current = null;
+        Current = null;
         _lastSignature = string.Empty;
         _lastThemeKey = 0u;
         _rowPool.Clear();
@@ -155,19 +154,19 @@ internal sealed class ArcChartHoverTooltipHost : IDisposable
     {
         var dx = bx - ax;
         var dy = by - ay;
-        var lenSq = dx * dx + dy * dy;
+        var lenSq = (dx * dx) + (dy * dy);
         if (lenSq <= 1e-6f)
         {
             var ex = px - ax;
             var ey = py - ay;
-            return ex * ex + ey * ey;
+            return (ex * ex) + (ey * ey);
         }
-        var t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0f, 1f);
-        var projX = ax + t * dx;
-        var projY = ay + t * dy;
+        var t = Math.Clamp((((px - ax) * dx) + ((py - ay) * dy)) / lenSq, 0f, 1f);
+        var projX = ax + (t * dx);
+        var projY = ay + (t * dy);
         var rx = px - projX;
         var ry = py - projY;
-        return rx * rx + ry * ry;
+        return (rx * rx) + (ry * ry);
     }
 
     private void EnsureMounted(NodeArena arena, NodeId ownerRoot, in ArcChartToken token)
@@ -487,9 +486,9 @@ internal sealed class ArcChartHoverTooltipHost : IDisposable
             if (chars > maxChars) maxChars = chars;
         }
 
-        width = Math.Clamp(maxChars * 7.2f + 36f, 120f, 300f);
+        width = Math.Clamp((maxChars * 7.2f) + 36f, 120f, 300f);
         var hasSub = !string.IsNullOrWhiteSpace(info.Subtitle);
-        height = 24f + 18f + (hasSub ? 17f : 0f) + rowCount * 20f;
+        height = 24f + 18f + (hasSub ? 17f : 0f) + (rowCount * 20f);
     }
 
     private static string BuildSignature(ArcChartTooltipInfo info)

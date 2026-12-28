@@ -31,14 +31,6 @@ public sealed class DesktopOptionSwitcherBar
 
     private NodeArena? _arena;
     private RenderFramePipeline? _pipeline;
-    private NodeId _rootNode = NodeId.None;
-    private NodeId _execButton = NodeId.None;
-    private NodeId _fontsButton = NodeId.None;
-    private NodeId _f12Button = NodeId.None;
-    private NodeId _boundsButton = NodeId.None;
-    private NodeId _rbButton = NodeId.None;
-    private NodeId _notifyButton = NodeId.None;
-    private NodeId _shotButton = NodeId.None;
     private NodeId _statusText = NodeId.None;
 
     private DesktopSceneMode _activeScene = DesktopSceneMode.PerfLab;
@@ -51,7 +43,7 @@ public sealed class DesktopOptionSwitcherBar
     private bool _boundsActive;
     private bool _rbOverlayActive;
 
-    public NodeId RootNode => _rootNode;
+    public NodeId RootNode { get; private set; } = NodeId.None;
 
     public Action<DesktopSceneMode>? OnSelectScene { get; set; }
     public Action<DesktopThemePreset>? OnSelectTheme { get; set; }
@@ -67,18 +59,18 @@ public sealed class DesktopOptionSwitcherBar
     public NodeId GetSceneButtonNode(DesktopSceneMode mode) => _sceneButtons[(int)mode];
     public NodeId GetThemeButtonNode(DesktopThemePreset preset) => _themeButtons[(int)preset];
     public NodeId GetPaceButtonNode(FramePaceMode pace) => _paceButtons[PaceToIndex(pace)];
-    public NodeId ExecutionModeButtonNode => _execButton;
-    public NodeId FontsButtonNode => _fontsButton;
-    public NodeId F12ButtonNode => _f12Button;
-    public NodeId BoundsButtonNode => _boundsButton;
-    public NodeId RepaintOverlayButtonNode => _rbButton;
-    public NodeId NotifyButtonNode => _notifyButton;
-    public NodeId ScreenshotButtonNode => _shotButton;
+    public NodeId ExecutionModeButtonNode { get; private set; } = NodeId.None;
+    public NodeId FontsButtonNode { get; private set; } = NodeId.None;
+    public NodeId F12ButtonNode { get; private set; } = NodeId.None;
+    public NodeId BoundsButtonNode { get; private set; } = NodeId.None;
+    public NodeId RepaintOverlayButtonNode { get; private set; } = NodeId.None;
+    public NodeId NotifyButtonNode { get; private set; } = NodeId.None;
+    public NodeId ScreenshotButtonNode { get; private set; } = NodeId.None;
 
     public void Mount(NodeArena arena, NodeId parent, RenderFramePipeline? pipeline = null)
     {
         ArgumentNullException.ThrowIfNull(arena);
-        if (!_rootNode.IsNone && _arena is not null && _arena.IsAlive(_rootNode))
+        if (!RootNode.IsNone && _arena is not null && _arena.IsAlive(RootNode))
         {
             return;
         }
@@ -86,14 +78,14 @@ public sealed class DesktopOptionSwitcherBar
         _arena = arena;
         _pipeline = pipeline;
 
-        _rootNode = CreateScopedNode(arena, ElementTag.Div, "DesktopSwitcherBar", ClsBar);
-        SetNoShrink(arena, _rootNode);
-        arena.AppendChild(parent, _rootNode);
+        RootNode = CreateScopedNode(arena, ElementTag.Div, "DesktopSwitcherBar", ClsBar);
+        SetNoShrink(arena, RootNode);
+        arena.AppendChild(parent, RootNode);
 
         // Row 1: Scene / View switcher + live status readout
         var row1 = CreateScopedNode(arena, ElementTag.Div, "SwitcherRowScenes", ClsRow);
         SetNoShrink(arena, row1);
-        arena.AppendChild(_rootNode, row1);
+        arena.AppendChild(RootNode, row1);
 
         AppendHeading(arena, row1, "SCENE", 44f);
         for (var i = 0; i < DesktopSceneModeInfo.AllModes.Length; i++)
@@ -116,7 +108,7 @@ public sealed class DesktopOptionSwitcherBar
         // Row 2: Runtime parameters & tools
         var row2 = CreateScopedNode(arena, ElementTag.Div, "SwitcherRowOptions", ClsRow);
         SetNoShrink(arena, row2);
-        arena.AppendChild(_rootNode, row2);
+        arena.AppendChild(RootNode, row2);
 
         AppendHeading(arena, row2, "THEME", 44f);
         _themeButtons[(int)DesktopThemePreset.Light] = CreateButton(arena, row2, "ThemeBtn_Light", "Light", () => OnSelectTheme?.Invoke(DesktopThemePreset.Light));
@@ -134,40 +126,40 @@ public sealed class DesktopOptionSwitcherBar
         AppendDivider(arena, row2);
 
         AppendHeading(arena, row2, "ENGINE", 48f);
-        _execButton = CreateButton(arena, row2, "ExecModeBtn", "DualThread", () => OnToggleExecutionMode?.Invoke());
-        _fontsButton = CreateButton(arena, row2, "FontsBtn", "Fonts: Lazy", () => OnLoadEagerFonts?.Invoke());
+        ExecutionModeButtonNode = CreateButton(arena, row2, "ExecModeBtn", "DualThread", () => OnToggleExecutionMode?.Invoke());
+        FontsButtonNode = CreateButton(arena, row2, "FontsBtn", "Fonts: Lazy", () => OnLoadEagerFonts?.Invoke());
 
         AppendDivider(arena, row2);
 
         AppendHeading(arena, row2, "TOOLS", 44f);
-        _f12Button = CreateButton(arena, row2, "ToolBtn_F12", "F12", () => OnToggleF12?.Invoke());
-        _boundsButton = CreateButton(arena, row2, "ToolBtn_Bounds", "Bounds", () => OnToggleBounds?.Invoke());
-        _rbButton = CreateButton(arena, row2, "ToolBtn_RB", "RB", () => OnToggleRepaintBoundaries?.Invoke());
-        _notifyButton = CreateButton(arena, row2, "ToolBtn_Notify", "Notify", () => OnSendNotification?.Invoke());
-        _shotButton = CreateButton(arena, row2, "ToolBtn_Shot", "Shot", () => OnCaptureScreenshot?.Invoke());
+        F12ButtonNode = CreateButton(arena, row2, "ToolBtn_F12", "F12", () => OnToggleF12?.Invoke());
+        BoundsButtonNode = CreateButton(arena, row2, "ToolBtn_Bounds", "Bounds", () => OnToggleBounds?.Invoke());
+        RepaintOverlayButtonNode = CreateButton(arena, row2, "ToolBtn_RB", "RB", () => OnToggleRepaintBoundaries?.Invoke());
+        NotifyButtonNode = CreateButton(arena, row2, "ToolBtn_Notify", "Notify", () => OnSendNotification?.Invoke());
+        ScreenshotButtonNode = CreateButton(arena, row2, "ToolBtn_Shot", "Shot", () => OnCaptureScreenshot?.Invoke());
 
         SyncAllButtonStates();
     }
 
     public void Unmount(NodeArena arena)
     {
-        if (!_rootNode.IsNone && arena.IsAlive(_rootNode))
+        if (!RootNode.IsNone && arena.IsAlive(RootNode))
         {
-            arena.DestroySubtree(_rootNode);
+            arena.DestroySubtree(RootNode);
         }
-        _rootNode = NodeId.None;
+        RootNode = NodeId.None;
         _arena = null;
         _pipeline = null;
         Array.Clear(_sceneButtons);
         Array.Clear(_themeButtons);
         Array.Clear(_paceButtons);
-        _execButton = NodeId.None;
-        _fontsButton = NodeId.None;
-        _f12Button = NodeId.None;
-        _boundsButton = NodeId.None;
-        _rbButton = NodeId.None;
-        _notifyButton = NodeId.None;
-        _shotButton = NodeId.None;
+        ExecutionModeButtonNode = NodeId.None;
+        FontsButtonNode = NodeId.None;
+        F12ButtonNode = NodeId.None;
+        BoundsButtonNode = NodeId.None;
+        RepaintOverlayButtonNode = NodeId.None;
+        NotifyButtonNode = NodeId.None;
+        ScreenshotButtonNode = NodeId.None;
         _statusText = NodeId.None;
     }
 
@@ -179,10 +171,10 @@ public sealed class DesktopOptionSwitcherBar
         {
             StyleResolver.RegisterScopedStyleSheet(arena, sheet);
         }
-        if (!_rootNode.IsNone && arena.IsAlive(_rootNode))
+        if (!RootNode.IsNone && arena.IsAlive(RootNode))
         {
-            StyleResolver.ResolveTree(arena, _rootNode);
-            arena.MarkDirty(_rootNode, DirtyFlags.Layout | DirtyFlags.Paint);
+            StyleResolver.ResolveTree(arena, RootNode);
+            arena.MarkDirty(RootNode, DirtyFlags.Layout | DirtyFlags.Paint);
         }
     }
 
@@ -219,7 +211,7 @@ public sealed class DesktopOptionSwitcherBar
 
     private void SyncAllButtonStates()
     {
-        if (_arena is null || _rootNode.IsNone || !_arena.IsAlive(_rootNode)) return;
+        if (_arena is null || RootNode.IsNone || !_arena.IsAlive(RootNode)) return;
         var arena = _arena;
 
         for (var i = 0; i < _sceneButtons.Length; i++)
@@ -238,25 +230,25 @@ public sealed class DesktopOptionSwitcherBar
             SetActiveState(arena, _paceButtons[i], i == paceIdx);
         }
 
-        if (!_execButton.IsNone && arena.IsAlive(_execButton))
+        if (!ExecutionModeButtonNode.IsNone && arena.IsAlive(ExecutionModeButtonNode))
         {
             var isSingle = _executionMode == RenderExecutionMode.SingleThreaded;
-            arena.SetText(_execButton, isSingle ? "SingleThread" : "DualThread");
-            SetActiveState(arena, _execButton, isSingle);
+            arena.SetText(ExecutionModeButtonNode, isSingle ? "SingleThread" : "DualThread");
+            SetActiveState(arena, ExecutionModeButtonNode, isSingle);
         }
 
-        if (!_fontsButton.IsNone && arena.IsAlive(_fontsButton))
+        if (!FontsButtonNode.IsNone && arena.IsAlive(FontsButtonNode))
         {
             var label = _fontsAllLoaded
                 ? string.Create(CultureInfo.InvariantCulture, $"Fonts: Eager ({_registeredFonts})")
                 : string.Create(CultureInfo.InvariantCulture, $"Fonts: Lazy ({_registeredFonts})");
-            arena.SetText(_fontsButton, label);
-            SetActiveState(arena, _fontsButton, _fontsAllLoaded);
+            arena.SetText(FontsButtonNode, label);
+            SetActiveState(arena, FontsButtonNode, _fontsAllLoaded);
         }
 
-        SetActiveState(arena, _f12Button, _f12Active);
-        SetActiveState(arena, _boundsButton, _boundsActive);
-        SetActiveState(arena, _rbButton, _rbOverlayActive);
+        SetActiveState(arena, F12ButtonNode, _f12Active);
+        SetActiveState(arena, BoundsButtonNode, _boundsActive);
+        SetActiveState(arena, RepaintOverlayButtonNode, _rbOverlayActive);
         _pipeline?.RequestFrame();
     }
 

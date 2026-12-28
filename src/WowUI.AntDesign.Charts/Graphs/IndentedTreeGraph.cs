@@ -85,16 +85,16 @@ public sealed class IndentedTreeGraph : ChartCanvasBase
         var effIndent = maxDepth > 0
             ? MathF.Min(IndentStep, MathF.Max(12f, (plot.Width - 60f) / maxDepth))
             : IndentStep;
-        var baseNodeW = MathF.Min(NodeWidth, MathF.Max(42f, plot.Width - maxDepth * effIndent - 8f));
+        var baseNodeW = MathF.Min(NodeWidth, MathF.Max(42f, plot.Width - (maxDepth * effIndent) - 8f));
 
         var positions = new (float X, float Y, float W, float H)[rows.Count];
         for (var i = 0; i < rows.Count; i++)
         {
             var r = rows[i];
-            var x = plot.Left + r.Depth * effIndent;
-            var cy = plot.Top + (i + 0.5f) * rowStep;
+            var x = plot.Left + (r.Depth * effIndent);
+            var cy = plot.Top + ((i + 0.5f) * rowStep);
             var w = MathF.Min(baseNodeW, MathF.Max(28f, plot.Right - x));
-            positions[i] = (x, cy - boxH * 0.5f, w, boxH);
+            positions[i] = (x, cy - (boxH * 0.5f), w, boxH);
         }
 
         // Draw orthogonal L-connectors from parent bottom-left stem to each child's left edge
@@ -106,7 +106,7 @@ public sealed class IndentedTreeGraph : ChartCanvasBase
             var c = positions[i];
             var stemX = p.X + MathF.Min(10f, effIndent * 0.4f);
             var startY = p.Y + p.H;
-            var childMidY = c.Y + c.H * 0.5f;
+            var childMidY = c.Y + (c.H * 0.5f);
 
             Span<(float X, float Y)> elbow =
             [
@@ -137,13 +137,13 @@ public sealed class IndentedTreeGraph : ChartCanvasBase
                 strokeWidth: 1.2f));
 
             // Leading tree bullet / expand dot
-            context.AddLayer(ChartPathBuilder.CreateCircleLayer(x + 7f, y + h * 0.5f, 2.8f, vw, vh, color));
+            context.AddLayer(ChartPathBuilder.CreateCircleLayer(x + 7f, y + (h * 0.5f), 2.8f, vw, vh, color));
 
             if (w >= 26f && h >= 10f)
             {
                 context.AddTextAnnotation(
                     x + 14f,
-                    y + h * 0.5f,
+                    y + (h * 0.5f),
                     node.Label,
                     Math.Clamp(h * 0.58f, 8.5f, 10.5f),
                     context.Token.TitleColor,
@@ -157,8 +157,8 @@ public sealed class IndentedTreeGraph : ChartCanvasBase
                 node.Label,
                 node.Tag ?? $"Depth {depth}",
                 node.Subtitle ?? LinearScale.FormatValue(node.Value),
-                x + w * 0.5f,
-                y + h * 0.5f);
+                x + (w * 0.5f),
+                y + (h * 0.5f));
             context.AddHitRegion(new ChartHitRegion(x, y, w, h, tip, seriesKey));
         }
     }

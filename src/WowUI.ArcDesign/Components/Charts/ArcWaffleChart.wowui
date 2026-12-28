@@ -15,7 +15,7 @@
     <div class="arc-waffle-chart">
       <div class="arc-waffle-body">
         <div class="arc-waffle-stage" style:width={ResolvedSize} style:height={ResolvedSize}>
-          <path ref={_canvasNode}
+          <path ref={CanvasNode}
                 class="arc-waffle-canvas"
                 style:width={ResolvedSize}
                 style:height={ResolvedSize}

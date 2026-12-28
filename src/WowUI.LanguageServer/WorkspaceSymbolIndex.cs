@@ -149,77 +149,53 @@ internal sealed record ComponentContractMember(
     LspRange NameRange,
     bool IsFromParam = false);
 
-internal sealed class ComponentContract
+internal sealed class ComponentContract(
+    ComponentKind kind,
+    string name,
+    string @namespace,
+    string primaryUri,
+    LspRange primaryRange,
+    LspRange declarationNameRange,
+    IReadOnlyList<string> allSourceUris,
+    bool hasParameterlessConstructor,
+    int typeParamCount,
+    IReadOnlyList<ComponentContractMember> parameters,
+    IReadOnlyList<ComponentContractMember> readOnlyProperties,
+    IReadOnlyList<IndexedScriptMember> codeBehindMembers,
+    IReadOnlyList<IndexedSlot> staticSlots,
+    bool hasDefaultSlot,
+    bool hasDynamicSlots,
+    IndexedWowDocument? wowDocument,
+    IReadOnlyList<IndexedCSharpType> partialCSharpTypes,
+    IndexedSvgDocument? svgDocument = null,
+    string? fullNameOverride = null)
 {
-    public ComponentKind Kind { get; }
-    public string Name { get; }
-    public string Namespace { get; }
-    public string FullName { get; }
-    public string PrimaryUri { get; }
-    public LspRange PrimaryRange { get; }
-    public LspRange DeclarationNameRange { get; }
-    public IReadOnlyList<string> AllSourceUris { get; }
-    public bool HasParameterlessConstructor { get; }
-    public bool IsGeneric { get; }
-    public int TypeParamCount { get; }
-    public IReadOnlyList<ComponentContractMember> Parameters { get; }
-    public IReadOnlyList<ComponentContractMember> ReadOnlyProperties { get; }
-    public IReadOnlyList<IndexedScriptMember> CodeBehindMembers { get; }
-    public IReadOnlyList<IndexedSlot> StaticSlots { get; }
-    public bool HasDefaultSlot { get; }
-    public bool HasDynamicSlots { get; }
-    public IndexedWowDocument? WowDocument { get; private set; }
-    public IReadOnlyList<IndexedCSharpType> PartialCSharpTypes { get; }
-    public IndexedSvgDocument? SvgDocument { get; }
+    public ComponentKind Kind { get; } = kind;
+    public string Name { get; } = name;
+    public string Namespace { get; } = @namespace;
+    public string FullName { get; } = !string.IsNullOrEmpty(fullNameOverride)
+            ? fullNameOverride
+            : (string.IsNullOrEmpty(@namespace) ? name : $"{@namespace}.{name}");
+    public string PrimaryUri { get; } = primaryUri;
+    public LspRange PrimaryRange { get; } = primaryRange;
+    public LspRange DeclarationNameRange { get; } = declarationNameRange;
+    public IReadOnlyList<string> AllSourceUris { get; } = allSourceUris;
+    public bool HasParameterlessConstructor { get; } = hasParameterlessConstructor;
+    public bool IsGeneric { get; } = typeParamCount > 0;
+    public int TypeParamCount { get; } = typeParamCount;
+    public IReadOnlyList<ComponentContractMember> Parameters { get; } = parameters;
+    public IReadOnlyList<ComponentContractMember> ReadOnlyProperties { get; } = readOnlyProperties;
+    public IReadOnlyList<IndexedScriptMember> CodeBehindMembers { get; } = codeBehindMembers;
+    public IReadOnlyList<IndexedSlot> StaticSlots { get; } = staticSlots;
+    public bool HasDefaultSlot { get; } = hasDefaultSlot;
+    public bool HasDynamicSlots { get; } = hasDynamicSlots;
+    public IndexedWowDocument? WowDocument { get; private set; } = wowDocument;
+    public IReadOnlyList<IndexedCSharpType> PartialCSharpTypes { get; } = partialCSharpTypes;
+    public IndexedSvgDocument? SvgDocument { get; } = svgDocument;
 
     internal void UpdateWowDocument(IndexedWowDocument document)
     {
         WowDocument = document;
-    }
-
-    public ComponentContract(
-        ComponentKind kind,
-        string name,
-        string @namespace,
-        string primaryUri,
-        LspRange primaryRange,
-        LspRange declarationNameRange,
-        IReadOnlyList<string> allSourceUris,
-        bool hasParameterlessConstructor,
-        int typeParamCount,
-        IReadOnlyList<ComponentContractMember> parameters,
-        IReadOnlyList<ComponentContractMember> readOnlyProperties,
-        IReadOnlyList<IndexedScriptMember> codeBehindMembers,
-        IReadOnlyList<IndexedSlot> staticSlots,
-        bool hasDefaultSlot,
-        bool hasDynamicSlots,
-        IndexedWowDocument? wowDocument,
-        IReadOnlyList<IndexedCSharpType> partialCSharpTypes,
-        IndexedSvgDocument? svgDocument = null,
-        string? fullNameOverride = null)
-    {
-        Kind = kind;
-        Name = name;
-        Namespace = @namespace;
-        FullName = !string.IsNullOrEmpty(fullNameOverride)
-            ? fullNameOverride
-            : (string.IsNullOrEmpty(@namespace) ? name : $"{@namespace}.{name}");
-        PrimaryUri = primaryUri;
-        PrimaryRange = primaryRange;
-        DeclarationNameRange = declarationNameRange;
-        AllSourceUris = allSourceUris;
-        HasParameterlessConstructor = hasParameterlessConstructor;
-        TypeParamCount = typeParamCount;
-        IsGeneric = typeParamCount > 0;
-        Parameters = parameters;
-        ReadOnlyProperties = readOnlyProperties;
-        CodeBehindMembers = codeBehindMembers;
-        StaticSlots = staticSlots;
-        HasDefaultSlot = hasDefaultSlot;
-        HasDynamicSlots = hasDynamicSlots;
-        WowDocument = wowDocument;
-        PartialCSharpTypes = partialCSharpTypes;
-        SvgDocument = svgDocument;
     }
 }
 
@@ -229,67 +205,43 @@ internal sealed record ComponentResolutionResult(
     IReadOnlyList<ComponentContract>? AmbiguousCandidates = null,
     string? FailedImportPath = null);
 
-internal sealed class IndexedWowDocument
+internal sealed class IndexedWowDocument(
+    string uri,
+    string filePath,
+    string normalizedPath,
+    string sourceText,
+    bool isOpenBuffer,
+    WowUiDocument ast,
+    LspRange componentRange,
+    LspRange declarationNameRange,
+    IReadOnlyList<IndexedParam> @params,
+    IReadOnlyList<IndexedScriptMember> scriptMembers,
+    IReadOnlyList<IndexedLessVariable> lessVariables,
+    IReadOnlyList<IndexedLessMixin> lessMixins,
+    IReadOnlyList<IndexedSlot> slots,
+    IReadOnlyList<IndexedLoopVariable> loopVariables,
+    IReadOnlyList<IndexedCSharpType>? nestedTypes = null)
 {
-    public string Uri { get; }
-    public string FilePath { get; }
-    public string NormalizedPath { get; }
-    public string SourceText { get; }
-    public bool IsOpenBuffer { get; }
-    public string ComponentName { get; }
-    public string Namespace { get; }
-    public string FullName { get; }
-    public string StyleTokenType { get; }
-    public string StyleLang { get; }
-    public LspRange ComponentRange { get; }
-    public LspRange DeclarationNameRange { get; }
-    public WowUiDocument Ast { get; }
-    public IReadOnlyList<IndexedParam> Params { get; }
-    public IReadOnlyList<IndexedScriptMember> ScriptMembers { get; }
-    public IReadOnlyList<IndexedCSharpType> NestedTypes { get; }
-    public IReadOnlyList<IndexedLessVariable> LessVariables { get; }
-    public IReadOnlyList<IndexedLessMixin> LessMixins { get; }
-    public IReadOnlyList<IndexedSlot> Slots { get; }
-    public IReadOnlyList<IndexedLoopVariable> LoopVariables { get; }
-
-    public IndexedWowDocument(
-        string uri,
-        string filePath,
-        string normalizedPath,
-        string sourceText,
-        bool isOpenBuffer,
-        WowUiDocument ast,
-        LspRange componentRange,
-        LspRange declarationNameRange,
-        IReadOnlyList<IndexedParam> @params,
-        IReadOnlyList<IndexedScriptMember> scriptMembers,
-        IReadOnlyList<IndexedLessVariable> lessVariables,
-        IReadOnlyList<IndexedLessMixin> lessMixins,
-        IReadOnlyList<IndexedSlot> slots,
-        IReadOnlyList<IndexedLoopVariable> loopVariables,
-        IReadOnlyList<IndexedCSharpType>? nestedTypes = null)
-    {
-        Uri = uri;
-        FilePath = filePath;
-        NormalizedPath = normalizedPath;
-        SourceText = sourceText;
-        IsOpenBuffer = isOpenBuffer;
-        Ast = ast;
-        ComponentName = ast.ComponentName;
-        Namespace = ast.Namespace;
-        FullName = string.IsNullOrEmpty(ast.Namespace) ? ast.ComponentName : $"{ast.Namespace}.{ast.ComponentName}";
-        StyleTokenType = string.IsNullOrWhiteSpace(ast.StyleTokenType) ? "AliasToken" : ast.StyleTokenType!.Trim();
-        StyleLang = ast.StyleLang;
-        ComponentRange = componentRange;
-        DeclarationNameRange = declarationNameRange;
-        Params = @params;
-        ScriptMembers = scriptMembers;
-        NestedTypes = nestedTypes ?? [];
-        LessVariables = lessVariables;
-        LessMixins = lessMixins;
-        Slots = slots;
-        LoopVariables = loopVariables;
-    }
+    public string Uri { get; } = uri;
+    public string FilePath { get; } = filePath;
+    public string NormalizedPath { get; } = normalizedPath;
+    public string SourceText { get; } = sourceText;
+    public bool IsOpenBuffer { get; } = isOpenBuffer;
+    public string ComponentName { get; } = ast.ComponentName;
+    public string Namespace { get; } = ast.Namespace;
+    public string FullName { get; } = string.IsNullOrEmpty(ast.Namespace) ? ast.ComponentName : $"{ast.Namespace}.{ast.ComponentName}";
+    public string StyleTokenType { get; } = string.IsNullOrWhiteSpace(ast.StyleTokenType) ? "AliasToken" : ast.StyleTokenType!.Trim();
+    public string StyleLang { get; } = ast.StyleLang;
+    public LspRange ComponentRange { get; } = componentRange;
+    public LspRange DeclarationNameRange { get; } = declarationNameRange;
+    public WowUiDocument Ast { get; } = ast;
+    public IReadOnlyList<IndexedParam> Params { get; } = @params;
+    public IReadOnlyList<IndexedScriptMember> ScriptMembers { get; } = scriptMembers;
+    public IReadOnlyList<IndexedCSharpType> NestedTypes { get; } = nestedTypes ?? [];
+    public IReadOnlyList<IndexedLessVariable> LessVariables { get; } = lessVariables;
+    public IReadOnlyList<IndexedLessMixin> LessMixins { get; } = lessMixins;
+    public IReadOnlyList<IndexedSlot> Slots { get; } = slots;
+    public IReadOnlyList<IndexedLoopVariable> LoopVariables { get; } = loopVariables;
 }
 
 /// <summary>
@@ -301,33 +253,37 @@ internal sealed class IndexedWowDocument
 /// </summary>
 internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
 {
-    private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "bin", "obj", ".git", ".vs", "node_modules", "artifacts", ".idea"
-    };
+    private static readonly HashSet<string> SkippedDirectories =
+    [
+with(StringComparer.OrdinalIgnoreCase),         "bin", "obj", ".git", ".vs", "node_modules", "artifacts", ".idea"
+    ];
 
-    private static readonly HashSet<string> CSharpModifiers = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> CSharpModifiers =
+    [
+        with(StringComparer.Ordinal),
         "public", "private", "protected", "internal", "static", "readonly", "sealed",
         "abstract", "virtual", "override", "async", "extern", "unsafe", "volatile",
         "new", "partial", "ref", "const", "required", "file"
-    };
+    ];
 
-    private static readonly HashSet<string> CSharpKeywords = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> CSharpKeywords =
+    [
+        with(StringComparer.Ordinal),
         "if", "else", "for", "foreach", "while", "do", "switch", "case", "default",
         "return", "break", "continue", "throw", "try", "catch", "finally", "using",
         "lock", "checked", "unchecked", "yield", "namespace", "get", "set", "init", "add", "remove"
-    };
+    ];
 
-    internal static readonly HashSet<string> FrameworkInternalProperties = new(StringComparer.Ordinal)
-    {
+    internal static readonly HashSet<string> FrameworkInternalProperties =
+    [
+        with(StringComparer.Ordinal),
         "DefaultSlot", "RootNode", "MountedChildren", "StyleKey",
         "IsStyleScoped", "ActiveStyleSheet", "UnmountToken", "ComponentStyleKey"
-    };
+    ];
 
-    private static readonly HashSet<string> KnownComponentBaseTypes = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> KnownComponentBaseTypes =
+    [
+        with(StringComparer.Ordinal),
         "WowComponent",
         "DeclarativeComponent",
         "AntComponentBase",
@@ -339,7 +295,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
         "ChartCanvasBase",
         "Web3DeclarativeComponentBase",
         "LucideIconBase"
-    };
+    ];
 
     private static readonly string[] BuiltInKnownNamespaces =
     [
@@ -365,13 +321,14 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
         "System.Threading.Tasks"
     ];
 
-    private static readonly HashSet<string> KnownNonInpcTypes = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> KnownNonInpcTypes =
+    [
+        with(StringComparer.Ordinal),
         "string", "String", "int", "Int32", "long", "Int64", "float", "Single", "double", "Double",
         "decimal", "Decimal", "bool", "Boolean", "byte", "Byte", "short", "Int16", "uint", "UInt32",
         "ulong", "UInt64", "char", "Char", "Guid", "DateTime", "TimeSpan", "NodeId", "ColorRgba",
         "Task", "ValueTask", "Action", "Func", "CancellationToken"
-    };
+    ];
 
     private const int MaxWorkspaceCsFiles = 4000;
     private const int MaxCsFileBytes = 512 * 1024;
@@ -381,15 +338,15 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
     private const string SvgGeneratedNamespace = "WowUI.Generated.Svg";
 
     private readonly List<string> _workspaceRoots = [];
-    private readonly HashSet<string> _scannedAssemblyProjectDirs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _indexedMetadataAssemblies = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, IndexedWowDocument> _byKey = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (string OriginalPath, string Text)> _pendingWowFiles = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, IndexedCSharpFile> _csFiles = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, List<IndexedCSharpType>> _csTypesByName = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, IndexedStyleFile> _styleFiles = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, IndexedSvgDocument> _svgByKey = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _openSvgBuffers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _scannedAssemblyProjectDirs = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly HashSet<string> _indexedMetadataAssemblies = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, IndexedWowDocument> _byKey = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, (string OriginalPath, string Text)> _pendingWowFiles = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, IndexedCSharpFile> _csFiles = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, List<IndexedCSharpType>> _csTypesByName = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, IndexedStyleFile> _styleFiles = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, IndexedSvgDocument> _svgByKey = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string> _openSvgBuffers = [with(StringComparer.OrdinalIgnoreCase)];
 
     private int _mutationVersion;
     private int _csMutationVersion;
@@ -1369,8 +1326,8 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                     var lastDot = target.LastIndexOf('.');
                     if (lastDot > 0)
                     {
-                        explicitNamespace = target.Substring(0, lastDot);
-                        simple = StripTypeDecorators(target.Substring(lastDot + 1));
+                        explicitNamespace = target[..lastDot];
+                        simple = StripTypeDecorators(target[(lastDot + 1)..]);
                     }
                     else
                     {
@@ -1692,7 +1649,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
         for (var i = 0; i < fromDoc.Ast.Imports.Count; i++)
         {
             var imp = fromDoc.Ast.Imports[i];
-            if (imp.Kind != WowImportKind.ComponentFile && imp.Kind != WowImportKind.SvgFile) continue;
+            if (imp.Kind is not WowImportKind.ComponentFile and not WowImportKind.SvgFile) continue;
 
             if (imp.Kind == WowImportKind.SvgFile)
             {
@@ -2126,7 +2083,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             for (var m = 0; m < p.Members.Count; m++)
             {
                 var mem = p.Members[m];
-                if (mem.Kind != ScriptMemberKind.Field && mem.Kind != ScriptMemberKind.Property) continue;
+                if (mem.Kind is not ScriptMemberKind.Field and not ScriptMemberKind.Property) continue;
                 if (mem.IsStatic) continue;
 
                 var simpleType = StripTypeDecorators(mem.TypeName);
@@ -2292,7 +2249,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             for (var i = 0; i < csFile.Types.Count; i++)
             {
                 var t = csFile.Types[i];
-                if (t.Kind != "class" && t.Kind != "record") continue;
+                if (t.Kind is not "class" and not "record") continue;
                 var fullName = string.IsNullOrEmpty(t.Namespace) ? t.Name : $"{t.Namespace}.{t.Name}";
                 sourceFullNames.Add(fullName);
                 if (!csGroups.TryGetValue(fullName, out var list))
@@ -2310,7 +2267,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             for (var i = 0; i < csFile.Types.Count; i++)
             {
                 var t = csFile.Types[i];
-                if (t.Kind != "class" && t.Kind != "record") continue;
+                if (t.Kind is not "class" and not "record") continue;
                 var fullName = string.IsNullOrEmpty(t.Namespace) ? t.Name : $"{t.Namespace}.{t.Name}";
                 if (sourceFullNames.Contains(fullName)) continue;
 
@@ -3280,14 +3237,14 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
     {
         if (string.IsNullOrWhiteSpace(rawTypeName)) return string.Empty;
         var s = rawTypeName.Trim();
-        if (s.StartsWith("global::", StringComparison.Ordinal)) s = s.Substring(8);
+        if (s.StartsWith("global::", StringComparison.Ordinal)) s = s[8..];
         var lt = s.IndexOf('<');
-        if (lt >= 0) s = s.Substring(0, lt);
+        if (lt >= 0) s = s[..lt];
         var br = s.IndexOf('[');
-        if (br >= 0) s = s.Substring(0, br);
+        if (br >= 0) s = s[..br];
         s = s.TrimEnd('?', ' ');
         var dot = s.LastIndexOf('.');
-        if (dot >= 0 && dot + 1 < s.Length) s = s.Substring(dot + 1);
+        if (dot >= 0 && dot + 1 < s.Length) s = s[(dot + 1)..];
         return s.Trim();
     }
 
@@ -3295,15 +3252,15 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
     {
         if (string.IsNullOrWhiteSpace(rawTypeName)) return null;
         var s = rawTypeName.Trim();
-        if (s.StartsWith("global::", StringComparison.Ordinal)) s = s.Substring(8);
+        if (s.StartsWith("global::", StringComparison.Ordinal)) s = s[8..];
         var lt = s.IndexOf('<');
-        if (lt >= 0) s = s.Substring(0, lt);
+        if (lt >= 0) s = s[..lt];
         var br = s.IndexOf('[');
-        if (br >= 0) s = s.Substring(0, br);
+        if (br >= 0) s = s[..br];
         s = s.TrimEnd('?', ' ');
         var dot = s.LastIndexOf('.');
         if (dot <= 0) return null;
-        var ns = s.Substring(0, dot).Trim();
+        var ns = s[..dot].Trim();
         return ns.Length > 0 ? ns : null;
     }
 
@@ -3478,7 +3435,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                     while (pos < end && (IsIdentPart(source[pos]) || source[pos] == '.')) pos++;
                     if (pos > nsStart)
                     {
-                        return source.Substring(nsStart, pos - nsStart);
+                        return source[nsStart..pos];
                     }
                 }
                 else if (source.AsSpan(start, pos - start).SequenceEqual("class".AsSpan()) ||
@@ -3501,7 +3458,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
         out Dictionary<string, string> aliases)
     {
         usings = [];
-        aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        aliases = [with(StringComparer.Ordinal)];
         var pos = 0;
         var end = source.Length;
 
@@ -3523,13 +3480,13 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             {
                 var start = pos;
                 while (pos < end && IsIdentPart(source[pos])) pos++;
-                var word = source.Substring(start, pos - start);
+                var word = source[start..pos];
                 if (word == "global")
                 {
                     SkipCSharpTrivia(source, ref pos, end);
                     var nextStart = pos;
                     while (pos < end && IsIdentPart(source[pos])) pos++;
-                    word = source.Substring(nextStart, pos - nextStart);
+                    word = source[nextStart..pos];
                 }
 
                 if (word == "using")
@@ -3537,15 +3494,15 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                     SkipCSharpTrivia(source, ref pos, end);
                     var stmtStart = pos;
                     while (pos < end && source[pos] != ';' && source[pos] != '\n') pos++;
-                    var raw = source.Substring(stmtStart, pos - stmtStart).Trim();
+                    var raw = source[stmtStart..pos].Trim();
                     if (pos < end && source[pos] == ';') pos++;
 
                     if (raw.StartsWith("static ", StringComparison.Ordinal)) continue;
                     var eq = raw.IndexOf('=');
                     if (eq > 0)
                     {
-                        var alias = raw.Substring(0, eq).Trim();
-                        var target = raw.Substring(eq + 1).Trim();
+                        var alias = raw[..eq].Trim();
+                        var target = raw[(eq + 1)..].Trim();
                         if (alias.Length > 0 && target.Length > 0)
                         {
                             aliases[alias] = target;
@@ -3635,7 +3592,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                 continue;
             }
 
-            if (src[pos] == ';' || src[pos] == '}')
+            if (src[pos] is ';' or '}')
             {
                 pos++;
                 continue;
@@ -3780,7 +3737,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                         var tokStart = pos;
                         pos++;
                         while (pos < end && IsIdentPart(src[pos])) pos++;
-                        var tokText = src.Substring(tokStart, pos - tokStart);
+                        var tokText = src[tokStart..pos];
                         headerTokens.Add((tokText, tokStart, pos));
                         typeArgCountAfterName = 0;
                         continue;
@@ -3964,7 +3921,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                 }
             }
             var typeText = nameToken.Start > typeStart
-                ? CollapseWhitespace(src.Substring(typeStart, nameToken.Start - typeStart))
+                ? CollapseWhitespace(src[typeStart..nameToken.Start])
                 : "var";
 
             ScriptMemberKind kind;
@@ -3992,7 +3949,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             if (assignPos >= 0 && assignPos + 1 < declEnd)
             {
                 var rawDef = src.Substring(assignPos + 1, declEnd - assignPos - 1).Trim().TrimEnd(';').Trim();
-                if (rawDef.Length > 0 && rawDef.Length <= 80) defaultExpr = rawDef;
+                if (rawDef.Length is > 0 and <= 80) defaultExpr = rawDef;
             }
 
             var sigEnd = firstBraceIdx >= 0 ? firstBraceIdx : declEnd;
@@ -4037,7 +3994,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             else if (!atEnd && c == '>' && angle > 0) angle--;
             else if (atEnd || (c == ',' && depth == 0 && angle == 0))
             {
-                var seg = src.Substring(segStart, pos - segStart).Trim();
+                var seg = src[segStart..pos].Trim();
                 if (seg.Length > 0 && !seg.Contains('=', StringComparison.Ordinal) && !seg.StartsWith("params ", StringComparison.Ordinal))
                 {
                     return false;
@@ -4094,7 +4051,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             {
                 var wStart = pos;
                 while (pos < bodyEnd && IsIdentPart(src[pos])) pos++;
-                var word = src.Substring(wStart, pos - wStart);
+                var word = src[wStart..pos];
                 if (word is "private" or "protected" or "internal")
                 {
                     prevModifier = word;
@@ -4140,7 +4097,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             {
                 var wStart = pos;
                 while (pos < end && IsIdentPart(src[pos])) pos++;
-                var word = src.Substring(wStart, pos - wStart);
+                var word = src[wStart..pos];
 
                 if (word == "DefaultSlot")
                 {
@@ -4233,11 +4190,11 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             else if (!atEnd && c == ')' && parenDepth > 0) parenDepth--;
             else if (atEnd || (c == ',' && angleDepth == 0 && parenDepth == 0))
             {
-                var raw = src.Substring(segStart, pos - segStart).Trim();
+                var raw = src[segStart..pos].Trim();
                 var whereIdx = raw.IndexOf(" where ", StringComparison.Ordinal);
-                if (whereIdx >= 0) raw = raw.Substring(0, whereIdx).Trim();
+                if (whereIdx >= 0) raw = raw[..whereIdx].Trim();
                 var parenIdx = raw.IndexOf('(');
-                if (parenIdx >= 0) raw = raw.Substring(0, parenIdx).Trim();
+                if (parenIdx >= 0) raw = raw[..parenIdx].Trim();
                 if (!string.IsNullOrEmpty(raw))
                 {
                     result.Add(raw);
@@ -4268,7 +4225,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
             {
                 var nStart = pos;
                 while (pos < end && IsIdentPart(src[pos])) pos++;
-                var name = src.Substring(nStart, pos - nStart);
+                var name = src[nStart..pos];
                 var range = buffer.GetRange(nStart, pos - nStart);
                 members.Add(new IndexedScriptMember(
                     name,
@@ -4339,14 +4296,14 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
         var eq = raw.IndexOf('=');
         if (eq >= 0)
         {
-            defaultExpr = raw.Substring(eq + 1).Trim();
-            raw = raw.Substring(0, eq);
+            defaultExpr = raw[(eq + 1)..].Trim();
+            raw = raw[..eq];
         }
         raw = raw.Trim();
         var lastSpace = raw.LastIndexOfAny([' ', '\t', '\r', '\n']);
         if (lastSpace <= 0 || lastSpace + 1 >= raw.Length) return;
-        var typeText = CollapseWhitespace(raw.Substring(0, lastSpace));
-        var name = raw.Substring(lastSpace + 1).Trim();
+        var typeText = CollapseWhitespace(raw[..lastSpace]);
+        var name = raw[(lastSpace + 1)..].Trim();
         if (name.Length == 0 || !IsIdentStart(name[0])) return;
         var r = buffer.GetRange(start, Math.Max(1, end - start));
         var nameIdx = src.IndexOf(name, start, StringComparison.Ordinal);
@@ -4428,7 +4385,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                 pos++;
                 while (pos < styleEnd && IsLessIdentPart(src[pos])) pos++;
                 var nameEnd = pos;
-                var varName = src.Substring(nameStart, nameEnd - nameStart);
+                var varName = src[nameStart..nameEnd];
 
                 var look = pos;
                 while (look < styleEnd && (src[look] == ' ' || src[look] == '\t')) look++;
@@ -4441,7 +4398,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                     while (pos < styleEnd)
                     {
                         var ch = src[pos];
-                        if (ch == '"' || ch == '\'') { SkipQuoted(src, ref pos, styleEnd); continue; }
+                        if (ch is '"' or '\'') { SkipQuoted(src, ref pos, styleEnd); continue; }
                         if (ch == '{') braceDepth++;
                         else if (ch == '}' && braceDepth > 0) braceDepth--;
                         else if (ch == '(') parenDepth++;
@@ -4471,7 +4428,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                 pos++;
                 while (pos < styleEnd && IsLessIdentPart(src[pos])) pos++;
                 var nameEnd = pos;
-                var mixinName = src.Substring(nameStart, nameEnd - nameStart);
+                var mixinName = src[nameStart..nameEnd];
 
                 var look = pos;
                 while (look < styleEnd && (src[look] == ' ' || src[look] == '\t')) look++;
@@ -4485,7 +4442,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                     SkipStyleTrivia(src, styleStart, ref afterWs, styleEnd);
                     if (afterWs < styleEnd && src[afterWs] == '{')
                     {
-                        var paramsRaw = src.Substring(paramsStart, paramsEnd - paramsStart).Trim();
+                        var paramsRaw = src[paramsStart..paramsEnd].Trim();
                         var mixinEnd = braceEnds.TryGetValue(afterWs, out var mEnd) ? mEnd + 1 : afterWs + 1;
                         mixins.Add(new IndexedLessMixin(
                             mixinName,
@@ -4501,7 +4458,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                 continue;
             }
 
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 SkipQuoted(src, ref pos, styleEnd);
                 continue;
@@ -4532,7 +4489,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
                 pos = Math.Min(end, pos + 2);
                 continue;
             }
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 SkipQuoted(src, ref pos, end);
                 continue;
@@ -4637,7 +4594,7 @@ internal sealed class WorkspaceSymbolIndex : IWowUiExternalFileResolver
         while (pos < end)
         {
             var ch = src[pos];
-            if (ch == '"' || ch == '\'')
+            if (ch is '"' or '\'')
             {
                 SkipQuoted(src, ref pos, end);
                 continue;

@@ -107,7 +107,7 @@ public sealed class HistogramChart : ChartCanvasBase
         var maxCount = 0;
         for (var i = 0; i < binCount; i++)
         {
-            var start = minVal + i * binWidth;
+            var start = minVal + (i * binWidth);
             var end = i == binCount - 1 ? maxVal : start + binWidth;
             bins[i] = new ChartHistogramBin(start, end, counts[i]);
             if (counts[i] > maxCount) maxCount = counts[i];
@@ -136,13 +136,13 @@ public sealed class HistogramChart : ChartCanvasBase
                 continue;
             }
 
-            var bx = plot.Left + i * slotW + gap * 0.5f;
+            var bx = plot.Left + (i * slotW) + (gap * 0.5f);
             var py = yScale.Map(bin.Count);
             var h = MathF.Max(1f, plot.Bottom - py);
             context.AddLayer(ChartPathBuilder.CreateRectLayer(bx, py, barW, h, vw, vh, barColor, radius: 1.5f));
 
             var title = $"[{LinearScale.FormatValue(bin.Start)}, {LinearScale.FormatValue(bin.End)}]";
-            var tip = new ChartTooltipInfo(title, "Frequency", LinearScale.FormatValue(bin.Count), bx + barW * 0.5f, py);
+            var tip = new ChartTooltipInfo(title, "Frequency", LinearScale.FormatValue(bin.Count), bx + (barW * 0.5f), py);
             context.AddHitRegion(new ChartHitRegion(bx, py, barW, h, tip, "Frequency"));
         }
     }
@@ -188,6 +188,6 @@ public sealed class HistogramChart : ChartCanvasBase
             return sorted[lo];
         }
 
-        return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+        return sorted[lo] + ((sorted[hi] - sorted[lo]) * (idx - lo));
     }
 }

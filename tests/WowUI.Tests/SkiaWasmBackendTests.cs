@@ -506,7 +506,7 @@ public sealed class SkiaWasmBackendTests
         var epochBefore = backend.FontManager.FontEpoch;
 
         // Invalid/empty bytes return false cleanly without crashing
-        Assert.False(loader.RegisterFontBytes("BrokenFont", ReadOnlySpan<byte>.Empty));
+        Assert.False(loader.RegisterFontBytes("BrokenFont", []));
         Assert.False(loader.RegisterFontBytes("BrokenFont", new byte[] { 1, 2, 3, 4 }));
 
         var realFontPath = FindAnySystemTtf();
@@ -801,8 +801,8 @@ public sealed class SkiaWasmBackendTests
         var btnNode = FindNodeByText(showcase.Arena, showcase.Root, "+1 Reactive Click");
         Assert.False(btnNode.IsNone);
         var box = showcase.Arena.GetBoxModel(btnNode).BorderBox;
-        var cx = box.X + box.Width * 0.5f;
-        var cy = box.Y + box.Height * 0.5f;
+        var cx = box.X + (box.Width * 0.5f);
+        var cy = box.Y + (box.Height * 0.5f);
 
         showcase.PlatformHost.Events.HandlePointerEvent(BrowserPointerEventKind.Down, 1, cx, cy, clickCount: 2);
         showcase.PlatformHost.Events.HandlePointerEvent(BrowserPointerEventKind.Up, 1, cx, cy, clickCount: 2);

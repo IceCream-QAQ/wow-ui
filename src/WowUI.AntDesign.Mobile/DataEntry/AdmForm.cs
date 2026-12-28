@@ -226,7 +226,7 @@ public sealed class AdmForm : AdmComponentBase
     /// <summary>Scoped style key for <see cref="AdmForm"/>.</summary>
     public static readonly ComponentStyleKey ComponentKey = ComponentStyleKey.Register("WowUI.AntDesign.Mobile.AdmForm");
 
-    private readonly List<AdmFormItem> _registeredItems = new(8);
+    private readonly List<AdmFormItem> _registeredItems = [with(8)];
 
     private AdmFormLayout _layout = AdmFormLayout.Vertical;
     private Signal<AdmFormLayout>? _layoutSig;
@@ -292,7 +292,7 @@ public sealed class AdmForm : AdmComponentBase
             var item = _registeredItems[i];
             if (!item.Validate())
             {
-                failures ??= new List<(string, string)>(2);
+                failures ??= [with(2)];
                 failures.Add((item.Name, item.Error ?? string.Empty));
             }
         }

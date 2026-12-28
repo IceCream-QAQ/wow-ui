@@ -60,7 +60,7 @@ public sealed class SvgAndFontIconTests
     private sealed class DictionaryAnalyzerConfigOptionsProvider(Dictionary<string, string> globalProps) : AnalyzerConfigOptionsProvider
     {
         private readonly DictionaryAnalyzerConfigOptions _global = new(globalProps);
-        private readonly DictionaryAnalyzerConfigOptions _empty = new(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+        private readonly DictionaryAnalyzerConfigOptions _empty = new([with(StringComparer.OrdinalIgnoreCase)]);
 
         public override AnalyzerConfigOptions GlobalOptions => _global;
 

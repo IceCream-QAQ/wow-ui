@@ -15,15 +15,10 @@ public interface IIosClipboardAdapter
 /// iOS <c>UIPasteboard</c> implementation of <see cref="IClipboard"/> using pure-native Objective-C runtime
 /// messaging via <see cref="IosObjcRuntime"/> when running on iOS, and a deterministic in-memory fallback off-iOS.
 /// </summary>
-public sealed class IosClipboard : IClipboard
+public sealed class IosClipboard(IIosClipboardAdapter? adapter = null) : IClipboard
 {
-    private readonly IIosClipboardAdapter? _adapter;
+    private readonly IIosClipboardAdapter? _adapter = adapter;
     private readonly InMemoryClipboard _fallback = new();
-
-    public IosClipboard(IIosClipboardAdapter? adapter = null)
-    {
-        _adapter = adapter;
-    }
 
     /// <summary>True when executing live Objective-C <c>UIPasteboard.generalPasteboard</c> calls on iOS.</summary>
     public bool UsesNativePasteboard => _adapter is null && OperatingSystem.IsIOS();

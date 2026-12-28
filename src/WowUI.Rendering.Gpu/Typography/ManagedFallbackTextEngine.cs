@@ -180,19 +180,18 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
     ];
 
     private readonly Lock _lock = new();
-    private readonly FontRegistryOptions _options;
     private readonly bool _isHeadless;
-    private readonly HashSet<string> _registeredKeys = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _loadedFamilies = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, FontScriptCoverage> _familyCoverage = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, List<LoadedFaceEntry>> _facesByFamily = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<TrueTypeFontFace> _ownedFaces = new();
-    private readonly List<TrueTypeFontFace> _symbolFallbackFaces = new(4);
+    private readonly HashSet<string> _registeredKeys = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly HashSet<string> _loadedFamilies = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, FontScriptCoverage> _familyCoverage = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, List<LoadedFaceEntry>> _facesByFamily = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly List<TrueTypeFontFace> _ownedFaces = [];
+    private readonly List<TrueTypeFontFace> _symbolFallbackFaces = [with(4)];
     private bool _symbolFallbackProbed;
-    private readonly List<FontRegistration> _deferred = new();
-    private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = new();
-    private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = new();
-    private readonly Dictionary<ulong, CachedGlyphBearing> _glyphBearings = new();
+    private readonly List<FontRegistration> _deferred = [];
+    private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = [];
+    private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = [];
+    private readonly Dictionary<ulong, CachedGlyphBearing> _glyphBearings = [];
 
     private uint _nextFaceId;
     private double _startupReadMs;
@@ -258,12 +257,12 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
 
     public ManagedFallbackTextEngine(FontRegistryOptions? options, bool isHeadless)
     {
-        _options = options ?? FontRegistryOptions.Default;
+        FontOptions = options ?? FontRegistryOptions.Default;
         _isHeadless = isHeadless;
         InitializeCatalog();
     }
 
-    public FontRegistryOptions FontOptions => _options;
+    public FontRegistryOptions FontOptions { get; }
 
     bool ITextMeasurer.IsNativeBacked
     {
@@ -366,7 +365,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var loaded = EnsureFontsForTextLocked(ReadOnlySpan<char>.Empty, forceCjk: true, forceEmoji: false);
+            var loaded = EnsureFontsForTextLocked([], forceCjk: true, forceEmoji: false);
             return loaded || _isCjkLoaded;
         }
     }
@@ -376,7 +375,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var loaded = EnsureFontsForTextLocked(ReadOnlySpan<char>.Empty, forceCjk: false, forceEmoji: true);
+            var loaded = EnsureFontsForTextLocked([], forceCjk: false, forceEmoji: true);
             return loaded || _isEmojiLoaded;
         }
     }
@@ -386,8 +385,8 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         var fontSize = request.FontSize > 0f ? request.FontSize : 14f;
         var text = request.Text ?? string.Empty;
         var family = string.IsNullOrWhiteSpace(request.FontFamily)
-            ? _options.PrimaryFamily
-            : FontFallbackResolver.NormalizeFamilyName(request.FontFamily, _options.PrimaryFamily);
+            ? FontOptions.PrimaryFamily
+            : FontFallbackResolver.NormalizeFamilyName(request.FontFamily, FontOptions.PrimaryFamily);
         var hasMaxWidth = float.IsFinite(request.MaxWidth) && request.MaxWidth > 0f;
         var maxWidthQuarter = hasMaxWidth ? (int)MathF.Round(request.MaxWidth * 4f) : -1;
 
@@ -470,7 +469,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 (int)MathF.Round((style?.LineHeight ?? 0f) * 1000f),
                 style?.MaxLines ?? 0u,
                 style?.Ellipsis ?? string.Empty,
-                style?.FontFamily ?? _options.PrimaryFamily,
+                style?.FontFamily ?? FontOptions.PrimaryFamily,
                 (int)MathF.Round((style?.LetterSpacing ?? 0f) * 4f),
                 style?.WordBreak ?? CssWordBreak.Normal,
                 style?.OverflowWrap ?? CssOverflowWrap.Normal);
@@ -561,7 +560,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
             }
 
             var firstBaselineLogical = lines[0].BaselineLogical;
-            var firstIdeoLogical = MathF.Min(lines[0].HeightLogical, firstBaselineLogical + baseSize * 0.12f);
+            var firstIdeoLogical = MathF.Min(lines[0].HeightLogical, firstBaselineLogical + (baseSize * 0.12f));
             var targetOffsetPhys = style is not null && float.IsFinite(style.TargetBaselineOffset)
                 ? style.TargetBaselineOffset * scale
                 : float.NaN;
@@ -584,7 +583,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 var line = lines[lineIdx];
                 var lineWidthPhys = line.WidthLogical * scale;
                 var lineHeightPhys = line.HeightLogical * scale;
-                var lineBaselinePhys = curLineTopPhys + line.BaselineLogical * scale;
+                var lineBaselinePhys = curLineTopPhys + (line.BaselineLogical * scale);
                 var lineLeftPhys = drawBoxPhys.X + EstimatedTextCaretMeasurer.ComputeAlignedLineLeft(
                     lineWidthPhys,
                     drawBoxPhys.Width,
@@ -599,7 +598,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                         continue;
                     }
 
-                    var advPhys = cl.AdvanceLogical * scale + (k + 1 < line.Count ? letterSpacingPhys : 0f);
+                    var advPhys = (cl.AdvanceLogical * scale) + (k + 1 < line.Count ? letterSpacingPhys : 0f);
                     if ((cl.BackgroundRgba >> 24) != 0u && advPhys > 0f)
                     {
                         outputDecorations.Add(new PositionedDecorationRect(
@@ -651,7 +650,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                         {
                             outputDecorations.Add(new PositionedDecorationRect(
                                 curXPhys,
-                                lineBaselinePhys - fontSizePhys * 0.30f,
+                                lineBaselinePhys - (fontSizePhys * 0.30f),
                                 advPhys,
                                 thickness,
                                 decColor));
@@ -825,7 +824,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         }
 
         // Fallback procedural glyph block when running headless or in minimal containers without .ttf files
-        var synthW = Math.Clamp((int)MathF.Round(MathF.Max(2f, cl.AdvanceLogical * scale - 1f)), 2, 64);
+        var synthW = Math.Clamp((int)MathF.Round(MathF.Max(2f, (cl.AdvanceLogical * scale) - 1f)), 2, 64);
         var synthH = Math.Clamp((int)MathF.Round(fontSizePhys * 0.72f), 2, 64);
         var synthBearingLeft = 1;
         var synthBearingTop = -synthH;
@@ -859,7 +858,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         var baseWeight = style is { FontWeight: > 0 } ? style.FontWeight : 400;
         var baseFontStyle = style?.FontStyle ?? TextFontStyle.Normal;
         var baseLineHeight = style?.LineHeight ?? 0f;
-        var baseFamily = style?.FontFamily ?? _options.PrimaryFamily;
+        var baseFamily = style?.FontFamily ?? FontOptions.PrimaryFamily;
         var baseDec = style?.Decorations ?? TextDecorations.None;
         var baseDecColor = style?.DecorationColorRgba ?? 0u;
 
@@ -942,8 +941,8 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         var chain = FontFallbackResolver.BuildFallbackChain(
             requestedFamily,
             explicitFallbackChain,
-            _options.DefaultFallbackChain,
-            _options.PrimaryFamily);
+            FontOptions.DefaultFallbackChain,
+            FontOptions.PrimaryFamily);
 
         var idx = 0;
         while (idx < runText.Length)
@@ -1010,14 +1009,14 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 var (asc, desc, gap) = matchedFace.GetVerticalMetricsPx(fontSize);
                 var naturalH = asc + desc + gap;
                 lineH = lineHeightMultiplier > 0f ? fontSize * lineHeightMultiplier : MathF.Max(fontSize * 1.15f, naturalH);
-                ascent = asc + (lineH - (asc + desc)) * 0.5f;
+                ascent = asc + ((lineH - (asc + desc)) * 0.5f);
             }
             else
             {
                 var fallbackAsc = fontSize * 0.93f;
                 var fallbackDesc = fontSize * 0.24f;
                 lineH = lineHeightMultiplier > 0f ? fontSize * lineHeightMultiplier : fontSize * 1.35f;
-                ascent = fallbackAsc + (lineH - (fallbackAsc + fallbackDesc)) * 0.5f;
+                ascent = fallbackAsc + ((lineH - (fallbackAsc + fallbackDesc)) * 0.5f);
             }
 
             destination.Add(new StyledCharCluster(
@@ -1057,8 +1056,9 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         var curW = 0f;
         var maxH = baseFontSize * 1.4f;
         var maxAsc = baseFontSize * 0.8f;
-        var lastBreakCluster = -1;
+        var lastBreakCount = 0;
         var widthAtLastBreak = 0f;
+        var prevWasSpace = false;
 
         for (var i = 0; i < clusters.Count; i++)
         {
@@ -1075,79 +1075,119 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 curW = 0f;
                 maxH = cl.LineHeightLogical;
                 maxAsc = cl.AscentLogical;
-                lastBreakCluster = -1;
+                lastBreakCount = 0;
+                widthAtLastBreak = 0f;
+                prevWasSpace = false;
                 continue;
             }
 
-            if (i == lineStart)
-            {
-                maxH = cl.LineHeightLogical;
-                maxAsc = cl.AscentLogical;
-            }
-            else
-            {
-                if (cl.LineHeightLogical > maxH) maxH = cl.LineHeightLogical;
-                if (cl.AscentLogical > maxAsc) maxAsc = cl.AscentLogical;
-            }
-
             var isSpace = cl.CodePoint <= 0xFFFF && char.IsWhiteSpace((char)cl.CodePoint);
-            var isWide = cl.CodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)cl.CodePoint);
-            if (isSpace || isWide)
+            var isWide = FontFallbackResolver.IsEmojiCodePoint(cl.CodePoint)
+                || (cl.CodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)cl.CodePoint))
+                || cl.CodePoint >= 0x20000;
+            if (!breakAll && isWide && i > lineStart && !prevWasSpace)
             {
-                lastBreakCluster = i;
+                lastBreakCount = i - lineStart;
                 widthAtLastBreak = curW;
             }
 
             var addW = (i > lineStart ? letterSpacing : 0f) + cl.AdvanceLogical;
             if (hasConstraint && i > lineStart && curW + addW > maxWidthLogical + 0.01f && !isSpace)
             {
-                if (!breakAll && lastBreakCluster >= lineStart)
+                if (!breakAll && lastBreakCount > 0)
                 {
-                    var count = lastBreakCluster - lineStart + (char.IsWhiteSpace((char)clusters[lastBreakCluster].CodePoint) ? 0 : 1);
-                    if (count <= 0)
+                    lines.Add(new LaidOutLine(lineStart, lastBreakCount, widthAtLastBreak, maxH, maxAsc));
+                    lineStart += lastBreakCount;
+                    while (lineStart < i && clusters[lineStart].CodePoint <= 0xFFFF && char.IsWhiteSpace((char)clusters[lineStart].CodePoint))
                     {
-                        count = i - lineStart;
-                        lines.Add(new LaidOutLine(lineStart, count, curW, maxH, maxAsc));
-                        lineStart = i;
+                        lineStart++;
                     }
-                    else
-                    {
-                        var lineW = char.IsWhiteSpace((char)clusters[lastBreakCluster].CodePoint)
-                            ? widthAtLastBreak
-                            : widthAtLastBreak + clusters[lastBreakCluster].AdvanceLogical;
-                        lines.Add(new LaidOutLine(lineStart, count, lineW, maxH, maxAsc));
-                        lineStart = lineStart + count;
-                        while (lineStart < i && clusters[lineStart].CodePoint <= 0xFFFF && char.IsWhiteSpace((char)clusters[lineStart].CodePoint))
-                        {
-                            lineStart++;
-                        }
-                    }
-
-                    // Recompute current accumulated width from lineStart..i
-                    curW = 0f;
-                    maxH = clusters[lineStart].LineHeightLogical;
-                    maxAsc = clusters[lineStart].AscentLogical;
-                    for (var r = lineStart; r <= i; r++)
-                    {
-                        curW += (r > lineStart ? letterSpacing : 0f) + clusters[r].AdvanceLogical;
-                        if (clusters[r].LineHeightLogical > maxH) maxH = clusters[r].LineHeightLogical;
-                        if (clusters[r].AscentLogical > maxAsc) maxAsc = clusters[r].AscentLogical;
-                    }
-                    lastBreakCluster = -1;
                 }
                 else
                 {
                     lines.Add(new LaidOutLine(lineStart, i - lineStart, curW, maxH, maxAsc));
                     lineStart = i;
-                    curW = cl.AdvanceLogical;
-                    maxH = cl.LineHeightLogical;
-                    maxAsc = cl.AscentLogical;
-                    lastBreakCluster = -1;
+                }
+
+                // Recompute current accumulated width and break opportunities from lineStart..i
+                curW = 0f;
+                maxH = clusters[lineStart].LineHeightLogical;
+                maxAsc = clusters[lineStart].AscentLogical;
+                lastBreakCount = 0;
+                widthAtLastBreak = 0f;
+                prevWasSpace = false;
+                for (var r = lineStart; r <= i; r++)
+                {
+                    var rc = clusters[r];
+                    var rSpace = rc.CodePoint <= 0xFFFF && char.IsWhiteSpace((char)rc.CodePoint);
+                    var rWide = FontFallbackResolver.IsEmojiCodePoint(rc.CodePoint)
+                        || (rc.CodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)rc.CodePoint))
+                        || rc.CodePoint >= 0x20000;
+                    if (!breakAll && rWide && r > lineStart && !prevWasSpace)
+                    {
+                        lastBreakCount = r - lineStart;
+                        widthAtLastBreak = curW;
+                    }
+
+                    var rAddW = (r > lineStart ? letterSpacing : 0f) + rc.AdvanceLogical;
+                    if (rSpace)
+                    {
+                        if (!breakAll && r > lineStart && !prevWasSpace)
+                        {
+                            lastBreakCount = r - lineStart;
+                            widthAtLastBreak = curW;
+                        }
+                        curW += rAddW;
+                        prevWasSpace = true;
+                    }
+                    else
+                    {
+                        curW += rAddW;
+                        prevWasSpace = false;
+                        if (!breakAll && rWide)
+                        {
+                            lastBreakCount = r - lineStart + 1;
+                            widthAtLastBreak = curW;
+                        }
+                    }
+
+                    if (rc.LineHeightLogical > maxH) maxH = rc.LineHeightLogical;
+                    if (rc.AscentLogical > maxAsc) maxAsc = rc.AscentLogical;
                 }
             }
             else
             {
-                curW += addW;
+                if (i == lineStart)
+                {
+                    maxH = cl.LineHeightLogical;
+                    maxAsc = cl.AscentLogical;
+                }
+                else
+                {
+                    if (cl.LineHeightLogical > maxH) maxH = cl.LineHeightLogical;
+                    if (cl.AscentLogical > maxAsc) maxAsc = cl.AscentLogical;
+                }
+
+                if (isSpace)
+                {
+                    if (!breakAll && i > lineStart && !prevWasSpace)
+                    {
+                        lastBreakCount = i - lineStart;
+                        widthAtLastBreak = curW;
+                    }
+                    curW += addW;
+                    prevWasSpace = true;
+                }
+                else
+                {
+                    curW += addW;
+                    prevWasSpace = false;
+                    if (!breakAll && isWide)
+                    {
+                        lastBreakCount = i - lineStart + 1;
+                        widthAtLastBreak = curW;
+                    }
+                }
             }
         }
 
@@ -1171,7 +1211,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         var lineHeight = request.LineHeight > 0f
             ? fontSize * request.LineHeight
             : MathF.Max(fontSize * 1.15f, naturalLineH);
-        var baseline = asc + (lineHeight - (asc + desc)) * 0.5f;
+        var baseline = asc + ((lineHeight - (asc + desc)) * 0.5f);
 
         if (string.IsNullOrEmpty(text))
         {
@@ -1362,7 +1402,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
 
     private TrueTypeFontFace? ResolveSingleFaceLocked(string family, int weight, TextFontStyle style)
     {
-        var normalized = FontFallbackResolver.NormalizeFamilyName(family, _options.PrimaryFamily);
+        var normalized = FontFallbackResolver.NormalizeFamilyName(family, FontOptions.PrimaryFamily);
         if (!_facesByFamily.TryGetValue(normalized, out var list) && !_facesByFamily.TryGetValue(family, out list))
         {
             return null;
@@ -1407,7 +1447,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
             }
         }
 
-        var normalized = FontFallbackResolver.NormalizeFamilyName(family, _options.PrimaryFamily);
+        var normalized = FontFallbackResolver.NormalizeFamilyName(family, FontOptions.PrimaryFamily);
         if ((_facesByFamily.TryGetValue(normalized, out var list) || _facesByFamily.TryGetValue(family, out list))
             && list.Count > 1)
         {
@@ -1440,7 +1480,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
     {
         face = null;
         glyphId = 0;
-        if (_isHeadless || !_options.IncludeSystemDefaultFonts)
+        if (_isHeadless || !FontOptions.IncludeSystemDefaultFonts)
         {
             return false;
         }
@@ -1545,7 +1585,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
     {
         var list = new List<FontRegistration>(10);
 
-        if (_options.IncludeSystemDefaultFonts)
+        if (FontOptions.IncludeSystemDefaultFonts)
         {
             if (_isHeadless)
             {
@@ -1556,7 +1596,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 var fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
                 if (!string.IsNullOrEmpty(fontsDir) && Directory.Exists(fontsDir))
                 {
-                    var primary = _options.PrimaryFamily;
+                    var primary = FontOptions.PrimaryFamily;
                     var hasSegoe = TryAddWinFont(list, fontsDir, "segoeui.ttf", primary, false, FontScriptCoverage.Latin, 400, TextFontStyle.Normal);
                     _ = TryAddWinFont(list, fontsDir, "segoeuib.ttf", primary, false, FontScriptCoverage.Latin, 700, TextFontStyle.Normal);
                     _ = TryAddWinFont(list, fontsDir, "segoeuii.ttf", primary, false, FontScriptCoverage.Latin, 400, TextFontStyle.Italic);
@@ -1565,13 +1605,13 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                         _ = TryAddWinFont(list, fontsDir, "arial.ttf", primary, false, FontScriptCoverage.Latin, 400, TextFontStyle.Normal);
                     }
                     _ = TryAddWinFont(list, fontsDir, "consola.ttf", FontRegistryOptions.DefaultMonoFamily, false, FontScriptCoverage.Monospace | FontScriptCoverage.Latin, 400, TextFontStyle.Normal);
-                    if (!TryAddWinFont(list, fontsDir, "msyh.ttc", FontRegistryOptions.DefaultCjkFamily, _options.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin, 400, TextFontStyle.Normal))
+                    if (!TryAddWinFont(list, fontsDir, "msyh.ttc", FontRegistryOptions.DefaultCjkFamily, FontOptions.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin, 400, TextFontStyle.Normal))
                     {
-                        _ = TryAddWinFont(list, fontsDir, "simhei.ttf", FontRegistryOptions.DefaultCjkFamily, _options.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin, 400, TextFontStyle.Normal);
+                        _ = TryAddWinFont(list, fontsDir, "simhei.ttf", FontRegistryOptions.DefaultCjkFamily, FontOptions.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin, 400, TextFontStyle.Normal);
                     }
-                    if (!TryAddWinFont(list, fontsDir, "seguiemj.ttf", FontRegistryOptions.DefaultEmojiFamily, _options.LazyLoadEmojiFonts, FontScriptCoverage.Emoji, 400, TextFontStyle.Normal))
+                    if (!TryAddWinFont(list, fontsDir, "seguiemj.ttf", FontRegistryOptions.DefaultEmojiFamily, FontOptions.LazyLoadEmojiFonts, FontScriptCoverage.Emoji, 400, TextFontStyle.Normal))
                     {
-                        list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: _options.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
+                        list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: FontOptions.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
                     }
                 }
                 else
@@ -1601,7 +1641,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
             }
         }
 
-        if (_options.CustomFonts is { Count: > 0 } custom)
+        if (FontOptions.CustomFonts is { Count: > 0 } custom)
         {
             for (var i = 0; i < custom.Count; i++)
             {
@@ -1619,7 +1659,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         string[] cjkCandidates,
         string[] emojiCandidates)
     {
-        var primary = _options.PrimaryFamily;
+        var primary = FontOptions.PrimaryFamily;
         if (!TryAddFirstExisting(list, sansCandidates, primary, false, FontScriptCoverage.Latin))
         {
             list.Add(new FontRegistration(primary, FilePath: null, LazyLoad: false, ScriptCoverage: FontScriptCoverage.Latin));
@@ -1628,22 +1668,22 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         {
             list.Add(new FontRegistration(FontRegistryOptions.DefaultMonoFamily, FilePath: null, LazyLoad: false, ScriptCoverage: FontScriptCoverage.Monospace | FontScriptCoverage.Latin));
         }
-        if (!TryAddFirstExisting(list, cjkCandidates, FontRegistryOptions.DefaultCjkFamily, _options.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin))
+        if (!TryAddFirstExisting(list, cjkCandidates, FontRegistryOptions.DefaultCjkFamily, FontOptions.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin))
         {
-            list.Add(new FontRegistration(FontRegistryOptions.DefaultCjkFamily, FilePath: null, LazyLoad: _options.LazyLoadCjkFonts, ScriptCoverage: FontScriptCoverage.Cjk | FontScriptCoverage.Latin));
+            list.Add(new FontRegistration(FontRegistryOptions.DefaultCjkFamily, FilePath: null, LazyLoad: FontOptions.LazyLoadCjkFonts, ScriptCoverage: FontScriptCoverage.Cjk | FontScriptCoverage.Latin));
         }
-        if (!TryAddFirstExisting(list, emojiCandidates, FontRegistryOptions.DefaultEmojiFamily, _options.LazyLoadEmojiFonts, FontScriptCoverage.Emoji))
+        if (!TryAddFirstExisting(list, emojiCandidates, FontRegistryOptions.DefaultEmojiFamily, FontOptions.LazyLoadEmojiFonts, FontScriptCoverage.Emoji))
         {
-            list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: _options.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
+            list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: FontOptions.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
         }
     }
 
     private void AddMetadataDefaults(List<FontRegistration> list)
     {
-        list.Add(new FontRegistration(_options.PrimaryFamily, FilePath: null, LazyLoad: false, ScriptCoverage: FontScriptCoverage.Latin));
+        list.Add(new FontRegistration(FontOptions.PrimaryFamily, FilePath: null, LazyLoad: false, ScriptCoverage: FontScriptCoverage.Latin));
         list.Add(new FontRegistration(FontRegistryOptions.DefaultMonoFamily, FilePath: null, LazyLoad: false, ScriptCoverage: FontScriptCoverage.Monospace | FontScriptCoverage.Latin));
-        list.Add(new FontRegistration(FontRegistryOptions.DefaultCjkFamily, FilePath: null, LazyLoad: _options.LazyLoadCjkFonts, ScriptCoverage: FontScriptCoverage.Cjk | FontScriptCoverage.Latin));
-        list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: _options.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
+        list.Add(new FontRegistration(FontRegistryOptions.DefaultCjkFamily, FilePath: null, LazyLoad: FontOptions.LazyLoadCjkFonts, ScriptCoverage: FontScriptCoverage.Cjk | FontScriptCoverage.Latin));
+        list.Add(new FontRegistration(FontRegistryOptions.DefaultEmojiFamily, FilePath: null, LazyLoad: FontOptions.LazyLoadEmojiFonts, ScriptCoverage: FontScriptCoverage.Emoji));
     }
 
     private static bool TryAddWinFont(
@@ -1780,7 +1820,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
     {
         if (!_facesByFamily.TryGetValue(alias, out var list))
         {
-            list = new List<LoadedFaceEntry>(2);
+            list = [with(2)];
             _facesByFamily[alias] = list;
         }
         list.Add(new LoadedFaceEntry(face, weight, style));

@@ -193,7 +193,7 @@ public static class XStream
         if (colonIndex < 0)
         {
             fieldName = line.AsSpan();
-            fieldValue = ReadOnlySpan<char>.Empty;
+            fieldValue = [];
         }
         else
         {

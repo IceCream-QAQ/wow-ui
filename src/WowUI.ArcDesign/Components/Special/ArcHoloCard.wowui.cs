@@ -17,10 +17,9 @@ public partial class ArcHoloCard
     private const float ViewBoxH = 200f;
 
     private NodeId _cardNode = NodeId.None;
-    private NodeId _sheenNode = NodeId.None;
 
     /// <summary>Mounted GPU holographic sheen canvas node.</summary>
-    public NodeId SheenNode => _sheenNode;
+    public NodeId SheenNode { get; private set; } = NodeId.None;
 
     /// <summary>Horizontal tilt clamped to <c>[-1, 1]</c>.</summary>
     public float NormalizedTiltX => Math.Clamp(ArcSpecialVectorHelper.SanitizeFloat(TiltX), -1f, 1f);
@@ -61,7 +60,7 @@ public partial class ArcHoloCard
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var sheen = _sheenNode;
+        var sheen = SheenNode;
         var scheduler = ReactiveScheduler.Current;
 
         if (!sheen.IsNone && arena.IsAlive(sheen))
@@ -93,7 +92,7 @@ public partial class ArcHoloCard
                 VectorPathTable.TryGetFor(arena)?.Clear(arena, sheen);
             }
             _cardNode = NodeId.None;
-            _sheenNode = NodeId.None;
+            SheenNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -128,8 +127,8 @@ public partial class ArcHoloCard
         var box = OverlayPositioner.ComputeNodeViewportRect(arena, _cardNode);
         var w = box.Width > 1f ? box.Width : ViewBoxW;
         var h = box.Height > 1f ? box.Height : ViewBoxH;
-        var nx = Math.Clamp(((evt.PointerX - box.X) / w) * 2f - 1f, -1f, 1f);
-        var ny = Math.Clamp(((evt.PointerY - box.Y) / h) * 2f - 1f, -1f, 1f);
+        var nx = Math.Clamp((((evt.PointerX - box.X) / w) * 2f) - 1f, -1f, 1f);
+        var ny = Math.Clamp((((evt.PointerY - box.Y) / h) * 2f) - 1f, -1f, 1f);
         SetTilt(nx, ny);
     }
 
@@ -137,7 +136,7 @@ public partial class ArcHoloCard
 
     private void SyncSheenVector(NodeArena arena)
     {
-        if (_sheenNode.IsNone || !arena.IsAlive(_sheenNode)) return;
+        if (SheenNode.IsNone || !arena.IsAlive(SheenNode)) return;
 
         var theme = CurrentTheme;
         var cfg = Config ?? ResolveAmbientThemeContext()?.Provider;
@@ -160,7 +159,7 @@ public partial class ArcHoloCard
 
         // Band 2: Secondary chromatic prism ribbon
         var bandB = new VectorPathBuilder(6);
-        var bx = 148f + shiftX * 1.15f;
+        var bx = 148f + (shiftX * 1.15f);
         bandB.MoveTo(bx - 24f, -20f)
             .LineTo(bx + 36f, -20f)
             .LineTo(bx - 22f, ViewBoxH + 20f)
@@ -169,8 +168,8 @@ public partial class ArcHoloCard
 
         // Band 3: Specular highlight orb following pointer
         var glint = new VectorPathBuilder(8);
-        var gx = ViewBoxW * 0.5f + tx * (ViewBoxW * 0.36f);
-        var gy = ViewBoxH * 0.5f + shiftY;
+        var gx = (ViewBoxW * 0.5f) + (tx * (ViewBoxW * 0.36f));
+        var gy = (ViewBoxH * 0.5f) + shiftY;
         ArcSpecialVectorHelper.AppendCircle(glint, gx, gy, 54f);
 
         // Crisp top specular rim line
@@ -185,6 +184,6 @@ public partial class ArcHoloCard
             ArcSpecialVectorHelper.CreateStrokeLayer(rim.Build(), ViewBoxW, ViewBoxH, token.GlassSheen, 2f, opacity: 0.85f)
         };
 
-        VectorPathTable.For(arena).Set(arena, _sheenNode, new NodeVectorPathSpec(layers));
+        VectorPathTable.For(arena).Set(arena, SheenNode, new NodeVectorPathSpec(layers));
     }
 }

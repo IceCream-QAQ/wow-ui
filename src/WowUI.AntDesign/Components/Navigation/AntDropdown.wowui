@@ -14,7 +14,7 @@
   Action<AntMenuClickInfo>? OnMenuClick
 ) {
   return (
-    <div ref={_triggerNode}
+    <div ref={TriggerNode}
          class="ant-dropdown-trigger"
          onClick={HandleTriggerClick}
          onPointerDown={HandleTriggerPointerDown}

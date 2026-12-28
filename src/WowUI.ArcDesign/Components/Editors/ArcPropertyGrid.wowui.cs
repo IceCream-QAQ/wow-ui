@@ -44,8 +44,8 @@ public partial class ArcPropertyGrid
         bool IsCollapsed,
         IReadOnlyList<PropertyRowState> Rows);
 
-    private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _collapsedCategories = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _values = [with(StringComparer.Ordinal)];
+    private readonly HashSet<string> _collapsedCategories = [with(StringComparer.Ordinal)];
     private readonly ArcScopedState<int> _revision = new(0);
     private IReadOnlyList<ArcPropertyEntry>? _lastSyncedEntries;
 
@@ -54,7 +54,7 @@ public partial class ArcPropertyGrid
         get
         {
             _ = _revision.Value;
-            var entries = Entries ?? Array.Empty<ArcPropertyEntry>();
+            var entries = Entries ?? [];
             var query = SearchQuery?.Trim();
             var hasQuery = !string.IsNullOrEmpty(query);
 
@@ -72,7 +72,7 @@ public partial class ArcPropertyGrid
                 var cat = string.IsNullOrWhiteSpace(entry.Category) ? "General" : entry.Category;
                 if (!map.TryGetValue(cat, out var bucket))
                 {
-                    bucket = new List<PropertyRowState>(4);
+                    bucket = [with(4)];
                     map[cat] = bucket;
                     categoryOrder.Add(cat);
                 }
@@ -81,7 +81,7 @@ public partial class ArcPropertyGrid
                 var boolVal = string.Equals(currentVal, "true", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(currentVal, "1", StringComparison.Ordinal);
 
-                IReadOnlyList<ChoiceOptionState> choices = Array.Empty<ChoiceOptionState>();
+                IReadOnlyList<ChoiceOptionState> choices = [];
                 if (entry.Kind == ArcPropertyValueKind.Choice && entry.Choices is { Count: > 0 } rawChoices)
                 {
                     var optArr = new ChoiceOptionState[rawChoices.Count];
@@ -251,7 +251,7 @@ public partial class ArcPropertyGrid
             for (var i = 0; i < incoming.Length; i++)
             {
                 var c = incoming[i];
-                if ((c >= '0' && c <= '9') || c is '.' or '-' or '+')
+                if (c is >= '0' and <= '9' or '.' or '-' or '+')
                 {
                     buf[len++] = c;
                 }

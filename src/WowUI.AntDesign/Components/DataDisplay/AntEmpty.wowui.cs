@@ -22,10 +22,8 @@ public partial class AntEmpty
     private static readonly VectorPath DefaultBoxOuter = VectorPath.ParseSvg("M22 34L36 16H84L98 34V74H22Z");
     private static readonly VectorPath DefaultBoxInner = VectorPath.ParseSvg("M22 34H44L50 44H70L76 34H98M36 16L44 34M84 16L76 34");
 
-    private NodeId _imageNode = NodeId.None;
-
     /// <summary>Mounted native vector illustration node.</summary>
-    public NodeId ImageNode => _imageNode;
+    public NodeId ImageNode { get; private set; } = NodeId.None;
 
     private float ImageWidth => ImagePreset == AntEmptyImagePreset.Simple ? 64f : 120f;
     private float ImageHeight => ImagePreset == AntEmptyImagePreset.Simple ? 40f : 84f;
@@ -40,9 +38,9 @@ public partial class AntEmpty
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (!_imageNode.IsNone)
+            if (!ImageNode.IsNone)
             {
-                VectorPathTable.TryGetFor(arena)?.Clear(arena, _imageNode);
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, ImageNode);
             }
         }));
 
@@ -69,7 +67,7 @@ public partial class AntEmpty
 
     private void SyncIllustration(NodeArena arena)
     {
-        if (_imageNode.IsNone || !arena.IsAlive(_imageNode)) return;
+        if (ImageNode.IsNone || !arena.IsAlive(ImageNode)) return;
         var alias = CurrentTheme.Alias;
         var fill = alias.ColorFillQuaternary.Packed;
         var stroke = alias.ColorBorder.Packed;
@@ -86,6 +84,6 @@ public partial class AntEmpty
                 new VectorPathLayer(DefaultBoxInner, 120f, 84f, FillRgba: 0u, UseCurrentColorForFill: false, StrokeRgba: stroke, StrokeWidth: 2f)
             };
 
-        VectorPathTable.For(arena).Set(arena, _imageNode, new NodeVectorPathSpec(layers));
+        VectorPathTable.For(arena).Set(arena, ImageNode, new NodeVectorPathSpec(layers));
     }
 }

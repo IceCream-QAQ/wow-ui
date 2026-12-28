@@ -38,10 +38,7 @@ public readonly record struct MobileShowcaseSummary(
 public sealed class MobileShowcaseHost : IDisposable
 {
     private readonly WowUIMobileApplication _app;
-    private readonly WowUIMobileSession _session;
     private readonly AdmConfigContext _configContext;
-    private readonly IMobileDeviceFeatureService _deviceService;
-    private bool _isDarkTheme;
     private int _lastDrawCommands;
     private bool _disposed;
 
@@ -125,6 +122,13 @@ public sealed class MobileShowcaseHost : IDisposable
                     App = ctx.Services!.GetRequiredService<MobileShowcaseApp>(),
                     Topic = ctx.Params.GetString("topic", "impeller")
                 }, static r => r.Name("detail"));
+                routes.Map("/immersive", static ctx => new MobileImmersivePage
+                {
+                    App = ctx.Services!.GetRequiredService<MobileShowcaseApp>()
+                }, static r => r.Name("immersive"));
+                routes.Map("/immersive/:preset", static ctx => MobileImmersivePage.CreateForRoutePreset(
+                    ctx.Services!.GetRequiredService<MobileShowcaseApp>(),
+                    ctx.Params.GetString("preset", "auto")), static r => r.Name("immersive-preset"));
                 routes.MapFallback(static ctx => new MobileHomePage
                 {
                     App = ctx.Services!.GetRequiredService<MobileShowcaseApp>()
@@ -133,35 +137,35 @@ public sealed class MobileShowcaseHost : IDisposable
             opts => opts.InitialPath = "/home");
 
         _app = builder.Build();
-        _session = _app.CreateSession<MobileShowcaseApp>();
+        Session = _app.CreateSession<MobileShowcaseApp>();
         _configContext = _app.Services.GetRequiredService<AdmConfigContext>();
         Router = _app.Services.GetRequiredService<WowRouter>();
-        _deviceService = activeDeviceService;
+        DeviceService = activeDeviceService;
 
-        App = (MobileShowcaseApp)_session.RootComponent!;
+        App = (MobileShowcaseApp)Session.RootComponent!;
         App.OnToggleTheme = ToggleTheme;
         App.OnRequestRender = () =>
         {
-            _session.RequestRender();
+            Session.RequestRender();
             OnRenderRequested?.Invoke();
         };
-        App.OnBackStateChanged = _ => _session.NotifyBackStateChanged();
+        App.OnBackStateChanged = _ => Session.NotifyBackStateChanged();
         App.Clipboard = platformHost.Clipboard;
         App.Haptics = platformHost.Haptics;
         App.FileDialogs = platformHost.FileDialogs;
         App.ShareService = platformHost.Share;
         App.PermissionService = activePermissions;
-        App.AttachDeviceService(_deviceService);
+        App.AttachDeviceService(DeviceService);
         App.AttachRouter(Router);
         App.RefreshPermissions();
         App.RefreshDeviceState();
 
-        _session.OnBackRequested = App.HandleBackNavigation;
-        _session.CanHandleAppBack = () => App.CanHandleBack;
-        _session.BackStateChanged += OnSessionBackStateChanged;
-        _session.SafeAreaUpdated += OnSafeAreaUpdated;
-        _session.FrameStarting += OnSessionFrameStarting;
-        _session.FrameRendered += OnSessionFrameRendered;
+        Session.OnBackRequested = App.HandleBackNavigation;
+        Session.CanHandleAppBack = () => App.CanHandleBack;
+        Session.BackStateChanged += OnSessionBackStateChanged;
+        Session.SafeAreaUpdated += OnSafeAreaUpdated;
+        Session.FrameStarting += OnSessionFrameStarting;
+        Session.FrameRendered += OnSessionFrameRendered;
         SyncSafeAreaReadout(initialSafeArea);
         SyncChartCanvasWidth(platformHost.CurrentMetrics);
         SyncShowcaseThemePresentation();
@@ -177,31 +181,31 @@ public sealed class MobileShowcaseHost : IDisposable
     public Action<bool>? OnBackStateChanged { get; set; }
 
     /// <summary>True when an overlay, toast, or router history stack can consume a system back gesture instead of exiting.</summary>
-    public bool CanHandleBack => _session.CanHandleBack;
+    public bool CanHandleBack => Session.CanHandleBack;
 
     /// <summary>Routes an OS back button / swipe-back gesture into the mobile session, showcase app, and <see cref="Router"/>.</summary>
     public bool HandleBackNavigation()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var handled = _session.HandleBackNavigation();
+        var handled = Session.HandleBackNavigation();
         OnBackStateChanged?.Invoke(CanHandleBack);
         return handled;
     }
 
     /// <summary>Underlying unified <see cref="WowUIMobileSession"/> powering this showcase.</summary>
-    public WowUIMobileSession Session => _session;
+    public WowUIMobileSession Session { get; }
 
     /// <summary>Declarative <see cref="WowRouter"/> driving tab routes and pushable <c>/detail/:topic</c> pages.</summary>
     public WowRouter Router { get; }
 
     /// <summary>Underlying mobile platform host (Android or iOS).</summary>
-    public MobilePlatformHost PlatformHost => _session.Platform;
+    public MobilePlatformHost PlatformHost => Session.Platform;
 
     /// <summary>Active GPU/headless render backend preserved across surface destroy/recreate cycles.</summary>
-    public IRenderBackend Backend => _session.Backend;
+    public IRenderBackend Backend => Session.Backend;
 
     /// <summary>Number of font faces currently registered in the active render backend.</summary>
-    public int RegisteredFontCount => _session.Backend switch
+    public int RegisteredFontCount => Session.Backend switch
     {
         GpuRenderBackend gpu => gpu.RegisteredFontCount,
 #if !WOWUI_DEMO_MOBILE_GPU_ONLY
@@ -211,58 +215,58 @@ public sealed class MobileShowcaseHost : IDisposable
     };
 
     /// <summary>Retained SoA UI node arena preserved across surface loss and recreation.</summary>
-    public NodeArena Arena => _session.Arena;
+    public NodeArena Arena => Session.Arena;
 
     /// <summary>Flexbox layout engine bound to Impeller text metrics.</summary>
-    public FlexLayoutEngine Layout => _session.Layout;
+    public FlexLayoutEngine Layout => Session.Layout;
 
     /// <summary>On-demand 6-stage render pipeline.</summary>
-    public RenderFramePipeline Pipeline => _session.Pipeline;
+    public RenderFramePipeline Pipeline => Session.Pipeline;
 
     /// <summary>Root container node receiving safe-area and virtual-keyboard padding.</summary>
-    public NodeId RootNode => _session.Context.Root;
+    public NodeId RootNode => Session.Context.Root;
 
     /// <summary>Native Ant Design Mobile showcase application component.</summary>
     public MobileShowcaseApp App { get; }
 
     /// <summary>Active device feature service (live Android/iOS APIs on device, deterministic simulation headless).</summary>
-    public IMobileDeviceFeatureService DeviceService => _deviceService;
+    public IMobileDeviceFeatureService DeviceService { get; }
 
     /// <summary>Multi-touch gesture router wired to <see cref="Arena"/> and <see cref="RootNode"/>.</summary>
-    public TouchInputRouter TouchRouter => _session.TouchRouter;
+    public TouchInputRouter TouchRouter => Session.TouchRouter;
 
     /// <summary>True when Ant Design Mobile Dark theme is currently active.</summary>
-    public bool IsDarkTheme => _isDarkTheme;
+    public bool IsDarkTheme { get; private set; }
 
     /// <summary>Effective safe-area padding currently applied to <see cref="RootNode"/>.</summary>
-    public EdgeInsets RootPadding => _session.RootPadding;
+    public EdgeInsets RootPadding => Session.RootPadding;
 
     /// <summary>Toggles between Ant Design Mobile Light and Dark theme presets.</summary>
     public void ToggleTheme()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _isDarkTheme = !_isDarkTheme;
-        var config = _isDarkTheme
+        IsDarkTheme = !IsDarkTheme;
+        var config = IsDarkTheme
             ? AdmThemeRegistry.CreateDarkConfig()
             : AdmThemeRegistry.CreateLightConfig();
         _configContext.UpdateTheme(config);
-        _session.ApplyTheme();
+        Session.ApplyTheme();
         SyncShowcaseThemePresentation();
-        OnThemeChanged?.Invoke(_isDarkTheme);
+        OnThemeChanged?.Invoke(IsDarkTheme);
     }
 
     /// <summary>Forwards a single touch point to <see cref="TouchRouter"/>.</summary>
     public void DispatchTouch(in TouchPoint touch, double? timestampMs = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _session.DispatchTouch(in touch, timestampMs);
+        Session.DispatchTouch(in touch, timestampMs);
     }
 
     /// <summary>Forwards a multi-touch batch to <see cref="TouchRouter"/>.</summary>
     public void DispatchTouches(ReadOnlySpan<TouchPoint> touches, double? timestampMs = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _session.DispatchTouches(touches, timestampMs);
+        Session.DispatchTouches(touches, timestampMs);
     }
 
     /// <summary>
@@ -272,7 +276,7 @@ public sealed class MobileShowcaseHost : IDisposable
     public FrameMetrics RenderFrame(bool forceRender = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return _session.RenderFrame(forceRender);
+        return Session.RenderFrame(forceRender);
     }
 
     /// <summary>Returns a compact diagnostic snapshot of the current showcase session.</summary>
@@ -282,7 +286,7 @@ public sealed class MobileShowcaseHost : IDisposable
         RenderedFrames: Pipeline.RenderedFrames,
         LastDrawCommands: _lastDrawCommands,
         ClickCount: App.ClickCount.Value,
-        IsDarkTheme: _isDarkTheme,
+        IsDarkTheme: IsDarkTheme,
         ActiveSafeArea: PlatformHost.CurrentMetrics.SafeArea,
         SurfaceState: PlatformHost.SurfaceState,
         ActiveNodeCount: Arena.ActiveCount);
@@ -340,8 +344,8 @@ public sealed class MobileShowcaseHost : IDisposable
 
     private void SyncShowcaseThemePresentation()
     {
-        App.IsDarkTheme.Value = _isDarkTheme;
-        App.LiveThemeText.Value = _isDarkTheme
+        App.IsDarkTheme.Value = IsDarkTheme;
+        App.LiveThemeText.Value = IsDarkTheme
             ? $"Theme: AntD Mobile Dark ({PlatformHost.Platform})"
             : $"Theme: AntD Mobile Light ({PlatformHost.Platform})";
     }
@@ -350,13 +354,13 @@ public sealed class MobileShowcaseHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _session.BackStateChanged -= OnSessionBackStateChanged;
-        _session.SafeAreaUpdated -= OnSafeAreaUpdated;
-        _session.FrameStarting -= OnSessionFrameStarting;
-        _session.FrameRendered -= OnSessionFrameRendered;
+        Session.BackStateChanged -= OnSessionBackStateChanged;
+        Session.SafeAreaUpdated -= OnSafeAreaUpdated;
+        Session.FrameStarting -= OnSessionFrameStarting;
+        Session.FrameRendered -= OnSessionFrameRendered;
         App.DetachRouter();
         App.DetachDeviceService();
-        _session.Dispose();
+        Session.Dispose();
         _app.Dispose();
     }
 }

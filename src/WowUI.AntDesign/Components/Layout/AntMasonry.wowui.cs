@@ -9,15 +9,14 @@ namespace WowUI.AntDesign;
 /// </summary>
 public partial class AntMasonry<TItem>
 {
-    private NodeId _gridRoot = NodeId.None;
-    private readonly List<NodeId> _columnNodes = new();
-    private int[] _columnAssignments = Array.Empty<int>();
+    private readonly List<NodeId> _columnNodes = [];
+    private int[] _columnAssignments = [];
 
     /// <summary>Root grid container node of the masonry layout.</summary>
-    public NodeId GridRoot => _gridRoot;
+    public NodeId GridRoot { get; private set; } = NodeId.None;
 
     /// <summary>Items rendered into the masonry grid.</summary>
-    public IReadOnlyList<TItem> Items { get; set; } = Array.Empty<TItem>();
+    public IReadOnlyList<TItem> Items { get; set; } = [];
 
     /// <summary>Optional height estimator per item used for shortest-column balancing (defaults to uniform 100px).</summary>
     public Func<TItem, float>? EstimateHeight { get; set; }

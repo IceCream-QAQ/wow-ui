@@ -15,16 +15,10 @@ public partial class ArcWindow
 {
     private const float DragThresholdPx = 4f;
     private const double DoubleClickMaxMs = 400.0;
-
-    private static readonly ColorRgba s_trafficGlyphColor = ColorRgba.FromHex("#4D0000").WithAlpha(0.75f);
-
     private readonly ArcScopedState<bool> _localMaximized = new(false);
     private readonly ArcScopedState<bool> _trafficHovered = new(false);
-
-    private IWindowChromeController? _windowController;
     private bool _controllerAttached;
     private bool _lastSyncedMaximized;
-    private NodeId _titleBarNode = NodeId.None;
     private bool _pendingMaximizedDrag;
     private float _dragStartX;
     private float _dragStartY;
@@ -35,12 +29,12 @@ public partial class ArcWindow
     /// <summary>Optional native/in-memory window controller bridging caption buttons and move drag.</summary>
     public IWindowChromeController? WindowController
     {
-        get => _windowController;
+        get;
         set
         {
-            if (ReferenceEquals(_windowController, value)) return;
+            if (ReferenceEquals(field, value)) return;
             DetachController();
-            _windowController = value;
+            field = value;
             AttachController();
         }
     }
@@ -81,7 +75,7 @@ public partial class ArcWindow
     }
 
     /// <summary>Title bar container node.</summary>
-    public NodeId TitleBarNode => _titleBarNode;
+    public NodeId TitleBarNode { get; private set; } = NodeId.None;
 
     /// <summary>Current effective maximized state.</summary>
     public bool IsMaximized => _localMaximized.Value;
@@ -92,7 +86,7 @@ public partial class ArcWindow
         get
         {
             if (ChromeStyle != WindowChromeStyle.Auto) return ChromeStyle;
-            var platform = _windowController?.Platform ?? DetectPlatform();
+            var platform = WindowController?.Platform ?? DetectPlatform();
             return platform switch
             {
                 TargetPlatformKind.MacOS => WindowChromeStyle.MacOS,
@@ -112,13 +106,13 @@ public partial class ArcWindow
     internal bool HasActionsSlot => HasSlot("actions");
     internal bool HasToolbarSlot => HasSlot("toolbar");
     internal bool HasStatusBarSlot => HasSlot("statusbar");
-    internal static ColorRgba TrafficGlyphColor => s_trafficGlyphColor;
+    internal static ColorRgba TrafficGlyphColor { get; } = ColorRgba.FromHex("#4D0000").WithAlpha(0.75f);
 
     /// <summary>Invokes minimize via <see cref="OnMinimize"/> or attached <see cref="WindowController"/>.</summary>
     public void Minimize()
     {
         if (OnMinimize is not null) OnMinimize();
-        else _windowController?.Minimize();
+        else WindowController?.Minimize();
     }
 
     /// <summary>Toggles maximize state via <see cref="OnMaximizeToggle"/> or attached <see cref="WindowController"/>.</summary>
@@ -127,21 +121,21 @@ public partial class ArcWindow
         var next = !_localMaximized.Peek();
         _localMaximized.Value = next;
         if (OnMaximizeToggle is not null) OnMaximizeToggle();
-        else _windowController?.ToggleMaximize();
+        else WindowController?.ToggleMaximize();
     }
 
     /// <summary>Requests window close via <see cref="OnClose"/> or attached <see cref="WindowController"/>.</summary>
     public void RequestClose()
     {
         if (OnClose is not null) OnClose();
-        else _windowController?.RequestClose();
+        else WindowController?.RequestClose();
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
         AttachArena(ctx.Arena);
         _lastSyncedMaximized = Maximized;
-        _localMaximized.Value = _windowController?.IsMaximized ?? Maximized;
+        _localMaximized.Value = WindowController?.IsMaximized ?? Maximized;
         _localMaximized.Attach(ref disposables);
         _trafficHovered.Attach(ref disposables);
     }
@@ -182,17 +176,17 @@ public partial class ArcWindow
 
     private void AttachController()
     {
-        if (_windowController is null || _controllerAttached) return;
+        if (WindowController is null || _controllerAttached) return;
         _controllerAttached = true;
-        _localMaximized.Value = _windowController.IsMaximized;
-        _windowController.WindowStateChanged += OnControllerStateChanged;
+        _localMaximized.Value = WindowController.IsMaximized;
+        WindowController.WindowStateChanged += OnControllerStateChanged;
     }
 
     private void DetachController()
     {
-        if (_windowController is null || !_controllerAttached) return;
+        if (WindowController is null || !_controllerAttached) return;
         _controllerAttached = false;
-        _windowController.WindowStateChanged -= OnControllerStateChanged;
+        WindowController.WindowStateChanged -= OnControllerStateChanged;
     }
 
     private void OnControllerStateChanged(WindowVisualState state)
@@ -245,28 +239,28 @@ public partial class ArcWindow
         _lastClickX = evt.PointerX;
         _lastClickY = evt.PointerY;
 
-        if (_windowController is null) return;
-        if (_windowController.IsMaximized)
+        if (WindowController is null) return;
+        if (WindowController.IsMaximized)
         {
             _pendingMaximizedDrag = true;
             _dragStartX = evt.PointerX;
             _dragStartY = evt.PointerY;
             return;
         }
-        _windowController.BeginMoveDrag();
+        WindowController.BeginMoveDrag();
     }
 
     private void HandleTitleBarPointerMove(RoutedEvent evt)
     {
-        if (!_pendingMaximizedDrag || _windowController is null) return;
+        if (!_pendingMaximizedDrag || WindowController is null) return;
         if (MathF.Abs(evt.PointerX - _dragStartX) < DragThresholdPx
             && MathF.Abs(evt.PointerY - _dragStartY) < DragThresholdPx)
         {
             return;
         }
         _pendingMaximizedDrag = false;
-        _windowController.Restore();
-        _windowController.BeginMoveDrag();
+        WindowController.Restore();
+        WindowController.BeginMoveDrag();
     }
 
     private void HandleTitleBarPointerUp(RoutedEvent _) => _pendingMaximizedDrag = false;
@@ -274,7 +268,7 @@ public partial class ArcWindow
     private bool IsInteractiveChild(NodeArena arena, NodeId target)
     {
         var cur = target;
-        while (!cur.IsNone && arena.IsAlive(cur) && cur != _titleBarNode)
+        while (!cur.IsNone && arena.IsAlive(cur) && cur != TitleBarNode)
         {
             var tag = arena.GetTag(cur);
             if (tag is ElementTag.Button or ElementTag.Input || arena.IsFocusable(cur))

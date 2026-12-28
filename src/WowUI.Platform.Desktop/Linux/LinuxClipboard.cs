@@ -21,28 +21,20 @@ public readonly record struct LinuxClipboardCommand(string FileName, string[] Ar
 /// with <c>wl_data_device</c> integration) and X11 (<c>CLIPBOARD</c> selection via <c>xclip</c>/<c>xsel</c> fallback),
 /// including binary image read/write for Wayland (<c>wl-clipboard</c>) and X11 (<c>xclip</c>).
 /// </summary>
-public sealed class LinuxClipboard : IClipboard
+public sealed class LinuxClipboard(LinuxDisplayServer displayServer = LinuxDisplayServer.Unknown) : IClipboard
 {
     private const int ProcessTimeoutMs = 1500;
     private const int MaxClipboardReadBytes = 64 * 1024 * 1024; // 64 MiB safety cap for binary pipes
-
-    private readonly LinuxDisplayServer _displayServer;
     private string? _cachedSelection;
-    private ClipboardImage? _cachedImage;
-
-    public LinuxClipboard(LinuxDisplayServer displayServer = LinuxDisplayServer.Unknown)
-    {
-        _displayServer = displayServer == LinuxDisplayServer.Unknown
-            ? LinuxSessionDetector.Detect().Backend
-            : displayServer;
-    }
 
     /// <summary>Active display server protocol this clipboard instance targets.</summary>
-    public LinuxDisplayServer DisplayServer => _displayServer;
+    public LinuxDisplayServer DisplayServer { get; } = displayServer == LinuxDisplayServer.Unknown
+            ? LinuxSessionDetector.Detect().Backend
+            : displayServer;
 
     /// <inheritdoc />
     public bool IsImageSupported
-        => OperatingSystem.IsLinux() && SupportsImage(ResolveBackend(_displayServer, CommandExistsInPath));
+        => OperatingSystem.IsLinux() && SupportsImage(ResolveBackend(DisplayServer, CommandExistsInPath));
 
     /// <summary>Returns <see langword="true"/> when <paramref name="backend"/> supports binary image MIME targets.</summary>
     public static bool SupportsImage(LinuxClipboardBackend backend)
@@ -155,7 +147,7 @@ public sealed class LinuxClipboard : IClipboard
     {
         if (string.IsNullOrWhiteSpace(rawOutput))
         {
-            return Array.Empty<string>();
+            return [];
         }
 
         var result = new List<string>(8);
@@ -258,7 +250,7 @@ public sealed class LinuxClipboard : IClipboard
             return false;
         }
 
-        var backend = ResolveBackend(_displayServer, CommandExistsInPath);
+        var backend = ResolveBackend(DisplayServer, CommandExistsInPath);
         if (backend == LinuxClipboardBackend.WaylandWlClipboard
             && TryRunRead("wl-paste", ["--no-newline", "--type", "text/plain;charset=utf-8"], out text))
         {
@@ -295,8 +287,8 @@ public sealed class LinuxClipboard : IClipboard
         }
 
         _cachedSelection = text;
-        _cachedImage = null;
-        var backend = ResolveBackend(_displayServer, CommandExistsInPath);
+        CachedImage = null;
+        var backend = ResolveBackend(DisplayServer, CommandExistsInPath);
         return backend switch
         {
             LinuxClipboardBackend.WaylandWlClipboard => TryRunWrite("wl-copy", ["--type", "text/plain;charset=utf-8"], text),
@@ -314,8 +306,8 @@ public sealed class LinuxClipboard : IClipboard
         }
 
         _cachedSelection = null;
-        _cachedImage = null;
-        var backend = ResolveBackend(_displayServer, CommandExistsInPath);
+        CachedImage = null;
+        var backend = ResolveBackend(DisplayServer, CommandExistsInPath);
         return backend switch
         {
             LinuxClipboardBackend.WaylandWlClipboard => TryRunWrite("wl-copy", ["--clear"], string.Empty),
@@ -330,7 +322,7 @@ public sealed class LinuxClipboard : IClipboard
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsLinux()) return null;
 
-        var backend = ResolveBackend(_displayServer, CommandExistsInPath);
+        var backend = ResolveBackend(DisplayServer, CommandExistsInPath);
         var (ok, text) = backend switch
         {
             LinuxClipboardBackend.WaylandWlClipboard => await TryRunReadAsync("wl-paste", ["--no-newline", "--type", "text/plain;charset=utf-8"], cancellationToken).ConfigureAwait(false),
@@ -348,8 +340,8 @@ public sealed class LinuxClipboard : IClipboard
         if (!OperatingSystem.IsLinux()) return false;
 
         _cachedSelection = text;
-        _cachedImage = null;
-        var backend = ResolveBackend(_displayServer, CommandExistsInPath);
+        CachedImage = null;
+        var backend = ResolveBackend(DisplayServer, CommandExistsInPath);
         return backend switch
         {
             LinuxClipboardBackend.WaylandWlClipboard => await TryRunWriteAsync("wl-copy", ["--type", "text/plain;charset=utf-8"], text, cancellationToken).ConfigureAwait(false),
@@ -365,8 +357,8 @@ public sealed class LinuxClipboard : IClipboard
         if (!OperatingSystem.IsLinux()) return false;
 
         _cachedSelection = null;
-        _cachedImage = null;
-        var backend = ResolveBackend(_displayServer, CommandExistsInPath);
+        CachedImage = null;
+        var backend = ResolveBackend(DisplayServer, CommandExistsInPath);
         return backend switch
         {
             LinuxClipboardBackend.WaylandWlClipboard => await TryRunWriteAsync("wl-copy", ["--clear"], string.Empty, cancellationToken).ConfigureAwait(false),
@@ -385,7 +377,7 @@ public sealed class LinuxClipboard : IClipboard
             return false;
         }
 
-        var backend = ResolveBackend(_displayServer, CommandExistsInPath);
+        var backend = ResolveBackend(DisplayServer, CommandExistsInPath);
         if (!TryBuildListTypesCommand(backend, out var listCmd))
         {
             return false;
@@ -414,7 +406,7 @@ public sealed class LinuxClipboard : IClipboard
             return ClipboardImageReadResult.Unsupported("Linux clipboard requires Linux.");
         }
 
-        var backend = ResolveBackend(_displayServer, CommandExistsInPath);
+        var backend = ResolveBackend(DisplayServer, CommandExistsInPath);
         if (!TryBuildListTypesCommand(backend, out var listCmd))
         {
             var reason = backend == LinuxClipboardBackend.X11Xsel
@@ -503,7 +495,7 @@ public sealed class LinuxClipboard : IClipboard
             return ClipboardImageWriteResult.Unsupported("Linux clipboard requires Linux.");
         }
 
-        var backend = ResolveBackend(_displayServer, CommandExistsInPath);
+        var backend = ResolveBackend(DisplayServer, CommandExistsInPath);
         if (!TryBuildWriteImageCommand(backend, "image/png", out var writeCmd))
         {
             var reason = backend == LinuxClipboardBackend.X11Xsel
@@ -539,12 +531,12 @@ public sealed class LinuxClipboard : IClipboard
                     : writeResult.Error);
         }
 
-        _cachedImage = ClipboardImage.FromOwned(pngBytes, ClipboardImageFormat.Png, w, h, "image/png");
+        CachedImage = ClipboardImage.FromOwned(pngBytes, ClipboardImageFormat.Png, w, h, "image/png");
         return ClipboardImageWriteResult.Ok();
     }
 
     /// <summary>Cached image from the most recent successful <see cref="SetImageAsync"/> (cleared on text write/clear).</summary>
-    internal ClipboardImage? CachedImage => _cachedImage;
+    internal ClipboardImage? CachedImage { get; private set; }
 
     private static async Task<(bool Ok, string Output)> TryRunReadAsync(string fileName, string[] args, CancellationToken cancellationToken)
     {
@@ -740,7 +732,7 @@ public sealed class LinuxClipboard : IClipboard
 
     private static async Task<bool> TryRunWriteAsync(string fileName, string[] args, string input, CancellationToken cancellationToken)
     {
-        var bytes = input.Length > 0 ? Encoding.UTF8.GetBytes(input) : Array.Empty<byte>();
+        var bytes = input.Length > 0 ? Encoding.UTF8.GetBytes(input) : [];
         var result = await TryRunWriteBytesAsync(fileName, args, bytes, cancellationToken).ConfigureAwait(false);
         return result.Ok;
     }

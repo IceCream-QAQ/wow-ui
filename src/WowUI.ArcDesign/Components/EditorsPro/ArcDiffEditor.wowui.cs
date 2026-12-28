@@ -171,11 +171,11 @@ public partial class ArcDiffEditor
                         left?.OriginalLineNumber is int ln ? ln.ToString(inv) : string.Empty,
                         hasLeft ? "-" : " ",
                         hasLeft ? ArcDiffLineKind.Removed : ArcDiffLineKind.Empty,
-                        hasLeft ? TokenizeDiffLine($"{rowKey}_l", left!.Text, lang) : Array.Empty<DiffSyntaxSpan>(),
+                        hasLeft ? TokenizeDiffLine($"{rowKey}_l", left!.Text, lang) : [],
                         right?.ModifiedLineNumber is int rn ? rn.ToString(inv) : string.Empty,
                         hasRight ? "+" : " ",
                         hasRight ? ArcDiffLineKind.Added : ArcDiffLineKind.Empty,
-                        hasRight ? TokenizeDiffLine($"{rowKey}_r", right!.Text, lang) : Array.Empty<DiffSyntaxSpan>()));
+                        hasRight ? TokenizeDiffLine($"{rowKey}_r", right!.Text, lang) : []));
                 }
             }
 
@@ -196,7 +196,7 @@ public partial class ArcDiffEditor
 
         if (n == 0 && m == 0)
         {
-            return Array.Empty<ArcDiffLine>();
+            return [];
         }
 
         // Trim common prefix and suffix to keep DP matrix minimal
@@ -273,7 +273,7 @@ public partial class ArcDiffEditor
                     a++;
                     b++;
                 }
-                else if (dp[(a + 1) * stride + b] >= dp[a * stride + b + 1])
+                else if (dp[((a + 1) * stride) + b] >= dp[(a * stride) + b + 1])
                 {
                     result.Add(new ArcDiffLine(prefix + a + 1, null, ArcDiffLineKind.Removed, origLines[prefix + a]));
                     a++;
@@ -395,7 +395,7 @@ public partial class ArcDiffEditor
     {
         if (string.IsNullOrEmpty(text))
         {
-            return Array.Empty<string>();
+            return [];
         }
         var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         return normalized.Split('\n');
@@ -406,7 +406,7 @@ public partial class ArcDiffEditor
         var tokens = ArcSyntaxHighlighter.TokenizeLine(text, language);
         if (tokens.Count == 0)
         {
-            return Array.Empty<DiffSyntaxSpan>();
+            return [];
         }
 
         var inv = CultureInfo.InvariantCulture;

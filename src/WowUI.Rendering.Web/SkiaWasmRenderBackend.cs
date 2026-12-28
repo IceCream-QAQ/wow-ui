@@ -78,7 +78,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
 
     private sealed class LaidOutLine
     {
-        public List<LaidOutRun> Runs { get; } = new(4);
+        public List<LaidOutRun> Runs { get; } = [with(4)];
         public float Width;
         public float Height;
         public float Ascent;
@@ -89,7 +89,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
 
     private sealed class LaidOutParagraph
     {
-        public List<LaidOutLine> Lines { get; } = new(2);
+        public List<LaidOutLine> Lines { get; } = [with(2)];
         public float MaxLineWidth;
         public float TotalHeight;
         public float FirstLineAlphabeticBaseline;
@@ -242,14 +242,12 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         public TextMetrics Measure(in TextMeasureRequest request) => backend.MeasureTextCached(in request);
     }
 
-    private readonly SkiaFontManager _fontManager;
     private readonly bool _ownsFontManager;
-    private readonly SkiaTextureCache _textureCache;
     private readonly SkiaTextMeasurer _textMeasurer;
-    private readonly Dictionary<uint, CachedSkiaLayer> _pictureLayerCache = new();
-    private readonly Dictionary<ParagraphCacheKey, LaidOutParagraph> _paragraphCache = new();
-    private readonly Dictionary<MeasureCacheKey, TextMetrics> _textMetricsCache = new();
-    private readonly List<ScriptFontRun> _scriptRunScratch = new(8);
+    private readonly Dictionary<uint, CachedSkiaLayer> _pictureLayerCache = [];
+    private readonly Dictionary<ParagraphCacheKey, LaidOutParagraph> _paragraphCache = [];
+    private readonly Dictionary<MeasureCacheKey, TextMetrics> _textMetricsCache = [];
+    private readonly List<ScriptFontRun> _scriptRunScratch = [with(8)];
 
     private readonly SKPaint _fillPaint = new()
     {
@@ -267,7 +265,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         Style = SKPaintStyle.Stroke,
         IsAntialias = true
     };
-    private readonly Dictionary<(uint PathId, VectorFillRule FillRule), SKPath> _pathCache = new();
+    private readonly Dictionary<(uint PathId, VectorFillRule FillRule), SKPath> _pathCache = [];
 
     private readonly SKPaint _textPaint = new()
     {
@@ -280,10 +278,9 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         Style = SKPaintStyle.Stroke,
         IsAntialias = true
     };
-    private readonly Dictionary<(CssBorderStyle Style, int StrokeQ), SKPathEffect> _dashPathEffectCache = new();
+    private readonly Dictionary<(CssBorderStyle Style, int StrokeQ), SKPathEffect> _dashPathEffectCache = [];
 
     // Active surface resources (CPU raster or WebGL2 GPU)
-    private SkiaWasmSurfaceMode _surfaceMode = SkiaWasmSurfaceMode.CpuRaster;
     private GRGlInterface? _glInterface;
     private GRContext? _grContext;
     private GRBackendRenderTarget? _glRenderTarget;
@@ -293,20 +290,12 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
 
     private SKSurface? _surface;
     private SKPixmap? _surfacePixmap;
-    private int _surfacePhysicalWidth;
-    private int _surfacePhysicalHeight;
-    private float _surfaceScaleFactor = 1f;
     private bool _isSurfaceMinimized;
-
-    private int _submittedFrames;
-    private int _lastCommandCount;
     private long _displayListCacheHits;
     private long _displayListCacheMisses;
-    private double _lastRasterMs;
     private bool _captureNextFramePending;
     private bool _hasCapturedFrameResult;
     private FrameCaptureResult _capturedFrameResult;
-    private bool _disposed;
 
     internal event Action? Disposing;
 
@@ -318,21 +307,21 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     {
         if (sharedFontManager is not null)
         {
-            _fontManager = sharedFontManager;
+            FontManager = sharedFontManager;
             _ownsFontManager = false;
         }
         else
         {
-            _fontManager = new SkiaFontManager(fontOptions);
+            FontManager = new SkiaFontManager(fontOptions);
             _ownsFontManager = true;
         }
 
-        _textureCache = new SkiaTextureCache(maxTextureCacheBytes);
+        TextureCache = new SkiaTextureCache(maxTextureCacheBytes);
         _textMeasurer = new SkiaTextMeasurer(this);
     }
 
     /// <inheritdoc />
-    public string BackendName => _surfaceMode == SkiaWasmSurfaceMode.WebGl2Gpu
+    public string BackendName => SurfaceMode == SkiaWasmSurfaceMode.WebGl2Gpu
         ? "Skwasm (SkiaSharp WebGL2 GPU)"
         : "Skwasm (SkiaSharp CPU Raster)";
 
@@ -349,44 +338,44 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     public ITextCaretMeasurer? CaretMeasurer => this;
 
     /// <summary>Font manager backing glyph shaping and web font registration.</summary>
-    public SkiaFontManager FontManager => _fontManager;
+    public SkiaFontManager FontManager { get; }
 
     /// <summary>LRU <see cref="SKImage"/> texture cache backing <see cref="DisplayListCommandKind.DrawImage"/>.</summary>
-    public SkiaTextureCache TextureCache => _textureCache;
+    public SkiaTextureCache TextureCache { get; }
 
     /// <summary>Current rendering surface mode (<see cref="SkiaWasmSurfaceMode.WebGl2Gpu"/> or <see cref="SkiaWasmSurfaceMode.CpuRaster"/>).</summary>
-    public SkiaWasmSurfaceMode SurfaceMode => _surfaceMode;
+    public SkiaWasmSurfaceMode SurfaceMode { get; private set; } = SkiaWasmSurfaceMode.CpuRaster;
 
     /// <summary>True when a hardware WebGL2 / OpenGL ES <see cref="GRContext"/> surface is attached.</summary>
-    public bool IsWebGl2Active => _surfaceMode == SkiaWasmSurfaceMode.WebGl2Gpu && _grContext is not null && _surface is not null;
+    public bool IsWebGl2Active => SurfaceMode == SkiaWasmSurfaceMode.WebGl2Gpu && _grContext is not null && _surface is not null;
 
     /// <summary>True once <see cref="Dispose"/> has been called.</summary>
-    public bool IsDisposed => _disposed;
+    public bool IsDisposed { get; private set; }
 
     /// <summary>Current physical pixel width of the active Skia surface.</summary>
-    public int SurfacePhysicalWidth => _surfacePhysicalWidth;
+    public int SurfacePhysicalWidth { get; private set; }
 
     /// <summary>Current physical pixel height of the active Skia surface.</summary>
-    public int SurfacePhysicalHeight => _surfacePhysicalHeight;
+    public int SurfacePhysicalHeight { get; private set; }
 
     /// <summary>Current HiDPI scale factor (<c>devicePixelRatio</c>).</summary>
-    public float SurfaceScaleFactor => _surfaceScaleFactor;
+    public float SurfaceScaleFactor { get; private set; } = 1f;
 
     /// <summary>Total frames submitted and rasterized.</summary>
-    public int SubmittedFrames => _submittedFrames;
+    public int SubmittedFrames { get; private set; }
 
     /// <summary>Number of draw commands in the most recently submitted frame.</summary>
-    public int LastCommandCount => _lastCommandCount;
+    public int LastCommandCount { get; private set; }
 
     /// <summary>Duration in milliseconds of the most recent frame rasterization.</summary>
-    public double LastRasterMs => _lastRasterMs;
+    public double LastRasterMs { get; private set; }
 
     /// <summary>
     /// Zero-copy view over the most recently rendered RGBA8888 premultiplied pixel buffer when running in
     /// <see cref="SkiaWasmSurfaceMode.CpuRaster"/> mode (empty if no frame has been rendered yet or in WebGL2 GPU mode).
     /// </summary>
     public ReadOnlySpan<byte> PixelBufferRgba =>
-        !_disposed && _surfacePixmap is not null
+        !IsDisposed && _surfacePixmap is not null
             ? _surfacePixmap.GetPixelSpan()
             : ReadOnlySpan<byte>.Empty;
 
@@ -394,10 +383,10 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     /// Raw native address of the RGBA8888 pixel buffer in linear memory for zero-copy WASM <c>HEAPU8</c> blitting
     /// (zero when no CPU raster surface is active).
     /// </summary>
-    public nint PixelBufferAddress => !_disposed && _surfacePixmap is not null ? _surfacePixmap.GetPixels() : 0;
+    public nint PixelBufferAddress => !IsDisposed && _surfacePixmap is not null ? _surfacePixmap.GetPixels() : 0;
 
     /// <summary>Byte stride per scanline of the active CPU raster surface (<c>SurfacePhysicalWidth * 4</c>).</summary>
-    public int PixelBufferRowBytes => !_disposed && _surfacePixmap is not null ? _surfacePixmap.RowBytes : 0;
+    public int PixelBufferRowBytes => !IsDisposed && _surfacePixmap is not null ? _surfacePixmap.RowBytes : 0;
 
     /// <summary>
     /// Optional callback invoked at the end of every <see cref="SubmitFrame"/> once Skia has flushed the frame,
@@ -418,7 +407,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         int stencilBits = 8,
         GRGlGetProcedureAddressDelegate? glProcLoader = null)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         if (physicalWidth <= 0 || physicalHeight <= 0)
         {
             return false;
@@ -467,10 +456,10 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
             _glSampleCount = sampleCount;
             _glStencilBits = stencilBits;
             _surface = gpuSurface;
-            _surfaceMode = SkiaWasmSurfaceMode.WebGl2Gpu;
-            _surfacePhysicalWidth = physicalWidth;
-            _surfacePhysicalHeight = physicalHeight;
-            _surfaceScaleFactor = MathF.Max(0.5f, scaleFactor);
+            SurfaceMode = SkiaWasmSurfaceMode.WebGl2Gpu;
+            SurfacePhysicalWidth = physicalWidth;
+            SurfacePhysicalHeight = physicalHeight;
+            SurfaceScaleFactor = MathF.Max(0.5f, scaleFactor);
             _isSurfaceMinimized = false;
             return true;
         }
@@ -487,10 +476,10 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     /// <summary>Detaches any active WebGL2 GPU surface and reverts cleanly to CPU raster mode.</summary>
     public void DetachWebGl2Surface()
     {
-        if (_disposed) return;
-        if (_surfaceMode != SkiaWasmSurfaceMode.WebGl2Gpu) return;
+        if (IsDisposed) return;
+        if (SurfaceMode != SkiaWasmSurfaceMode.WebGl2Gpu) return;
         ReleaseSurfaceResources();
-        _surfaceMode = SkiaWasmSurfaceMode.CpuRaster;
+        SurfaceMode = SkiaWasmSurfaceMode.CpuRaster;
     }
 
     /// <summary>Invalidates all cached paragraph layouts and text metrics (called automatically after web fonts load).</summary>
@@ -506,7 +495,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     /// </summary>
     public void InvalidateLayerCache()
     {
-        if (_disposed || _pictureLayerCache.Count == 0) return;
+        if (IsDisposed || _pictureLayerCache.Count == 0) return;
         foreach (var layer in _pictureLayerCache.Values)
         {
             layer.Picture.Dispose();
@@ -522,12 +511,12 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         TextFontStyle style = TextFontStyle.Normal,
         FontScriptCoverage coverage = FontScriptCoverage.All)
     {
-        if (_disposed || string.IsNullOrWhiteSpace(familyAlias) || fontBytes.IsEmpty)
+        if (IsDisposed || string.IsNullOrWhiteSpace(familyAlias) || fontBytes.IsEmpty)
         {
             return false;
         }
 
-        var loaded = _fontManager.RegisterFontBytes(familyAlias, fontBytes, weight, style, coverage);
+        var loaded = FontManager.RegisterFontBytes(familyAlias, fontBytes, weight, style, coverage);
         if (loaded)
         {
             InvalidateTextCaches();
@@ -536,12 +525,12 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     }
 
     /// <inheritdoc />
-    public bool SupportsSurfaceCapture => !_disposed && _surface is not null && _surfacePhysicalWidth > 0 && _surfacePhysicalHeight > 0;
+    public bool SupportsSurfaceCapture => !IsDisposed && _surface is not null && SurfacePhysicalWidth > 0 && SurfacePhysicalHeight > 0;
 
     /// <inheritdoc />
     public void RequestNextFrameCapture()
     {
-        if (_disposed) return;
+        if (IsDisposed) return;
         _hasCapturedFrameResult = false;
         _capturedFrameResult = default;
         _captureNextFramePending = true;
@@ -565,13 +554,13 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     /// <inheritdoc />
     public bool TryCapturePresentedFrame(out FrameCaptureResult result)
     {
-        if (_disposed || _surface is null || _surfacePhysicalWidth <= 0 || _surfacePhysicalHeight <= 0)
+        if (IsDisposed || _surface is null || SurfacePhysicalWidth <= 0 || SurfacePhysicalHeight <= 0)
         {
             result = FrameCaptureResult.Failure("SkiaWasm surface is not initialized or minimized.");
             return false;
         }
 
-        var totalBytes = checked(_surfacePhysicalWidth * _surfacePhysicalHeight * 4);
+        var totalBytes = checked(SurfacePhysicalWidth * SurfacePhysicalHeight * 4);
         var span = PixelBufferRgba;
         if (!span.IsEmpty && span.Length >= totalBytes)
         {
@@ -583,15 +572,15 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                 bgra[i + 2] = span[i];
                 bgra[i + 3] = span[i + 3];
             }
-            result = FrameCaptureResult.Success(new CapturedFrame(_surfacePhysicalWidth, _surfacePhysicalHeight, CapturedPixelFormat.Bgra8888, bgra));
+            result = FrameCaptureResult.Success(new CapturedFrame(SurfacePhysicalWidth, SurfacePhysicalHeight, CapturedPixelFormat.Bgra8888, bgra));
             return true;
         }
 
-        using var readback = new SKBitmap(_surfacePhysicalWidth, _surfacePhysicalHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var readback = new SKBitmap(SurfacePhysicalWidth, SurfacePhysicalHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
         if (_surface.ReadPixels(readback.Info, readback.GetPixels(), readback.RowBytes, 0, 0))
         {
             var copy = readback.GetPixelSpan().ToArray();
-            result = FrameCaptureResult.Success(new CapturedFrame(_surfacePhysicalWidth, _surfacePhysicalHeight, CapturedPixelFormat.Bgra8888, copy));
+            result = FrameCaptureResult.Success(new CapturedFrame(SurfacePhysicalWidth, SurfacePhysicalHeight, CapturedPixelFormat.Bgra8888, copy));
             return true;
         }
 
@@ -602,21 +591,21 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     /// <inheritdoc />
     public void OnSurfaceChanged(int physicalWidth, int physicalHeight, float scaleFactor = 1f)
     {
-        if (_disposed) return;
+        if (IsDisposed) return;
 
         var clampedScale = MathF.Max(0.5f, scaleFactor);
-        _surfaceScaleFactor = clampedScale;
+        SurfaceScaleFactor = clampedScale;
 
         if (physicalWidth <= 0 || physicalHeight <= 0)
         {
             _isSurfaceMinimized = true;
-            _surfacePhysicalWidth = 0;
-            _surfacePhysicalHeight = 0;
+            SurfacePhysicalWidth = 0;
+            SurfacePhysicalHeight = 0;
             return;
         }
 
         _isSurfaceMinimized = false;
-        if (_surface is not null && physicalWidth == _surfacePhysicalWidth && physicalHeight == _surfacePhysicalHeight)
+        if (_surface is not null && physicalWidth == SurfacePhysicalWidth && physicalHeight == SurfacePhysicalHeight)
         {
             return;
         }
@@ -628,7 +617,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     public void SubmitFrame(DisplayList displayList, float viewportWidth, float viewportHeight, float scaleFactor)
     {
         ArgumentNullException.ThrowIfNull(displayList);
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
 
         if (_isSurfaceMinimized || viewportWidth <= 0f || viewportHeight <= 0f)
         {
@@ -637,15 +626,15 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
 
         var t0 = Stopwatch.GetTimestamp();
         var clampedScale = MathF.Max(0.5f, scaleFactor);
-        _surfaceScaleFactor = clampedScale;
+        SurfaceScaleFactor = clampedScale;
 
         // Prefer explicit physical surface dimensions reported by OnSurfaceChanged to avoid 1px floating-point
         // Ceiling(viewportWidth * scale) drift (e.g. 1366 / 1.5 * 1.5 -> 1367) causing unnecessary SKSurface rebuilds.
-        var targetPhysWidth = _surfacePhysicalWidth > 0
-            ? _surfacePhysicalWidth
+        var targetPhysWidth = SurfacePhysicalWidth > 0
+            ? SurfacePhysicalWidth
             : Math.Max(1, (int)MathF.Ceiling(viewportWidth * clampedScale));
-        var targetPhysHeight = _surfacePhysicalHeight > 0
-            ? _surfacePhysicalHeight
+        var targetPhysHeight = SurfacePhysicalHeight > 0
+            ? SurfacePhysicalHeight
             : Math.Max(1, (int)MathF.Ceiling(viewportHeight * clampedScale));
 
         EnsureSurface(targetPhysWidth, targetPhysHeight);
@@ -673,9 +662,9 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         _surface.Flush();
         _grContext?.Flush();
 
-        _submittedFrames++;
-        _lastCommandCount = displayList.CommandCount;
-        _lastRasterMs = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+        SubmittedFrames++;
+        LastCommandCount = displayList.CommandCount;
+        LastRasterMs = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
 
         if (_captureNextFramePending)
         {
@@ -684,13 +673,13 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
             _hasCapturedFrameResult = true;
         }
 
-        FramePresented?.Invoke(_surfacePhysicalWidth, _surfacePhysicalHeight, clampedScale);
+        FramePresented?.Invoke(SurfacePhysicalWidth, SurfacePhysicalHeight, clampedScale);
     }
 
     /// <inheritdoc />
     public void Flush()
     {
-        if (_disposed) return;
+        if (IsDisposed) return;
         _surface?.Flush();
         _grContext?.Flush();
     }
@@ -698,14 +687,14 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     /// <summary>Samples a single RGBA8888 pixel from the most recent CPU raster frame (returns transparent black if out of bounds).</summary>
     public (byte R, byte G, byte B, byte A) SamplePixelRgba(int x, int y)
     {
-        if (_disposed || _surfacePixmap is null) return (0, 0, 0, 0);
-        if ((uint)x >= (uint)_surfacePhysicalWidth || (uint)y >= (uint)_surfacePhysicalHeight)
+        if (IsDisposed || _surfacePixmap is null) return (0, 0, 0, 0);
+        if ((uint)x >= (uint)SurfacePhysicalWidth || (uint)y >= (uint)SurfacePhysicalHeight)
         {
             return (0, 0, 0, 0);
         }
 
         var span = _surfacePixmap.GetPixelSpan();
-        var offset = y * _surfacePixmap.RowBytes + x * 4;
+        var offset = (y * _surfacePixmap.RowBytes) + (x * 4);
         if (offset + 3 >= span.Length) return (0, 0, 0, 0);
         return (span[offset], span[offset + 1], span[offset + 2], span[offset + 3]);
     }
@@ -716,8 +705,8 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     /// <summary>Encodes the most recent rendered Skia surface as lossless PNG bytes in memory.</summary>
     public byte[]? EncodeSnapshotPngBytes()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_surface is null || _surfacePhysicalWidth <= 0 || _surfacePhysicalHeight <= 0)
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (_surface is null || SurfacePhysicalWidth <= 0 || SurfacePhysicalHeight <= 0)
         {
             return null;
         }
@@ -768,14 +757,14 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     public bool SaveSnapshotBmp(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_surface is null || _surfacePhysicalWidth <= 0 || _surfacePhysicalHeight <= 0)
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (_surface is null || SurfacePhysicalWidth <= 0 || SurfacePhysicalHeight <= 0)
         {
             return false;
         }
 
-        var width = _surfacePhysicalWidth;
-        var height = _surfacePhysicalHeight;
+        var width = SurfacePhysicalWidth;
+        var height = SurfacePhysicalHeight;
         var pixelBytes = width * height * 4;
         SKBitmap? readbackBitmap = null;
         ReadOnlySpan<byte> rgba;
@@ -826,7 +815,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                 var rowStart = y * rowBytes;
                 for (var x = 0; x < width; x++)
                 {
-                    var s = rowStart + x * 4;
+                    var s = rowStart + (x * 4);
                     var r = rgba[s];
                     var g = rgba[s + 1];
                     var b = rgba[s + 2];
@@ -857,7 +846,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     /// <inheritdoc />
     public RichTextMetrics MeasureRichText(string? plainText, float defaultFontSize, float maxWidth, TextParagraphStyle? style)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
 
         var fontSize = defaultFontSize > 0f ? defaultFontSize : 14f;
         var hasConstraint = float.IsFinite(maxWidth) && maxWidth > 0f;
@@ -869,7 +858,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
 
         if (effectivePlain.Length == 0)
         {
-            var tf = _fontManager.ResolveTypeface(style?.FontFamily, style is { FontWeight: > 0 } ? style.FontWeight : 400, style?.FontStyle ?? TextFontStyle.Normal);
+            var tf = FontManager.ResolveTypeface(style?.FontFamily, style is { FontWeight: > 0 } ? style.FontWeight : 400, style?.FontStyle ?? TextFontStyle.Normal);
             ComputeLineMetrics(tf, fontSize, style?.LineHeight ?? 0f, out var lineH, out var baseline, out var ideo, out _, out _);
             return new RichTextMetrics(
                 Width: 0f,
@@ -899,31 +888,31 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     public GpuCacheStats GetCacheStats()
     {
         var cachedLayers = _pictureLayerCache.Count;
-        var cachedDisplayLists = cachedLayers > 0 ? cachedLayers : (_submittedFrames > 0 ? 1 : 0);
+        var cachedDisplayLists = cachedLayers > 0 ? cachedLayers : (SubmittedFrames > 0 ? 1 : 0);
         var cachedParagraphs = _paragraphCache.Count;
-        var cachedTextures = _textureCache.Count;
-        var textureBytes = _textureCache.CurrentBytes;
-        var surfaceBytes = (long)_surfacePhysicalWidth * _surfacePhysicalHeight * 4L;
+        var cachedTextures = TextureCache.Count;
+        var textureBytes = TextureCache.CurrentBytes;
+        var surfaceBytes = (long)SurfacePhysicalWidth * SurfacePhysicalHeight * 4L;
         return new GpuCacheStats(
             BackendName: BackendName,
             CachedDisplayLists: cachedDisplayLists,
             CachedParagraphs: cachedParagraphs,
             CachedTextures: cachedTextures,
-            EstimatedGpuMemoryBytes: surfaceBytes + textureBytes + cachedParagraphs * 1024L + cachedLayers * 2048L + _lastCommandCount * 64L,
+            EstimatedGpuMemoryBytes: surfaceBytes + textureBytes + (cachedParagraphs * 1024L) + (cachedLayers * 2048L) + (LastCommandCount * 64L),
             DisplayListCacheHits: _displayListCacheHits,
             DisplayListCacheMisses: _displayListCacheMisses,
             TextureCacheBytes: textureBytes,
-            TextureCacheMaxBytes: _textureCache.MaxBytes,
-            TextureCacheHits: _textureCache.Hits,
-            TextureCacheMisses: _textureCache.Misses,
-            TextureCacheEvictions: _textureCache.Evictions);
+            TextureCacheMaxBytes: TextureCache.MaxBytes,
+            TextureCacheHits: TextureCache.Hits,
+            TextureCacheMisses: TextureCache.Misses,
+            TextureCacheEvictions: TextureCache.Evictions);
     }
 
     /// <summary>Disposes all Skia surfaces, cached <see cref="SKPicture"/> layers, <see cref="SKImage"/> textures, paints, and owned typefaces.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (IsDisposed) return;
+        IsDisposed = true;
         Disposing?.Invoke();
         Disposing = null;
 
@@ -935,7 +924,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
 
         _paragraphCache.Clear();
         _textMetricsCache.Clear();
-        _textureCache.Dispose();
+        TextureCache.Dispose();
 
         ReleaseSurfaceResources();
 
@@ -957,26 +946,26 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
 
         if (_ownsFontManager)
         {
-            _fontManager.Dispose();
+            FontManager.Dispose();
         }
     }
 
     private TextMetrics MeasureTextCached(in TextMeasureRequest request)
     {
-        if (_disposed) return EstimatedTextMeasurer.Instance.Measure(in request);
+        if (IsDisposed) return EstimatedTextMeasurer.Instance.Measure(in request);
 
         var fontSize = request.FontSize > 0f ? request.FontSize : 14f;
         var hasConstraint = float.IsFinite(request.MaxWidth) && request.MaxWidth > 0f;
         var widthBucket = hasConstraint ? Math.Max(1, (int)MathF.Ceiling(request.MaxWidth * 4f)) : -1;
-        var family = string.IsNullOrEmpty(request.FontFamily) ? _fontManager.PrimaryFamily : request.FontFamily;
+        var family = string.IsNullOrEmpty(request.FontFamily) ? FontManager.PrimaryFamily : request.FontFamily;
         var text = request.Text ?? string.Empty;
 
         var fallbackChain = FontFallbackResolver.BuildFallbackChain(
             request.FontFamily,
             explicitFallbackChain: null,
-            _fontManager.Options.DefaultFallbackChain,
-            _fontManager.PrimaryFamily);
-        if (_fontManager.EnsureFontsLoadedFor(text.AsSpan(), fallbackChain))
+            FontManager.Options.DefaultFallbackChain,
+            FontManager.PrimaryFamily);
+        if (FontManager.EnsureFontsLoadedFor(text.AsSpan(), fallbackChain))
         {
             InvalidateTextCaches();
         }
@@ -988,7 +977,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
             request.LineHeight,
             family,
             widthBucket,
-            _fontManager.FontEpoch,
+            FontManager.FontEpoch,
             request.LetterSpacing,
             request.WordBreak,
             request.OverflowWrap);
@@ -1034,13 +1023,13 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
     private void EnsureSurface(int physicalWidth, int physicalHeight)
     {
         if (_surface is not null
-            && physicalWidth == _surfacePhysicalWidth
-            && physicalHeight == _surfacePhysicalHeight)
+            && physicalWidth == SurfacePhysicalWidth
+            && physicalHeight == SurfacePhysicalHeight)
         {
             return;
         }
 
-        if (_surfaceMode == SkiaWasmSurfaceMode.WebGl2Gpu && _grContext is not null)
+        if (SurfaceMode == SkiaWasmSurfaceMode.WebGl2Gpu && _grContext is not null)
         {
             _surfacePixmap?.Dispose();
             _surfacePixmap = null;
@@ -1054,14 +1043,14 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
             _surface = SKSurface.Create(_grContext, _glRenderTarget, GRSurfaceOrigin.BottomLeft, SKColorType.Rgba8888);
             if (_surface is not null)
             {
-                _surfacePhysicalWidth = physicalWidth;
-                _surfacePhysicalHeight = physicalHeight;
+                SurfacePhysicalWidth = physicalWidth;
+                SurfacePhysicalHeight = physicalHeight;
                 return;
             }
 
             // Fallback cleanly to CPU raster if WebGL2 surface resize failed
             ReleaseSurfaceResources();
-            _surfaceMode = SkiaWasmSurfaceMode.CpuRaster;
+            SurfaceMode = SkiaWasmSurfaceMode.CpuRaster;
         }
 
         _surfacePixmap?.Dispose();
@@ -1073,8 +1062,8 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         _surface = SKSurface.Create(info)
             ?? throw new InvalidOperationException($"SkiaSharp failed to allocate {physicalWidth}x{physicalHeight} RGBA8888 SKSurface.");
         _surfacePixmap = _surface.PeekPixels();
-        _surfacePhysicalWidth = physicalWidth;
-        _surfacePhysicalHeight = physicalHeight;
+        SurfacePhysicalWidth = physicalWidth;
+        SurfacePhysicalHeight = physicalHeight;
     }
 
     private void ReleaseSurfaceResources()
@@ -1089,8 +1078,8 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         _grContext = null;
         _glInterface?.Dispose();
         _glInterface = null;
-        _surfacePhysicalWidth = 0;
-        _surfacePhysicalHeight = 0;
+        SurfacePhysicalWidth = 0;
+        SurfacePhysicalHeight = 0;
     }
 
     private void ReplayCommands(DisplayList rootFrameList, DisplayList currentList, SKCanvas canvas)
@@ -1344,12 +1333,12 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         {
             var lineW = MathF.Max(1f, w / 3f);
             var outerInset = lineW * 0.5f;
-            var innerInset = MathF.Max(outerInset + lineW * 2f, w - lineW * 0.5f);
+            var innerInset = MathF.Max(outerInset + (lineW * 2f), w - (lineW * 0.5f));
             _strokePaint.StrokeWidth = lineW;
             _strokePaint.StrokeCap = SKStrokeCap.Butt;
             _strokePaint.PathEffect = null;
-            var outerW = cmd.Rect.Width - outerInset * 2f;
-            var outerH = cmd.Rect.Height - outerInset * 2f;
+            var outerW = cmd.Rect.Width - (outerInset * 2f);
+            var outerH = cmd.Rect.Height - (outerInset * 2f);
             if (outerW > 0.5f && outerH > 0.5f)
             {
                 DrawStrokeRectOrRRect(
@@ -1357,8 +1346,8 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                     new LayoutRect(cmd.Rect.X + outerInset, cmd.Rect.Y + outerInset, outerW, outerH),
                     MathF.Max(0f, cmd.Radius - outerInset));
             }
-            var innerW = cmd.Rect.Width - innerInset * 2f;
-            var innerH = cmd.Rect.Height - innerInset * 2f;
+            var innerW = cmd.Rect.Width - (innerInset * 2f);
+            var innerH = cmd.Rect.Height - (innerInset * 2f);
             if (innerW > 0.5f && innerH > 0.5f)
             {
                 DrawStrokeRectOrRRect(
@@ -1437,7 +1426,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
             _strokePaint.PathEffect = null;
             var dx = x2 - x1;
             var dy = y2 - y1;
-            var len = MathF.Sqrt(dx * dx + dy * dy);
+            var len = MathF.Sqrt((dx * dx) + (dy * dy));
             if (len > 0.001f)
             {
                 var nx = -dy / len * offset;
@@ -1496,8 +1485,8 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
             if (!shadow.Inset)
             {
                 var spread = shadow.SpreadRadius;
-                var sw = cmd.Rect.Width + spread * 2f;
-                var sh = cmd.Rect.Height + spread * 2f;
+                var sw = cmd.Rect.Width + (spread * 2f);
+                var sh = cmd.Rect.Height + (spread * 2f);
                 if (sw <= 0f || sh <= 0f) return;
 
                 var shadowRect = new LayoutRect(
@@ -1534,8 +1523,8 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
 
             // Inset box-shadow: clip to element interior and draw blurred inverse ring around cutout hole.
             var insetSpread = shadow.SpreadRadius;
-            var holeW = cmd.Rect.Width - insetSpread * 2f;
-            var holeH = cmd.Rect.Height - insetSpread * 2f;
+            var holeW = cmd.Rect.Width - (insetSpread * 2f);
+            var holeH = cmd.Rect.Height - (insetSpread * 2f);
 
             canvas.Save();
             if (elemRadius > 0f)
@@ -1565,7 +1554,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                 ? (elemRadius > 0f ? MathF.Max(0f, elemRadius - insetSpread) : 0f)
                 : BoxShadowEffect.ComputeSpreadCornerRadius(elemRadius, -insetSpread);
 
-            var pad = MathF.Max(32f, blurRadius * 3f + MathF.Abs(shadow.OffsetX) + MathF.Abs(shadow.OffsetY) + MathF.Abs(insetSpread) + 16f);
+            var pad = MathF.Max(32f, (blurRadius * 3f) + MathF.Abs(shadow.OffsetX) + MathF.Abs(shadow.OffsetY) + MathF.Abs(insetSpread) + 16f);
             var outerLeft = MathF.Min(cmd.Rect.X, holeRect.X) - pad;
             var outerTop = MathF.Min(cmd.Rect.Y, holeRect.Y) - pad;
             var outerRight = MathF.Max(cmd.Rect.Right, holeRect.Right) + pad;
@@ -1815,7 +1804,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
             return;
         }
 
-        var skImage = _textureCache.GetOrUpload(cmd.ImageKey, version, image, out var isTransient);
+        var skImage = TextureCache.GetOrUpload(cmd.ImageKey, version, image, out var isTransient);
         if (skImage is null) return;
 
         try
@@ -2031,8 +2020,8 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         var baseChain = FontFallbackResolver.BuildFallbackChain(
             style?.FontFamily,
             style?.FontFallbackChain,
-            _fontManager.Options.DefaultFallbackChain,
-            _fontManager.PrimaryFamily);
+            FontManager.Options.DefaultFallbackChain,
+            FontManager.PrimaryFamily);
 
         var loadedAny = false;
         if (style?.Spans is { Count: > 0 } spans)
@@ -2041,9 +2030,9 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
             {
                 var span = spans[i];
                 var spanChain = !string.IsNullOrWhiteSpace(span.FontFamily)
-                    ? FontFallbackResolver.BuildFallbackChain(span.FontFamily, style.FontFallbackChain, _fontManager.Options.DefaultFallbackChain, _fontManager.PrimaryFamily)
+                    ? FontFallbackResolver.BuildFallbackChain(span.FontFamily, style.FontFallbackChain, FontManager.Options.DefaultFallbackChain, FontManager.PrimaryFamily)
                     : baseChain;
-                if (_fontManager.EnsureFontsLoadedFor(span.Text.AsSpan(), spanChain))
+                if (FontManager.EnsureFontsLoadedFor(span.Text.AsSpan(), spanChain))
                 {
                     loadedAny = true;
                 }
@@ -2051,7 +2040,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         }
         else if (!string.IsNullOrEmpty(plainText))
         {
-            loadedAny = _fontManager.EnsureFontsLoadedFor(plainText.AsSpan(), baseChain);
+            loadedAny = FontManager.EnsureFontsLoadedFor(plainText.AsSpan(), baseChain);
         }
 
         if (loadedAny)
@@ -2070,7 +2059,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         var widthQuarterPx = layoutWidth >= UnconstrainedParagraphWidth * 0.5f
             ? -1
             : Math.Max(1, (int)MathF.Ceiling(layoutWidth * 4f));
-        var key = new ParagraphCacheKey(plainText, fontSize, colorRgba, widthQuarterPx, _fontManager.FontEpoch, style);
+        var key = new ParagraphCacheKey(plainText, fontSize, colorRgba, widthQuarterPx, FontManager.FontEpoch, style);
         if (_paragraphCache.TryGetValue(key, out var cached))
         {
             return cached;
@@ -2109,8 +2098,8 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         var defaultChain = FontFallbackResolver.BuildFallbackChain(
             style?.FontFamily,
             style?.FontFallbackChain,
-            _fontManager.Options.DefaultFallbackChain,
-            _fontManager.PrimaryFamily);
+            FontManager.Options.DefaultFallbackChain,
+            FontManager.PrimaryFamily);
 
         var tokens = new List<StyledToken>(16);
         if (style?.Spans is { Count: > 0 } spans)
@@ -2130,7 +2119,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                     ? span.DecorationColorRgba
                     : (span.Decorations != TextDecorations.None ? runColor : baseDecoColor);
                 var runChain = !string.IsNullOrWhiteSpace(span.FontFamily)
-                    ? FontFallbackResolver.BuildFallbackChain(span.FontFamily, style.FontFallbackChain, _fontManager.Options.DefaultFallbackChain, _fontManager.PrimaryFamily)
+                    ? FontFallbackResolver.BuildFallbackChain(span.FontFamily, style.FontFallbackChain, FontManager.Options.DefaultFallbackChain, FontManager.PrimaryFamily)
                     : defaultChain;
 
                 TokenizeInto(tokens, span.Text, runChain, runSize, runWeight, runStyle, runColor, span.BackgroundRgba, runLineHeight, runDeco, runDecoColor, wordBreak);
@@ -2157,7 +2146,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         {
             if (line.Runs.Count == 0)
             {
-                var fallbackTf = _fontManager.ResolveTypeface(style?.FontFamily, baseWeight, baseFontStyle);
+                var fallbackTf = FontManager.ResolveTypeface(style?.FontFamily, baseWeight, baseFontStyle);
                 ComputeLineMetrics(fallbackTf, baseSize, baseLineHeight, out var lh, out var bl, out var ideo, out var asc, out var desc);
                 line.Height = lh;
                 line.BaselineOffset = bl;
@@ -2370,14 +2359,14 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         FontFallbackResolver.SegmentTextByScript(
             text.AsSpan(),
             fallbackChain,
-            _fontManager.GetFamilyCoverage,
+            FontManager.GetFamilyCoverage,
             _scriptRunScratch,
-            _fontManager.PrimaryFamily);
+            FontManager.PrimaryFamily);
 
         for (var s = 0; s < _scriptRunScratch.Count; s++)
         {
             var seg = _scriptRunScratch[s];
-            var tf = _fontManager.ResolveTypeface(seg.FontFamily, fontWeight, fontStyle, preferCjk: seg.RequiresCjk, preferEmoji: seg.RequiresEmoji);
+            var tf = FontManager.ResolveTypeface(seg.FontFamily, fontWeight, fontStyle, preferCjk: seg.RequiresCjk, preferEmoji: seg.RequiresEmoji);
             var span = text.AsSpan(seg.Start, seg.Length);
 
             if (seg.RequiresEmoji)
@@ -2437,7 +2426,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                     {
                         pos++;
                     }
-                    destination.Add(new StyledToken(span.Slice(start, pos - start).ToString(), tf, fontSize, colorRgba, backgroundRgba, lineHeightMultiplier, decorations, decorationColorRgba, IsNewline: false));
+                    destination.Add(new StyledToken(span[start..pos].ToString(), tf, fontSize, colorRgba, backgroundRgba, lineHeightMultiplier, decorations, decorationColorRgba, IsNewline: false));
                     continue;
                 }
 
@@ -2451,7 +2440,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                     pos++;
                 }
 
-                var word = span.Slice(wordStart, pos - wordStart).ToString();
+                var word = span[wordStart..pos].ToString();
                 var wordTf = EnsureGlyphTypeface(tf, seg.FontFamily, fontWeight, fontStyle, word);
                 destination.Add(new StyledToken(word, wordTf, fontSize, colorRgba, backgroundRgba, lineHeightMultiplier, decorations, decorationColorRgba, IsNewline: false));
             }
@@ -2471,7 +2460,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         {
             return primary;
         }
-        return _fontManager.MatchCharacterTypeface(family, weight, style, cp) ?? primary;
+        return FontManager.MatchCharacterTypeface(family, weight, style, cp) ?? primary;
     }
 
     private static int DecodeFirstCodePointSafe(string sample)
@@ -2498,7 +2487,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         float letterSpacing = 0f)
     {
         var lastRun = line.Runs.Count > 0 ? line.Runs[^1] : default;
-        var tf = line.Runs.Count > 0 ? lastRun.Typeface : _fontManager.ResolveTypeface(fallbackFamily, fallbackWeight, fallbackStyle);
+        var tf = line.Runs.Count > 0 ? lastRun.Typeface : FontManager.ResolveTypeface(fallbackFamily, fallbackWeight, fallbackStyle);
         var size = line.Runs.Count > 0 ? lastRun.FontSize : fallbackFontSize;
         var color = line.Runs.Count > 0 ? lastRun.ColorRgba : fallbackColor;
 
@@ -2657,7 +2646,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
 
         var halfLeading = MathF.Max(0f, (lineHeightPx - (ascent + descent)) * 0.5f);
         alphabeticBaseline = halfLeading + ascent;
-        ideographicBaseline = MathF.Min(lineHeightPx, alphabeticBaseline + descent * 0.7f);
+        ideographicBaseline = MathF.Min(lineHeightPx, alphabeticBaseline + (descent * 0.7f));
     }
 
     private static SKFont CreateSkFont(SKTypeface typeface, float fontSize) => new(typeface, fontSize)
@@ -2989,7 +2978,7 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
         if (slice.IsEmpty) return 0f;
         var weight = style is { FontWeight: > 0 } ? style.FontWeight : 400;
         var fStyle = style?.FontStyle ?? TextFontStyle.Normal;
-        var tf = _fontManager.ResolveTypeface(style?.FontFamily, weight, fStyle);
+        var tf = FontManager.ResolveTypeface(style?.FontFamily, weight, fStyle);
         using var font = CreateSkFont(tf, fontSize);
         return MeasureStringWidth(font, slice, style?.LetterSpacing ?? 0f);
     }

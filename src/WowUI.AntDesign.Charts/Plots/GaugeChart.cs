@@ -74,9 +74,9 @@ public sealed class GaugeChart : ChartCanvasBase
         var plot = context.PlotBounds;
         var vw = context.CanvasWidth;
         var vh = context.CanvasHeight;
-        var radius = MathF.Max(20f, MathF.Min(plot.Width, plot.Height) * 0.45f - thickness * 0.5f);
+        var radius = MathF.Max(20f, (MathF.Min(plot.Width, plot.Height) * 0.45f) - (thickness * 0.5f));
         var cx = plot.CenterX;
-        var cy = plot.CenterY + radius * 0.12f;
+        var cy = plot.CenterY + (radius * 0.12f);
         var polar = new PolarCoordinate(cx, cy, MathF.Max(4f, radius - thickness), radius, startDeg, sweepDeg);
 
         // Background neutral track
@@ -131,12 +131,12 @@ public sealed class GaugeChart : ChartCanvasBase
 
         // Inner tick marks (10 intervals)
         var tickBuilder = new VectorPathBuilder(24);
-        var tickOuter = radius - thickness * 0.5f - 3f;
+        var tickOuter = radius - (thickness * 0.5f) - 3f;
         var tickInnerMajor = MathF.Max(4f, tickOuter - 8f);
         var tickInnerMinor = MathF.Max(4f, tickOuter - 4f);
         for (var t = 0; t <= 10; t++)
         {
-            var ang = startDeg + sweepDeg * (t / 10f);
+            var ang = startDeg + (sweepDeg * (t / 10f));
             var (ox, oy) = polar.ToCartesianDegrees(ang, tickOuter);
             var (ix, iy) = polar.ToCartesianDegrees(ang, t % 2 == 0 ? tickInnerMajor : tickInnerMinor);
             tickBuilder.MoveTo(ox, oy);
@@ -157,16 +157,16 @@ public sealed class GaugeChart : ChartCanvasBase
         var sinN = MathF.Sin(needleRad);
         var perpX = -sinN;
         var perpY = cosN;
-        var tipLen = radius - thickness * 0.55f;
+        var tipLen = radius - (thickness * 0.55f);
         var tailLen = MathF.Min(14f, radius * 0.22f);
         var halfBase = 3.5f;
 
         Span<(float X, float Y)> needlePts =
         [
-            (cx + cosN * tipLen, cy + sinN * tipLen),
-            (cx + perpX * halfBase - cosN * tailLen * 0.3f, cy + perpY * halfBase - sinN * tailLen * 0.3f),
-            (cx - cosN * tailLen, cy - sinN * tailLen),
-            (cx - perpX * halfBase - cosN * tailLen * 0.3f, cy - perpY * halfBase - sinN * tailLen * 0.3f)
+            (cx + (cosN * tipLen), cy + (sinN * tipLen)),
+            (cx + (perpX * halfBase) - (cosN * tailLen * 0.3f), cy + (perpY * halfBase) - (sinN * tailLen * 0.3f)),
+            (cx - (cosN * tailLen), cy - (sinN * tailLen)),
+            (cx - (perpX * halfBase) - (cosN * tailLen * 0.3f), cy - (perpY * halfBase) - (sinN * tailLen * 0.3f))
         ];
 
         var needleColor = context.Token.TitleColor;
@@ -195,7 +195,7 @@ public sealed class GaugeChart : ChartCanvasBase
             ChartTextAlign.Center,
             fontWeight: 700,
             maxWidth: radius * 1.4f);
-        var tip = new ChartTooltipInfo("Gauge", "Value", formatted, cx + cosN * tipLen * 0.5f, cy + sinN * tipLen * 0.5f);
+        var tip = new ChartTooltipInfo("Gauge", "Value", formatted, cx + (cosN * tipLen * 0.5f), cy + (sinN * tipLen * 0.5f));
         context.AddHitRegion(new ChartHitRegion(cx - radius, cy - radius, radius * 2f, radius * 2f, tip, "Gauge"));
     }
 

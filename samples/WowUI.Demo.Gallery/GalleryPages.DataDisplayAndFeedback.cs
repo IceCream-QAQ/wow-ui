@@ -1,8 +1,6 @@
-using System.Globalization;
 using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Layout;
 using WowUI.Style;
 
 namespace WowUI.Demo.Gallery;
@@ -45,18 +43,18 @@ public sealed partial class GalleryApp
                                     Type = AntButtonType.Primary,
                                     Size = AntButtonSize.Small,
                                     Animations = _animations,
-                                    OnClick = () => { if (_tour is not null) _tour.Open = true; ThemeChanged?.Invoke(); }
+                                    OnClick = () => { if (Tour is not null) Tour.Open = true; ThemeChanged?.Invoke(); }
                                 }).Mount(ctx.Arena, parent, before);
                             },
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _countdown = Track(new AntStatisticCountdown
+                                Countdown = Track(new AntStatisticCountdown
                                 {
                                     Title = "Release Sprint",
                                     Duration = TimeSpan.FromHours(2) + TimeSpan.FromMinutes(45),
                                     TimeProvider = _clock
                                 });
-                                _segmented = Track(new AntSegmented
+                                Segmented = Track(new AntSegmented
                                 {
                                     Options =
                                     [
@@ -95,8 +93,8 @@ public sealed partial class GalleryApp
                                             [
                                                 Track(new AntStatistic { Title = "Design Tokens", Value = 57m }),
                                                 Track(new AntStatistic { Title = "Vector Icons", Value = 86m }),
-                                                _countdown,
-                                                _segmented
+                                                Countdown,
+                                                Segmented
                                             ]
                                         }),
                                         descriptions
@@ -184,14 +182,14 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _calendar = Track(new AntCalendar
+                                Calendar = Track(new AntCalendar
                                 {
                                     Fullscreen = false,
                                     Today = new DateOnly(2026, 12, 17),
                                     DefaultValue = new DateOnly(2026, 12, 17),
                                     OnSelect = d => _messageApi?.Info($"Calendar selected: {d:yyyy-MM-dd}")
                                 });
-                                _calendar.Mount(ctx.Arena, parent, before);
+                                Calendar.Mount(ctx.Arena, parent, before);
                             }
                         })
                     ]
@@ -221,7 +219,7 @@ public sealed partial class GalleryApp
                                     ])
                                 ];
 
-                                _tree = Track(new AntTree
+                                Tree = Track(new AntTree
                                 {
                                     Checkable = true,
                                     DefaultExpandAll = true,
@@ -239,7 +237,7 @@ public sealed partial class GalleryApp
                                 {
                                     Direction = AntSpaceDirection.Vertical,
                                     Size = AntSpaceSize.Small,
-                                    Children = [_tree, Track(new AntDivider { Text = "DirectoryTree", Orientation = AntDividerOrientation.Left, Plain = true }), dirTree]
+                                    Children = [Tree, Track(new AntDivider { Text = "DirectoryTree", Orientation = AntDividerOrientation.Left, Plain = true }), dirTree]
                                 });
                                 stack.Mount(ctx.Arena, parent, before);
                             }
@@ -268,7 +266,7 @@ public sealed partial class GalleryApp
                                     ]
                                 });
 
-                                _collapse = Track(new AntCollapse
+                                Collapse = Track(new AntCollapse
                                 {
                                     Accordion = true,
                                     ActiveKeys = ["c1"],
@@ -283,7 +281,7 @@ public sealed partial class GalleryApp
                                 {
                                     Direction = AntSpaceDirection.Vertical,
                                     Size = AntSpaceSize.Small,
-                                    Children = [timeline, _collapse]
+                                    Children = [timeline, Collapse]
                                 });
                                 stack.Mount(ctx.Arena, parent, before);
                             }
@@ -313,7 +311,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _carousel = Track(new AntCarousel
+                                Carousel = Track(new AntCarousel
                                 {
                                     Arrows = true,
                                     Dots = true,
@@ -325,7 +323,7 @@ public sealed partial class GalleryApp
                                     ]
                                 });
 
-                                _previewImage = Track(new AntImage
+                                PreviewImage = Track(new AntImage
                                 {
                                     OverlayManager = _overlays,
                                     Src = "vulkan-preview.png",
@@ -335,7 +333,7 @@ public sealed partial class GalleryApp
                                     Preview = true
                                 });
 
-                                _previewImageGroup = Track(new AntImagePreviewGroup
+                                PreviewImageGroup = Track(new AntImagePreviewGroup
                                 {
                                     OverlayManager = _overlays,
                                     ItemWidth = 86f,
@@ -349,13 +347,13 @@ public sealed partial class GalleryApp
                                     Size = AntSpaceSize.Small,
                                     Children =
                                     [
-                                        _carousel,
+                                        Carousel,
                                         Track(new AntSpace
                                         {
                                             Size = AntSpaceSize.Middle,
                                             Align = AntSpaceAlign.Center,
                                             Wrap = true,
-                                            Children = [_previewImage, _previewImageGroup]
+                                            Children = [PreviewImage, PreviewImageGroup]
                                         })
                                     ]
                                 });
@@ -376,7 +374,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _qrCode = Track(new AntQRCode { Value = "https://ant.design", Size = 104f, ErrorLevel = AntQrErrorLevel.M, Icon = AntIconName.StarFilled, IconSize = 22f });
+                                QRCode = Track(new AntQRCode { Value = "https://ant.design", Size = 104f, ErrorLevel = AntQrErrorLevel.M, Icon = AntIconName.StarFilled, IconSize = 22f });
                                 var qrExpired = Track(new AntQRCode
                                 {
                                     Value = "https://wowui.dev/expired",
@@ -392,7 +390,7 @@ public sealed partial class GalleryApp
                                     Size = AntSpaceSize.Middle,
                                     Align = AntSpaceAlign.Center,
                                     Wrap = true,
-                                    Children = [_qrCode, qrExpired, qrLoading, qrScanned]
+                                    Children = [QRCode, qrExpired, qrLoading, qrScanned]
                                 });
                                 row.Mount(ctx.Arena, parent, before);
                             }
@@ -463,7 +461,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _popconfirm = Track(new AntPopconfirm
+                                Popconfirm = Track(new AntPopconfirm
                                 {
                                     OverlayManager = _overlays,
                                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -476,7 +474,7 @@ public sealed partial class GalleryApp
                                         Track(new AntButton { Text = "Popconfirm", Danger = true, Size = AntButtonSize.Small, Animations = _animations }).Mount(pctx.Arena, pparent, pbefore)
                                 });
 
-                                _popover = Track(new AntPopover
+                                Popover = Track(new AntPopover
                                 {
                                     OverlayManager = _overlays,
                                     TimeProvider = _clock,
@@ -489,7 +487,7 @@ public sealed partial class GalleryApp
                                         Track(new AntButton { Text = "Popover", Size = AntButtonSize.Small, Animations = _animations }).Mount(pctx.Arena, pparent, pbefore)
                                 });
 
-                                _tooltip = Track(new AntTooltip
+                                Tooltip = Track(new AntTooltip
                                 {
                                     OverlayManager = _overlays,
                                     TimeProvider = _clock,
@@ -502,10 +500,10 @@ public sealed partial class GalleryApp
 
                                 void OpenDrawerAt(AntDrawerPlacement placement)
                                 {
-                                    if (_drawer is null) return;
-                                    _drawer.Placement = placement;
-                                    _drawer.Title = $"Drawer ({placement})";
-                                    _drawer.Open = true;
+                                    if (Drawer is null) return;
+                                    Drawer.Placement = placement;
+                                    Drawer.Title = $"Drawer ({placement})";
+                                    Drawer.Open = true;
                                 }
 
                                 var stack = Track(new AntSpace
@@ -520,7 +518,7 @@ public sealed partial class GalleryApp
                                             Wrap = true,
                                             Children =
                                             [
-                                                Track(new AntButton { Text = "Open Modal", Type = AntButtonType.Primary, Size = AntButtonSize.Small, Animations = _animations, OnClick = () => { if (_modal is not null) _modal.Open = true; } }),
+                                                Track(new AntButton { Text = "Open Modal", Type = AntButtonType.Primary, Size = AntButtonSize.Small, Animations = _animations, OnClick = () => { if (Modal is not null) Modal.Open = true; } }),
                                                 Track(new AntButton { Text = "Drawer Right", Size = AntButtonSize.Small, Animations = _animations, OnClick = () => OpenDrawerAt(AntDrawerPlacement.Right) }),
                                                 Track(new AntButton { Text = "Drawer Left", Size = AntButtonSize.Small, Animations = _animations, OnClick = () => OpenDrawerAt(AntDrawerPlacement.Left) }),
                                                 Track(new AntButton { Text = "Drawer Bottom", Size = AntButtonSize.Small, Animations = _animations, OnClick = () => OpenDrawerAt(AntDrawerPlacement.Bottom) })
@@ -535,9 +533,9 @@ public sealed partial class GalleryApp
                                                 Track(new AntButton { Text = "Success Toast", Size = AntButtonSize.Small, Animations = _animations, OnClick = () => _messageApi?.Success("Saved successfully") }),
                                                 Track(new AntButton { Text = "Warning Toast", Size = AntButtonSize.Small, Animations = _animations, OnClick = () => _messageApi?.Warning("Low disk warning") }),
                                                 Track(new AntButton { Text = "Notify Card", Size = AntButtonSize.Small, Animations = _animations, OnClick = () => _notificationApi?.Success("Build Green", "All 70 AntD component demos verified.") }),
-                                                _popconfirm,
-                                                _popover,
-                                                _tooltip
+                                                Popconfirm,
+                                                Popover,
+                                                Tooltip
                                             ]
                                         })
                                     ]
@@ -624,13 +622,13 @@ public sealed partial class GalleryApp
                             },
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _result = Track(new AntResult
+                                Result = Track(new AntResult
                                 {
                                     Status = AntResultStatus.Success,
                                     Title = "Successfully Deployed!",
                                     SubTitle = "70 Ant Design components running on Vulkan Impeller."
                                 });
-                                _result.Mount(ctx.Arena, parent, before);
+                                Result.Mount(ctx.Arena, parent, before);
                             }
                         })
                     ]
@@ -658,14 +656,14 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _skeleton = Track(new AntSkeleton
+                                Skeleton = Track(new AntSkeleton
                                 {
                                     Loading = true,
                                     Active = true,
                                     Avatar = true,
                                     ParagraphRows = 3
                                 });
-                                _spinDefault = Track(new AntSpin
+                                DefaultSpin = Track(new AntSpin
                                 {
                                     AnimationController = _animations,
                                     Size = AntSpinSize.Default,
@@ -679,7 +677,7 @@ public sealed partial class GalleryApp
                                     Size = AntSpaceSize.Middle,
                                     Children =
                                     [
-                                        _skeleton,
+                                        Skeleton,
                                         Track(new AntSpace
                                         {
                                             Size = AntSpaceSize.Large,
@@ -687,7 +685,7 @@ public sealed partial class GalleryApp
                                             Children =
                                             [
                                                 Track(new AntSpin { AnimationController = _animations, Size = AntSpinSize.Small, Spinning = true }),
-                                                _spinDefault,
+                                                DefaultSpin,
                                                 Track(new AntSpin { AnimationController = _animations, Size = AntSpinSize.Large, Spinning = true })
                                             ]
                                         })
@@ -710,7 +708,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _watermarkInnerButton = Track(new AntButton
+                                WatermarkInnerButton = Track(new AntButton
                                 {
                                     Text = "Click Through Watermark",
                                     Type = AntButtonType.Primary,
@@ -719,7 +717,7 @@ public sealed partial class GalleryApp
                                     OnClick = () => _messageApi?.Success("Clicked button underneath AntWatermark!")
                                 });
 
-                                _watermark = Track(new AntWatermark
+                                Watermark = Track(new AntWatermark
                                 {
                                     Content = "WowUI AntD",
                                     Rows = 2,
@@ -736,10 +734,10 @@ public sealed partial class GalleryApp
                                             Text = "Watermark overlay uses NodeBoundaryFlags.IgnoreHitTest so controls underneath stay 100% interactive and text adapts automatically in Dark mode.",
                                             Pipeline = _pipeline
                                         }).Mount(wctx.Arena, body);
-                                        _watermarkInnerButton.Mount(wctx.Arena, body);
+                                        WatermarkInnerButton.Mount(wctx.Arena, body);
                                     }
                                 });
-                                _watermark.Mount(ctx.Arena, parent, before);
+                                Watermark.Mount(ctx.Arena, parent, before);
                             }
                         })
                     ]
@@ -751,10 +749,10 @@ public sealed partial class GalleryApp
 
     private void SetResultStatus(AntResultStatus status, string title, string subTitle)
     {
-        if (_result is null) return;
-        _result.Status = status;
-        _result.Title = title;
-        _result.SubTitle = subTitle;
+        if (Result is null) return;
+        Result.Status = status;
+        Result.Title = title;
+        Result.SubTitle = subTitle;
         ThemeChanged?.Invoke();
     }
 }

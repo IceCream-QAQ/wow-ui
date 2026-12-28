@@ -21,7 +21,7 @@ public sealed class WowUiInteropAnalyzer : DiagnosticAnalyzer
     public const string AsyncDelegateOnSyncEventDiagnosticId = "WOW029";
 
 #pragma warning disable RS2008 // Analyzer release tracking is intentionally not enabled in this internal compiler package.
-    private static readonly DiagnosticDescriptor AsyncDelegateOnSyncEventRule = new DiagnosticDescriptor(
+    private static readonly DiagnosticDescriptor AsyncDelegateOnSyncEventRule = new(
         id: AsyncDelegateOnSyncEventDiagnosticId,
         title: "Async delegate assigned to synchronous component event",
         messageFormat: "Cannot assign an async delegate or Task-returning handler to synchronous component delegate '{0}.{1}'. Wrap the call with 'UiAsyncRuntime.RunFireAndForget(...)' or declare the property as 'Func<Task>'.",
@@ -32,8 +32,7 @@ public sealed class WowUiInteropAnalyzer : DiagnosticAnalyzer
 #pragma warning restore RS2008
 
     /// <inheritdoc />
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
-        => ImmutableArray.Create(AsyncDelegateOnSyncEventRule);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [AsyncDelegateOnSyncEventRule];
 
     /// <inheritdoc />
     public override void Initialize(AnalysisContext context)
@@ -122,7 +121,7 @@ public sealed class WowUiInteropAnalyzer : DiagnosticAnalyzer
         IOperation? valueOperation,
         SemanticModel semanticModel,
         KnownTaskTypes taskTypes,
-        System.Threading.CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         if (valueOperation is not null &&
             IsAsyncOrTaskDiscardingOperation(valueOperation, semanticModel, taskTypes, cancellationToken))
@@ -133,19 +132,14 @@ public sealed class WowUiInteropAnalyzer : DiagnosticAnalyzer
         // Syntax + SemanticModel fallback for invalid conversions (e.g. CS0029 / CS0407 method groups or Func<Task>).
         var unwrappedSyntax = UnwrapParenthesizedSyntax(rightSyntax);
         var typeInfo = semanticModel.GetTypeInfo(unwrappedSyntax, cancellationToken);
-        if (IsAsyncDelegateType(typeInfo.Type, taskTypes))
-        {
-            return true;
-        }
-
-        return IsTaskOnlyMethodGroupSyntax(unwrappedSyntax, semanticModel, taskTypes, cancellationToken);
+        return IsAsyncDelegateType(typeInfo.Type, taskTypes) || IsTaskOnlyMethodGroupSyntax(unwrappedSyntax, semanticModel, taskTypes, cancellationToken);
     }
 
     private static bool IsAsyncOrTaskDiscardingOperation(
         IOperation valueOperation,
         SemanticModel semanticModel,
         KnownTaskTypes taskTypes,
-        System.Threading.CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var current = UnwrapConversionsAndParentheses(valueOperation);
 
@@ -206,7 +200,7 @@ public sealed class WowUiInteropAnalyzer : DiagnosticAnalyzer
         ExpressionSyntax syntax,
         SemanticModel semanticModel,
         KnownTaskTypes taskTypes,
-        System.Threading.CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var symbolInfo = semanticModel.GetSymbolInfo(syntax, cancellationToken);
         if (symbolInfo.Symbol is IMethodSymbol singleMethod)
@@ -309,25 +303,12 @@ public sealed class WowUiInteropAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private readonly struct KnownTaskTypes
+    private readonly struct KnownTaskTypes(
+        INamedTypeSymbol? task,
+        INamedTypeSymbol? taskOfT,
+        INamedTypeSymbol? valueTask,
+        INamedTypeSymbol? valueTaskOfT)
     {
-        private readonly INamedTypeSymbol? _task;
-        private readonly INamedTypeSymbol? _taskOfT;
-        private readonly INamedTypeSymbol? _valueTask;
-        private readonly INamedTypeSymbol? _valueTaskOfT;
-
-        public KnownTaskTypes(
-            INamedTypeSymbol? task,
-            INamedTypeSymbol? taskOfT,
-            INamedTypeSymbol? valueTask,
-            INamedTypeSymbol? valueTaskOfT)
-        {
-            _task = task;
-            _taskOfT = taskOfT;
-            _valueTask = valueTask;
-            _valueTaskOfT = valueTaskOfT;
-        }
-
         public bool IsTaskLike(ITypeSymbol? type)
         {
             if (type is not INamedTypeSymbol named)
@@ -335,12 +316,12 @@ public sealed class WowUiInteropAnalyzer : DiagnosticAnalyzer
                 return false;
             }
 
-            if (_task is not null && SymbolEqualityComparer.Default.Equals(named, _task))
+            if (task is not null && SymbolEqualityComparer.Default.Equals(named, task))
             {
                 return true;
             }
 
-            if (_valueTask is not null && SymbolEqualityComparer.Default.Equals(named, _valueTask))
+            if (valueTask is not null && SymbolEqualityComparer.Default.Equals(named, valueTask))
             {
                 return true;
             }
@@ -348,11 +329,11 @@ public sealed class WowUiInteropAnalyzer : DiagnosticAnalyzer
             if (named.IsGenericType)
             {
                 var orig = named.OriginalDefinition;
-                if (_taskOfT is not null && SymbolEqualityComparer.Default.Equals(orig, _taskOfT))
+                if (taskOfT is not null && SymbolEqualityComparer.Default.Equals(orig, taskOfT))
                 {
                     return true;
                 }
-                if (_valueTaskOfT is not null && SymbolEqualityComparer.Default.Equals(orig, _valueTaskOfT))
+                if (valueTaskOfT is not null && SymbolEqualityComparer.Default.Equals(orig, valueTaskOfT))
                 {
                     return true;
                 }

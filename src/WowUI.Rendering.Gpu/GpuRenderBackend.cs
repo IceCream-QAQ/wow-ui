@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Rendering.Abstractions;
 
@@ -24,22 +23,18 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
     private readonly GpuBatchCompiler _batchCompiler;
     private readonly GpuTextMeasurerAdapter _textMeasurer;
     private readonly DisplayList _captureFallbackSnapshot = new();
-    private readonly Dictionary<string, int> _headlessParagraphCache = new(StringComparer.Ordinal);
-    private readonly Dictionary<uint, uint> _headlessLayerVersions = new();
+    private readonly Dictionary<string, int> _headlessParagraphCache = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<uint, uint> _headlessLayerVersions = [];
 
     private readonly FontRegistryOptions? _fontOptions;
     private IGpuDeviceBackend _device;
     private IGpuTextEngine _textEngine;
     private bool _textEngineIsHeadless;
     private IGpuDeviceBackend? _lastAtlasSyncedDevice;
-
-    private RenderExecutionMode _executionMode;
     private GpuRasterThread? _rasterThread;
     private int _modeSwitchCount;
     private int _maxObservedQueueDepthHistory;
     private long _backpressureWaitCountHistory;
-
-    private NativeRenderSurfaceKind _activeSurfaceKind;
     private int _hasLiveContext;
     private int _hasAttachedSurface;
     private nint _registeredWin32CaptureHwnd;
@@ -47,9 +42,6 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
     private bool _isSurfaceMinimized;
     private int _surfacePhysicalWidth;
     private int _surfacePhysicalHeight;
-    private int _backingPhysicalWidth;
-    private int _backingPhysicalHeight;
-    private float _surfaceScaleFactor = 1f;
     private int _isLiveResizing;
     private int _surfaceDetachCount;
     private int _surfaceReattachCount;
@@ -95,7 +87,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
     /// <summary>Creates a <see cref="GpuRenderBackend"/> attached to <paramref name="surface"/>.</summary>
     public GpuRenderBackend(in NativeRenderSurface surface, in RenderBackendCreationOptions options)
     {
-        _executionMode = options.ExecutionMode;
+        ExecutionMode = options.ExecutionMode;
         _fontOptions = options.Fonts;
         _preferUncappedPresentMode = options.PreferUncappedPresentMode;
         TrimCachesOnMinimize = options.TrimCachesOnMinimize;
@@ -117,7 +109,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
 
         ApplyInitialSurfaceMetadata(in surface);
 
-        if (_executionMode == RenderExecutionMode.DualThreadPipelined)
+        if (ExecutionMode == RenderExecutionMode.DualThreadPipelined)
         {
             _rasterThread = new GpuRasterThread(ExecuteFrameCore);
         }
@@ -137,7 +129,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(textEngine);
 
-        _executionMode = executionMode;
+        ExecutionMode = executionMode;
         _fontOptions = textEngine.FontOptions;
         TrimCachesOnMinimize = trimCachesOnMinimize;
 
@@ -152,7 +144,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
 
         ApplyInitialSurfaceMetadata(in surface);
 
-        if (_executionMode == RenderExecutionMode.DualThreadPipelined)
+        if (ExecutionMode == RenderExecutionMode.DualThreadPipelined)
         {
             _rasterThread = new GpuRasterThread(ExecuteFrameCore);
         }
@@ -162,11 +154,11 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
 
     /// <inheritdoc />
     public string BackendName => IsNativeGpuActive
-        ? $"WowUI.Gpu ({_device.ApiName} Live GPU, {(_executionMode == RenderExecutionMode.DualThreadPipelined ? "DualThread" : "SingleThread")})"
-        : $"WowUI.Gpu ({_device.ApiName} Headless, {(_executionMode == RenderExecutionMode.DualThreadPipelined ? "DualThread" : "SingleThread")})";
+        ? $"WowUI.Gpu ({_device.ApiName} Live GPU, {(ExecutionMode == RenderExecutionMode.DualThreadPipelined ? "DualThread" : "SingleThread")})"
+        : $"WowUI.Gpu ({_device.ApiName} Headless, {(ExecutionMode == RenderExecutionMode.DualThreadPipelined ? "DualThread" : "SingleThread")})";
 
     /// <inheritdoc />
-    public RenderExecutionMode ExecutionMode => _executionMode;
+    public RenderExecutionMode ExecutionMode { get; private set; }
 
     /// <inheritdoc />
     public ITextMeasurer TextMeasurer => _textMeasurer;
@@ -185,7 +177,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
 
     public string ActiveApiName => _device.ApiName;
     public string ActivePlatformLabel => _device.PlatformLabel;
-    public NativeRenderSurfaceKind ActiveSurfaceKind => _activeSurfaceKind;
+    public NativeRenderSurfaceKind ActiveSurfaceKind { get; private set; }
     public bool IsContextAlive => Volatile.Read(ref _hasLiveContext) != 0;
     public bool HasAttachedSurface => Volatile.Read(ref _hasAttachedSurface) != 0;
 
@@ -205,9 +197,9 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
     public bool IsSurfaceMinimized => Volatile.Read(ref _isSurfaceMinimized);
     public int SurfacePhysicalWidth => Volatile.Read(ref _surfacePhysicalWidth);
     public int SurfacePhysicalHeight => Volatile.Read(ref _surfacePhysicalHeight);
-    public int BackingPhysicalWidth => Volatile.Read(ref _backingPhysicalWidth);
-    public int BackingPhysicalHeight => Volatile.Read(ref _backingPhysicalHeight);
-    public float SurfaceScaleFactor => Volatile.Read(ref _surfaceScaleFactor);
+    public int BackingPhysicalWidth { get => Volatile.Read(ref field); private set; }
+    public int BackingPhysicalHeight { get => Volatile.Read(ref field); private set; }
+    public float SurfaceScaleFactor { get => Volatile.Read(ref field); private set; } = 1f;
     public int SurfaceDetachCount => Volatile.Read(ref _surfaceDetachCount);
     public int SurfaceReattachCount => Volatile.Read(ref _surfaceReattachCount);
 
@@ -394,14 +386,14 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
 
         var isNewHeadless = surface.Kind == NativeRenderSurfaceKind.Headless
             && surface.SystemTypographyBridge is not { SupportsSystemTypography: true };
-        if (_device.IsLiveHardware && surface.Kind != NativeRenderSurfaceKind.Headless && _activeSurfaceKind == surface.Kind)
+        if (_device.IsLiveHardware && surface.Kind != NativeRenderSurfaceKind.Headless && ActiveSurfaceKind == surface.Kind)
         {
             // Fast surface reattachment preserving live GPU device, textures, fonts, and cached atlases.
             _device.AttachOrReattachSurface(in surface);
             _atlas.MarkAllDirtyForDeviceSync();
             _lastAtlasSyncedDevice = null;
             ApplySurfaceDimensionsCore(in surface);
-            _activeSurfaceKind = surface.Kind;
+            ActiveSurfaceKind = surface.Kind;
             Volatile.Write(ref _hasLiveContext, _device.IsLiveHardware ? 1 : 0);
             Volatile.Write(ref _hasAttachedSurface, 1);
             RegisterWin32CaptureIfApplicableCore(in surface);
@@ -416,7 +408,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         _device.Dispose();
         _lastAtlasSyncedDevice = null;
 
-        var previousKind = _activeSurfaceKind;
+        var previousKind = ActiveSurfaceKind;
         _device = GpuPlatformFactory.CreateDevice(in surface, _preferUncappedPresentMode);
 
         var switchedWebGl2Family = (previousKind == NativeRenderSurfaceKind.WebGl2) != (surface.Kind == NativeRenderSurfaceKind.WebGl2);
@@ -518,12 +510,12 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         {
             lock (_surfaceStateLock)
             {
-                _surfaceScaleFactor = clampedScale;
+                SurfaceScaleFactor = clampedScale;
                 _isSurfaceMinimized = true;
                 _surfacePhysicalWidth = 0;
                 _surfacePhysicalHeight = 0;
-                _backingPhysicalWidth = 0;
-                _backingPhysicalHeight = 0;
+                BackingPhysicalWidth = 0;
+                BackingPhysicalHeight = 0;
             }
 
             _device.OnSurfaceChanged(0, 0, clampedScale, 0, 0);
@@ -539,12 +531,12 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         var hasExplicitBacking = backingPhysicalWidth > 0 && backingPhysicalHeight > 0;
         lock (_surfaceStateLock)
         {
-            _surfaceScaleFactor = clampedScale;
+            SurfaceScaleFactor = clampedScale;
             _isSurfaceMinimized = false;
             _surfacePhysicalWidth = physicalWidth;
             _surfacePhysicalHeight = physicalHeight;
-            _backingPhysicalWidth = hasExplicitBacking ? backingPhysicalWidth : 0;
-            _backingPhysicalHeight = hasExplicitBacking ? backingPhysicalHeight : 0;
+            BackingPhysicalWidth = hasExplicitBacking ? backingPhysicalWidth : 0;
+            BackingPhysicalHeight = hasExplicitBacking ? backingPhysicalHeight : 0;
         }
 
         _device.OnSurfaceChanged(physicalWidth, physicalHeight, clampedScale, backingPhysicalWidth, backingPhysicalHeight);
@@ -630,7 +622,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         lock (_lifecycleLock)
         {
             ObjectDisposedException.ThrowIf(IsDisposed, this);
-            if (_executionMode == mode) return;
+            if (ExecutionMode == mode) return;
 
             if (mode == RenderExecutionMode.SingleThreaded)
             {
@@ -642,13 +634,13 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
                     existing.Dispose();
                     Volatile.Write(ref _rasterThread, null);
                 }
-                _executionMode = RenderExecutionMode.SingleThreaded;
+                ExecutionMode = RenderExecutionMode.SingleThreaded;
             }
             else
             {
                 var next = new GpuRasterThread(ExecuteFrameCore);
                 Volatile.Write(ref _rasterThread, next);
-                _executionMode = RenderExecutionMode.DualThreadPipelined;
+                ExecutionMode = RenderExecutionMode.DualThreadPipelined;
             }
 
             Interlocked.Increment(ref _modeSwitchCount);
@@ -1108,7 +1100,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
             CachedDisplayLists: cachedDisplayLists,
             CachedParagraphs: cachedParagraphs,
             CachedTextures: cachedTextures,
-            EstimatedGpuMemoryBytes: textureBytes + atlasBytes + LastCommandCount * 128L,
+            EstimatedGpuMemoryBytes: textureBytes + atlasBytes + (LastCommandCount * 128L),
             DisplayListCacheHits: hits,
             DisplayListCacheMisses: misses,
             TextureCacheBytes: textureBytes,
@@ -1323,7 +1315,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
 
     private void ApplyInitialSurfaceMetadata(in NativeRenderSurface surface)
     {
-        _activeSurfaceKind = surface.Kind;
+        ActiveSurfaceKind = surface.Kind;
         ApplySurfaceDimensionsCore(in surface);
         var isLive = surface.Kind != NativeRenderSurfaceKind.Headless && _device.IsLiveHardware;
         Volatile.Write(ref _hasLiveContext, isLive ? 1 : 0);
@@ -1343,9 +1335,9 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         {
             _surfacePhysicalWidth = w;
             _surfacePhysicalHeight = h;
-            _backingPhysicalWidth = hasBacking ? surface.BackingPhysicalWidth : 0;
-            _backingPhysicalHeight = hasBacking ? surface.BackingPhysicalHeight : 0;
-            _surfaceScaleFactor = scale;
+            BackingPhysicalWidth = hasBacking ? surface.BackingPhysicalWidth : 0;
+            BackingPhysicalHeight = hasBacking ? surface.BackingPhysicalHeight : 0;
+            SurfaceScaleFactor = scale;
             _isSurfaceMinimized = minimized;
         }
     }

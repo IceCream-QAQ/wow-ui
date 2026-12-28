@@ -324,13 +324,13 @@ public static class ArcPalette
         if (!isDark)
         {
             accent = seed;
-            strong = ArcOklch.ToColor(0.243 + 0.385 * l, 0.85 * c, h);
+            strong = ArcOklch.ToColor(0.243 + (0.385 * l), 0.85 * c, h);
             subtle = ArcOklch.WithAlpha(seed, 0.13);
             controlOn = l > 0.6 ? ArcOklch.ToColor(l - 0.025, c, h) : seed;
         }
         else
         {
-            var ld = 0.39 + 0.6 * l;
+            var ld = 0.39 + (0.6 * l);
             var cd = 0.75 * c;
             accent = ArcOklch.ToColor(ld, cd, h);
             strong = ArcOklch.ToColor(Math.Min(ld + 0.09, 0.93), 0.6 * cd, h);

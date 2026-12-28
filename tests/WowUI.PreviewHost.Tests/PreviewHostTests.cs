@@ -1,6 +1,5 @@
 using System.Text;
 using SkiaSharp;
-using WowUI.Core;
 using Xunit;
 
 namespace WowUI.PreviewHost.Tests;
@@ -70,8 +69,8 @@ public sealed class PreviewHostTests
         Assert.InRange(inspect.Source.Line, 28, 44);
 
         // Click button center and confirm live state updates visually (counter 0 -> 1)
-        var cx = inspect.Box!.X + inspect.Box.Width / 2f;
-        var cy = inspect.Box.Y + inspect.Box.Height / 2f;
+        var cx = inspect.Box!.X + (inspect.Box.Width / 2f);
+        var cy = inspect.Box.Y + (inspect.Box.Height / 2f);
         var beforeClickPng = lightFrame.PngBase64;
         await manager.PointerEventAsync(new PreviewPointerEventParams("t-live", "down", cx, cy, Button: 0));
         var afterClick = await manager.PointerEventAsync(new PreviewPointerEventParams("t-live", "up", cx, cy, Button: 0));
@@ -770,8 +769,8 @@ public sealed class PreviewHostTests
         // 4. Click the newly hot-compiled <button class="boost-btn" onClick={BoostByTen}> and verify BoostByTen() runs (+10 -> 17)!
         var boostHighlight = await manager.HighlightSourceAsync(new PreviewHighlightSourceParams("t-roslyn", mainViewPath, 40));
         Assert.NotNull(boostHighlight?.InspectHighlight?.Box);
-        var bx = boostHighlight!.InspectHighlight!.Box!.X + boostHighlight.InspectHighlight.Box.Width / 2f;
-        var by = boostHighlight.InspectHighlight.Box.Y + boostHighlight.InspectHighlight.Box.Height / 2f;
+        var bx = boostHighlight!.InspectHighlight!.Box!.X + (boostHighlight.InspectHighlight.Box.Width / 2f);
+        var by = boostHighlight.InspectHighlight.Box.Y + (boostHighlight.InspectHighlight.Box.Height / 2f);
         await manager.PointerEventAsync(new PreviewPointerEventParams("t-roslyn", "down", bx, by, Button: 0));
         var afterBoostClick = await manager.PointerEventAsync(new PreviewPointerEventParams("t-roslyn", "up", bx, by, Button: 0));
         Assert.NotNull(afterBoostClick);

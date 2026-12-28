@@ -26,8 +26,9 @@ internal sealed partial class PreviewAssemblyLoader
 {
     private const int MaxCachedBundles = 16;
 
-    private static readonly HashSet<string> SharedFrameworkAssemblies = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> SharedFrameworkAssemblies =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "WowUI.Core",
         "WowUI.Reactive",
         "WowUI.Reactive.R3",
@@ -54,10 +55,11 @@ internal sealed partial class PreviewAssemblyLoader
         "Sdcb.SimdCodecs.Bmp",
         "Sdcb.SimdCodecs.Gif",
         "Sdcb.SimdCodecs.Qoi"
-    };
+    ];
 
-    private static readonly HashSet<string> SeedableCollectionPropertyNames = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> SeedableCollectionPropertyNames =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "Options",
         "Items",
         "Tabs",
@@ -92,10 +94,10 @@ internal sealed partial class PreviewAssemblyLoader
         "Breadcrumbs",
         "Chapters",
         "Groups"
-    };
+    ];
 
     private static readonly object BundleCacheGate = new();
-    private static readonly List<CachedBundleSlot> BundleCache = new(MaxCachedBundles);
+    private static readonly List<CachedBundleSlot> BundleCache = [with(MaxCachedBundles)];
 
     [GeneratedRegex(@"^(?<file>.+?)\((?<line>\d+),(?<col>\d+)\):\s*(?<sev>error|warning)\s+(?<code>[A-Za-z]+\d+):\s*(?<msg>.+?)(?:\s+\[[^\]]+\])?$", RegexOptions.CultureInvariant)]
     private static partial Regex MsBuildDiagRegex();
@@ -153,49 +155,40 @@ internal sealed partial class PreviewAssemblyLoader
 
     internal sealed class BundleMetadataIndex
     {
-        public Dictionary<string, Type> PrimaryComponentsByFullName { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Type> PrimaryComponentsBySimpleName { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Type> AllTypesByFullName { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Type> AllTypesByStrippedFullName { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Type> AllTypesBySimpleName { get; } = new(StringComparer.Ordinal);
-        public List<CachedPreviewFactory> PreviewFactories { get; } = new();
-        public Dictionary<ushort, CachedScopeStyleGenerator> ScopeStyleGenerators { get; } = new();
-        public Dictionary<Type, Type> ConcreteServiceImplementations { get; } = new();
-        public List<CachedThemeRegistryEntry> ThemeRegistries { get; } = new(5);
+        public Dictionary<string, Type> PrimaryComponentsByFullName { get; } = [with(StringComparer.Ordinal)];
+        public Dictionary<string, Type> PrimaryComponentsBySimpleName { get; } = [with(StringComparer.Ordinal)];
+        public Dictionary<string, Type> AllTypesByFullName { get; } = [with(StringComparer.Ordinal)];
+        public Dictionary<string, Type> AllTypesByStrippedFullName { get; } = [with(StringComparer.Ordinal)];
+        public Dictionary<string, Type> AllTypesBySimpleName { get; } = [with(StringComparer.Ordinal)];
+        public List<CachedPreviewFactory> PreviewFactories { get; } = [];
+        public Dictionary<ushort, CachedScopeStyleGenerator> ScopeStyleGenerators { get; } = [];
+        public Dictionary<Type, Type> ConcreteServiceImplementations { get; } = [];
+        public List<CachedThemeRegistryEntry> ThemeRegistries { get; } = [with(5)];
     }
 
-    internal sealed class SharedBundleCore
+    internal sealed class SharedBundleCore(
+PreviewAssemblyLoader.CollectibleShadowLoadContext alc,
+        Assembly primaryAssembly,
+        string assemblyPath,
+        DateTime assemblyWriteUtc,
+        StyleSheetCache? inheritedStyleCache = null)
     {
         private readonly object _indexGate = new();
-        private CollectibleShadowLoadContext? _alc;
+        private CollectibleShadowLoadContext? _alc = alc;
         private BundleMetadataIndex? _metadataIndex;
         private bool _siblingAssembliesPreloaded;
         private int _leaseCount;
         private bool _evicted;
 
-        public SharedBundleCore(
-            CollectibleShadowLoadContext alc,
-            Assembly primaryAssembly,
-            string assemblyPath,
-            DateTime assemblyWriteUtc,
-            StyleSheetCache? inheritedStyleCache = null)
-        {
-            _alc = alc;
-            PrimaryAssembly = primaryAssembly;
-            AssemblyPath = assemblyPath;
-            AssemblyWriteUtc = assemblyWriteUtc;
-            StyleCache = inheritedStyleCache ?? new StyleSheetCache();
-        }
-
-        public Assembly PrimaryAssembly { get; }
-        public string AssemblyPath { get; }
-        public DateTime AssemblyWriteUtc { get; }
+        public Assembly PrimaryAssembly { get; } = primaryAssembly;
+        public string AssemblyPath { get; } = assemblyPath;
+        public DateTime AssemblyWriteUtc { get; } = assemblyWriteUtc;
 
         /// <summary>
         /// Bundle-scoped stylesheet cache shared across all sessions and keystrokes until the assembly is rebuilt.
         /// Eliminates redundant regeneration of 100+ AntDesign / 276+ ArcDesign stylesheets on tab switches and edits.
         /// </summary>
-        public StyleSheetCache StyleCache { get; }
+        public StyleSheetCache StyleCache { get; } = inheritedStyleCache ?? new StyleSheetCache();
 
         public IEnumerable<Assembly> LoadedAssemblies => _alc?.Assemblies ?? [PrimaryAssembly];
 
@@ -336,7 +329,7 @@ internal sealed partial class PreviewAssemblyLoader
         public string AssemblyPath => (_core ?? throw new ObjectDisposedException(nameof(LoadedPreviewBundle))).AssemblyPath;
         public DateTime AssemblyWriteUtc => (_core ?? throw new ObjectDisposedException(nameof(LoadedPreviewBundle))).AssemblyWriteUtc;
         public StyleSheetCache StyleCache => (_core ?? throw new ObjectDisposedException(nameof(LoadedPreviewBundle))).StyleCache;
-        public IEnumerable<Assembly> LoadedAssemblies => _core?.LoadedAssemblies ?? Array.Empty<Assembly>();
+        public IEnumerable<Assembly> LoadedAssemblies => _core?.LoadedAssemblies ?? [];
 
         internal BundleMetadataIndex GetMetadataIndex()
             => (_core ?? throw new ObjectDisposedException(nameof(LoadedPreviewBundle))).GetMetadataIndex();
@@ -361,7 +354,7 @@ internal sealed partial class PreviewAssemblyLoader
     {
         private readonly string _baseDirectory;
         private readonly AssemblyDependencyResolver? _dependencyResolver;
-        private readonly Dictionary<string, Assembly> _loadedByName = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Assembly> _loadedByName = [with(StringComparer.OrdinalIgnoreCase)];
 
         public CollectibleShadowLoadContext(string baseDirectory, string? primaryAssemblyPath = null)
             : base($"WowUIPreview-{Guid.NewGuid():N}", isCollectible: true)
@@ -1545,7 +1538,7 @@ internal sealed partial class PreviewAssemblyLoader
                 {
                     args[p] = param.DefaultValue;
                 }
-                else if (TrySynthesizeValue(param.ParameterType, param.Name, depth: 0, new HashSet<Type>(), bundle, out var val))
+                else if (TrySynthesizeValue(param.ParameterType, param.Name, depth: 0, [], bundle, out var val))
                 {
                     args[p] = val;
                 }
@@ -1663,7 +1656,7 @@ internal sealed partial class PreviewAssemblyLoader
                 if (PreviewDelegateFactory.TryCreate(
                         pt,
                         p.Name,
-                        t => TrySynthesizeValue(t, p.Name, 1, new HashSet<Type>(), bundle, out var v) ? v : null,
+                        t => TrySynthesizeValue(t, p.Name, 1, [], bundle, out var v) ? v : null,
                         out var del) &&
                     del is not null)
                 {
@@ -2340,7 +2333,7 @@ internal sealed partial class PreviewAssemblyLoader
             if (PreviewDelegateFactory.TryCreate(
                     memberType,
                     memberName,
-                    t => TrySynthesizeValue(t, memberName, 1, new HashSet<Type>(), bundle, out var v) ? v : null,
+                    t => TrySynthesizeValue(t, memberName, 1, [], bundle, out var v) ? v : null,
                     out var del))
             {
                 value = del;
@@ -2354,7 +2347,7 @@ internal sealed partial class PreviewAssemblyLoader
             return true;
         }
 
-        return TrySynthesizeValue(memberType, memberName, depth: 1, new HashSet<Type>(), bundle, out value);
+        return TrySynthesizeValue(memberType, memberName, depth: 1, [], bundle, out value);
     }
 
     private static void HydrateStandaloneTextProperties(
@@ -2648,7 +2641,7 @@ internal sealed partial class PreviewAssemblyLoader
         if (def != typeof(Signal<>) && def != typeof(IReadOnlySignal<>)) return false;
 
         var elemType = signalType.GetGenericArguments()[0];
-        TrySynthesizeValue(elemType, null, depth: 0, new HashSet<Type>(), bundle, out var innerVal);
+        TrySynthesizeValue(elemType, null, depth: 0, [], bundle, out var innerVal);
         try
         {
             var concrete = typeof(Signal<>).MakeGenericType(elemType);
@@ -2685,7 +2678,7 @@ internal sealed partial class PreviewAssemblyLoader
 
         if (def == typeof(R3.ReactiveProperty<>) || def == typeof(R3.ReadOnlyReactiveProperty<>))
         {
-            TrySynthesizeValue(elemType, null, depth: 1, new HashSet<Type>(), bundle, out var innerVal);
+            TrySynthesizeValue(elemType, null, depth: 1, [], bundle, out var innerVal);
             try
             {
                 var concrete = typeof(R3.ReactiveProperty<>).MakeGenericType(elemType);
@@ -2700,7 +2693,7 @@ internal sealed partial class PreviewAssemblyLoader
 
         if (def == typeof(R3.BindableReactiveProperty<>))
         {
-            TrySynthesizeValue(elemType, null, depth: 1, new HashSet<Type>(), bundle, out var innerVal);
+            TrySynthesizeValue(elemType, null, depth: 1, [], bundle, out var innerVal);
             try
             {
                 instance = Activator.CreateInstance(targetType, innerVal);
@@ -2850,7 +2843,7 @@ internal sealed partial class PreviewAssemblyLoader
             if (PreviewDelegateFactory.TryCreate(
                     type,
                     paramName,
-                    t => TrySynthesizeValue(t, paramName, depth + 1, new HashSet<Type>(visiting), bundle, out var v) ? v : null,
+                    t => TrySynthesizeValue(t, paramName, depth + 1, [with(visiting)], bundle, out var v) ? v : null,
                     out var del) &&
                 del is not null)
             {
@@ -2933,7 +2926,7 @@ internal sealed partial class PreviewAssemblyLoader
             if (type.IsInterface &&
                 PreviewInterfaceDispatchProxy.TryCreate(
                     type,
-                    t => TrySynthesizeValue(t, null, depth + 1, new HashSet<Type>(), bundle, out var v) ? v : null,
+                    t => TrySynthesizeValue(t, null, depth + 1, [], bundle, out var v) ? v : null,
                     out var proxy) &&
                 proxy is not null)
             {
@@ -3016,7 +3009,7 @@ internal sealed partial class PreviewAssemblyLoader
     private sealed class DesignTimeServiceProvider(LoadedPreviewBundle? bundle) : IServiceProvider
     {
         public object? GetService(Type serviceType)
-            => TrySynthesizeValue(serviceType, null, depth: 0, new HashSet<Type>(), bundle, out var val) ? val : null;
+            => TrySynthesizeValue(serviceType, null, depth: 0, [], bundle, out var val) ? val : null;
     }
 
     public static void ApplyThemesToMountedTree(
@@ -3321,7 +3314,7 @@ internal sealed partial class PreviewAssemblyLoader
 
     private static object?[] BuildDefaultArguments(ParameterInfo[] parameters)
     {
-        if (parameters.Length == 0) return Array.Empty<object?>();
+        if (parameters.Length == 0) return [];
         var args = new object?[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
         {

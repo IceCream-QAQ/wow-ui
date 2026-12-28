@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -12,7 +11,6 @@ namespace WowUI.AntDesign.X;
 public partial class XNotification
 {
     private readonly ScopedState<bool> _closed = new(false);
-    private NodeId _closeBtnNode = NodeId.None;
 
     /// <summary>Optional named slot rendered before the close button.</summary>
     public WowSlot? ExtraSlot
@@ -22,7 +20,7 @@ public partial class XNotification
     }
 
     /// <summary>Close button node when visible and <see cref="Closeable"/> is true.</summary>
-    public NodeId CloseButtonNode => _closeBtnNode;
+    public NodeId CloseButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>True once the notification has been dismissed via <see cref="Close"/>.</summary>
     public bool IsClosed => _closed.Value;
@@ -97,7 +95,7 @@ public partial class XNotification
 
     protected override void OnUnmounting()
     {
-        _closeBtnNode = NodeId.None;
+        CloseButtonNode = NodeId.None;
         base.OnUnmounting();
     }
 }

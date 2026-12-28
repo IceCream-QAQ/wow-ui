@@ -1,5 +1,4 @@
 using WowUI.ArcDesign;
-using WowUI.Core;
 using WowUI.Desktop;
 using WowUI.Rendering.Abstractions;
 using WowUI.Style;

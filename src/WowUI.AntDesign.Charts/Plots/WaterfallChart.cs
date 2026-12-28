@@ -125,7 +125,7 @@ public sealed class WaterfallChart : ChartCanvasBase
             }
 
             var cx = xScale.GetCenter(i);
-            var bx = cx - barW * 0.5f;
+            var bx = cx - (barW * 0.5f);
             var pyStart = yScale.Map(start);
             var pyEnd = yScale.Map(end);
             var top = MathF.Min(pyStart, pyEnd);
@@ -142,7 +142,7 @@ public sealed class WaterfallChart : ChartCanvasBase
             if (showConnectors && i + 1 < steps.Count)
             {
                 var nextCx = xScale.GetCenter(i + 1);
-                var nextBx = nextCx - barW * 0.5f;
+                var nextBx = nextCx - (barW * 0.5f);
                 context.AddLayer(ChartPathBuilder.CreateDashedLineLayer(
                     bx + barW,
                     pyEnd,

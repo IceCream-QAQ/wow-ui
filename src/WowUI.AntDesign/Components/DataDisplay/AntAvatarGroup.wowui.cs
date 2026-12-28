@@ -13,13 +13,13 @@ public sealed record AntAvatarItem(
 /// <summary>Ant Design v5 Avatar.Group (<c>AntAvatarGroup.wowui</c> + <c>AntAvatarGroup.wowui.cs</c>).</summary>
 public partial class AntAvatarGroup
 {
-    private readonly ScopedState<IReadOnlyList<AntAvatarItem>> _items = new(Array.Empty<AntAvatarItem>());
+    private readonly ScopedState<IReadOnlyList<AntAvatarItem>> _items = new([]);
 
     /// <summary>Avatars displayed in this group.</summary>
     public IReadOnlyList<AntAvatarItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<AntAvatarItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Number of hidden avatars beyond <see cref="MaxCount"/>.</summary>

@@ -24,13 +24,13 @@ public partial class AntTimeline
 {
     internal sealed record TimelineRow(string Key, AntTimelineItem Item, bool IsLast, bool AlignRight, bool IsPending);
 
-    private readonly ScopedState<IReadOnlyList<AntTimelineItem>> _items = new(Array.Empty<AntTimelineItem>());
+    private readonly ScopedState<IReadOnlyList<AntTimelineItem>> _items = new([]);
 
     /// <summary>Timeline entries.</summary>
     public IReadOnlyList<AntTimelineItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<AntTimelineItem>();
+        set => _items.Value = value ?? [];
     }
 
     internal IReadOnlyList<TimelineRow> OrderedItems

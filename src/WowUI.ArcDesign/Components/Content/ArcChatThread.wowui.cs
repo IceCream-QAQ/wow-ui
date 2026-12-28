@@ -35,14 +35,13 @@ public partial class ArcChatThread
         bool ShowStreamCursor);
 
     private readonly ArcScopedState<string?> _copiedMessageId = new(null);
-    private IClipboard _clipboard = ArcTablesContentShared.DefaultClipboard;
 
     /// <summary>Clipboard integration invoked by <see cref="CopyMessage"/>.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTablesContentShared.DefaultClipboard;
-    }
+        get;
+        set => field = value ?? ArcTablesContentShared.DefaultClipboard;
+    } = ArcTablesContentShared.DefaultClipboard;
 
     /// <summary>Identifier of the most recently copied message, if any.</summary>
     public string? LastCopiedMessageId => _copiedMessageId.Value;
@@ -51,7 +50,7 @@ public partial class ArcChatThread
     {
         get
         {
-            var src = Messages ?? Array.Empty<ArcChatMessage>();
+            var src = Messages ?? [];
             var copiedId = _copiedMessageId.Value;
             var isStreaming = Streaming;
             var result = new DisplayChatMessage[src.Count];
@@ -91,7 +90,7 @@ public partial class ArcChatThread
     public void CopyMessage(ArcChatMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        _clipboard.SetText(message.Content ?? string.Empty);
+        Clipboard.SetText(message.Content ?? string.Empty);
         _copiedMessageId.Value = message.Id;
         OnCopyMessage?.Invoke(message);
     }

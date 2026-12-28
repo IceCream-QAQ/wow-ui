@@ -9,12 +9,10 @@ namespace WowUI.AntDesign;
 /// Before mount, reads/writes use a plain field; once attached during <c>OnBuilding</c>, a window-scoped
 /// <see cref="Signal{T}"/> is created and automatically detached on unmount.
 /// </summary>
-public sealed class ScopedState<T>
+public sealed class ScopedState<T>(T initialValue = default!)
 {
-    private T _value;
+    private T _value = initialValue;
     private Signal<T>? _signal;
-
-    public ScopedState(T initialValue = default!) => _value = initialValue;
 
     /// <summary>Gets or sets the current reactive value.</summary>
     public T Value
@@ -64,8 +62,6 @@ internal interface IAntdCascadeThemedComponent : IAntdThemedComponent
 /// </summary>
 public abstract class AntComponentBase : WowComponent, IAntdCascadeThemedComponent
 {
-    private NodeArena? _arena;
-    private ResolvedTheme _lastTheme;
     private bool _hasTheme;
     private bool _pendingConfigThemeBind;
     private ReactiveEffect? _configThemeEffect;
@@ -93,19 +89,20 @@ public abstract class AntComponentBase : WowComponent, IAntdCascadeThemedCompone
     public bool AriaHidden { get; set; }
 
     /// <summary>Active <see cref="NodeArena"/> while mounted, or <see langword="null"/> when unmounted.</summary>
-    protected NodeArena? MountedArena => _arena;
+    protected NodeArena? MountedArena { get; private set; }
 
     /// <summary>True when this component is mounted and its <see cref="WowComponent.RootNode"/> is alive.</summary>
-    protected bool IsMountedAlive => _arena is not null && !RootNode.IsNone && _arena.IsAlive(RootNode);
+    protected bool IsMountedAlive => MountedArena is not null && !RootNode.IsNone && MountedArena.IsAlive(RootNode);
 
     /// <summary>Last resolved theme applied to this component (or active <see cref="AntConfigContext"/> / default theme).</summary>
-    protected ResolvedTheme CurrentTheme => _hasTheme
-        ? _lastTheme
+    protected ResolvedTheme CurrentTheme { get => _hasTheme
+        ? field
         : (Config is not null
             ? PeekTheme(Config)
-            : (_arena is not null && AntConfigContext.TryGetForNode(_arena, RootNode) is { } ambient
+            : (MountedArena is not null && AntConfigContext.TryGetForNode(MountedArena, RootNode) is { } ambient
                 ? PeekTheme(ambient.Provider)
-                : DefaultThemeCache.Value));
+                : DefaultThemeCache.Value)); private set;
+    }
 
     private static ResolvedTheme PeekTheme(ConfigProvider cfg)
         => cfg.Theme switch
@@ -126,7 +123,7 @@ public abstract class AntComponentBase : WowComponent, IAntdCascadeThemedCompone
     /// <summary>Resolves the active <see cref="StyleSheetCache"/> from <see cref="Config"/> or ambient <see cref="AntConfigContext"/>.</summary>
     protected StyleSheetCache ResolveStyleCache()
         => Config?.StyleCache
-           ?? (_arena is not null ? AntConfigContext.TryGetForNode(_arena, RootNode)?.Provider.StyleCache : null)
+           ?? (MountedArena is not null ? AntConfigContext.TryGetForNode(MountedArena, RootNode)?.Provider.StyleCache : null)
            ?? new StyleSheetCache();
 
     /// <summary>Resolves the active viewport rectangle, preferring an explicit non-empty value, then mounted root bounds, then 1280x720.</summary>
@@ -136,19 +133,19 @@ public abstract class AntComponentBase : WowComponent, IAntdCascadeThemedCompone
         {
             return configured;
         }
-        if (_arena is not null && !RootNode.IsNone && _arena.IsAlive(RootNode))
+        if (MountedArena is not null && !RootNode.IsNone && MountedArena.IsAlive(RootNode))
         {
             var cur = RootNode;
             while (true)
             {
-                var parent = _arena.GetTopology(cur).Parent;
-                if (parent.IsNone || !_arena.IsAlive(parent))
+                var parent = MountedArena.GetTopology(cur).Parent;
+                if (parent.IsNone || !MountedArena.IsAlive(parent))
                 {
                     break;
                 }
                 cur = parent;
             }
-            var box = _arena.GetBoxModel(cur).BorderBox;
+            var box = MountedArena.GetBoxModel(cur).BorderBox;
             if (box.Width > 0f && box.Height > 0f)
             {
                 return new LayoutRect(0f, 0f, box.Width, box.Height);
@@ -200,7 +197,7 @@ public abstract class AntComponentBase : WowComponent, IAntdCascadeThemedCompone
         StyleSheetCache cache,
         ConfigProvider? config)
     {
-        _lastTheme = theme;
+        CurrentTheme = theme;
         _hasTheme = true;
         RegisterOwnStyleSheet(arena, in theme, cache, config);
 
@@ -268,18 +265,18 @@ public abstract class AntComponentBase : WowComponent, IAntdCascadeThemedCompone
         ConfigProvider? config);
 
     /// <summary>Attaches <paramref name="arena"/> during <see cref="WowComponent.Build"/>.</summary>
-    protected void AttachArena(NodeArena arena) => _arena = arena;
+    protected void AttachArena(NodeArena arena) => MountedArena = arena;
 
     /// <summary>Records <paramref name="theme"/> as the active theme on this component.</summary>
     protected void RecordTheme(in ResolvedTheme theme)
     {
-        _lastTheme = theme;
+        CurrentTheme = theme;
         _hasTheme = true;
     }
 
     /// <summary>Resolves the nearest enclosing <see cref="AntConfigContext"/> for this component's subtree.</summary>
     protected AntConfigContext? ResolveAmbientConfigContext()
-        => _arena is not null ? AntConfigContext.TryGetForNode(_arena, RootNode) : null;
+        => MountedArena is not null ? AntConfigContext.TryGetForNode(MountedArena, RootNode) : null;
 
     /// <summary>Ambient <see cref="AntControlSize"/> inherited from the nearest enclosing <see cref="AntConfigProvider"/>.</summary>
     protected AntControlSize AmbientComponentSize => ResolveAmbientConfigContext()?.ComponentSize ?? AntControlSize.Middle;
@@ -404,7 +401,7 @@ public abstract class AntComponentBase : WowComponent, IAntdCascadeThemedCompone
     protected override void OnMounted()
     {
         base.OnMounted();
-        if (_arena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
+        if (MountedArena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
         {
             if (_pendingConfigThemeBind)
             {
@@ -429,7 +426,7 @@ public abstract class AntComponentBase : WowComponent, IAntdCascadeThemedCompone
             return;
         }
 
-        _declarativeChildren ??= new List<WowComponent>(children.Count);
+        _declarativeChildren ??= [with(children.Count)];
         for (var i = 0; i < children.Count; i++)
         {
             var child = children[i];
@@ -446,7 +443,7 @@ public abstract class AntComponentBase : WowComponent, IAntdCascadeThemedCompone
     protected override void OnUnmounting()
     {
         _declarativeChildren?.Clear();
-        _arena = null;
+        MountedArena = null;
         base.OnUnmounting();
     }
 

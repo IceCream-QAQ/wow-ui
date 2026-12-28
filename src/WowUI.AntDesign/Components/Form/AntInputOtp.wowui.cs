@@ -13,14 +13,13 @@ public partial class AntInputOtp : IAntFormStatusTarget
 
     private readonly ScopedState<string> _uncontrolled = new(string.Empty);
     private readonly ScopedState<bool> _focused = new(false);
-    private IClipboard? _clipboard;
     private NodeId _activeCaretCellTextNode = NodeId.None;
 
     /// <summary>Clipboard integration used by Ctrl+V batch paste and Ctrl+C copy (defaults to ambient OS clipboard when hosted).</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? AntInput.DefaultSharedClipboard;
-        set => _clipboard = value;
+        get => field ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? AntInput.DefaultSharedClipboard;
+        set;
     }
 
     public string OtpValue => Value ?? _uncontrolled.Value;
@@ -110,7 +109,7 @@ public partial class AntInputOtp : IAntFormStatusTarget
             }
         }
 
-        if (key == VirtualKey.Backspace || key == VirtualKey.Delete)
+        if (key is VirtualKey.Backspace or VirtualKey.Delete)
         {
             Backspace();
             evt.PreventDefault();

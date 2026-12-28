@@ -20,7 +20,7 @@
       }
       <div class="arc-radar-body">
         <div class="arc-radar-stage" style:width={ResolvedSize} style:height={ResolvedSize}>
-          <path ref={_canvasNode}
+          <path ref={CanvasNode}
                 class="arc-radar-canvas"
                 style:width={ResolvedSize}
                 style:height={ResolvedSize}

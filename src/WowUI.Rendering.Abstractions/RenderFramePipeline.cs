@@ -74,7 +74,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         public float LastScrollOffsetX;
         public float LastScrollOffsetY;
         public bool LastInOverflowClip;
-        public List<NodeId> DeferredFixedNodes { get; } = new();
+        public List<NodeId> DeferredFixedNodes { get; } = [];
         public bool IsDirty = true;
     }
 
@@ -94,10 +94,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     private readonly FlexLayoutEngine _layout;
     private readonly IRenderBackend _backend;
     private readonly DisplayList _displayList = new();
-    private readonly Dictionary<uint, BoundaryCacheEntry> _boundaryCache = new();
-    private readonly Dictionary<uint, TextParagraphStyle> _nodeTextStyles = new();
-    private readonly Dictionary<string, TextParagraphStyle> _fontFamilyStyleCache = new(StringComparer.Ordinal);
-    private readonly Dictionary<(string FontFamily, TextParagraphStyle BaseStyle), TextParagraphStyle> _fontFamilyAlignedStyleCache = new();
+    private readonly Dictionary<uint, BoundaryCacheEntry> _boundaryCache = [];
+    private readonly Dictionary<uint, TextParagraphStyle> _nodeTextStyles = [];
+    private readonly Dictionary<string, TextParagraphStyle> _fontFamilyStyleCache = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<(string FontFamily, TextParagraphStyle BaseStyle), TextParagraphStyle> _fontFamilyAlignedStyleCache = [];
     private List<CssTextStyleCacheEntry>? _cssTextStyleCache;
     private List<CssGradientCacheEntry>? _cssGradientCache;
 
@@ -120,27 +120,20 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         public readonly bool Ellipsis = ellipsis;
         public readonly TextParagraphStyle Resolved = resolved;
     }
-    private readonly Dictionary<uint, NodeClipSpec> _nodeClips = new();
-    private readonly Dictionary<uint, NodeTransformSpec> _nodeTransforms = new();
-    private readonly Dictionary<uint, BoxShadowEffect[]> _nodeBoxShadows = new();
-    private readonly Dictionary<uint, GradientBrush> _nodeGradients = new();
-    private readonly Dictionary<uint, NodeImageSpec> _nodeImages = new();
-    private AsyncImageLoader? _imageLoader;
-    private readonly HashSet<uint> _baselineAlignedRows = new();
-    private readonly List<uint> _retiredBoundaryIds = new();
-    private readonly List<uint> _pruneScratch = new();
-    private readonly List<NodeId> _deferredFixedNodes = new();
-    private readonly List<PromotedStackingEntry> _promotedZNodes = new();
+    private readonly Dictionary<uint, NodeClipSpec> _nodeClips = [];
+    private readonly Dictionary<uint, NodeTransformSpec> _nodeTransforms = [];
+    private readonly Dictionary<uint, BoxShadowEffect[]> _nodeBoxShadows = [];
+    private readonly Dictionary<uint, GradientBrush> _nodeGradients = [];
+    private readonly Dictionary<uint, NodeImageSpec> _nodeImages = [];
+    private readonly HashSet<uint> _baselineAlignedRows = [];
+    private readonly List<uint> _retiredBoundaryIds = [];
+    private readonly List<uint> _pruneScratch = [];
+    private readonly List<NodeId> _deferredFixedNodes = [];
+    private readonly List<PromotedStackingEntry> _promotedZNodes = [];
     private readonly record struct PromotedStackingEntry(NodeId Node, int ZIndex, int DomSeq, float OriginOffsetX, float OriginOffsetY);
-    private long _frameNumber;
-    private long _skippedFrames;
-    private long _repaintBoundaryHits;
-    private long _repaintBoundaryMisses;
+
     private int _frameRequested;
     private bool _isInPrePaintTick;
-    private uint _clearColorRgba = 0xFFF5F5F5u;
-    private Action<DisplayList>? _overlayPaintHook;
-
     private bool _hasRenderedFrame;
     private NodeId _lastRoot = NodeId.None;
     private float _lastViewportWidth;
@@ -150,21 +143,15 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     private int _lastActiveNodes;
     private long _lastSeenReactiveNotifications;
     private long _lastSeenImageRegistryVersion;
-    private AnimationController? _animations;
-    private TimeProvider? _animationClock;
     private bool _manualActiveAnimations;
     private bool _wasAnimatingLastTick;
     private long _lastAnimationTimestamp;
-    private AnimationTickStats _lastAnimationStats;
 
     // Text input caret blink & zero-allocation geometry cache
-    private bool _caretBlinkEnabled = true;
-    private double _caretBlinkIntervalMs = DefaultCaretBlinkIntervalMs;
     private NodeId _lastCaretNode = NodeId.None;
     private NodeId _activeCaretNodeThisFrame = NodeId.None;
     private int _lastCaretActivityVersion;
     private string? _lastCaretTextRef;
-    private bool _caretBlinkVisible = true;
     private double _caretBlinkElapsedMs;
     private long _lastCaretClockTimestamp;
     private bool _hasCaretClockTimestamp;
@@ -192,8 +179,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     private float _scrolledInputOffsetX;
 
     // Opt-in auto-fading overlay scrollbar state (zero heap allocation on frame hot path)
-    private bool _enableAutoFadingScrollbars;
-    private readonly List<ScrollIndicatorState> _scrollIndicators = new(8);
+    private readonly List<ScrollIndicatorState> _scrollIndicators = [with(8)];
     private long _lastScrollIndicatorTimestamp;
     private bool _hasScrollIndicatorTimestamp;
 
@@ -209,12 +195,30 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
     public uint ClearColorRgba
     {
-        get => _clearColorRgba;
+        get;
         set
         {
-            if (_clearColorRgba != value)
+            if (field != value)
             {
-                _clearColorRgba = value;
+                field = value;
+                RequestFrame();
+            }
+        }
+    } = 0xFFF5F5F5u;
+
+    /// <summary>
+    /// Optional hook invoked right after layout completes and <c>DisplayList.Clear()</c> resets the frame buffer,
+    /// before recording the root UI subtree (used e.g. by mobile hosts to paint edge-sampled SafeArea backdrops
+    /// beneath modals, fixed overlays, and page content).
+    /// </summary>
+    public Action<DisplayList>? UnderlayPaintHook
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
                 RequestFrame();
             }
         }
@@ -222,12 +226,12 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
     public Action<DisplayList>? OverlayPaintHook
     {
-        get => _overlayPaintHook;
+        get;
         set
         {
-            if (_overlayPaintHook != value)
+            if (field != value)
             {
-                _overlayPaintHook = value;
+                field = value;
                 RequestFrame();
             }
         }
@@ -247,20 +251,20 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     /// <summary>Optional frame-driven animation controller automatically advanced on every <see cref="TickFrame"/>.</summary>
     public AnimationController? Animations
     {
-        get => _animations;
+        get;
         set
         {
-            if (ReferenceEquals(_animations, value)) return;
-            if (_animations is not null && ReferenceEquals(_animations.TransformSink, this))
+            if (ReferenceEquals(field, value)) return;
+            if (field is not null && ReferenceEquals(field.TransformSink, this))
             {
-                _animations.TransformSink = null;
+                field.TransformSink = null;
             }
-            _animations = value;
+            field = value;
             _wasAnimatingLastTick = false;
-            if (_animations is not null)
+            if (field is not null)
             {
-                _animations.TransformSink ??= this;
-                if (_animations.HasActiveAnimations)
+                field.TransformSink ??= this;
+                if (field.HasActiveAnimations)
                 {
                     RequestFrame();
                 }
@@ -274,10 +278,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     /// </summary>
     public TimeProvider? AnimationClock
     {
-        get => _animationClock;
+        get;
         set
         {
-            _animationClock = value;
+            field = value;
             _wasAnimatingLastTick = false;
             if (value is not null)
             {
@@ -287,7 +291,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     }
 
     /// <summary>Animation tick telemetry from the most recent <see cref="TickFrame"/>.</summary>
-    public AnimationTickStats LastAnimationStats => _lastAnimationStats;
+    public AnimationTickStats LastAnimationStats { get; private set; }
 
     /// <summary>Live text measurer bound to layout and rendering (Impeller native on GPU, estimated headless).</summary>
     public ITextMeasurer TextMeasurer => _layout.TextMeasurer;
@@ -296,16 +300,13 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     public ITextCaretMeasurer? CaretMeasurer => _backend.CaretMeasurer;
 
     /// <summary>Enables or disables periodic caret blinking for focused text inputs (default <see langword="true"/>).</summary>
-    public bool CaretBlinkEnabled
-    {
-        get => _caretBlinkEnabled;
-        set
+    public bool CaretBlinkEnabled { get; set
         {
-            if (_caretBlinkEnabled == value) return;
-            _caretBlinkEnabled = value;
-            if (!value && !_caretBlinkVisible)
+            if (field == value) return;
+            field = value;
+            if (!value && !IsCaretVisible)
             {
-                _caretBlinkVisible = true;
+                IsCaretVisible = true;
                 var active = ResolveActiveCaretNode();
                 if (!active.IsNone && _arena.IsAlive(active))
                 {
@@ -313,18 +314,13 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 }
                 RequestFrame();
             }
-        }
-    }
+        } } = true;
 
     /// <summary>Caret blink half-period in milliseconds (default 530ms). Set to <c>&lt;= 0</c> to keep caret solid.</summary>
-    public double CaretBlinkIntervalMs
-    {
-        get => _caretBlinkIntervalMs;
-        set => _caretBlinkIntervalMs = double.IsFinite(value) && value >= 0.0 ? value : DefaultCaretBlinkIntervalMs;
-    }
+    public double CaretBlinkIntervalMs { get; set => field = double.IsFinite(value) && value >= 0.0 ? value : DefaultCaretBlinkIntervalMs; } = DefaultCaretBlinkIntervalMs;
 
     /// <summary>Current blink phase visibility of the text insertion caret.</summary>
-    public bool IsCaretVisible => _caretBlinkVisible;
+    public bool IsCaretVisible { get; private set; } = true;
 
     /// <summary>Currently active caret-bearing node (focused <see cref="ElementTag.Input"/> or custom caret host), or <see cref="NodeId.None"/>.</summary>
     public NodeId ActiveCaretNode => ResolveActiveCaretNode();
@@ -349,7 +345,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         var hasState = inputTable is not null && inputTable.TryGet(_arena, caretNode, out state);
         var hasSelection = hasState && !state.IsShowingPlaceholder && state.SelectionEnd > state.SelectionStart;
 
-        if (!_caretBlinkEnabled || _caretBlinkIntervalMs <= 0.0 || hasSelection)
+        if (!CaretBlinkEnabled || CaretBlinkIntervalMs <= 0.0 || hasSelection)
         {
             return null;
         }
@@ -365,7 +361,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         var elapsed = _caretBlinkElapsedMs;
         if (_hasCaretClockTimestamp)
         {
-            if (_animationClock is { } clock)
+            if (AnimationClock is { } clock)
             {
                 var now = clock.GetTimestamp();
                 elapsed += Math.Max(0.0, (now - _lastCaretClockTimestamp) * 1000.0 / clock.TimestampFrequency);
@@ -376,7 +372,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             }
         }
 
-        return Math.Max(0.0, _caretBlinkIntervalMs - elapsed);
+        return Math.Max(0.0, CaretBlinkIntervalMs - elapsed);
     }
 
     /// <summary>
@@ -483,7 +479,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 probeCaret.Height * 0.95f);
         }
 
-        var localX = (viewportX - viewportContentX) + inputScrollX;
+        var localX = viewportX - viewportContentX + inputScrollX;
         var localY = viewportY - drawOriginY;
         return _backend.CaretMeasurer is { } caretMeasurer
             ? caretMeasurer.HitTestCaretIndex(text, localX, localY, fontSize, maxWidth, effectiveStyle)
@@ -494,13 +490,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     /// Enables opt-in auto-fading overlay scrollbars rendered over vertically scrollable containers
     /// after <see cref="NotifyScrollActivity(NodeId)"/> is called (default <see langword="false"/>).
     /// </summary>
-    public bool EnableAutoFadingScrollbars
-    {
-        get => _enableAutoFadingScrollbars;
-        set
+    public bool EnableAutoFadingScrollbars { get; set
         {
-            if (_enableAutoFadingScrollbars == value) return;
-            _enableAutoFadingScrollbars = value;
+            if (field == value) return;
+            field = value;
             if (_scrollIndicators.Count > 0)
             {
                 for (var i = 0; i < _scrollIndicators.Count; i++)
@@ -513,8 +506,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 }
                 RequestFrame();
             }
-        }
-    }
+        } }
 
     /// <summary>True while any tracked scroll container has an active (visible or fading) overlay scrollbar indicator.</summary>
     public bool HasActiveScrollIndicator
@@ -545,7 +537,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         if (_scrollIndicators.Count == 0)
         {
-            _lastScrollIndicatorTimestamp = _animationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
+            _lastScrollIndicatorTimestamp = AnimationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
             _hasScrollIndicatorTimestamp = true;
         }
 
@@ -579,8 +571,8 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     public bool HasActiveAnimations
     {
         get => _manualActiveAnimations
-            || (_animations?.HasActiveAnimations ?? false)
-            || (_enableAutoFadingScrollbars && HasActiveScrollIndicator);
+            || (Animations?.HasActiveAnimations ?? false)
+            || (EnableAutoFadingScrollbars && HasActiveScrollIndicator);
         set => _manualActiveAnimations = value;
     }
 
@@ -595,27 +587,27 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     public Func<bool>? FrameActivePredicate { get; set; }
 
     /// <summary>Total number of frames actually recorded and submitted to the render backend.</summary>
-    public long RenderedFrames => _frameNumber;
+    public long RenderedFrames { get; private set; }
 
     /// <summary>Total number of ticks skipped because the scene was completely clean (or viewport was empty).</summary>
-    public long SkippedFrames => _skippedFrames;
+    public long SkippedFrames { get; private set; }
 
     /// <summary>Number of live <see cref="NodeBoundaryFlags.RepaintBoundary"/> subtrees currently cached.</summary>
     public int RepaintBoundaryCount => _boundaryCache.Count;
 
     /// <summary>Total number of cached RepaintBoundary subtree reuses (cache hits) across frames.</summary>
-    public long RepaintBoundaryCacheHits => _repaintBoundaryHits;
+    public long RepaintBoundaryCacheHits { get; private set; }
 
     /// <summary>Total number of RepaintBoundary subtree recordings (initial builds + dirty re-recordings).</summary>
-    public long RepaintBoundaryCacheMisses => _repaintBoundaryMisses;
+    public long RepaintBoundaryCacheMisses { get; private set; }
 
     /// <summary>Ratio of RepaintBoundary cache hits to total boundary lookups (0.0 when none recorded yet).</summary>
     public double RepaintBoundaryHitRate
     {
         get
         {
-            var total = _repaintBoundaryHits + _repaintBoundaryMisses;
-            return total == 0 ? 0.0 : (double)_repaintBoundaryHits / total;
+            var total = RepaintBoundaryCacheHits + RepaintBoundaryCacheMisses;
+            return total == 0 ? 0.0 : (double)RepaintBoundaryCacheHits / total;
         }
     }
 
@@ -917,14 +909,13 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         => !node.IsNone && _arena.IsAlive(node) && _nodeImages.TryGetValue(node.RawValue, out var spec) ? spec : null;
 
     /// <summary>Default single-flight asynchronous image loader bound to <see cref="Images"/> and this pipeline's wake hook.</summary>
-    public AsyncImageLoader ImageLoader
-        => _imageLoader ??= new AsyncImageLoader(Images, dispatcher: null, onImageReady: RequestFrame);
+    public AsyncImageLoader ImageLoader { get => field ??= new AsyncImageLoader(Images, dispatcher: null, onImageReady: RequestFrame); private set; }
 
     /// <summary>Replaces the default <see cref="ImageLoader"/> used by declarative <c>&lt;img src=... /&gt;</c> bindings and <c>AntImage</c>.</summary>
     public void SetImageLoader(AsyncImageLoader loader)
     {
         ArgumentNullException.ThrowIfNull(loader);
-        _imageLoader = loader;
+        ImageLoader = loader;
     }
 
     /// <summary>Returns <see langword="true"/> when the calling thread owns this pipeline's <see cref="ReactiveScheduler"/>.</summary>
@@ -1128,11 +1119,11 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         if (!rootAlive || viewportWidth <= 0f || viewportHeight <= 0f)
         {
             _wasAnimatingLastTick = false;
-            _skippedFrames++;
+            SkippedFrames++;
             var tSkip = Stopwatch.GetTimestamp();
             var allocSkip = GC.GetAllocatedBytesForCurrentThread();
             return new FrameMetrics(
-                FrameNumber: _frameNumber,
+                FrameNumber: RenderedFrames,
                 TotalFrameMs: ElapsedMs(t0, tSkip),
                 InputMs: ElapsedMs(t0, tInput),
                 ReactiveFlushMs: ElapsedMs(tInput, tSkip),
@@ -1160,7 +1151,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         var tReactive = Stopwatch.GetTimestamp();
 
         // 2b. Advance frame-driven transitions and @keyframes animations using explicit delta or controllable clock
-        var animations = _animations;
+        var animations = Animations;
         var hadControllerAnimations = animations is not null && animations.HasActiveAnimations;
         if (hadControllerAnimations)
         {
@@ -1170,7 +1161,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 animDeltaMs = explicitDeltaMs;
                 _wasAnimatingLastTick = false;
             }
-            else if (_animationClock is { } clock)
+            else if (AnimationClock is { } clock)
             {
                 var nowTs = clock.GetTimestamp();
                 animDeltaMs = Math.Max(0.0, (nowTs - _lastAnimationTimestamp) * 1000.0 / clock.TimestampFrequency);
@@ -1192,7 +1183,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 _lastAnimationTimestamp = nowTs;
             }
 
-            _lastAnimationStats = animations!.Advance(_arena, animDeltaMs, this);
+            LastAnimationStats = animations!.Advance(_arena, animDeltaMs, this);
             if (!animations.HasActiveAnimations)
             {
                 _wasAnimatingLastTick = false;
@@ -1201,8 +1192,8 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         else
         {
             _wasAnimatingLastTick = false;
-            _lastAnimationStats = default;
-            if (_animationClock is { } clock)
+            LastAnimationStats = default;
+            if (AnimationClock is { } clock)
             {
                 _lastAnimationTimestamp = clock.GetTimestamp();
             }
@@ -1219,7 +1210,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         var scrollIndicatorChanged = AdvanceScrollIndicators(explicitDeltaMs);
         var animationActive = hadControllerAnimations
             || _manualActiveAnimations
-            || (_animations?.HasActiveAnimations ?? false)
+            || (Animations?.HasActiveAnimations ?? false)
             || (AnimationActivePredicate?.Invoke() ?? false);
         var caretBlinkToggled = AdvanceCaretBlink(explicitDeltaMs);
         var frameRequested = Volatile.Read(ref _frameRequested) != 0;
@@ -1227,11 +1218,11 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         if (!viewportChanged && !treeCountChanged && !imageRegistryChanged && !animationActive && !caretBlinkToggled && !scrollIndicatorChanged && !frameRequested && rootDirty == DirtyFlags.None)
         {
-            _skippedFrames++;
+            SkippedFrames++;
             var tSkip = Stopwatch.GetTimestamp();
             var allocSkip = GC.GetAllocatedBytesForCurrentThread();
             return new FrameMetrics(
-                FrameNumber: _frameNumber,
+                FrameNumber: RenderedFrames,
                 TotalFrameMs: ElapsedMs(t0, tSkip),
                 InputMs: ElapsedMs(t0, tInput),
                 ReactiveFlushMs: ElapsedMs(tInput, tReactive),
@@ -1298,7 +1289,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         // 5. Paint -> Record platform-agnostic DisplayList IR (reusing clean RepaintBoundary subtrees)
         _displayList.Clear();
-        _displayList.ClearColorRgba = _clearColorRgba;
+        _displayList.ClearColorRgba = ClearColorRgba;
         _displayList.ImageRegistry = Images;
         for (var i = 0; i < _retiredBoundaryIds.Count; i++)
         {
@@ -1309,6 +1300,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         _promotedZNodes.Clear();
         _currentScaleFactor = scaleFactor > 0f && float.IsFinite(scaleFactor) ? scaleFactor : 1f;
+        UnderlayPaintHook?.Invoke(_displayList);
         RecordSubtree(
             root,
             _displayList,
@@ -1334,7 +1326,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             _deferredFixedNodes.Clear();
         }
 
-        _overlayPaintHook?.Invoke(_displayList);
+        OverlayPaintHook?.Invoke(_displayList);
         var tPaint = Stopwatch.GetTimestamp();
 
         // 6. Submit to NImpeller (Native) or WebGPU/WebGL2 (WASM)
@@ -1351,7 +1343,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         var allocAfter = GC.GetAllocatedBytesForCurrentThread();
         var metrics = new FrameMetrics(
-            FrameNumber: ++_frameNumber,
+            FrameNumber: ++RenderedFrames,
             TotalFrameMs: ElapsedMs(t0, tSubmit),
             InputMs: ElapsedMs(t0, tInput),
             ReactiveFlushMs: ElapsedMs(tInput, tReactive),
@@ -1740,7 +1732,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             {
                 ref readonly var s = ref explicitShadows[i];
                 if (s.Inset) continue;
-                var pad = s.BlurRadius * 1.5f + MathF.Max(0f, s.SpreadRadius) + 2f;
+                var pad = (s.BlurRadius * 1.5f) + MathF.Max(0f, s.SpreadRadius) + 2f;
                 minX = MathF.Min(minX, localBox.X + s.OffsetX - pad);
                 minY = MathF.Min(minY, localBox.Y + s.OffsetY - pad);
                 maxX = MathF.Max(maxX, localBox.X + localBox.Width + s.OffsetX + pad);
@@ -1755,7 +1747,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             {
                 ref readonly var s = ref styledLayers[i];
                 if (s.Inset) continue;
-                var pad = s.BlurRadius * 1.5f + MathF.Max(0f, s.SpreadRadius) + 2f;
+                var pad = (s.BlurRadius * 1.5f) + MathF.Max(0f, s.SpreadRadius) + 2f;
                 minX = MathF.Min(minX, localBox.X + s.OffsetX - pad);
                 minY = MathF.Min(minY, localBox.Y + s.OffsetY - pad);
                 maxX = MathF.Max(maxX, localBox.X + localBox.Width + s.OffsetX + pad);
@@ -1770,8 +1762,8 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         float translateY,
         in NodeTransformSpec spec)
     {
-        var pivotX = localBounds.X + localBounds.Width * spec.OriginXRatio;
-        var pivotY = localBounds.Y + localBounds.Height * spec.OriginYRatio;
+        var pivotX = localBounds.X + (localBounds.Width * spec.OriginXRatio);
+        var pivotY = localBounds.Y + (localBounds.Height * spec.OriginYRatio);
         var centered = Matrix3x2.CreateTranslation(-pivotX, -pivotY)
             * spec.Matrix
             * Matrix3x2.CreateTranslation(pivotX, pivotY);
@@ -1833,7 +1825,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
             if (entry.IsDirty)
             {
-                _repaintBoundaryMisses++;
+                RepaintBoundaryCacheMisses++;
                 entry.Version++;
                 entry.RecordCount++;
                 entry.DisplayList.Clear();
@@ -1875,7 +1867,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             }
             else
             {
-                _repaintBoundaryHits++;
+                RepaintBoundaryCacheHits++;
                 _arena.ClearDirty(node, ClearAfterRenderMask);
             }
 
@@ -2152,12 +2144,12 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         if (!isSelfHidden && StyleResolver.TryGetComputedOutline(_arena, node, out var outline))
         {
-            var expand = outline.Offset + outline.Width * 0.5f;
+            var expand = outline.Offset + (outline.Width * 0.5f);
             var outlineRect = new LayoutRect(
                 borderBox.X - expand,
                 borderBox.Y - expand,
-                MathF.Max(0f, borderBox.Width + expand * 2f),
-                MathF.Max(0f, borderBox.Height + expand * 2f));
+                MathF.Max(0f, borderBox.Width + (expand * 2f)),
+                MathF.Max(0f, borderBox.Height + (expand * 2f)));
             var outlineRadius = visual.BorderRadius > 0f ? MathF.Max(0f, visual.BorderRadius + expand) : 0f;
             target.DrawBorderRRect(outlineRect, outlineRadius, outline.Width, outline.ColorRgba, outline.Style);
         }
@@ -2252,10 +2244,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                     }
                     : effectiveStyle.WithBaselineAlignment(TextBaselineAlignment.Alphabetic, inheritedBaselineTarget);
             }
-            else if (effectiveStyle is null)
-            {
-                effectiveStyle = ResolveDirectTextAlignmentStyle(node, layoutExtTable, defaultSingleLineInputMiddle: isSingleLineScrollInput);
-            }
+            else effectiveStyle ??= ResolveDirectTextAlignmentStyle(node, layoutExtTable, defaultSingleLineInputMiddle: isSingleLineScrollInput);
 
             if (visual.FontFamilyAtom != 0)
             {
@@ -2475,11 +2464,11 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 target.DrawText(textDrawRect, text, visual.FontSize, visual.TextColorRgba);
             }
 
-            if (isCaretNode && !hasSelection && !hideCaret && _caretBlinkVisible)
+            if (isCaretNode && !hasSelection && !hideCaret && IsCaretVisible)
             {
                 var lineH = _caretCacheGeom.Height > 0f ? _caretCacheGeom.Height : fontSize * 1.4f;
                 var insetY = MathF.Min(1.5f, lineH * 0.08f);
-                var caretH = MathF.Max(fontSize, lineH - insetY * 2f);
+                var caretH = MathF.Max(fontSize, lineH - (insetY * 2f));
                 if (contentBox.Height > 0f && caretH > contentBox.Height)
                 {
                     caretH = contentBox.Height;
@@ -2489,7 +2478,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 var rawX = contentBox.X + _caretCacheGeom.X - inputScrollX;
                 if (hasInputState && inputState.CenterWhenEmpty && (showingPlaceholder || string.IsNullOrEmpty(text)) && contentBox.Width > DefaultCaretWidthPx)
                 {
-                    rawX = contentBox.X + (contentBox.Width - DefaultCaretWidthPx) * 0.5f;
+                    rawX = contentBox.X + ((contentBox.Width - DefaultCaretWidthPx) * 0.5f);
                 }
 
                 var caretX = contentBox.Width > DefaultCaretWidthPx
@@ -2541,7 +2530,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         if (pushedScrollTransform) target.PopTransform();
         if (pushedOverflowClip
-            && _enableAutoFadingScrollbars
+            && EnableAutoFadingScrollbars
             && isScrollableY
             && _scrollIndicators.Count > 0
             && TryGetScrollIndicatorOpacity(node, out var scrollIndicatorAlpha))
@@ -3139,15 +3128,15 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         }
 
         var hasSelection = hasState && !state.IsShowingPlaceholder && state.SelectionEnd > state.SelectionStart;
-        if (!_caretBlinkEnabled || _caretBlinkIntervalMs <= 0.0 || hasSelection)
+        if (!CaretBlinkEnabled || CaretBlinkIntervalMs <= 0.0 || hasSelection)
         {
-            return !_caretBlinkVisible && !hasSelection;
+            return !IsCaretVisible && !hasSelection;
         }
 
         var pending = _caretBlinkElapsedMs;
         if (_hasCaretClockTimestamp)
         {
-            if (_animationClock is { } clock)
+            if (AnimationClock is { } clock)
             {
                 var now = clock.GetTimestamp();
                 pending += Math.Max(0.0, (now - _lastCaretClockTimestamp) * 1000.0 / clock.TimestampFrequency);
@@ -3157,7 +3146,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 pending += ElapsedMs(_lastCaretClockTimestamp, Stopwatch.GetTimestamp());
             }
         }
-        return pending >= _caretBlinkIntervalMs;
+        return pending >= CaretBlinkIntervalMs;
     }
 
     private bool AdvanceCaretBlink(double explicitDeltaMs)
@@ -3177,7 +3166,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             _scrolledInputOffsetX = 0f;
             _lastCaretActivityVersion = 0;
             _lastCaretTextRef = null;
-            _caretBlinkVisible = true;
+            IsCaretVisible = true;
             _caretBlinkElapsedMs = 0.0;
             _hasCaretClockTimestamp = false;
             return hadPrevious;
@@ -3205,13 +3194,13 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 _scrolledInputOffsetX = 0f;
             }
 
-            var wasHidden = !_caretBlinkVisible;
+            var wasHidden = !IsCaretVisible;
             _lastCaretNode = caretNode;
             _lastCaretActivityVersion = activityVersion;
             _lastCaretTextRef = currentText;
-            _caretBlinkVisible = true;
+            IsCaretVisible = true;
             _caretBlinkElapsedMs = 0.0;
-            _lastCaretClockTimestamp = _animationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
+            _lastCaretClockTimestamp = AnimationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
             _hasCaretClockTimestamp = true;
             if (wasHidden || prevNode != caretNode)
             {
@@ -3221,14 +3210,14 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             return false;
         }
 
-        if (!_caretBlinkEnabled || _caretBlinkIntervalMs <= 0.0 || hasSelection)
+        if (!CaretBlinkEnabled || CaretBlinkIntervalMs <= 0.0 || hasSelection)
         {
             _caretBlinkElapsedMs = 0.0;
-            _lastCaretClockTimestamp = _animationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
+            _lastCaretClockTimestamp = AnimationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
             _hasCaretClockTimestamp = true;
-            if (!_caretBlinkVisible && !hasSelection)
+            if (!IsCaretVisible && !hasSelection)
             {
-                _caretBlinkVisible = true;
+                IsCaretVisible = true;
                 _arena.MarkDirty(caretNode, DirtyFlags.Paint);
                 return true;
             }
@@ -3239,10 +3228,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         if (explicitDeltaMs >= 0.0)
         {
             deltaMs = explicitDeltaMs;
-            _lastCaretClockTimestamp = _animationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
+            _lastCaretClockTimestamp = AnimationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
             _hasCaretClockTimestamp = true;
         }
-        else if (_animationClock is { } clock)
+        else if (AnimationClock is { } clock)
         {
             var now = clock.GetTimestamp();
             deltaMs = _hasCaretClockTimestamp
@@ -3260,16 +3249,16 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         }
 
         _caretBlinkElapsedMs += deltaMs;
-        if (_caretBlinkElapsedMs < _caretBlinkIntervalMs)
+        if (_caretBlinkElapsedMs < CaretBlinkIntervalMs)
         {
             return false;
         }
 
-        var flips = (int)(_caretBlinkElapsedMs / _caretBlinkIntervalMs);
-        _caretBlinkElapsedMs -= flips * _caretBlinkIntervalMs;
+        var flips = (int)(_caretBlinkElapsedMs / CaretBlinkIntervalMs);
+        _caretBlinkElapsedMs -= flips * CaretBlinkIntervalMs;
         if ((flips & 1) != 0)
         {
-            _caretBlinkVisible = !_caretBlinkVisible;
+            IsCaretVisible = !IsCaretVisible;
             _arena.MarkDirty(caretNode, DirtyFlags.Paint);
             return true;
         }
@@ -3395,7 +3384,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             : lineH * 0.8f;
         _caretCacheIdeographicBaseline = MathF.Min(
             MathF.Max(lineH, _caretCacheAlphabeticBaseline),
-            _caretCacheAlphabeticBaseline + (fontSize > 0f ? fontSize : 14f) * 0.12f);
+            _caretCacheAlphabeticBaseline + ((fontSize > 0f ? fontSize : 14f) * 0.12f));
 
         _caretCacheSelCount = selEnd > selStart
             ? (caretMeasurer is not null
@@ -3518,7 +3507,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         if (cache is null)
         {
-            cache = new List<CssGradientCacheEntry>(4);
+            cache = [with(4)];
             _cssGradientCache = cache;
         }
         if (cache.Count < 64)
@@ -3688,7 +3677,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             }
             else
             {
-                var y = borderBox.Y + border.Top * 0.5f;
+                var y = borderBox.Y + (border.Top * 0.5f);
                 target.DrawLine(borderBox.X, y, borderBox.Right, y, border.Top, topColor, topStyle);
             }
         }
@@ -3702,7 +3691,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             }
             else
             {
-                var y = borderBox.Bottom - border.Bottom * 0.5f;
+                var y = borderBox.Bottom - (border.Bottom * 0.5f);
                 target.DrawLine(borderBox.X, y, borderBox.Right, y, border.Bottom, bottomColor, bottomStyle);
             }
         }
@@ -3719,7 +3708,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 }
                 else
                 {
-                    var x = borderBox.X + border.Left * 0.5f;
+                    var x = borderBox.X + (border.Left * 0.5f);
                     target.DrawLine(x, sideTop, x, sideTop + sideHeight, border.Left, leftColor, leftStyle);
                 }
             }
@@ -3731,7 +3720,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 }
                 else
                 {
-                    var x = borderBox.Right - border.Right * 0.5f;
+                    var x = borderBox.Right - (border.Right * 0.5f);
                     target.DrawLine(x, sideTop, x, sideTop + sideHeight, border.Right, rightColor, rightStyle);
                 }
             }
@@ -3833,7 +3822,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         // Keep cache compact and allocation-free on steady-state frames.
         if (cache is null)
         {
-            cache = new List<CssTextStyleCacheEntry>(8);
+            cache = [with(8)];
             _cssTextStyleCache = cache;
         }
         if (cache.Count < 64)
@@ -3855,10 +3844,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         if (explicitDeltaMs >= 0.0)
         {
             deltaMs = explicitDeltaMs;
-            _lastScrollIndicatorTimestamp = _animationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
+            _lastScrollIndicatorTimestamp = AnimationClock is { } clk ? clk.GetTimestamp() : Stopwatch.GetTimestamp();
             _hasScrollIndicatorTimestamp = true;
         }
-        else if (_animationClock is { } clock)
+        else if (AnimationClock is { } clock)
         {
             var now = clock.GetTimestamp();
             deltaMs = _hasScrollIndicatorTimestamp
@@ -3949,7 +3938,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         }
 
         var trackInsetY = ScrollIndicatorEdgeInsetPx;
-        var trackHeight = viewportBox.Height - trackInsetY * 2f;
+        var trackHeight = viewportBox.Height - (trackInsetY * 2f);
         if (trackHeight <= 4f || viewportBox.Width <= ScrollIndicatorWidthPx + ScrollIndicatorEdgeInsetPx)
         {
             return;
@@ -3960,7 +3949,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         var thumbH = Math.Clamp(proportionalThumbH, minThumbH, trackHeight);
         var maxThumbTravel = MathF.Max(0f, trackHeight - thumbH);
         var scrollProgress = Math.Clamp(scroll.ScrollOffsetY / scroll.MaxScrollY, 0f, 1f);
-        var thumbY = viewportBox.Y + trackInsetY + maxThumbTravel * scrollProgress;
+        var thumbY = viewportBox.Y + trackInsetY + (maxThumbTravel * scrollProgress);
         var thumbX = viewportBox.Right - ScrollIndicatorEdgeInsetPx - ScrollIndicatorWidthPx;
 
         var alphaByte = (byte)Math.Clamp((int)MathF.Round(ScrollIndicatorMaxAlpha * alpha * 255f, MidpointRounding.AwayFromZero), 0, 255);

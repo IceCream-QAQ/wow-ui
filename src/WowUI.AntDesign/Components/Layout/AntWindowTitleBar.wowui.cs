@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Layout;
 using WowUI.Platform.Abstractions;
 using WowUI.Style;
 
@@ -19,21 +18,11 @@ public partial class AntWindowTitleBar
 {
     private const float DragThresholdPx = 4f;
     private const double DoubleClickMaxMs = 400.0;
-
-    private static readonly ColorRgba s_trafficGlyphColor = ColorRgba.FromHex("#4D0000").WithAlpha(0.75f);
-
     private readonly ScopedState<bool> _isMaximized = new(false);
     private readonly ScopedState<bool> _isTrafficGroupHovered = new(false);
     private readonly ScopedState<bool> _isMaximizeNcHovered = new(false);
     private readonly ScopedState<WindowChromeStyle> _chromeStyleOverride = new(WindowChromeStyle.Auto);
-
-    private IWindowChromeController? _windowController;
     private bool _controllerAttached;
-    private NodeId _barNode = NodeId.None;
-    private NodeId _minBtnNode = NodeId.None;
-    private NodeId _maxBtnNode = NodeId.None;
-    private NodeId _closeBtnNode = NodeId.None;
-
     private bool _pendingMaximizedDrag;
     private float _dragStartX;
     private float _dragStartY;
@@ -47,12 +36,12 @@ public partial class AntWindowTitleBar
     /// </summary>
     public IWindowChromeController? WindowController
     {
-        get => _windowController;
+        get;
         set
         {
-            if (ReferenceEquals(_windowController, value)) return;
+            if (ReferenceEquals(field, value)) return;
             DetachController();
-            _windowController = value;
+            field = value;
             AttachController();
         }
     }
@@ -83,16 +72,16 @@ public partial class AntWindowTitleBar
     }
 
     /// <summary>Root title bar container node.</summary>
-    public NodeId BarNode => _barNode;
+    public NodeId BarNode { get; private set; } = NodeId.None;
 
     /// <summary>Minimize caption button node (or <see cref="NodeId.None"/> when hidden/native).</summary>
-    public NodeId MinimizeButtonNode => _minBtnNode;
+    public NodeId MinimizeButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Maximize/Restore caption button node (or <see cref="NodeId.None"/> when hidden/native).</summary>
-    public NodeId MaximizeButtonNode => _maxBtnNode;
+    public NodeId MaximizeButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Close caption button node (or <see cref="NodeId.None"/> when hidden/native).</summary>
-    public NodeId CloseButtonNode => _closeBtnNode;
+    public NodeId CloseButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Effective resolved OS chrome style (<c>Windows</c>, <c>MacOS</c>, or <c>Linux</c>).</summary>
     public WindowChromeStyle EffectiveChromeStyle
@@ -107,7 +96,7 @@ public partial class AntWindowTitleBar
                 return requested;
             }
 
-            var platform = _windowController?.Platform ?? DetectCurrentPlatform();
+            var platform = WindowController?.Platform ?? DetectCurrentPlatform();
             return platform switch
             {
                 TargetPlatformKind.MacOS => WindowChromeStyle.MacOS,
@@ -131,7 +120,7 @@ public partial class AntWindowTitleBar
     private bool IsWindowsStyle => EffectiveChromeStyle == WindowChromeStyle.Windows;
     private bool IsMacOsStyle => EffectiveChromeStyle == WindowChromeStyle.MacOS;
     private bool IsLinuxStyle => EffectiveChromeStyle == WindowChromeStyle.Linux;
-    private bool UsesNativeMacTrafficLights => IsMacOsStyle && (_windowController?.UsesNativeTrafficLights ?? false);
+    private bool UsesNativeMacTrafficLights => IsMacOsStyle && (WindowController?.UsesNativeTrafficLights ?? false);
     private bool IsTrafficGroupHovered => _isTrafficGroupHovered.Value;
     private bool IsMaximizeNcHovered => _isMaximizeNcHovered.Value;
     private bool HasAnyWindowButton => ShowMinimize || ShowMaximize || ShowClose;
@@ -139,7 +128,7 @@ public partial class AntWindowTitleBar
     private bool HasCenterSlot => HasSlot("center");
     private bool HasActionsContent => HasSlot("actions") || HasSlot();
     private AntIconName MaximizeIconName => IsWindowMaximized ? AntIconName.WindowRestore : AntIconName.WindowMaximize;
-    private static ColorRgba TrafficGlyphColor => s_trafficGlyphColor;
+    private static ColorRgba TrafficGlyphColor { get; } = ColorRgba.FromHex("#4D0000").WithAlpha(0.75f);
     private float EffectiveCaptionHeight => MathF.Max(20f, ShowDivider ? EffectiveHeight - 1f : EffectiveHeight);
 
     private float EffectiveHeight
@@ -147,7 +136,7 @@ public partial class AntWindowTitleBar
         get
         {
             if (Height is > 0f) return Height.Value;
-            if (UsesNativeMacTrafficLights && _windowController is { NativeTitleBarHeight: > 0f } ctrl)
+            if (UsesNativeMacTrafficLights && WindowController is { NativeTitleBarHeight: > 0f } ctrl)
             {
                 return ctrl.NativeTitleBarHeight;
             }
@@ -159,9 +148,9 @@ public partial class AntWindowTitleBar
     {
         AttachArena(ctx.Arena);
         _chromeStyleOverride.Value = ChromeStyle;
-        if (_windowController is not null)
+        if (WindowController is not null)
         {
-            _isMaximized.Value = _windowController.IsMaximized;
+            _isMaximized.Value = WindowController.IsMaximized;
         }
         _isMaximized.Attach(ref disposables);
         _isTrafficGroupHovered.Attach(ref disposables);
@@ -184,44 +173,44 @@ public partial class AntWindowTitleBar
 
     private void AttachController()
     {
-        if (_windowController is null || _controllerAttached) return;
+        if (WindowController is null || _controllerAttached) return;
         _controllerAttached = true;
-        _isMaximized.Value = _windowController.IsMaximized;
-        _windowController.WindowStateChanged += OnControllerWindowStateChanged;
-        _windowController.MaximizeButtonNcHoverChanged += OnControllerMaximizeNcHoverChanged;
+        _isMaximized.Value = WindowController.IsMaximized;
+        WindowController.WindowStateChanged += OnControllerWindowStateChanged;
+        WindowController.MaximizeButtonNcHoverChanged += OnControllerMaximizeNcHoverChanged;
         SyncWin11MaximizeHitProvider();
     }
 
     private void DetachController()
     {
-        if (_windowController is null || !_controllerAttached) return;
+        if (WindowController is null || !_controllerAttached) return;
         _controllerAttached = false;
-        _windowController.WindowStateChanged -= OnControllerWindowStateChanged;
-        _windowController.MaximizeButtonNcHoverChanged -= OnControllerMaximizeNcHoverChanged;
-        _windowController.MaximizeButtonRectProvider = null;
+        WindowController.WindowStateChanged -= OnControllerWindowStateChanged;
+        WindowController.MaximizeButtonNcHoverChanged -= OnControllerMaximizeNcHoverChanged;
+        WindowController.MaximizeButtonRectProvider = null;
     }
 
     private void SyncWin11MaximizeHitProvider()
     {
-        if (_windowController is null) return;
+        if (WindowController is null) return;
         if (IsWindowsStyle && ShowMaximize)
         {
-            _windowController.MaximizeButtonRectProvider = ComputeMaximizeButtonRect;
+            WindowController.MaximizeButtonRectProvider = ComputeMaximizeButtonRect;
         }
         else
         {
-            _windowController.MaximizeButtonRectProvider = null;
+            WindowController.MaximizeButtonRectProvider = null;
             _isMaximizeNcHovered.Value = false;
         }
     }
 
     private LayoutRect? ComputeMaximizeButtonRect()
     {
-        if (!IsWindowsStyle || !ShowMaximize || MountedArena is not { } arena || _maxBtnNode.IsNone || !arena.IsAlive(_maxBtnNode))
+        if (!IsWindowsStyle || !ShowMaximize || MountedArena is not { } arena || MaximizeButtonNode.IsNone || !arena.IsAlive(MaximizeButtonNode))
         {
             return null;
         }
-        var rect = OverlayPositioner.ComputeNodeViewportRect(arena, _maxBtnNode);
+        var rect = OverlayPositioner.ComputeNodeViewportRect(arena, MaximizeButtonNode);
         return rect.Width > 0f && rect.Height > 0f ? rect : null;
     }
 
@@ -239,7 +228,7 @@ public partial class AntWindowTitleBar
     {
         evt.StopPropagation();
         if (OnMinimize is not null) OnMinimize();
-        else _windowController?.Minimize();
+        else WindowController?.Minimize();
     }
 
     private void HandleMaximizeClick(RoutedEvent evt)
@@ -251,14 +240,14 @@ public partial class AntWindowTitleBar
     private void HandleMaximizeAction()
     {
         if (OnMaximize is not null) OnMaximize();
-        else _windowController?.ToggleMaximize();
+        else WindowController?.ToggleMaximize();
     }
 
     private void HandleCloseClick(RoutedEvent evt)
     {
         evt.StopPropagation();
         if (OnClose is not null) OnClose();
-        else _windowController?.RequestClose();
+        else WindowController?.RequestClose();
     }
 
     private void HandleTrafficGroupEnter() => _isTrafficGroupHovered.Value = true;
@@ -290,9 +279,9 @@ public partial class AntWindowTitleBar
         _lastClickX = evt.PointerX;
         _lastClickY = evt.PointerY;
 
-        if (_windowController is null) return;
+        if (WindowController is null) return;
 
-        if (_windowController.IsMaximized)
+        if (WindowController.IsMaximized)
         {
             // Match Windows / VelaShell native feel: clicking maximized title bar waits for a 4px drag
             // before restoring and starting the OS move loop.
@@ -302,12 +291,12 @@ public partial class AntWindowTitleBar
             return;
         }
 
-        _windowController.BeginMoveDrag();
+        WindowController.BeginMoveDrag();
     }
 
     private void HandleBarPointerMove(RoutedEvent evt)
     {
-        if (!_pendingMaximizedDrag || _windowController is null) return;
+        if (!_pendingMaximizedDrag || WindowController is null) return;
         if (MathF.Abs(evt.PointerX - _dragStartX) < DragThresholdPx
             && MathF.Abs(evt.PointerY - _dragStartY) < DragThresholdPx)
         {
@@ -315,8 +304,8 @@ public partial class AntWindowTitleBar
         }
 
         _pendingMaximizedDrag = false;
-        _windowController.Restore();
-        _windowController.BeginMoveDrag();
+        WindowController.Restore();
+        WindowController.BeginMoveDrag();
     }
 
     private void HandleBarPointerUp(RoutedEvent _)
@@ -327,7 +316,7 @@ public partial class AntWindowTitleBar
     private bool IsInteractiveTarget(NodeArena arena, NodeId target)
     {
         var cur = target;
-        while (!cur.IsNone && arena.IsAlive(cur) && cur != _barNode)
+        while (!cur.IsNone && arena.IsAlive(cur) && cur != BarNode)
         {
             var tag = arena.GetTag(cur);
             if (tag is ElementTag.Button or ElementTag.Input || arena.IsFocusable(cur))

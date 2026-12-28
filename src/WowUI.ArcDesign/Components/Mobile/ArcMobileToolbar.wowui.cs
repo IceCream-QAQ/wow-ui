@@ -127,10 +127,10 @@ public partial class ArcMobileToolbar
     private void StepFocus(IReadOnlyList<ArcMobileToolbarItem> items, int delta)
     {
         var count = items.Count;
-        var start = ((_focusedIndex + delta) % count + count) % count;
+        var start = (((_focusedIndex + delta) % count) + count) % count;
         for (var step = 0; step < count; step++)
         {
-            var idx = ((start + step * (delta >= 0 ? 1 : -1)) % count + count) % count;
+            var idx = (((start + (step * (delta >= 0 ? 1 : -1))) % count) + count) % count;
             if (!items[idx].Disabled)
             {
                 _focusedIndex = idx;

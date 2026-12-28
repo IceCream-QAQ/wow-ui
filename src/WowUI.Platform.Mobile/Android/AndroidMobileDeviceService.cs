@@ -106,7 +106,6 @@ public sealed class AndroidMobileDeviceService : IMobileDeviceFeatureService
     private readonly Dictionary<MobileLauncherIconPreset, string>? _launcherAliases;
     private readonly AndroidSynthAudioPlayer _audio = new();
     private readonly Action<MobileBackgroundServiceSnapshot> _foregroundServiceHandler;
-    private readonly int _cameraCaptureRequestCode;
     private readonly string _photoFilePrefix;
     private readonly string _notificationIdPrefix;
     private bool _fallbackServiceRunning;
@@ -133,7 +132,7 @@ public sealed class AndroidMobileDeviceService : IMobileDeviceFeatureService
         _permissions = permissions;
         _options = options ?? new AndroidMobileDeviceServiceOptions();
         _serviceController = _options.ForegroundServiceController;
-        _cameraCaptureRequestCode = _options.CameraCaptureRequestCode;
+        CameraCaptureRequestCode = _options.CameraCaptureRequestCode;
         _photoFilePrefix = string.IsNullOrWhiteSpace(_options.PhotoFilePrefix)
             ? "wowui_capture_"
             : _options.PhotoFilePrefix;
@@ -143,7 +142,7 @@ public sealed class AndroidMobileDeviceService : IMobileDeviceFeatureService
 
         if (_options.LauncherIconAliases is { Count: > 0 } aliases)
         {
-            _launcherAliases = new Dictionary<MobileLauncherIconPreset, string>(aliases.Count);
+            _launcherAliases = [with(aliases.Count)];
             foreach (var kvp in aliases)
             {
                 if (!string.IsNullOrWhiteSpace(kvp.Value))
@@ -167,7 +166,7 @@ public sealed class AndroidMobileDeviceService : IMobileDeviceFeatureService
     }
 
     /// <summary>Request code used when starting <see cref="MediaStore.ActionImageCapture"/> via <see cref="Activity.StartActivityForResult(Intent, int)"/>.</summary>
-    public int CameraCaptureRequestCode => _cameraCaptureRequestCode;
+    public int CameraCaptureRequestCode { get; }
 
     /// <inheritdoc />
     public bool IsNativeRuntime => true;
@@ -431,7 +430,7 @@ public sealed class AndroidMobileDeviceService : IMobileDeviceFeatureService
     /// <returns><see langword="true"/> when <paramref name="requestCode"/> matched <see cref="CameraCaptureRequestCode"/> and was handled.</returns>
     public bool HandleActivityResult(int requestCode, Result resultCode, Intent? data)
     {
-        if (requestCode != _cameraCaptureRequestCode)
+        if (requestCode != CameraCaptureRequestCode)
         {
             return false;
         }
@@ -596,7 +595,7 @@ public sealed class AndroidMobileDeviceService : IMobileDeviceFeatureService
         try
         {
             using var intent = new Intent(MediaStore.ActionImageCapture);
-            _activity.StartActivityForResult(intent, _cameraCaptureRequestCode);
+            _activity.StartActivityForResult(intent, CameraCaptureRequestCode);
             return "Launching system camera...";
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -668,7 +667,6 @@ internal sealed class AndroidSynthAudioPlayer : IDisposable
     private AudioTrack? _activeTrack;
     private Handler? _mainHandler;
     private float _volume = 0.7f;
-    private bool _isPlaying;
     private bool _disposed;
 
     public bool IsPlaying
@@ -677,9 +675,11 @@ internal sealed class AndroidSynthAudioPlayer : IDisposable
         {
             lock (_lock)
             {
-                return _isPlaying;
+                return field;
             }
         }
+
+        private set;
     }
 
     public event Action<bool, string>? PlaybackStateChanged;
@@ -715,7 +715,7 @@ internal sealed class AndroidSynthAudioPlayer : IDisposable
         {
             _volume = vol;
             _cts = cts;
-            _isPlaying = true;
+            IsPlaying = true;
         }
 
         var status = preset switch
@@ -756,7 +756,7 @@ internal sealed class AndroidSynthAudioPlayer : IDisposable
             _cts = null;
             thread = _thread;
             _thread = null;
-            _isPlaying = false;
+            IsPlaying = false;
         }
 
         if (cts is not null)
@@ -847,7 +847,7 @@ internal sealed class AndroidSynthAudioPlayer : IDisposable
                     _activeTrack = null;
                 }
 
-                _isPlaying = false;
+                IsPlaying = false;
             }
 
             if (track is not null)

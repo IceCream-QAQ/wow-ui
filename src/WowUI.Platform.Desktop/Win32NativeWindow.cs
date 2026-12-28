@@ -534,7 +534,6 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
     private readonly string _className = "WowUI_Win32_NativeWindow";
     private readonly Win32CallbackExceptionTrap _callbackExceptions = new();
     private readonly ConcurrentDictionary<nint, UiDispatchState> _pendingUiDispatches = new();
-    private readonly WindowChromeMode _chromeMode;
     private readonly float _minLogicalWidth;
     private readonly float _minLogicalHeight;
     private readonly float _resizeBorderThickness;
@@ -543,11 +542,8 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
     private readonly bool _isModal;
     private readonly bool _activateOnShow;
     private bool _shown;
-    private bool _isActive;
     private int _ownerRestored;
     private bool _closeConfirmed;
-    private WindowVisualState _windowState = WindowVisualState.Normal;
-    private float _windowOpacity = 1f;
     private bool _isMaximizeNcHovered;
     private bool _isMaximizeNcPressed;
     private bool _isTrackingNcMouseLeave;
@@ -568,23 +564,21 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
     private long _lastModalResizeTickTimestamp;
     private nint _highResWaitableTimer;
     private int _cachedRefreshRateHz;
-    private Win32DirectCompositionSurface? _compositionSurface;
-    private Win32DropTarget? _dropTarget;
     private bool _disposed;
 
     public int UiThreadId { get; }
     public nint HInstance { get; }
     public nint Hwnd { get; private set; }
     /// <summary>Active Windows DirectComposition + DXGI quantized presentation surface when enabled and supported.</summary>
-    public Win32DirectCompositionSurface? CompositionSurface => _compositionSurface;
+    public Win32DirectCompositionSurface? CompositionSurface { get; private set; }
     /// <summary>True when the Windows DirectComposition + DXGI zero-rebuild presentation layer is active for this window.</summary>
-    public bool IsDirectCompositionActive => _compositionSurface is { IsDirectCompositionActive: true };
+    public bool IsDirectCompositionActive => CompositionSurface is { IsDirectCompositionActive: true };
     /// <summary>HWND bound to Vulkan <c>VkSurfaceKHR</c> (oversized DirectComposition child HWND when active, otherwise <see cref="Hwnd"/>).</summary>
-    public nint PresentationHwnd => _compositionSurface is { SurfaceHwnd: not 0 } surface ? surface.SurfaceHwnd : Hwnd;
+    public nint PresentationHwnd => CompositionSurface is { SurfaceHwnd: not 0 } surface ? surface.SurfaceHwnd : Hwnd;
     /// <summary>Physical width of the active Vulkan backing surface (oversized bucket when DirectComposition is active).</summary>
-    public int BackingPhysicalWidth => _compositionSurface is { BackingPhysicalWidth: > 0 } surface ? surface.BackingPhysicalWidth : PhysicalWidth;
+    public int BackingPhysicalWidth => CompositionSurface is { BackingPhysicalWidth: > 0 } surface ? surface.BackingPhysicalWidth : PhysicalWidth;
     /// <summary>Physical height of the active Vulkan backing surface (oversized bucket when DirectComposition is active).</summary>
-    public int BackingPhysicalHeight => _compositionSurface is { BackingPhysicalHeight: > 0 } surface ? surface.BackingPhysicalHeight : PhysicalHeight;
+    public int BackingPhysicalHeight => CompositionSurface is { BackingPhysicalHeight: > 0 } surface ? surface.BackingPhysicalHeight : PhysicalHeight;
     public int PhysicalWidth { get; private set; }
     public int PhysicalHeight { get; private set; }
     public float ScaleFactor { get; private set; } = 1f;
@@ -655,7 +649,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
     public event Action<string>? ImeCompositionCommitted;
     public event Action? ImeCompositionCanceled;
     /// <summary>Active Win32 OLE <c>IDropTarget</c> (or <c>WM_DROPFILES</c> fallback) bridge for external OS drag-and-drop.</summary>
-    public Win32DropTarget? DropTarget => _dropTarget;
+    public Win32DropTarget? DropTarget { get; private set; }
 
     public event Action? ImeCompositionEnded;
     public event Action<ExternalDragEventArgs>? ExternalDragDrop;
@@ -670,16 +664,16 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
     public event Action<bool>? LiveResizeStateChanged;
 
     /// <summary>True when this window is running in frameless borderless chrome mode.</summary>
-    public WindowChromeMode ChromeMode => _chromeMode;
+    public WindowChromeMode ChromeMode { get; }
 
     /// <inheritdoc />
-    public WindowVisualState WindowState => _windowState;
+    public WindowVisualState WindowState { get; private set; } = WindowVisualState.Normal;
 
     /// <inheritdoc />
-    public bool IsMaximized => _windowState == WindowVisualState.Maximized;
+    public bool IsMaximized => WindowState == WindowVisualState.Maximized;
 
     /// <inheritdoc />
-    public bool IsActive => _isActive;
+    public bool IsActive { get; private set; }
 
     /// <inheritdoc />
     public bool IsVisible => OperatingSystem.IsWindows() && Hwnd != 0 && !IsClosing && !_disposed && IsWindowVisible(Hwnd) != 0;
@@ -707,7 +701,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
     public bool SupportsWindowOpacity => OperatingSystem.IsWindows() && Hwnd != 0 && !_disposed;
 
     /// <inheritdoc />
-    public float WindowOpacity => _windowOpacity;
+    public float WindowOpacity { get; private set; } = 1f;
 
     /// <inheritdoc />
     public event Action<float>? WindowOpacityChanged;
@@ -738,7 +732,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
             throw new PlatformNotSupportedException("Win32NativeWindow is only supported on Windows.");
 
         UiThreadId = Environment.CurrentManagedThreadId;
-        _chromeMode = options?.ChromeMode ?? WindowChromeMode.System;
+        ChromeMode = options?.ChromeMode ?? WindowChromeMode.System;
         _minLogicalWidth = MathF.Max(0f, options?.MinLogicalWidth ?? 0f);
         _minLogicalHeight = MathF.Max(0f, options?.MinLogicalHeight ?? 0f);
         _resizeBorderThickness = MathF.Max(2f, options?.ResizeBorderThickness ?? 5f);
@@ -761,7 +755,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
             Bottom = (int)MathF.Round(logicalHeight * ScaleFactor)
         };
         var requestedClient = clientRect;
-        if (_chromeMode == WindowChromeMode.System && AdjustWindowRectEx(&clientRect, WS_OVERLAPPEDWINDOW, 0, 0) == 0)
+        if (ChromeMode == WindowChromeMode.System && AdjustWindowRectEx(&clientRect, WS_OVERLAPPEDWINDOW, 0, 0) == 0)
         {
             // Frame size unknown: create the window with the client size; the client area ends up slightly smaller.
             clientRect = requestedClient;
@@ -791,8 +785,8 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                 {
                     var ownerW = ownerRect.Right - ownerRect.Left;
                     var ownerH = ownerRect.Bottom - ownerRect.Top;
-                    var desiredX = ownerRect.Left + (ownerW - winWidth) / 2;
-                    var desiredY = ownerRect.Top + (ownerH - winHeight) / 2;
+                    var desiredX = ownerRect.Left + ((ownerW - winWidth) / 2);
+                    var desiredY = ownerRect.Top + ((ownerH - winHeight) / 2);
                     posX = Math.Clamp(desiredX, work.Left, Math.Max(work.Left, work.Right - winWidth));
                     posY = Math.Clamp(desiredY, work.Top, Math.Max(work.Top, work.Bottom - winHeight));
                 }
@@ -845,7 +839,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
         var dpi = GetDpiForWindow(Hwnd);
         if (dpi > 0) ScaleFactor = dpi / 96f;
 
-        if (_chromeMode == WindowChromeMode.Borderless)
+        if (ChromeMode == WindowChromeMode.Borderless)
         {
             // Trigger WM_NCCALCSIZE now that Hwnd is registered so the OS titlebar & frame disappear before ShowWindow.
             _ = SetWindowPos(Hwnd, 0, 0, 0, winWidth, winHeight, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -866,10 +860,10 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
 
         if (enableDirectComposition)
         {
-            _compositionSurface = Win32DirectCompositionSurface.TryCreate(HInstance, Hwnd, PhysicalWidth, PhysicalHeight);
+            CompositionSurface = Win32DirectCompositionSurface.TryCreate(HInstance, Hwnd, PhysicalWidth, PhysicalHeight);
         }
 
-        _dropTarget = Win32DropTarget.TryAttach(this);
+        DropTarget = Win32DropTarget.TryAttach(this);
 
         if (hasInitialOpacity)
         {
@@ -954,8 +948,8 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
 
     private void SetActiveState(bool active)
     {
-        if (_isActive == active) return;
-        _isActive = active;
+        if (IsActive == active) return;
+        IsActive = active;
         ActivatedChanged?.Invoke(active);
     }
 
@@ -1012,14 +1006,14 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
             _ = SetWindowLongW(hwnd, GWL_EXSTYLE, exStyle & ~WS_EX_LAYERED);
         }
 
-        if (MathF.Abs(_windowOpacity - normalized) > 1e-6f)
+        if (MathF.Abs(WindowOpacity - normalized) > 1e-6f)
         {
-            _windowOpacity = normalized;
+            WindowOpacity = normalized;
             WindowOpacityChanged?.Invoke(normalized);
         }
         else
         {
-            _windowOpacity = normalized;
+            WindowOpacity = normalized;
         }
 
         return true;
@@ -1444,7 +1438,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
             isVisible,
             isMinimized,
             isCloaked,
-            _windowOpacity,
+            WindowOpacity,
             out failureReason);
     }
 
@@ -1826,12 +1820,12 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
     }
 
     private static bool IsModalNonClientHitTest(nuint hitTest)
-        => hitTest == HTCAPTION
-            || hitTest == HTSYSMENU
-            || hitTest == HTMINBUTTON
-            || hitTest == HTMAXBUTTON
-            || hitTest == HTCLOSE
-            || (hitTest >= HTLEFT && hitTest <= HTBOTTOMRIGHT);
+        => hitTest is HTCAPTION
+            or HTSYSMENU
+            or HTMINBUTTON
+            or HTMAXBUTTON
+            or HTCLOSE
+            or >= HTLEFT and <= HTBOTTOMRIGHT;
 
     private void EnterModalHeartbeat()
     {
@@ -1995,7 +1989,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
             Bottom = Math.Max(1, (int)MathF.Round(logicalHeight * ScaleFactor))
         };
         var requested = rect;
-        if (_chromeMode == WindowChromeMode.System
+        if (ChromeMode == WindowChromeMode.System
             && AdjustWindowRectExForDpi(&rect, WS_OVERLAPPEDWINDOW, 0, 0, dpi) == 0
             && AdjustWindowRectEx(&rect, WS_OVERLAPPEDWINDOW, 0, 0) == 0)
         {
@@ -2148,12 +2142,12 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
 
     private void ApplyWin11CornerPreference()
     {
-        if (_chromeMode != WindowChromeMode.Borderless || Hwnd == 0 || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+        if (ChromeMode != WindowChromeMode.Borderless || Hwnd == 0 || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
             return;
         }
 
-        var isFlat = _windowState is WindowVisualState.Maximized or WindowVisualState.FullScreen || IsZoomed(Hwnd) != 0;
+        var isFlat = WindowState is WindowVisualState.Maximized or WindowVisualState.FullScreen || IsZoomed(Hwnd) != 0;
         var pref = isFlat ? DWMWCP_DONOTROUND : DWMWCP_ROUND;
         _ = DwmSetWindowAttribute(Hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &pref, sizeof(int));
     }
@@ -2167,8 +2161,8 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
 
     private void UpdateWindowState(WindowVisualState next)
     {
-        if (_windowState == next) return;
-        _windowState = next;
+        if (WindowState == next) return;
+        WindowState = next;
         WindowStateChanged?.Invoke(next);
     }
 
@@ -2198,7 +2192,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
             Bottom = Math.Max(1, (int)MathF.Round(targetLogicalH * newScale))
         };
         var fallback = suggested;
-        if (_chromeMode == WindowChromeMode.System
+        if (ChromeMode == WindowChromeMode.System
             && AdjustWindowRectExForDpi(&suggested, WS_OVERLAPPEDWINDOW, 0, 0, newDpi) == 0
             && AdjustWindowRectEx(&suggested, WS_OVERLAPPEDWINDOW, 0, 0) == 0)
         {
@@ -2309,7 +2303,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                 }
                 return 0;
 
-            case WM_NCCALCSIZE when _chromeMode == WindowChromeMode.Borderless && wParam != 0 && lParam != 0:
+            case WM_NCCALCSIZE when ChromeMode == WindowChromeMode.Borderless && wParam != 0 && lParam != 0:
                 // Extend client area across the entire window while retaining native DWM frame & Snap semantics.
                 // When maximized, resolve the target monitor from the proposed rect (rgrc[0]) so cross-monitor
                 // maximize (Win+Shift+Arrow / drag) uses the destination monitor's work area, and inset by 2px on
@@ -2350,7 +2344,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                 }
                 return 0;
 
-            case WM_NCHITTEST when _chromeMode == WindowChromeMode.Borderless:
+            case WM_NCHITTEST when ChromeMode == WindowChromeMode.Borderless:
                 var (screenX, screenY) = Win32InputDecoder.DecodeSignedPoint(lParam);
                 var hitPt = new POINT { X = screenX, Y = screenY };
                 _ = ScreenToClient(hwnd, &hitPt);
@@ -2360,7 +2354,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                     hitPt.Y * invHitScale,
                     LogicalWidth,
                     LogicalHeight,
-                    isMaximized: _windowState == WindowVisualState.Maximized || IsZoomed(hwnd) != 0,
+                    isMaximized: WindowState == WindowVisualState.Maximized || IsZoomed(hwnd) != 0,
                     _resizeBorderThickness,
                     _resizeCornerThickness,
                     MaximizeButtonRectProvider?.Invoke());
@@ -2382,14 +2376,14 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                 }
                 return (nint)htResult;
 
-            case WM_NCMOUSELEAVE when _chromeMode == WindowChromeMode.Borderless:
+            case WM_NCMOUSELEAVE when ChromeMode == WindowChromeMode.Borderless:
                 _isTrackingNcMouseLeave = false;
                 _isMaximizeNcPressed = false;
                 UpdateMaximizeNcHover(false);
                 break;
 
             case WM_NCLBUTTONDOWN:
-                if (_chromeMode == WindowChromeMode.Borderless && wParam == HTMAXBUTTON)
+                if (ChromeMode == WindowChromeMode.Borderless && wParam == HTMAXBUTTON)
                 {
                     _isMaximizeNcPressed = true;
                     return 0;
@@ -2408,7 +2402,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                 }
                 break;
 
-            case WM_NCLBUTTONUP when _chromeMode == WindowChromeMode.Borderless && wParam == HTMAXBUTTON:
+            case WM_NCLBUTTONUP when ChromeMode == WindowChromeMode.Borderless && wParam == HTMAXBUTTON:
                 var wasPressedOnMax = _isMaximizeNcPressed;
                 _isMaximizeNcPressed = false;
                 UpdateMaximizeNcHover(false);
@@ -2419,7 +2413,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                 return 0;
 
             case WM_NCRBUTTONDOWN:
-                if (wParam == HTCAPTION || wParam == HTSYSMENU)
+                if (wParam is HTCAPTION or HTSYSMENU)
                 {
                     EnterModalHeartbeat();
                     try
@@ -2460,11 +2454,11 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                 }
                 IsInSizeMoveModalLoop = false;
                 ExitModalHeartbeat();
-                if (_compositionSurface is not null
+                if (CompositionSurface is not null
                     && !IsMinimized
                     && PhysicalWidth > 0
                     && PhysicalHeight > 0
-                    && _compositionSurface.UpdateHostSize(PhysicalWidth, PhysicalHeight, allowShrink: true))
+                    && CompositionSurface.UpdateHostSize(PhysicalWidth, PhysicalHeight, allowShrink: true))
                 {
                     Resized?.Invoke(PhysicalWidth, PhysicalHeight, ScaleFactor);
                 }
@@ -2518,7 +2512,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
             case Win32DropTargetDecoder.WmDropFiles:
                 if (OperatingSystem.IsWindows())
                 {
-                    _dropTarget?.HandleWmDropFiles(unchecked((nint)wParam));
+                    DropTarget?.HandleWmDropFiles(unchecked((nint)wParam));
                 }
                 return 0;
 
@@ -2551,7 +2545,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                     UpdateWindowState(WindowVisualState.Minimized);
                     PhysicalWidth = 0;
                     PhysicalHeight = 0;
-                    _ = _compositionSurface?.UpdateHostSize(0, 0, allowShrink: false);
+                    _ = CompositionSurface?.UpdateHostSize(0, 0, allowShrink: false);
                     if (changed)
                     {
                         MinimizedStateChanged?.Invoke(true);
@@ -2571,7 +2565,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                     {
                         PhysicalWidth = w;
                         PhysicalHeight = h;
-                        _ = _compositionSurface?.UpdateHostSize(PhysicalWidth, PhysicalHeight, allowShrink: !IsInSizeMoveModalLoop);
+                        _ = CompositionSurface?.UpdateHostSize(PhysicalWidth, PhysicalHeight, allowShrink: !IsInSizeMoveModalLoop);
                         if (wasMinimized)
                         {
                             MinimizedStateChanged?.Invoke(false);
@@ -2814,8 +2808,8 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                 StopModalHeartbeat();
                 EnableModalOwnerOnce();
                 NotifyDestroyingOnce();
-                _compositionSurface?.Dispose();
-                _compositionSurface = null;
+                CompositionSurface?.Dispose();
+                CompositionSurface = null;
                 _ = _windows.TryUnregister(hwnd);
                 Hwnd = 0;
                 SetActiveState(false);
@@ -2939,7 +2933,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
     private static string? ReadImmCompositionString(nint himc, uint index)
     {
         var byteLen = ImmGetCompositionStringW(himc, index, null, 0);
-        if (byteLen < 0 || byteLen > Win32ImeDecoder.MaxImeStringBytes)
+        if (byteLen is < 0 or > Win32ImeDecoder.MaxImeStringBytes)
         {
             return null;
         }
@@ -3098,10 +3092,10 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
             IsClosing = true;
             EnableModalOwnerOnce();
             NotifyDestroyingOnce();
-            _dropTarget?.Dispose();
-            _dropTarget = null;
-            _compositionSurface?.Dispose();
-            _compositionSurface = null;
+            DropTarget?.Dispose();
+            DropTarget = null;
+            CompositionSurface?.Dispose();
+            CompositionSurface = null;
             _ = _windows.TryUnregister(Hwnd);
             // Best effort during teardown; the OS reclaims the window when the owning thread exits.
             _ = DestroyWindow(Hwnd);
@@ -3110,10 +3104,10 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
         }
         else
         {
-            _dropTarget?.Dispose();
-            _dropTarget = null;
-            _compositionSurface?.Dispose();
-            _compositionSurface = null;
+            DropTarget?.Dispose();
+            DropTarget = null;
+            CompositionSurface?.Dispose();
+            CompositionSurface = null;
             SetActiveState(false);
         }
         if (_modalHeartbeatThread is { } hbThread && hbThread.ManagedThreadId != Environment.CurrentManagedThreadId)

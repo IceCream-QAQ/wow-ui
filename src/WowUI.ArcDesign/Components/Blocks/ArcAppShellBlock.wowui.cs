@@ -13,7 +13,7 @@ public partial class ArcAppShellBlock
 {
     internal sealed record IndexedNav(ArcAppNavItem Item, bool IsActive);
 
-    private IReadOnlyList<ArcAppNavItem> SafeNavItems => NavItems ?? Array.Empty<ArcAppNavItem>();
+    private IReadOnlyList<ArcAppNavItem> SafeNavItems => NavItems ?? [];
 
     private string? ResolvedActiveKey
     {

@@ -13,10 +13,9 @@ public partial class ArcSparkline
 {
     private readonly ArcScopedState<int> _hoveredIndex = new(-1);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently hovered point index, or <c>-1</c>.</summary>
     public int HoveredIndex => _hoveredIndex.Value;
@@ -46,7 +45,7 @@ public partial class ArcSparkline
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -114,7 +113,7 @@ public partial class ArcSparkline
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out _))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out _))
         {
             HandleCanvasPointerLeave();
             return;
@@ -150,7 +149,7 @@ public partial class ArcSparkline
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -163,14 +162,14 @@ public partial class ArcSparkline
             var flat = new VectorPathBuilder(4);
             flat.MoveTo(3f, h * 0.5f).LineTo(w - 3f, h * 0.5f);
             var emptyLayer = ArcChartVectorHelper.CreateStrokeLayer(flat.Build(), w, h, token.BorderStrong, 1.25f, opacity: 0.5f);
-            VectorPathTable.For(arena).SetLayer(arena, _canvasNode, in emptyLayer);
+            VectorPathTable.For(arena).SetLayer(arena, CanvasNode, in emptyLayer);
             return;
         }
 
         const float padX = 4f;
         const float padY = 4f;
-        var plotW = MathF.Max(4f, w - padX * 2f);
-        var plotH = MathF.Max(4f, h - padY * 2f);
+        var plotW = MathF.Max(4f, w - (padX * 2f));
+        var plotH = MathF.Max(4f, h - (padY * 2f));
         var bottomY = padY + plotH;
 
         var minVal = double.PositiveInfinity;
@@ -194,7 +193,7 @@ public partial class ArcSparkline
         {
             var tx = vals.Count == 1 ? 0.5f : i / (float)(vals.Count - 1);
             var ty = (float)((ArcChartVectorHelper.Sanitize(vals[i]) - minVal) / span);
-            pts[i] = (padX + tx * plotW, bottomY - ty * plotH);
+            pts[i] = (padX + (tx * plotW), bottomY - (ty * plotH));
         }
 
         var layers = new List<VectorPathLayer>(3);
@@ -234,6 +233,6 @@ public partial class ArcSparkline
         ArcChartVectorHelper.AppendCircle(dotBuilder, focusPt.X, focusPt.Y, hi >= 0 ? 3.2f : 2.5f);
         layers.Add(ArcChartVectorHelper.CreateFillLayer(dotBuilder.Build(), w, h, color, strokeColor: token.Surface, strokeWidth: 1f));
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

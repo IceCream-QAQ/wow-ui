@@ -77,15 +77,8 @@ public static class PopoverStyles
 /// </summary>
 public sealed partial class AntPopover : IAntdThemedComponent
 {
-    private AntPopoverTrigger _trigger = AntPopoverTrigger.Click;
     private string? _title;
     private string? _contentText;
-    private OverlayPlacement _placement = OverlayPlacement.Top;
-    private LayoutRect _viewportRect = new(0f, 0f, 960f, 540f);
-    private float _popupWidth = 240f;
-    private float _popupHeight = 110f;
-    private TimeSpan _hoverEnterDelay = TimeSpan.FromMilliseconds(100);
-    private TimeSpan _hoverLeaveDelay = TimeSpan.FromMilliseconds(100);
     private bool _open;
 
     private Signal<string?>? _titleSignal;
@@ -94,7 +87,6 @@ public sealed partial class AntPopover : IAntdThemedComponent
 
     private NodeArena? _mountedArena;
     private ReactiveScheduler? _mountedScheduler;
-    private OverlayEntry? _activeOverlay;
     private ITimer? _pendingTimer;
     private bool _hasPendingTransition;
     private bool _pendingTargetOpen;
@@ -114,10 +106,10 @@ public sealed partial class AntPopover : IAntdThemedComponent
     public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
     /// <summary>Currently open <see cref="OverlayEntry"/>, or <see langword="null"/> when closed.</summary>
-    public OverlayEntry? ActiveOverlay => _activeOverlay;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Most recent <see cref="OverlayPlacementResult"/> computed by <see cref="OverlayPositioner"/>.</summary>
-    public OverlayPlacementResult? LastPlacementResult => _activeOverlay?.PlacementResult;
+    public OverlayPlacementResult? LastPlacementResult => ActiveOverlay?.PlacementResult;
 
     /// <summary>Mounted popover card root node while open, or <see cref="NodeId.None"/>.</summary>
     public NodeId PopoverCardNode { get; private set; } = NodeId.None;
@@ -129,11 +121,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
     public NodeId ContentNode { get; private set; } = NodeId.None;
 
     /// <summary>Interaction mode (<see cref="AntPopoverTrigger.Click"/> or <see cref="AntPopoverTrigger.Hover"/>).</summary>
-    public AntPopoverTrigger Trigger
-    {
-        get => _trigger;
-        set => _trigger = value;
-    }
+    public AntPopoverTrigger Trigger { get; set; } = AntPopoverTrigger.Click;
 
     /// <summary>Plain text popover title (used when <see cref="TitleSlot"/> is not set).</summary>
     public string? Title
@@ -178,54 +166,30 @@ public sealed partial class AntPopover : IAntdThemedComponent
     }
 
     /// <summary>Preferred anchor placement (all 12 AntD placements with auto-flip and auto-shift).</summary>
-    public OverlayPlacement Placement
-    {
-        get => _placement;
-        set
+    public OverlayPlacement Placement { get; set
         {
-            _placement = value;
+            field = value;
             RepositionIfOpen();
-        }
-    }
+        } } = OverlayPlacement.Top;
 
     /// <summary>Viewport rectangle used by <see cref="OverlayPositioner"/>.</summary>
-    public LayoutRect ViewportRect
-    {
-        get => _viewportRect;
-        set
+    public LayoutRect ViewportRect { get; set
         {
-            _viewportRect = value;
+            field = value;
             RepositionIfOpen();
-        }
-    }
+        } } = new(0f, 0f, 960f, 540f);
 
     /// <summary>Popover card width in logical pixels (default <c>240</c>).</summary>
-    public float PopupWidth
-    {
-        get => _popupWidth;
-        set => _popupWidth = float.IsFinite(value) && value > 0f ? value : 240f;
-    }
+    public float PopupWidth { get; set => field = float.IsFinite(value) && value > 0f ? value : 240f; } = 240f;
 
     /// <summary>Popover card height in logical pixels (default <c>110</c>).</summary>
-    public float PopupHeight
-    {
-        get => _popupHeight;
-        set => _popupHeight = float.IsFinite(value) && value > 0f ? value : 110f;
-    }
+    public float PopupHeight { get; set => field = float.IsFinite(value) && value > 0f ? value : 110f; } = 110f;
 
     /// <summary>Delay before opening in <see cref="AntPopoverTrigger.Hover"/> mode (default 100 ms).</summary>
-    public TimeSpan MouseEnterDelay
-    {
-        get => _hoverEnterDelay;
-        set => _hoverEnterDelay = value < TimeSpan.Zero ? TimeSpan.Zero : value;
-    }
+    public TimeSpan MouseEnterDelay { get; set => field = value < TimeSpan.Zero ? TimeSpan.Zero : value; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Delay before closing in <see cref="AntPopoverTrigger.Hover"/> mode (default 100 ms).</summary>
-    public TimeSpan MouseLeaveDelay
-    {
-        get => _hoverLeaveDelay;
-        set => _hoverLeaveDelay = value < TimeSpan.Zero ? TimeSpan.Zero : value;
-    }
+    public TimeSpan MouseLeaveDelay { get; set => field = value < TimeSpan.Zero ? TimeSpan.Zero : value; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Whether the popover card is currently open.</summary>
     public bool Open
@@ -259,9 +223,9 @@ public sealed partial class AntPopover : IAntdThemedComponent
     /// <summary>Recomputes anchor placement if the popover is currently open.</summary>
     public void RepositionIfOpen()
     {
-        if (OverlayManager is { } manager && _activeOverlay is { IsOpen: true } overlay && !RootNode.IsNone)
+        if (OverlayManager is { } manager && ActiveOverlay is { IsOpen: true } overlay && !RootNode.IsNone)
         {
-            manager.RepositionToAnchor(overlay, _viewportRect, placement: _placement, popupWidth: _popupWidth, popupHeight: _popupHeight, offset: 8f, viewportPadding: 8f, autoFlip: true, autoShift: true);
+            manager.RepositionToAnchor(overlay, ViewportRect, placement: Placement, popupWidth: PopupWidth, popupHeight: PopupHeight, offset: 8f, viewportPadding: 8f, autoFlip: true, autoShift: true);
         }
     }
 
@@ -297,7 +261,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
             {
                 StyleResolver.ResolveTree(arena, RootNode);
             }
-            if (_activeOverlay is { IsOpen: true } overlay && arena.IsAlive(overlay.ContentNode))
+            if (ActiveOverlay is { IsOpen: true } overlay && arena.IsAlive(overlay.ContentNode))
             {
                 StyleResolver.ResolveTree(arena, overlay.ContentNode);
             }
@@ -329,7 +293,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
 
         arena.AddEventListener(trigger, EventKind.Click, _ =>
         {
-            if (_trigger == AntPopoverTrigger.Click)
+            if (Trigger == AntPopoverTrigger.Click)
             {
                 SetOpenCore(!(_openSignal?.Peek() ?? _open), notify: true);
             }
@@ -337,7 +301,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
 
         arena.AddEventListener(trigger, EventKind.PointerEnter, _ =>
         {
-            if (_trigger == AntPopoverTrigger.Hover)
+            if (Trigger == AntPopoverTrigger.Hover)
             {
                 _isTriggerHovered = true;
                 ScheduleHoverTransition(true);
@@ -346,7 +310,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
 
         arena.AddEventListener(trigger, EventKind.PointerLeave, _ =>
         {
-            if (_trigger == AntPopoverTrigger.Hover)
+            if (Trigger == AntPopoverTrigger.Hover)
             {
                 _isTriggerHovered = false;
                 if (!_isPopupHovered)
@@ -391,7 +355,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
     private void ScheduleHoverTransition(bool targetOpen)
     {
         CancelPendingTimer();
-        var delay = targetOpen ? _hoverEnterDelay : _hoverLeaveDelay;
+        var delay = targetOpen ? MouseEnterDelay : MouseLeaveDelay;
         if (delay <= TimeSpan.Zero)
         {
             SetOpenCore(targetOpen, notify: true);
@@ -455,7 +419,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
 
     private void EnsurePortalOpen()
     {
-        if (_activeOverlay is { IsOpen: true })
+        if (ActiveOverlay is { IsOpen: true })
         {
             return;
         }
@@ -469,13 +433,13 @@ public sealed partial class AntPopover : IAntdThemedComponent
         var scheduler = _mountedScheduler ?? ReactiveScheduler.Current;
         var scopeId = StyleKey.ScopeId;
 
-        _activeOverlay = manager.OpenAnchored(
+        ActiveOverlay = manager.OpenAnchored(
             kind: OverlayKind.Popover,
             anchorNode: RootNode,
-            viewportRect: _viewportRect,
-            popupWidth: _popupWidth,
-            popupHeight: _popupHeight,
-            placement: _placement,
+            viewportRect: ViewportRect,
+            popupWidth: PopupWidth,
+            popupHeight: PopupHeight,
+            placement: Placement,
             offset: 8f,
             viewportPadding: 8f,
             autoFlip: true,
@@ -498,13 +462,13 @@ public sealed partial class AntPopover : IAntdThemedComponent
 
                 void OnCardEnter(RoutedEvent _)
                 {
-                    if (_trigger != AntPopoverTrigger.Hover) return;
+                    if (Trigger != AntPopoverTrigger.Hover) return;
                     _isPopupHovered = true;
                     CancelPendingTimer();
                 }
                 void OnCardLeave(RoutedEvent _)
                 {
-                    if (_trigger != AntPopoverTrigger.Hover) return;
+                    if (Trigger != AntPopoverTrigger.Hover) return;
                     _isPopupHovered = false;
                     if (!_isTriggerHovered)
                     {
@@ -598,9 +562,9 @@ public sealed partial class AntPopover : IAntdThemedComponent
             },
             onClosed: (entry, reason) =>
             {
-                if (ReferenceEquals(_activeOverlay, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
-                    _activeOverlay = null;
+                    ActiveOverlay = null;
                     ClearCardHandles();
                 }
                 if (!_closingInternally && reason != OverlayDismissReason.Programmatic && reason != OverlayDismissReason.OverlayLayerDisposed)
@@ -609,7 +573,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
                 }
             });
 
-        if (_activeOverlay is { IsOpen: true } opened && arena.IsAlive(opened.ContentNode))
+        if (ActiveOverlay is { IsOpen: true } opened && arena.IsAlive(opened.ContentNode))
         {
             StyleResolver.ResolveTree(arena, opened.ContentNode);
         }
@@ -617,7 +581,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
 
     private void ClosePortalProgrammatically()
     {
-        if (_activeOverlay is { IsOpen: true } overlay)
+        if (ActiveOverlay is { IsOpen: true } overlay)
         {
             _closingInternally = true;
             try
@@ -629,7 +593,7 @@ public sealed partial class AntPopover : IAntdThemedComponent
                 _closingInternally = false;
             }
         }
-        _activeOverlay = null;
+        ActiveOverlay = null;
         ClearCardHandles();
     }
 

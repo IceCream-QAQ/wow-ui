@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
@@ -38,7 +37,6 @@ public sealed class Web3CryptoInput : Web3DeclarativeComponentBase
     private readonly NodeRef _amountInputRef = new();
     private readonly NodeRef _maxButtonRef = new();
     private readonly NodeRef _usdTextRef = new();
-    private Web3TokenSelect? _tokenSelect;
 
     /// <summary>Creates a new <see cref="Web3CryptoInput"/> instance.</summary>
     public Web3CryptoInput()
@@ -111,7 +109,7 @@ public sealed class Web3CryptoInput : Web3DeclarativeComponentBase
     public Action<Web3Token>? OnTokenChange { get; set; }
 
     /// <summary>Embedded <see cref="Web3TokenSelect"/> child component.</summary>
-    public Web3TokenSelect? TokenSelect => _tokenSelect;
+    public Web3TokenSelect? TokenSelect { get; private set; }
 
     /// <summary>Numeric <c>input</c> node.</summary>
     public NodeId AmountInputNode => _amountInputRef.Current;
@@ -264,7 +262,7 @@ public sealed class Web3CryptoInput : Web3DeclarativeComponentBase
                     select.Value = _selectedToken.Value;
                     select.Disabled = _disabled.Value;
                 })
-                .Ref(select => _tokenSelect = select));
+                .Ref(select => TokenSelect = select));
             }).Ref(ApplyNoShrink);
 
             b.Div("ant-web3-crypto-input-footer", footer =>
@@ -322,7 +320,7 @@ public sealed class Web3CryptoInput : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnCascadeChildThemes(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache, ConfigProvider? config)
     {
-        ApplyChildTheme(_tokenSelect, arena, in theme, cache, config);
+        ApplyChildTheme(TokenSelect, arena, in theme, cache, config);
     }
 
     /// <inheritdoc />
@@ -410,7 +408,7 @@ public sealed class Web3CryptoInput : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnUnmounting()
     {
-        _tokenSelect = null;
+        TokenSelect = null;
         base.OnUnmounting();
     }
 }

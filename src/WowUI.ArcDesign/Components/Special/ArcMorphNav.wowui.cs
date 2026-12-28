@@ -66,7 +66,7 @@ public partial class ArcMorphNav
         get
         {
             var items = Items;
-            if (items is null || items.Count == 0) return Array.Empty<MorphNavView>();
+            if (items is null || items.Count == 0) return [];
             var active = EffectiveActiveKey;
             var arr = new MorphNavView[items.Count];
             for (var i = 0; i < items.Count; i++)
@@ -182,7 +182,7 @@ public partial class ArcMorphNav
         var start = cur < 0 ? (step > 0 ? 0 : items.Count - 1) : (cur + step + items.Count) % items.Count;
         for (var attempt = 0; attempt < items.Count; attempt++)
         {
-            var idx = (start + attempt * step + items.Count * 2) % items.Count;
+            var idx = (start + (attempt * step) + (items.Count * 2)) % items.Count;
             if (!items[idx].Disabled)
             {
                 _ = Navigate(items[idx].Key);

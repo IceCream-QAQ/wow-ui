@@ -14,7 +14,7 @@
   Action<bool>? OnOpenChange = null
 ) {
   return (
-    <div ref={_triggerNode}
+    <div ref={TriggerNode}
          class="arc-popover-trigger"
          onClick={HandleTriggerClick}
          onPointerEnter={HandleTriggerEnter}

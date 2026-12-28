@@ -26,7 +26,7 @@
           </slot>
         </div>
       }
-      <scroll-view ref={_bodyNode} class="arc-mobile-page-body">
+      <scroll-view ref={BodyNode} class="arc-mobile-page-body">
         <slot />
       </scroll-view>
       @if (HasSlot("footer")) {

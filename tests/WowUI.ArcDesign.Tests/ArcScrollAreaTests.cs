@@ -3,7 +3,6 @@ using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Desktop;
 using WowUI.Layout;
-using WowUI.Platform.Abstractions;
 using WowUI.Reactive;
 using WowUI.Style;
 using Xunit;
@@ -170,8 +169,8 @@ public sealed class ArcScrollAreaTests
         Assert.InRange(scroll.VerticalThumbHeightPx, expectedThumbHeight - 0.5f, expectedThumbHeight + 0.5f);
 
         // Thumb is hit-testable at its visual center.
-        var thumbCenterX = thumbBox.X + thumbBox.Width * 0.5f;
-        var thumbCenterY = thumbBox.Y + thumbBox.Height * 0.5f;
+        var thumbCenterX = thumbBox.X + (thumbBox.Width * 0.5f);
+        var thumbCenterY = thumbBox.Y + (thumbBox.Height * 0.5f);
         Assert.Equal(scroll.VerticalThumbNode, LayoutStacking.HitTest(arena, root, thumbCenterX, thumbCenterY));
 
         // Phase 3: Scroll down, then filter list back from 24 items to 3 items and run layout (no wheel!).
@@ -210,8 +209,8 @@ public sealed class ArcScrollAreaTests
         Assert.Equal(372f, maxScrollY, 1);
 
         var thumbRect = OverlayPositioner.ComputeNodeViewportRect(arena, scroll.VerticalThumbNode);
-        var startX = thumbRect.X + thumbRect.Width * 0.5f;
-        var startY = thumbRect.Y + thumbRect.Height * 0.5f;
+        var startX = thumbRect.X + (thumbRect.Width * 0.5f);
+        var startY = thumbRect.Y + (thumbRect.Height * 0.5f);
         Assert.Equal(scroll.VerticalThumbNode, LayoutStacking.HitTest(arena, root, startX, startY));
 
         // PointerDown acquires capture and activates dragging visual state.
@@ -240,11 +239,11 @@ public sealed class ArcScrollAreaTests
         {
             PointerId = 1,
             PointerX = startX - 80f, // Pointer moved horizontally outside track: capture must still route!
-            PointerY = startY + travel * 0.5f
+            PointerY = startY + (travel * 0.5f)
         });
-        Assert.InRange(scroll.CurrentScrollY, maxScrollY * 0.5f - 0.5f, maxScrollY * 0.5f + 0.5f);
-        Assert.InRange(scroll.VerticalThumbOffsetPx, travel * 0.5f - 0.5f, travel * 0.5f + 0.5f);
-        Assert.InRange(arena.GetVisualStyle(scroll.VerticalThumbNode).TranslateY, travel * 0.5f - 0.5f, travel * 0.5f + 0.5f);
+        Assert.InRange(scroll.CurrentScrollY, (maxScrollY * 0.5f) - 0.5f, (maxScrollY * 0.5f) + 0.5f);
+        Assert.InRange(scroll.VerticalThumbOffsetPx, (travel * 0.5f) - 0.5f, (travel * 0.5f) + 0.5f);
+        Assert.InRange(arena.GetVisualStyle(scroll.VerticalThumbNode).TranslateY, (travel * 0.5f) - 0.5f, (travel * 0.5f) + 0.5f);
 
         // Dragging past bottom reaches exact MaxScrollY (触底).
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, root)
@@ -309,8 +308,8 @@ public sealed class ArcScrollAreaTests
         layout.ComputeLayout(arena, root, 400f, 300f);
 
         var thumbRect = OverlayPositioner.ComputeNodeViewportRect(arena, scroll.VerticalThumbNode);
-        var cx = thumbRect.X + thumbRect.Width * 0.5f;
-        var cy = thumbRect.Y + thumbRect.Height * 0.5f;
+        var cx = thumbRect.X + (thumbRect.Width * 0.5f);
+        var cy = thumbRect.Y + (thumbRect.Height * 0.5f);
 
         // Case 1: PointerCancel terminates drag & releases capture.
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, scroll.VerticalThumbNode) { PointerId = 2, PointerX = cx, PointerY = cy });
@@ -379,7 +378,7 @@ public sealed class ArcScrollAreaTests
         Assert.True(scroll.IsVerticalScrollbarVisible);
         Assert.Equal(372f, scroll.Controller.Bounds.MaxScrollY, 1);
         var thumbAt300 = scroll.VerticalThumbHeightPx;
-        Assert.InRange(thumbAt300, 296f * (300f / 672f) - 0.5f, 296f * (300f / 672f) + 0.5f);
+        Assert.InRange(thumbAt300, (296f * (300f / 672f)) - 0.5f, (296f * (300f / 672f)) + 0.5f);
 
         // Shrink further to 150px -> MaxScrollY grows to 522, thumb shrinks proportionally.
         StyleResolver.SetInlineStyle(arena, host, new StyleDeclaration { Width = 400f, Height = 150f });
@@ -438,8 +437,8 @@ public sealed class ArcScrollAreaTests
         Assert.Equal(6f, trackHBox.Height, 1);
 
         var thumbRect = OverlayPositioner.ComputeNodeViewportRect(arena, scroll.HorizontalThumbNode);
-        var startX = thumbRect.X + thumbRect.Width * 0.5f;
-        var startY = thumbRect.Y + thumbRect.Height * 0.5f;
+        var startX = thumbRect.X + (thumbRect.Width * 0.5f);
+        var startY = thumbRect.Y + (thumbRect.Height * 0.5f);
         Assert.Equal(scroll.HorizontalThumbNode, LayoutStacking.HitTest(arena, root, startX, startY));
 
         var travel = trackHBox.Width - thumbHBox.Width;
@@ -504,8 +503,8 @@ public sealed class ArcScrollAreaTests
 
         // Drag vertical thumb to exact MaxScrollY (360).
         var vThumb = OverlayPositioner.ComputeNodeViewportRect(arena, scroll.VerticalThumbNode);
-        var vx = vThumb.X + vThumb.Width * 0.5f;
-        var vy = vThumb.Y + vThumb.Height * 0.5f;
+        var vx = vThumb.X + (vThumb.Width * 0.5f);
+        var vy = vThumb.Y + (vThumb.Height * 0.5f);
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, scroll.VerticalThumbNode) { PointerId = 6, PointerX = vx, PointerY = vy });
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, root) { PointerId = 6, PointerX = vx, PointerY = vy + 400f });
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerUp, root) { PointerId = 6, PointerX = vx, PointerY = vy + 400f });
@@ -514,8 +513,8 @@ public sealed class ArcScrollAreaTests
 
         // Drag horizontal thumb to exact MaxScrollX (600) while preserving CurrentScrollY.
         var hThumb = OverlayPositioner.ComputeNodeViewportRect(arena, scroll.HorizontalThumbNode);
-        var hx = hThumb.X + hThumb.Width * 0.5f;
-        var hy = hThumb.Y + hThumb.Height * 0.5f;
+        var hx = hThumb.X + (hThumb.Width * 0.5f);
+        var hy = hThumb.Y + (hThumb.Height * 0.5f);
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, scroll.HorizontalThumbNode) { PointerId = 7, PointerX = hx, PointerY = hy });
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, root) { PointerId = 7, PointerX = hx + 500f, PointerY = hy });
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerUp, root) { PointerId = 7, PointerX = hx + 500f, PointerY = hy });
@@ -534,8 +533,8 @@ public sealed class ArcScrollAreaTests
         layout.ComputeLayout(arena, root, 400f, 300f);
 
         var trackRect = OverlayPositioner.ComputeNodeViewportRect(arena, scroll.VerticalTrackNode);
-        var clickX = trackRect.X + trackRect.Width * 0.5f;
-        var clickMidY = trackRect.Y + trackRect.Height * 0.5f;
+        var clickX = trackRect.X + (trackRect.Width * 0.5f);
+        var clickMidY = trackRect.Y + (trackRect.Height * 0.5f);
 
         // Clicking the track midpoint outside the top-aligned thumb jumps straight to ~50% scroll.
         Assert.Equal(scroll.VerticalTrackNode, LayoutStacking.HitTest(arena, root, clickX, clickMidY));
@@ -689,8 +688,8 @@ public sealed class ArcScrollAreaTests
 
             // Real desktop pointer drag on the vertical thumb down past the bottom -> reaches exact MaxScrollY (372).
             var thumbRect = OverlayPositioner.ComputeNodeViewportRect(arena, scroll.VerticalThumbNode);
-            var startX = thumbRect.X + thumbRect.Width * 0.5f;
-            var startY = thumbRect.Y + thumbRect.Height * 0.5f;
+            var startX = thumbRect.X + (thumbRect.Width * 0.5f);
+            var startY = thumbRect.Y + (thumbRect.Height * 0.5f);
 
             window.SimulatePointerMove(startX, startY);
             window.SimulatePointerDown(startX, startY);
@@ -809,8 +808,8 @@ public sealed class ArcScrollAreaTests
         Assert.True(scroll.IsVerticalScrollbarVisible);
 
         var thumbRect = OverlayPositioner.ComputeNodeViewportRect(arena, scroll.VerticalThumbNode);
-        var cx = thumbRect.X + thumbRect.Width * 0.5f;
-        var cy = thumbRect.Y + thumbRect.Height * 0.5f;
+        var cx = thumbRect.X + (thumbRect.Width * 0.5f);
+        var cy = thumbRect.Y + (thumbRect.Height * 0.5f);
 
         // Start drag, then dynamically disable ShowScrollbar -> drag cancels, capture releases, track hides.
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, scroll.VerticalThumbNode) { PointerId = 10, PointerX = cx, PointerY = cy });
@@ -833,8 +832,8 @@ public sealed class ArcScrollAreaTests
         Assert.True(scroll.IsVerticalScrollbarVisible);
 
         thumbRect = OverlayPositioner.ComputeNodeViewportRect(arena, scroll.VerticalThumbNode);
-        cx = thumbRect.X + thumbRect.Width * 0.5f;
-        cy = thumbRect.Y + thumbRect.Height * 0.5f;
+        cx = thumbRect.X + (thumbRect.Width * 0.5f);
+        cy = thumbRect.Y + (thumbRect.Height * 0.5f);
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, scroll.VerticalThumbNode) { PointerId = 11, PointerX = cx, PointerY = cy });
         Assert.True(arena.HasPointerCapture(scroll.VerticalThumbNode, 11));
 

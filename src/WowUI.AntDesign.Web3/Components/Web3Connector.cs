@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Style;
@@ -22,8 +21,6 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
     private readonly Web3State<bool> _quickConnect;
 
     private Web3Context? _fallbackContext;
-    private Web3ConnectButton? _connectButton;
-    private Web3ConnectModal? _connectModal;
 
     /// <summary>Creates a new <see cref="Web3Connector"/> instance.</summary>
     public Web3Connector()
@@ -82,10 +79,10 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
     public bool IsModalOpen => _isModalOpen.Value;
 
     /// <summary>Composed <see cref="Web3ConnectButton"/> child component.</summary>
-    public Web3ConnectButton? ConnectButton => _connectButton;
+    public Web3ConnectButton? ConnectButton { get; private set; }
 
     /// <summary>Composed <see cref="Web3ConnectModal"/> child component.</summary>
-    public Web3ConnectModal? ConnectModal => _connectModal;
+    public Web3ConnectModal? ConnectModal { get; private set; }
 
     /// <summary>Resolved active <see cref="Web3Context"/> (enclosing <see cref="Web3ConfigProvider"/> context or local fallback).</summary>
     public Web3Context ActiveContext => ResolveOrCreateContext();
@@ -106,9 +103,9 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
     public void OpenModal()
     {
         _isModalOpen.Value = true;
-        if (_connectModal is not null)
+        if (ConnectModal is not null)
         {
-            _connectModal.Open = true;
+            ConnectModal.Open = true;
         }
     }
 
@@ -116,9 +113,9 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
     public void CloseModal()
     {
         _isModalOpen.Value = false;
-        if (_connectModal is not null)
+        if (ConnectModal is not null)
         {
-            _connectModal.Open = false;
+            ConnectModal.Open = false;
         }
     }
 
@@ -136,7 +133,7 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
         }
 
         var err = context.LastError.Peek() ?? "Wallet connection failed.";
-        _connectModal?.SetError(err);
+        ConnectModal?.SetError(err);
         OnError?.Invoke(err);
         return null;
     }
@@ -186,7 +183,7 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
                 btn.ShowChainSelector = _showChainSelector.Value;
                 btn.QuickConnect = _quickConnect.Value;
             })
-            .Ref(btn => _connectButton = btn));
+            .Ref(btn => ConnectButton = btn));
 
             b.Add(Ui.Component(() => new Web3ConnectModal
             {
@@ -202,7 +199,7 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
                 modal.Open = _isModalOpen.Value;
                 modal.Mode = _modalMode.Value;
             })
-            .Ref(modal => _connectModal = modal));
+            .Ref(modal => ConnectModal = modal));
         });
     }
 
@@ -213,13 +210,13 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
         if (resolved is null && Adapter is not null)
         {
             resolved = ResolveOrCreateContext();
-            if (_connectButton is not null)
+            if (ConnectButton is not null)
             {
-                _connectButton.ExplicitContext = resolved;
+                ConnectButton.ExplicitContext = resolved;
             }
-            if (_connectModal is not null)
+            if (ConnectModal is not null)
             {
-                _connectModal.ExplicitWeb3Context = resolved;
+                ConnectModal.ExplicitWeb3Context = resolved;
             }
         }
     }
@@ -263,8 +260,8 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnCascadeChildThemes(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache, ConfigProvider? config)
     {
-        ApplyChildTheme(_connectButton, arena, in theme, cache, config);
-        ApplyChildTheme(_connectModal, arena, in theme, cache, config);
+        ApplyChildTheme(ConnectButton, arena, in theme, cache, config);
+        ApplyChildTheme(ConnectModal, arena, in theme, cache, config);
     }
 
     /// <inheritdoc />
@@ -278,8 +275,8 @@ public sealed class Web3Connector : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnUnmounting()
     {
-        _connectButton = null;
-        _connectModal = null;
+        ConnectButton = null;
+        ConnectModal = null;
         base.OnUnmounting();
     }
 

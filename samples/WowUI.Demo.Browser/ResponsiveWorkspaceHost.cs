@@ -3,11 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using WowUI.AntDesign;
 using WowUI.Browser;
 using WowUI.Core;
-using WowUI.Hosting;
 using WowUI.Layout;
 using WowUI.Platform.Abstractions;
 using WowUI.Platform.Browser;
-using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;
 using WowUI.Rendering.Gpu;
 using WowUI.Rendering.Web;
@@ -23,11 +21,8 @@ namespace WowUI.Demo.Browser;
 public sealed class ResponsiveWorkspaceHost : IDisposable
 {
     private readonly WowUIBrowserApplication _app;
-    private readonly WowUIBrowserSession _session;
     private readonly ConfigProvider _configProvider;
-    private bool _isDarkTheme;
     private string _primaryHex = "#1677FF";
-    private bool _isRtl;
     private bool _isInspector;
     private bool _disposed;
 
@@ -71,10 +66,10 @@ public sealed class ResponsiveWorkspaceHost : IDisposable
         });
 
         _app = builder.Build();
-        _session = _app.CreateSession();
+        Session = _app.CreateSession();
         _configProvider = _app.Services.GetRequiredService<ConfigProvider>();
 
-        using (_session.EnterSchedulerScope())
+        using (Session.EnterSchedulerScope())
         {
             App = new ResponsiveWorkspaceApp
             {
@@ -85,14 +80,14 @@ public sealed class ResponsiveWorkspaceHost : IDisposable
                 OnInteraction = () =>
                 {
                     UpdateTelemetryLine();
-                    _session.RequestBrowserRender();
+                    Session.RequestBrowserRender();
                 }
             };
-            _session.Mount(App, ownsComponent: true);
+            Session.Mount(App, ownsComponent: true);
             App.SetViewport(logicalWidth, logicalHeight);
         }
 
-        _session.RenderRequested += OnSessionRenderRequested;
+        Session.RenderRequested += OnSessionRenderRequested;
         PlatformHost.ViewportResized += OnViewportResized;
         PlatformHost.Events.KeyEventReceived += OnBrowserKeyEvent;
         ApplyTheme(dark: false, primaryHex: _primaryHex);
@@ -102,44 +97,44 @@ public sealed class ResponsiveWorkspaceHost : IDisposable
     public event Action? RenderRequested;
 
     /// <summary>Underlying browser session.</summary>
-    public WowUIBrowserSession Session => _session;
+    public WowUIBrowserSession Session { get; }
 
     /// <summary>Browser platform host managing canvas metrics, rAF, fonts, and events.</summary>
-    public BrowserPlatformHost PlatformHost => _session.Platform;
+    public BrowserPlatformHost PlatformHost => Session.Platform;
 
     /// <summary>Active browser render backend attached to this workspace session.</summary>
-    public IRenderBackend Backend => _session.Backend;
+    public IRenderBackend Backend => Session.Backend;
 
     /// <summary>Primary opt-in Skwasm / SkiaSharp render backend.</summary>
-    public SkiaWasmRenderBackend SkiaBackend => _session.GetSkiaBackend();
+    public SkiaWasmRenderBackend SkiaBackend => Session.GetSkiaBackend();
 
     /// <summary>UI node arena for the mounted workspace tree.</summary>
-    public NodeArena Arena => _session.Arena;
+    public NodeArena Arena => Session.Arena;
 
     /// <summary>Pure C# Flexbox layout engine.</summary>
-    public FlexLayoutEngine Layout => _session.Layout;
+    public FlexLayoutEngine Layout => Session.Layout;
 
     /// <summary>On-demand 6-stage frame pipeline.</summary>
-    public RenderFramePipeline Pipeline => _session.Pipeline;
+    public RenderFramePipeline Pipeline => Session.Pipeline;
 
     /// <summary>Root node ID of the mounted scene.</summary>
-    public NodeId Root => _session.Context.Root;
+    public NodeId Root => Session.Context.Root;
 
     /// <summary>Mounted responsive workspace component.</summary>
     public ResponsiveWorkspaceApp App { get; }
 
     /// <summary>True when AntD Dark theme is active.</summary>
-    public bool IsDarkTheme => _isDarkTheme;
+    public bool IsDarkTheme { get; private set; }
 
     /// <summary>True when RTL layout direction is active.</summary>
-    public bool IsRtl => _isRtl;
+    public bool IsRtl { get; private set; }
 
     /// <summary>Applies AntD Light or Dark theme tokens and primary seed color.</summary>
     public void ApplyTheme(bool dark, string? primaryHex = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var scope = _session.EnterSchedulerScope();
-        _isDarkTheme = dark;
+        using var scope = Session.EnterSchedulerScope();
+        IsDarkTheme = dark;
         if (!string.IsNullOrWhiteSpace(primaryHex))
         {
             _primaryHex = primaryHex;
@@ -151,56 +146,56 @@ public sealed class ResponsiveWorkspaceHost : IDisposable
             Token = new SeedTokenPatch { ColorPrimary = ColorRgba.FromHex(_primaryHex) }
         });
 
-        _session.Context.Direction = _isRtl ? LayoutDirection.Rtl : LayoutDirection.Ltr;
-        _session.ApplyTheme();
+        Session.Context.Direction = IsRtl ? LayoutDirection.Rtl : LayoutDirection.Ltr;
+        Session.ApplyTheme();
         App.ApplyTheme(Arena, _configProvider.Theme.Value, _configProvider.StyleCache);
-        App.SyncHostState(_isDarkTheme, _primaryHex, _isRtl, _isInspector);
+        App.SyncHostState(IsDarkTheme, _primaryHex, IsRtl, _isInspector);
         UpdateTelemetryLine();
         Arena.MarkDirty(Root, DirtyFlags.Layout | DirtyFlags.Paint);
-        _session.RequestBrowserRender();
+        Session.RequestBrowserRender();
     }
 
     /// <summary>Toggles between AntD Light and Dark themes.</summary>
-    public void ToggleTheme() => ApplyTheme(!_isDarkTheme, _primaryHex);
+    public void ToggleTheme() => ApplyTheme(!IsDarkTheme, _primaryHex);
 
     /// <summary>Switches the AntD primary seed color token live.</summary>
-    public void SetAccentColor(string hex) => ApplyTheme(_isDarkTheme, hex);
+    public void SetAccentColor(string hex) => ApplyTheme(IsDarkTheme, hex);
 
     /// <summary>Toggles between LTR and RTL layout direction.</summary>
     public void ToggleDirection()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _isRtl = !_isRtl;
-        ApplyTheme(_isDarkTheme, _primaryHex);
+        IsRtl = !IsRtl;
+        ApplyTheme(IsDarkTheme, _primaryHex);
     }
 
     /// <summary>Toggles the F12 BoxModel inspection overlay.</summary>
     public void ToggleInspector()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var scope = _session.EnterSchedulerScope();
+        using var scope = Session.EnterSchedulerScope();
         _isInspector = !_isInspector;
-        App.SyncHostState(_isDarkTheme, _primaryHex, _isRtl, _isInspector);
+        App.SyncHostState(IsDarkTheme, _primaryHex, IsRtl, _isInspector);
         UpdateTelemetryLine();
         Arena.MarkDirty(Root, DirtyFlags.Paint);
-        _session.RequestBrowserRender();
+        Session.RequestBrowserRender();
     }
 
     /// <summary>Resizes the viewport and adapts the workspace breakpoint immediately.</summary>
     public void Resize(float logicalWidth, float logicalHeight, float devicePixelRatio = 1f)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _session.Resize(logicalWidth, logicalHeight, devicePixelRatio);
+        Session.Resize(logicalWidth, logicalHeight, devicePixelRatio);
     }
 
     /// <summary>Executes one pipeline frame tick and updates live telemetry.</summary>
     public FrameMetrics TickFrame()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var frame = _session.RenderFrame();
+        var frame = Session.RenderFrame();
         if (!frame.Skipped)
         {
-            using var scope = _session.EnterSchedulerScope();
+            using var scope = Session.EnterSchedulerScope();
             UpdateTelemetryLine(frame);
         }
         return frame;
@@ -227,10 +222,10 @@ public sealed class ResponsiveWorkspaceHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _session.RenderRequested -= OnSessionRenderRequested;
+        Session.RenderRequested -= OnSessionRenderRequested;
         PlatformHost.ViewportResized -= OnViewportResized;
         PlatformHost.Events.KeyEventReceived -= OnBrowserKeyEvent;
-        _session.Dispose();
+        Session.Dispose();
         _app.Dispose();
     }
 
@@ -239,10 +234,10 @@ public sealed class ResponsiveWorkspaceHost : IDisposable
     private void OnViewportResized(WindowMetrics metrics)
     {
         if (_disposed) return;
-        using var scope = _session.EnterSchedulerScope();
+        using var scope = Session.EnterSchedulerScope();
         App.SetViewport(metrics.LogicalWidth, metrics.LogicalHeight);
         UpdateTelemetryLine();
-        _session.RequestBrowserRender();
+        Session.RequestBrowserRender();
     }
 
     private void OnBrowserKeyEvent(BrowserKeyEvent keyEvent)
@@ -255,7 +250,7 @@ public sealed class ResponsiveWorkspaceHost : IDisposable
         }
         if (string.Equals(keyEvent.Code, "Space", StringComparison.Ordinal))
         {
-            using var scope = _session.EnterSchedulerScope();
+            using var scope = Session.EnterSchedulerScope();
             App.IncrementBuildRuns();
             return;
         }
@@ -275,7 +270,7 @@ public sealed class ResponsiveWorkspaceHost : IDisposable
         var metrics = PlatformHost.CurrentMetrics;
         var stats = SkiaBackend.GetCacheStats();
         var frameMs = lastFrame?.TotalFrameMs ?? SkiaBackend.LastRasterMs;
-        var dir = _isRtl ? "RTL" : "LTR";
+        var dir = IsRtl ? "RTL" : "LTR";
         var bp = App.CurrentBreakpoint.ToString();
         App.TelemetryText.Value = string.Create(
             CultureInfo.InvariantCulture,

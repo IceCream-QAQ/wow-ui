@@ -25,7 +25,7 @@ public partial class ArcAiChatScreen
 
     private readonly ArcScopedState<string> _draft = new(string.Empty);
 
-    private IReadOnlyList<ArcChatSessionSummary> SafeConversations => Conversations ?? Array.Empty<ArcChatSessionSummary>();
+    private IReadOnlyList<ArcChatSessionSummary> SafeConversations => Conversations ?? [];
 
     private string DraftText => _draft.Value;
 

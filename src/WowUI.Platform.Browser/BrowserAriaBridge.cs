@@ -22,14 +22,13 @@ public sealed class BrowserAriaBridge : IAccessibilityBridge
         LayoutRect Bounds);
 
     private readonly IBrowserJsHost _jsHost;
-    private readonly Dictionary<uint, ProjectedNode> _projected = new();
-    private readonly List<uint> _removalScratch = new();
-    private readonly List<BrowserAriaPatch> _patchScratch = new();
+    private readonly Dictionary<uint, ProjectedNode> _projected = [];
+    private readonly List<uint> _removalScratch = [];
+    private readonly List<BrowserAriaPatch> _patchScratch = [];
 
     private NodeArena? _arena;
     private NodeId _root = NodeId.None;
     private Func<NodeId, LayoutRect>? _boundsMapper;
-    private bool _clientActive;
     private bool _dirty = true;
     private bool _disposed;
 
@@ -41,7 +40,7 @@ public sealed class BrowserAriaBridge : IAccessibilityBridge
     }
 
     /// <inheritdoc />
-    public bool IsClientActive => _clientActive;
+    public bool IsClientActive { get; private set; }
 
     /// <summary>True while attached to a live <see cref="NodeArena"/> root.</summary>
     public bool IsAttached => _arena is not null && !_root.IsNone;
@@ -58,8 +57,8 @@ public sealed class BrowserAriaBridge : IAccessibilityBridge
     /// <summary>Enables or disables accessibility projection (zero per-frame work while false).</summary>
     public void SetClientActive(bool active)
     {
-        if (_clientActive == active) return;
-        _clientActive = active;
+        if (IsClientActive == active) return;
+        IsClientActive = active;
         if (active)
         {
             _dirty = true;
@@ -102,7 +101,7 @@ public sealed class BrowserAriaBridge : IAccessibilityBridge
     /// <inheritdoc />
     public void NotifyFocusChanged(NodeId focusedNode)
     {
-        if (_disposed || !IsAttached || !_clientActive) return;
+        if (_disposed || !IsAttached || !IsClientActive) return;
         LastFocusedNode = focusedNode;
         _dirty = true;
         if (!focusedNode.IsNone)
@@ -118,7 +117,7 @@ public sealed class BrowserAriaBridge : IAccessibilityBridge
         string? oldValue = null,
         string? newValue = null)
     {
-        if (_disposed || !IsAttached || !_clientActive) return;
+        if (_disposed || !IsAttached || !IsClientActive) return;
         _dirty = true;
     }
 
@@ -129,7 +128,7 @@ public sealed class BrowserAriaBridge : IAccessibilityBridge
     /// </summary>
     public IReadOnlyList<BrowserAriaPatch> SyncSemantics(string? rootDefaultName = null, bool force = false)
     {
-        if (_disposed || !IsAttached || _arena is null || !_clientActive)
+        if (_disposed || !IsAttached || _arena is null || !IsClientActive)
         {
             return [];
         }

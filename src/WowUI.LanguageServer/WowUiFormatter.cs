@@ -72,7 +72,7 @@ internal static class WowUiFormatter
             return DiffLinesToEdits(lines, formatted, startLine, cursorLine);
         }
 
-        if (ch == "\n" || ch == "\r\n")
+        if (ch is "\n" or "\r\n")
         {
             // Format the just-finished previous line and align the new line's leading indentation if non-empty
             var prevLine = Math.Max(0, cursorLine - 1);
@@ -133,7 +133,7 @@ internal static class WowUiFormatter
             }
 
             // Section boundary transitions
-            if (mode == SectionMode.TopLevel || mode == SectionMode.CSharp)
+            if (mode is SectionMode.TopLevel or SectionMode.CSharp)
             {
                 if (trimmed.StartsWith("<script", StringComparison.OrdinalIgnoreCase) && trimmed.Contains('>'))
                 {
@@ -313,12 +313,12 @@ internal static class WowUiFormatter
     {
         if (trimmed.StartsWith("@import", StringComparison.Ordinal))
         {
-            var rest = trimmed.Substring("@import".Length).Trim();
+            var rest = trimmed["@import".Length..].Trim();
             var eq = FindUnquotedChar(rest, '=');
             if (eq > 0)
             {
-                var left = rest.Substring(0, eq).Trim();
-                var right = rest.Substring(eq + 1).Trim();
+                var left = rest[..eq].Trim();
+                var right = rest[(eq + 1)..].Trim();
                 return $"@import {left} = {right}";
             }
             return "@import " + rest;
@@ -326,12 +326,12 @@ internal static class WowUiFormatter
 
         if (trimmed.StartsWith("@using", StringComparison.Ordinal))
         {
-            var rest = trimmed.Substring("@using".Length).Trim();
+            var rest = trimmed["@using".Length..].Trim();
             var eq = FindUnquotedChar(rest, '=');
             if (eq > 0)
             {
-                var left = rest.Substring(0, eq).Trim();
-                var right = rest.Substring(eq + 1).Trim();
+                var left = rest[..eq].Trim();
+                var right = rest[(eq + 1)..].Trim();
                 return $"@using {left} = {right}";
             }
             return "@using " + rest;
@@ -339,22 +339,22 @@ internal static class WowUiFormatter
 
         if (trimmed.StartsWith("@namespace", StringComparison.Ordinal))
         {
-            return "@namespace " + trimmed.Substring("@namespace".Length).Trim();
+            return "@namespace " + trimmed["@namespace".Length..].Trim();
         }
 
         if (trimmed.StartsWith("@inherits", StringComparison.Ordinal))
         {
-            return "@inherits " + trimmed.Substring("@inherits".Length).Trim();
+            return "@inherits " + trimmed["@inherits".Length..].Trim();
         }
 
         if (trimmed.StartsWith("@param", StringComparison.Ordinal))
         {
-            return "@param " + FormatCSharpLine(trimmed.Substring("@param".Length).Trim());
+            return "@param " + FormatCSharpLine(trimmed["@param".Length..].Trim());
         }
 
         if (trimmed.StartsWith("@component", StringComparison.Ordinal))
         {
-            var rest = trimmed.Substring("@component".Length).Trim();
+            var rest = trimmed["@component".Length..].Trim();
             return "@component " + FormatCSharpLine(rest);
         }
 
@@ -437,7 +437,7 @@ internal static class WowUiFormatter
             }
 
             // Collapse multiple spaces/tabs to single space
-            if (c == ' ' || c == '\t')
+            if (c is ' ' or '\t')
             {
                 if (sb.Length > 0 && sb[^1] != ' ' && sb[^1] != '(' && sb[^1] != '[' && sb[^1] != '.')
                 {
@@ -634,7 +634,7 @@ internal static class WowUiFormatter
         // Rule header ending with `{`: ensure single space before `{`
         if (trimmed.EndsWith('{'))
         {
-            var before = trimmed.Substring(0, trimmed.Length - 1).TrimEnd();
+            var before = trimmed[..^1].TrimEnd();
             return before.Length > 0 ? before + " {" : "{";
         }
 
@@ -644,8 +644,8 @@ internal static class WowUiFormatter
             var colon = FindUnquotedChar(trimmed, ':');
             if (colon > 0 && colon + 1 < trimmed.Length && trimmed[colon + 1] != ':')
             {
-                var left = trimmed.Substring(0, colon).Trim();
-                var right = trimmed.Substring(colon + 1).Trim();
+                var left = trimmed[..colon].Trim();
+                var right = trimmed[(colon + 1)..].Trim();
                 if (!left.Contains('{') && !left.Contains(' '))
                 {
                     return $"{left}: {right}";
@@ -706,7 +706,7 @@ internal static class WowUiFormatter
             if (c == '{') { braceDepth++; continue; }
             if (c == '}' && braceDepth > 0) { braceDepth--; continue; }
             if (braceDepth > 0) continue;
-            if (c == '"' || c == '\'') { inQuote = c; continue; }
+            if (c is '"' or '\'') { inQuote = c; continue; }
 
             if (c == '<')
             {
@@ -755,7 +755,7 @@ internal static class WowUiFormatter
             if (c == '{') { braceDepth++; continue; }
             if (c == '}' && braceDepth > 0) { braceDepth--; continue; }
             if (braceDepth > 0) continue;
-            if (c == '"' || c == '\'') { inQuote = c; continue; }
+            if (c is '"' or '\'') { inQuote = c; continue; }
             if (c == '>') return i;
         }
         return -1;
@@ -827,7 +827,7 @@ internal static class WowUiFormatter
     {
         if (!trimmed.StartsWith("return", StringComparison.Ordinal)) return false;
         if (trimmed.Length <= 6 || WorkspaceSymbolIndex.IsIdentPart(trimmed[6])) return false;
-        var after = trimmed.Substring(6).TrimStart();
+        var after = trimmed[6..].TrimStart();
         return after.StartsWith('(') || after.StartsWith('<');
     }
 
@@ -855,7 +855,7 @@ internal static class WowUiFormatter
                 continue;
             }
             if (c == '*' && i + 1 < line.Length && line[i + 1] == '/') { closesBlockComment = true; i++; continue; }
-            if (c == '"' || c == '\'') { inQuote = c; continue; }
+            if (c is '"' or '\'') { inQuote = c; continue; }
             if (c == '{') net++;
             else if (c == '}') net--;
         }
@@ -896,7 +896,7 @@ internal static class WowUiFormatter
                 if (c == inQuote) inQuote = '\0';
                 continue;
             }
-            if (c == '"' || c == '\'') { inQuote = c; continue; }
+            if (c is '"' or '\'') { inQuote = c; continue; }
             if (c == target) return i;
         }
         return -1;

@@ -14,7 +14,7 @@ public struct DisposableBag : IDisposable
     public void Add(IDisposable disposable)
     {
         ArgumentNullException.ThrowIfNull(disposable);
-        _items ??= new List<IDisposable>(4);
+        _items ??= [with(4)];
         _items.Add(disposable);
     }
 
@@ -37,7 +37,7 @@ public struct DisposableBag : IDisposable
             }
             catch (Exception ex)
             {
-                exceptions ??= new List<Exception>(1);
+                exceptions ??= [with(1)];
                 exceptions.Add(ex);
             }
         }
@@ -182,7 +182,7 @@ public abstract class WowComponent : IDisposable
         ArgumentNullException.ThrowIfNull(arena);
 
         MountChildTrackedCore(child, arena, parent, insertBefore, outerTrackedNodes: null);
-        _mountedChildren ??= new List<WowComponent>(4);
+        _mountedChildren ??= [with(4)];
         _mountedChildren.Add(child);
         return child;
     }
@@ -267,7 +267,7 @@ public abstract class WowComponent : IDisposable
         List<NodeId>? outerTrackedNodes)
         where T : WowComponent
     {
-        var createdNodes = outerTrackedNodes ?? new List<NodeId>(4);
+        var createdNodes = outerTrackedNodes ?? [with(4)];
         var startIndex = createdNodes.Count;
         var mounted = false;
         try
@@ -335,7 +335,7 @@ public abstract class WowComponent : IDisposable
             return;
         }
 
-        _namedSlots ??= new Dictionary<string, WowSlot>(StringComparer.Ordinal);
+        _namedSlots ??= [with(StringComparer.Ordinal)];
         _namedSlots[name] = slot;
     }
 
@@ -553,7 +553,7 @@ public abstract class WowComponent : IDisposable
             }
             catch (Exception ex)
             {
-                exceptions ??= new List<Exception>(1);
+                exceptions ??= [with(1)];
                 exceptions.Add(ex);
             }
             finally
@@ -564,7 +564,7 @@ public abstract class WowComponent : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    exceptions ??= new List<Exception>(1);
+                    exceptions ??= [with(1)];
                     exceptions.Add(ex);
                 }
             }
@@ -592,7 +592,7 @@ public abstract class WowComponent : IDisposable
             }
             catch (Exception ex)
             {
-                exceptions ??= new List<Exception>(1);
+                exceptions ??= [with(1)];
                 exceptions.Add(ex);
             }
         }

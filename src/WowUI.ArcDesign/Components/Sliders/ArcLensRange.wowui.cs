@@ -77,7 +77,7 @@ public partial class ArcLensRange
         var clamped = Math.Clamp(raw, lo, hi);
         if (Step > 0.0)
         {
-            clamped = lo + Math.Round((clamped - lo) / Step) * Step;
+            clamped = lo + (Math.Round((clamped - lo) / Step) * Step);
             clamped = Math.Clamp(clamped, lo, hi);
         }
         return clamped;
@@ -91,7 +91,7 @@ public partial class ArcLensRange
         var box = OverlayPositioner.ComputeNodeViewportRect(arena, target);
         var w = box.Width > 1f ? box.Width : RailWidth;
         var ratio = Math.Clamp((evt.PointerX - box.X) / w, 0.0, 1.0);
-        return EffectiveMin + ratio * Span;
+        return EffectiveMin + (ratio * Span);
     }
 
     private void HandlePointerDown(RoutedEvent evt)

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 using WowUI.Platform.Abstractions;
 
 namespace WowUI.Platform.Desktop.MacOs;
@@ -27,14 +26,11 @@ public sealed class MacOsSystemTrayIcon : ISystemTrayIcon
 {
     private readonly IMacOsTrayDriver? _driver;
     private readonly List<TrayMenuItem> _menuItems = [];
-    private string _tooltip;
-    private TrayIconImage? _icon;
-    private bool _isVisible;
     private bool _disposed;
 
     public MacOsSystemTrayIcon(string initialTooltip = "WowUI", IMacOsTrayDriver? driver = null)
     {
-        _tooltip = initialTooltip ?? string.Empty;
+        Tooltip = initialTooltip ?? string.Empty;
         _driver = driver ?? (OperatingSystem.IsMacOS() ? new NativeMacOsTrayDriver() : null);
         if (_driver is not null)
         {
@@ -44,9 +40,9 @@ public sealed class MacOsSystemTrayIcon : ISystemTrayIcon
     }
 
     public bool IsSupported => _driver is not null || OperatingSystem.IsMacOS();
-    public bool IsVisible => _isVisible;
-    public string Tooltip => _tooltip;
-    public TrayIconImage? Icon => _icon;
+    public bool IsVisible { get; private set; }
+    public string Tooltip { get; private set; }
+    public TrayIconImage? Icon { get; private set; }
     public IReadOnlyList<TrayMenuItem> MenuItems => _menuItems;
 
     public event Action<TrayClickKind>? Clicked;
@@ -55,18 +51,18 @@ public sealed class MacOsSystemTrayIcon : ISystemTrayIcon
     public bool Show()
     {
         if (_disposed || _driver is null) return false;
-        _icon ??= TrayIconImage.CreateDefaultBrandIcon(32);
-        var ok = _driver.Show(_tooltip, _icon, _menuItems);
-        if (ok) _isVisible = true;
+        Icon ??= TrayIconImage.CreateDefaultBrandIcon(32);
+        var ok = _driver.Show(Tooltip, Icon, _menuItems);
+        if (ok) IsVisible = true;
         return ok;
     }
 
     public bool Hide()
     {
         if (_disposed || _driver is null) return false;
-        if (!_isVisible) return true;
+        if (!IsVisible) return true;
         var ok = _driver.Hide();
-        if (ok) _isVisible = false;
+        if (ok) IsVisible = false;
         return ok;
     }
 
@@ -74,8 +70,8 @@ public sealed class MacOsSystemTrayIcon : ISystemTrayIcon
     {
         ArgumentNullException.ThrowIfNull(tooltip);
         if (_disposed) return;
-        _tooltip = tooltip;
-        if (_isVisible)
+        Tooltip = tooltip;
+        if (IsVisible)
         {
             _driver?.UpdateTooltip(tooltip);
         }
@@ -85,8 +81,8 @@ public sealed class MacOsSystemTrayIcon : ISystemTrayIcon
     {
         ArgumentNullException.ThrowIfNull(icon);
         if (_disposed) return;
-        _icon = icon;
-        if (_isVisible)
+        Icon = icon;
+        if (IsVisible)
         {
             _driver?.UpdateIcon(icon);
         }
@@ -101,7 +97,7 @@ public sealed class MacOsSystemTrayIcon : ISystemTrayIcon
         {
             _menuItems.Add(items[i]);
         }
-        if (_isVisible)
+        if (IsVisible)
         {
             _driver?.UpdateMenu(_menuItems);
         }
@@ -114,7 +110,7 @@ public sealed class MacOsSystemTrayIcon : ISystemTrayIcon
     {
         if (_disposed) return;
         _disposed = true;
-        _isVisible = false;
+        IsVisible = false;
         if (_driver is not null)
         {
             _driver.Clicked -= OnDriverClicked;
@@ -134,7 +130,7 @@ public sealed class MacOsSystemTrayIcon : ISystemTrayIcon
         private static readonly ConcurrentDictionary<nint, NativeMacOsTrayDriver> s_targets = new();
         private static nint s_targetClass;
 
-        private readonly Dictionary<nint, string> _tagToItemId = new();
+        private readonly Dictionary<nint, string> _tagToItemId = [];
         private nint _statusBar;
         private nint _statusItem;
         private nint _nsMenu;

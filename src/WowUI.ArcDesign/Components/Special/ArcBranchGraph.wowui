@@ -18,7 +18,7 @@
            style:width={GraphRailWidth}
            style:height={SafeHeightPx}
            onPointerDown={HandleCanvasPointerDown}>
-        <path ref={_graphNode}
+        <path ref={GraphCanvasNode}
               class="arc-branch-graph-canvas"
               style:width={GraphRailWidth}
               style:height={SafeHeightPx} />

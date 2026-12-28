@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Numerics;
-using WowUI.AntDesign;
 using WowUI.Compiler.Core;
 using WowUI.Core;
 using WowUI.HotReload;
@@ -273,7 +272,7 @@ public sealed class AnimationAndStyleCompatibilityTests
             window.WaitForFramePace(FramePaceMode.Fps240, ref paceTs);
         }
         sw240.Stop();
-        Assert.True(sw240.ElapsedMilliseconds >= 18 && sw240.ElapsedMilliseconds < 120,
+        Assert.True(sw240.ElapsedMilliseconds is >= 18 and < 120,
             $"240Hz pacer elapsed {sw240.ElapsedMilliseconds}ms for 6 frames (expected ~25ms).");
     }
 
@@ -290,8 +289,8 @@ public sealed class AnimationAndStyleCompatibilityTests
         var bucketChanges = 0;
         for (var step = 0; step < 24; step++)
         {
-            var w = 1040 + step * 10; // 1040..1270 <= 1280
-            var h = 660 + step * 5;   // 660..775 <= 780
+            var w = 1040 + (step * 10); // 1040..1270 <= 1280
+            var h = 660 + (step * 5);   // 660..775 <= 780
             var (nextW, nextH, changed) = Win32DirectCompositionSurface.ComputeBucketDimensions(w, h, bw, bh, allowShrink: false);
             if (changed) bucketChanges++;
             bw = nextW;
@@ -357,7 +356,7 @@ public sealed class AnimationAndStyleCompatibilityTests
         {
             for (var i = 0; i < 6; i++)
             {
-                Assert.True(dcompWin.SetClientSize(900 + i * 30, 500 + i * 20));
+                Assert.True(dcompWin.SetClientSize(900 + (i * 30), 500 + (i * 20)));
                 _ = dcompWin.PollEvents();
                 if (dcompWin.BackingPhysicalWidth != prevBucketW || dcompWin.BackingPhysicalHeight != prevBucketH)
                 {

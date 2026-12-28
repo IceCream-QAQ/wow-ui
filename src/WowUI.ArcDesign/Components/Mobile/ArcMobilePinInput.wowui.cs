@@ -281,7 +281,7 @@ public partial class ArcMobilePinInput : IArcFormStatusTarget, IArcFormDisabledT
         }
     }
 
-    private static bool IsAsciiDigit(char ch) => ch >= '0' && ch <= '9';
+    private static bool IsAsciiDigit(char ch) => ch is >= '0' and <= '9';
 
     private static string NormalizeDigits(string? raw, int maxLength)
     {

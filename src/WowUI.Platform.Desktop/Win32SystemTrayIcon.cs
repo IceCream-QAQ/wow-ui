@@ -73,41 +73,37 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
 
     private readonly uint _iconId;
     private readonly List<TrayMenuItem> _menuItems = [];
-    private readonly Dictionary<uint, string> _commandIdToItemId = new();
+    private readonly Dictionary<uint, string> _commandIdToItemId = [];
     private nint _hInstance;
-    private nint _messageHwnd;
     private nint _hIcon;
     private bool _ownsHIcon;
-    private bool _isVisible;
     private bool _usesVersion4;
-    private string _tooltip = "WowUI";
-    private TrayIconImage? _icon;
     private bool _disposed;
 
     public Win32SystemTrayIcon(string initialTooltip = "WowUI")
     {
         _iconId = (uint)Interlocked.Increment(ref s_nextIconId);
-        _tooltip = initialTooltip ?? string.Empty;
+        Tooltip = initialTooltip ?? string.Empty;
         if (OperatingSystem.IsWindows())
         {
             _hInstance = GetModuleHandleW(null);
             EnsureWindowClassRegistered(_hInstance);
-            _messageHwnd = CreateHiddenMessageWindow(_hInstance);
-            if (_messageHwnd != 0)
+            MessageHwnd = CreateHiddenMessageWindow(_hInstance);
+            if (MessageHwnd != 0)
             {
-                s_instances[_messageHwnd] = this;
+                s_instances[MessageHwnd] = this;
             }
         }
     }
 
     public bool IsSupported => OperatingSystem.IsWindows();
-    public bool IsVisible => _isVisible;
-    public string Tooltip => _tooltip;
-    public TrayIconImage? Icon => _icon;
+    public bool IsVisible { get; private set; }
+    public string Tooltip { get; private set; } = "WowUI";
+    public TrayIconImage? Icon { get; private set; }
     public IReadOnlyList<TrayMenuItem> MenuItems => _menuItems;
 
     /// <summary>Native hidden message window HWND receiving tray callback messages.</summary>
-    public nint MessageHwnd => _messageHwnd;
+    public nint MessageHwnd { get; private set; }
 
     /// <summary>True when a native Win32 <c>HICON</c> handle has been created for this tray item.</summary>
     public bool HasNativeIconHandle => _hIcon != 0;
@@ -120,18 +116,18 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
 
     public bool Show()
     {
-        if (_disposed || !OperatingSystem.IsWindows() || _messageHwnd == 0)
+        if (_disposed || !OperatingSystem.IsWindows() || MessageHwnd == 0)
         {
             return false;
         }
 
         EnsureNativeIcon();
         var data = BuildNotifyIconData(NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP);
-        var op = _isVisible ? NIM_MODIFY : NIM_ADD;
+        var op = IsVisible ? NIM_MODIFY : NIM_ADD;
         var ok = Shell_NotifyIconW(op, &data) != 0;
-        if (ok && !_isVisible)
+        if (ok && !IsVisible)
         {
-            _isVisible = true;
+            IsVisible = true;
             data.uTimeoutOrVersion = NOTIFYICON_VERSION_4;
             _usesVersion4 = Shell_NotifyIconW(NIM_SETVERSION, &data) != 0;
         }
@@ -140,19 +136,19 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
 
     public bool Hide()
     {
-        if (_disposed || !OperatingSystem.IsWindows() || _messageHwnd == 0)
+        if (_disposed || !OperatingSystem.IsWindows() || MessageHwnd == 0)
         {
             return false;
         }
 
-        if (!_isVisible)
+        if (!IsVisible)
         {
             return true;
         }
 
         var data = BuildNotifyIconData(0);
         var ok = Shell_NotifyIconW(NIM_DELETE, &data) != 0;
-        _isVisible = false;
+        IsVisible = false;
         return ok;
     }
 
@@ -161,8 +157,8 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
         ArgumentNullException.ThrowIfNull(tooltip);
         if (_disposed) return;
 
-        _tooltip = tooltip;
-        if (_isVisible && OperatingSystem.IsWindows() && _messageHwnd != 0)
+        Tooltip = tooltip;
+        if (IsVisible && OperatingSystem.IsWindows() && MessageHwnd != 0)
         {
             var data = BuildNotifyIconData(NIF_TIP | NIF_SHOWTIP);
             _ = Shell_NotifyIconW(NIM_MODIFY, &data);
@@ -174,11 +170,11 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
         ArgumentNullException.ThrowIfNull(icon);
         if (_disposed) return;
 
-        _icon = icon;
+        Icon = icon;
         if (!OperatingSystem.IsWindows()) return;
 
         ReplaceNativeIcon(CreateNativeIcon(icon));
-        if (_isVisible && _messageHwnd != 0)
+        if (IsVisible && MessageHwnd != 0)
         {
             var data = BuildNotifyIconData(NIF_ICON);
             _ = Shell_NotifyIconW(NIM_MODIFY, &data);
@@ -205,12 +201,12 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
     /// </summary>
     internal bool ShowBalloon(string title, string body, NotificationUrgency urgency, bool silent)
     {
-        if (_disposed || !OperatingSystem.IsWindows() || _messageHwnd == 0)
+        if (_disposed || !OperatingSystem.IsWindows() || MessageHwnd == 0)
         {
             return false;
         }
 
-        if (!_isVisible && !Show())
+        if (!IsVisible && !Show())
         {
             return false;
         }
@@ -239,7 +235,7 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
     /// </summary>
     public bool SimulateTrayCallback(TrayClickKind clickKind)
     {
-        if (_disposed || !OperatingSystem.IsWindows() || _messageHwnd == 0) return false;
+        if (_disposed || !OperatingSystem.IsWindows() || MessageHwnd == 0) return false;
         uint msgCode = clickKind switch
         {
             TrayClickKind.LeftClick => _usesVersion4 ? NIN_SELECT : WM_LBUTTONUP,
@@ -298,7 +294,7 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
 
     private void ShowNativeContextMenu()
     {
-        if (_disposed || _messageHwnd == 0 || _menuItems.Count == 0) return;
+        if (_disposed || MessageHwnd == 0 || _menuItems.Count == 0) return;
 
         var hMenu = CreatePopupMenu();
         if (hMenu == 0) return;
@@ -317,15 +313,15 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
             }
 
             // Win32 requirement: foreground window must be set before TrackPopupMenuEx so clicking outside dismisses cleanly.
-            _ = SetForegroundWindow(_messageHwnd);
+            _ = SetForegroundWindow(MessageHwnd);
             var selected = TrackPopupMenuEx(
                 hMenu,
                 TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_RIGHTBUTTON | TPM_NONOTIFY | TPM_RETURNCMD,
                 pt.X,
                 pt.Y,
-                _messageHwnd,
+                MessageHwnd,
                 0);
-            _ = PostMessageW(_messageHwnd, WM_NULL, 0, 0);
+            _ = PostMessageW(MessageHwnd, WM_NULL, 0, 0);
 
             if (selected != 0 && _commandIdToItemId.TryGetValue((uint)selected, out var itemId))
             {
@@ -453,10 +449,10 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
             return 0;
         }
 
-        if (s_taskbarCreatedMessage != 0 && msg == s_taskbarCreatedMessage && _isVisible)
+        if (s_taskbarCreatedMessage != 0 && msg == s_taskbarCreatedMessage && IsVisible)
         {
             // Explorer restarted: re-register the tray icon automatically.
-            _isVisible = false;
+            IsVisible = false;
             _ = Show();
             return 0;
         }
@@ -469,7 +465,7 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
         var data = new NOTIFYICONDATAW
         {
             cbSize = (uint)sizeof(NOTIFYICONDATAW),
-            hWnd = _messageHwnd,
+            hWnd = MessageHwnd,
             uID = _iconId,
             uFlags = uFlags,
             uCallbackMessage = WM_APP_TRAY,
@@ -477,7 +473,7 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
         };
         if ((uFlags & NIF_TIP) != 0)
         {
-            WriteFixedWString(data.szTip, 128, _tooltip);
+            WriteFixedWString(data.szTip, 128, Tooltip);
         }
         return data;
     }
@@ -496,8 +492,8 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
     private void EnsureNativeIcon()
     {
         if (_hIcon != 0) return;
-        var img = _icon ?? TrayIconImage.CreateDefaultBrandIcon(32);
-        _icon ??= img;
+        var img = Icon ?? TrayIconImage.CreateDefaultBrandIcon(32);
+        Icon ??= img;
         ReplaceNativeIcon(CreateNativeIcon(img));
     }
 
@@ -670,11 +666,11 @@ public sealed unsafe partial class Win32SystemTrayIcon : ISystemTrayIcon
         }
         _disposed = true;
 
-        if (_messageHwnd != 0)
+        if (MessageHwnd != 0)
         {
-            _ = s_instances.TryRemove(_messageHwnd, out _);
-            _ = DestroyWindow(_messageHwnd);
-            _messageHwnd = 0;
+            _ = s_instances.TryRemove(MessageHwnd, out _);
+            _ = DestroyWindow(MessageHwnd);
+            MessageHwnd = 0;
         }
 
         if (_ownsHIcon && _hIcon != 0)

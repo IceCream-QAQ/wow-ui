@@ -85,7 +85,7 @@ public sealed class LiquidChart : ChartCanvasBase
         var vh = context.CanvasHeight;
         var cx = plot.CenterX;
         var cy = plot.CenterY;
-        var outerR = MathF.Max(12f, MathF.Min(plot.Width, plot.Height) * 0.5f - outlineW);
+        var outerR = MathF.Max(12f, (MathF.Min(plot.Width, plot.Height) * 0.5f) - outlineW);
         var innerR = MathF.Max(8f, outerR - outlineW - 3f);
 
         // Subtle inner vessel fill background
@@ -100,7 +100,7 @@ public sealed class LiquidChart : ChartCanvasBase
         if (percent > 0.005)
         {
             // Back wave (lighter, phase-shifted)
-            var backWave = BuildClippedWavePath(cx, cy, innerR, (float)percent, amp * 0.85f, phase + MathF.PI * 0.7f, waveCount);
+            var backWave = BuildClippedWavePath(cx, cy, innerR, (float)percent, amp * 0.85f, phase + (MathF.PI * 0.7f), waveCount);
             context.AddLayer(ChartPathBuilder.MakeFilledLayer(backWave, vw, vh, color, opacity: 0.45f));
 
             // Front wave
@@ -154,10 +154,10 @@ public sealed class LiquidChart : ChartCanvasBase
         }
 
         // Base water line Y inside the circle (percent 0 = bottom, 1 = top)
-        var baseY = cy + radius - percent * (2f * radius);
+        var baseY = cy + radius - (percent * (2f * radius));
         var effectiveAmp = amplitude * MathF.Min(1f, MathF.Min(percent, 1f - percent) * 4f);
         var dyCenter = Math.Clamp(baseY - cy, -radius + 0.5f, radius - 0.5f);
-        var halfChord = MathF.Sqrt(MathF.Max(0.25f, radius * radius - dyCenter * dyCenter));
+        var halfChord = MathF.Sqrt(MathF.Max(0.25f, (radius * radius) - (dyCenter * dyCenter)));
 
         var leftX = cx - halfChord;
         var rightX = cx + halfChord;
@@ -171,9 +171,9 @@ public sealed class LiquidChart : ChartCanvasBase
         for (var i = 1; i <= samples; i++)
         {
             var t = i / (float)samples;
-            var x = leftX + (rightX - leftX) * t;
+            var x = leftX + ((rightX - leftX) * t);
             var envelope = MathF.Sin(t * MathF.PI); // Smoothly tapers to 0 at circle wall intersection
-            var waveY = baseY + MathF.Sin(t * waveCount * 2f * MathF.PI + phase) * effectiveAmp * envelope;
+            var waveY = baseY + (MathF.Sin((t * waveCount * 2f * MathF.PI) + phase) * effectiveAmp * envelope);
             builder.LineTo(x, ClampInsideCircleY(cx, cy, radius, x, waveY));
         }
 
@@ -194,7 +194,7 @@ public sealed class LiquidChart : ChartCanvasBase
     private static float ClampInsideCircleY(float cx, float cy, float radius, float x, float y)
     {
         var dx = x - cx;
-        var maxDy = MathF.Sqrt(MathF.Max(0f, radius * radius - dx * dx));
+        var maxDy = MathF.Sqrt(MathF.Max(0f, (radius * radius) - (dx * dx)));
         return Math.Clamp(y, cy - maxDy, cy + maxDy);
     }
 }

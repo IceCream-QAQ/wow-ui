@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -22,11 +21,9 @@ namespace WowUI.Tests;
 /// </summary>
 public sealed class DevToolsV2Tests
 {
-    private sealed class FakeTimeProvider : TimeProvider
+    private sealed class FakeTimeProvider(DateTimeOffset startUtc) : TimeProvider
     {
-        private DateTimeOffset _utcNow;
-
-        public FakeTimeProvider(DateTimeOffset startUtc) => _utcNow = startUtc;
+        private DateTimeOffset _utcNow = startUtc;
 
         public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
 
@@ -457,8 +454,8 @@ public sealed class DevToolsV2Tests
         var excludedBtnBox = arena.GetBoxModel(overlayBtn).BorderBox;
         var excludedPick = devTools.ExecuteCommand(new DevToolsCommandDto(
             "pickAt",
-            X: excludedBtnBox.X + excludedBtnBox.Width * 0.5f,
-            Y: excludedBtnBox.Y + excludedBtnBox.Height * 0.5f));
+            X: excludedBtnBox.X + (excludedBtnBox.Width * 0.5f),
+            Y: excludedBtnBox.Y + (excludedBtnBox.Height * 0.5f)));
         Assert.False(excludedPick.Success);
         Assert.Contains("excluded", excludedPick.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(box, devTools.Overlay.SelectedNode);
@@ -473,7 +470,7 @@ public sealed class DevToolsV2Tests
         server.PushInterval = TimeSpan.FromMinutes(10); // Deterministic push triggered explicitly below
         server.Start();
 
-        Assert.True(server.Port > 0 && server.Port != 9229);
+        Assert.True(server.Port is > 0 and not 9229);
         Assert.StartsWith($"http://127.0.0.1:{server.Port}/", server.EndpointUrl, StringComparison.Ordinal);
         Assert.Equal($"ws://127.0.0.1:{server.Port}/ws", server.WebSocketUrl);
 

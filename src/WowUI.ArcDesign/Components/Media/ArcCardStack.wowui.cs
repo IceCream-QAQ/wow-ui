@@ -32,7 +32,7 @@ public readonly record struct ArcStackCardLayer(
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Matches official TKCode.Arc CardStack component name.")]
 public partial class ArcCardStack
 {
-    private readonly HashSet<int> _dismissedIndices = new();
+    private readonly HashSet<int> _dismissedIndices = [];
     private readonly ArcScopedState<int> _dismissRevision = new(0);
 
     /// <summary>Number of non-dismissed cards remaining in the deck.</summary>
@@ -83,7 +83,7 @@ public partial class ArcCardStack
             var activeList = BuildActiveList();
             if (activeList.Count == 0)
             {
-                return Array.Empty<ArcStackCardLayer>();
+                return [];
             }
 
             var start = NormalizeIndex(ActiveIndex, activeList.Count, Loop);
@@ -103,8 +103,8 @@ public partial class ArcCardStack
                     IsTop: d == 0,
                     HasAccent: entry.Item.AccentColor.A > 0,
                     OffsetY: d * 10f,
-                    Scale: 1f - d * 0.045f,
-                    Opacity: MathF.Max(0.45f, 1f - d * 0.22f));
+                    Scale: 1f - (d * 0.045f),
+                    Opacity: MathF.Max(0.45f, 1f - (d * 0.22f)));
             }
             return result;
         }

@@ -57,8 +57,8 @@
   flex-shrink: 0;
   width: 100%;
   background: {token.ColorBackground};
-  border-width: {token.HairlineWidth};
-  border-color: {token.ColorBorder};
+  border-top-width: {token.HairlineWidth};
+  border-top-color: {token.ColorBorder};
 }
 .adm-tab-bar-hidden {
   height: 0px;

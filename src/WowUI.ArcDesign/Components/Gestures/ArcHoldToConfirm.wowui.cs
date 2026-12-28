@@ -16,8 +16,6 @@ public partial class ArcHoldToConfirm
     private readonly ArcScopedState<float> _progress = new(0f);
     private readonly ArcScopedState<bool> _isHolding = new(false);
     private readonly ArcScopedState<bool> _isConfirmed = new(false);
-
-    private TimeProvider _timeProvider = TimeProvider.System;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _holdTimer;
     private NodeId _fillNode = NodeId.None;
@@ -27,9 +25,9 @@ public partial class ArcHoldToConfirm
     /// <summary>Controllable clock driving hold duration timing.</summary>
     public TimeProvider TimeProvider
     {
-        get => _timeProvider;
-        set => _timeProvider = value ?? TimeProvider.System;
-    }
+        get;
+        set => field = value ?? TimeProvider.System;
+    } = TimeProvider.System;
 
     /// <summary>Normalized hold completion progress in <c>[0, 1]</c>.</summary>
     public float Progress => _progress.Value;
@@ -54,7 +52,7 @@ public partial class ArcHoldToConfirm
     {
         if (Disabled || _isConfirmed.Peek() || _isHolding.Peek()) return;
 
-        _holdStartTimestamp = _timeProvider.GetTimestamp();
+        _holdStartTimestamp = TimeProvider.GetTimestamp();
         _isHolding.Value = true;
         _progress.Value = 0f;
 
@@ -90,7 +88,7 @@ public partial class ArcHoldToConfirm
         if (!_isHolding.Peek()) return 0f;
 
         var durationMs = Math.Max(1, HoldDurationMs);
-        var elapsedMs = _timeProvider.GetElapsedTime(_holdStartTimestamp).TotalMilliseconds;
+        var elapsedMs = TimeProvider.GetElapsedTime(_holdStartTimestamp).TotalMilliseconds;
         var ratio = (float)Math.Clamp(elapsedMs / durationMs, 0.0, 1.0);
         if (ratio >= 1f)
         {
@@ -188,7 +186,7 @@ public partial class ArcHoldToConfirm
     {
         if (_holdTimer is not null) return;
         var interval = TimeSpan.FromMilliseconds(16);
-        _holdTimer = _timeProvider.CreateTimer(
+        _holdTimer = TimeProvider.CreateTimer(
             static state =>
             {
                 var self = (ArcHoldToConfirm)state!;
@@ -241,7 +239,7 @@ public partial class ArcHoldToConfirm
     {
         if (Disabled) return;
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Space || key == VirtualKey.Enter)
+        if (key is VirtualKey.Space or VirtualKey.Enter)
         {
             evt.PreventDefault();
             BeginHold();
@@ -251,7 +249,7 @@ public partial class ArcHoldToConfirm
     private void HandleKeyUp(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Space || key == VirtualKey.Enter)
+        if (key is VirtualKey.Space or VirtualKey.Enter)
         {
             CancelHold();
         }

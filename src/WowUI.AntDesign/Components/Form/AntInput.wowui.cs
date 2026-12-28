@@ -144,80 +144,47 @@ public static class AntInputStyles
 /// <see cref="Placeholder"/>, <see cref="AllowClear"/>, <see cref="Disabled"/>, <see cref="ReadOnly"/>, <see cref="MaxLength"/>,
 /// <see cref="PrefixSlot"/>/<see cref="SuffixSlot"/>, and <c>ControlOutline</c> focus ring.
 /// </summary>
-public sealed partial class AntInput : IAntFormStatusTarget
+public sealed partial class AntInput(string? initialValue = null) : IAntFormStatusTarget
 {
     /// <summary>Process-wide shared in-memory clipboard used by default across AntD input controls when no OS clipboard is injected.</summary>
     public static IClipboard DefaultSharedClipboard { get; set; } = new InMemoryClipboard();
 
-    private readonly TextEditModel _editModel;
-    private IClipboard? _clipboard;
-    private IImeBridge? _imeBridge;
     private IImeBridge? _attachedImeBridge;
     private IDisposable? _imeSubscription;
-    private ITextMeasurer? _textMeasurer;
-
-    private AntControlSize _size = AntControlSize.Middle;
-    private AntFormStatus _status = AntFormStatus.Default;
-    private string? _placeholder;
-    private bool _allowClear;
-    private bool _disabled;
-    private bool _readOnly;
-    private int? _maxLength;
-    private string? _prefixText;
-    private string? _suffixText;
-    private bool _focused;
     private bool _suppressModelNotification;
 
-    private NodeId _inputNode = NodeId.None;
-    private NodeId _prefixNode = NodeId.None;
-    private NodeId _suffixNode = NodeId.None;
-    private NodeId _clearBtnNode = NodeId.None;
-
-    public AntInput(string? initialValue = null)
-    {
-        _editModel = new TextEditModel(initialValue);
-    }
-
     /// <summary>Underlying grapheme-safe text editing state machine (Undo/Redo, selection, clipboard, IME).</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new TextEditModel(initialValue);
 
     /// <summary>Clipboard integration used by Ctrl+C / Ctrl+X / Ctrl+V shortcuts (defaults to ambient OS clipboard when hosted).</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? DefaultSharedClipboard;
-        set => _clipboard = value;
-    }
+    public IClipboard Clipboard { get => field ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? DefaultSharedClipboard; set; }
 
     /// <summary>Optional IME bridge wired automatically during mount and focus transitions (defaults to ambient OS IME bridge when hosted).</summary>
     public IImeBridge? ImeBridge
     {
-        get => _imeBridge ?? InputServicesAmbient.TryGetImeBridge(MountedArena);
+        get => field ?? InputServicesAmbient.TryGetImeBridge(MountedArena);
         set
         {
-            if (ReferenceEquals(_imeBridge, value)) return;
-            var prev = _attachedImeBridge ?? _imeBridge;
-            if (_focused)
+            if (ReferenceEquals(field, value)) return;
+            var prev = _attachedImeBridge ?? field;
+            if (IsFocused)
             {
                 prev?.EndTextInput();
             }
             _imeSubscription?.Dispose();
             _imeSubscription = null;
             _attachedImeBridge = null;
-            _imeBridge = value;
+            field = value;
             AttachEffectiveImeBridge();
         }
     }
 
     /// <summary>Text measurer used for IME caret rectangle calculation (defaults to ambient GPU text measurer when hosted).</summary>
-    public ITextMeasurer TextMeasurer
-    {
-        get => _textMeasurer ?? InputServicesAmbient.TryGetTextMeasurer(MountedArena) ?? EstimatedTextMeasurer.Instance;
-        set => _textMeasurer = value;
-    }
+    public ITextMeasurer TextMeasurer { get => field ?? InputServicesAmbient.TryGetTextMeasurer(MountedArena) ?? EstimatedTextMeasurer.Instance; set; }
 
     private void AttachEffectiveImeBridge()
     {
-        if (MountedArena is not { } arena || _inputNode.IsNone || !arena.IsAlive(_inputNode)) return;
+        if (MountedArena is not { } arena || InputNode.IsNone || !arena.IsAlive(InputNode)) return;
         var effective = ImeBridge;
         if (ReferenceEquals(_attachedImeBridge, effective) && (_imeSubscription is not null || effective is null)) return;
         _imeSubscription?.Dispose();
@@ -225,9 +192,9 @@ public sealed partial class AntInput : IAntFormStatusTarget
         _attachedImeBridge = effective;
         if (effective is not null)
         {
-            var node = _inputNode;
-            _imeSubscription = _editModel.AttachImeBridge(effective, () => ComputeCaretRect(arena, node), isActive: () => _focused);
-            if (_focused)
+            var node = InputNode;
+            _imeSubscription = EditModel.AttachImeBridge(effective, () => ComputeCaretRect(arena, node), isActive: () => IsFocused);
+            if (IsFocused)
             {
                 effective.BeginTextInput(ComputeCaretRect(arena, node));
             }
@@ -237,11 +204,11 @@ public sealed partial class AntInput : IAntFormStatusTarget
     /// <summary>Current committed text value.</summary>
     public string Value
     {
-        get => _editModel.Text;
+        get => EditModel.Text;
         set
         {
             var next = value ?? string.Empty;
-            if (string.Equals(_editModel.Text, next, StringComparison.Ordinal))
+            if (string.Equals(EditModel.Text, next, StringComparison.Ordinal))
             {
                 SyncInputDisplay();
                 return;
@@ -249,7 +216,7 @@ public sealed partial class AntInput : IAntFormStatusTarget
             _suppressModelNotification = true;
             try
             {
-                _editModel.SetText(next);
+                EditModel.SetText(next);
             }
             finally
             {
@@ -261,90 +228,62 @@ public sealed partial class AntInput : IAntFormStatusTarget
     }
 
     /// <summary>Effective display text (includes live IME preedit while composing, or <see cref="Placeholder"/> when empty).</summary>
-    public string DisplayedText => !string.IsNullOrEmpty(_editModel.DisplayText)
-        ? _editModel.DisplayText
-        : (_placeholder ?? string.Empty);
+    public string DisplayedText => !string.IsNullOrEmpty(EditModel.DisplayText)
+        ? EditModel.DisplayText
+        : (Placeholder ?? string.Empty);
 
     /// <summary>True when placeholder text is currently displayed.</summary>
-    public bool IsShowingPlaceholder => string.IsNullOrEmpty(_editModel.DisplayText) && !string.IsNullOrEmpty(_placeholder);
+    public bool IsShowingPlaceholder => string.IsNullOrEmpty(EditModel.DisplayText) && !string.IsNullOrEmpty(Placeholder);
 
     /// <summary>Control height / padding size preset.</summary>
-    public AntControlSize Size
-    {
-        get => _size;
-        set { if (_size == value) return; _size = value; SyncVisualClasses(); }
-    }
+    public AntControlSize Size { get; set { if (field == value) return; field = value; SyncVisualClasses(); } } = AntControlSize.Middle;
 
     /// <summary>Validation status highlight (<c>Default</c>, <c>Warning</c>, or <c>Error</c>).</summary>
-    public AntFormStatus Status
-    {
-        get => _status;
-        set { if (_status == value) return; _status = value; SyncVisualClasses(); }
-    }
+    public AntFormStatus Status { get; set { if (field == value) return; field = value; SyncVisualClasses(); } } = AntFormStatus.Default;
 
     /// <summary>Muted hint text rendered when the input value is empty.</summary>
-    public string? Placeholder
-    {
-        get => _placeholder;
-        set
+    public string? Placeholder { get; set
         {
-            if (string.Equals(_placeholder, value, StringComparison.Ordinal)) return;
-            _placeholder = value;
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
             SyncInputDisplay();
-        }
-    }
+        } }
 
     /// <summary>Shows a clear (<c>×</c>) action button when non-empty, enabled, and editable.</summary>
-    public bool AllowClear
-    {
-        get => _allowClear;
-        set { if (_allowClear == value) return; _allowClear = value; SyncClearButton(); }
-    }
+    public bool AllowClear { get; set { if (field == value) return; field = value; SyncClearButton(); } }
 
     /// <summary>Disables editing, focus, and clear interactions.</summary>
-    public bool Disabled
-    {
-        get => _disabled;
-        set
+    public bool Disabled { get; set
         {
-            if (_disabled == value) return;
-            _disabled = value;
-            if (_disabled && _focused)
+            if (field == value) return;
+            field = value;
+            if (field && IsFocused)
             {
-                _focused = false;
-                _editModel.EndComposition();
+                IsFocused = false;
+                EditModel.EndComposition();
                 (_attachedImeBridge ?? ImeBridge)?.EndTextInput();
             }
             SyncInteractionStates();
             SyncClearButton();
-        }
-    }
+        } }
 
     /// <summary>Prevents text mutations while preserving focus, selection, and Copy.</summary>
-    public bool ReadOnly
-    {
-        get => _readOnly;
-        set
+    public bool ReadOnly { get; set
         {
-            if (_readOnly == value) return;
-            _readOnly = value;
-            _editModel.IsReadOnly = value;
+            if (field == value) return;
+            field = value;
+            EditModel.IsReadOnly = value;
             SyncInteractionStates();
             SyncClearButton();
-        }
-    }
+        } }
 
     /// <summary>Optional maximum UTF-16 length enforced on grapheme boundaries.</summary>
-    public int? MaxLength
-    {
-        get => _maxLength;
-        set
+    public int? MaxLength { get; set
         {
-            if (_maxLength == value) return;
-            _maxLength = value;
-            _editModel.MaxLength = value;
-        }
-    }
+            if (field == value) return;
+            field = value;
+            EditModel.MaxLength = value;
+        } }
 
     /// <summary>Optional prefix slot content mounted inside the left edge of the input wrapper.</summary>
     public WowSlot? PrefixSlot
@@ -361,52 +300,44 @@ public sealed partial class AntInput : IAntFormStatusTarget
     }
 
     /// <summary>Convenience static prefix text rendered when no <see cref="PrefixSlot"/> is supplied.</summary>
-    public string? PrefixText
-    {
-        get => _prefixText;
-        set
+    public string? PrefixText { get; set
         {
-            if (string.Equals(_prefixText, value, StringComparison.Ordinal)) return;
-            _prefixText = value;
-            if (MountedArena is { } arena && !_prefixNode.IsNone && arena.IsAlive(_prefixNode))
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
+            if (MountedArena is { } arena && !PrefixNode.IsNone && arena.IsAlive(PrefixNode))
             {
-                arena.SetText(_prefixNode, _prefixText ?? string.Empty);
+                arena.SetText(PrefixNode, field ?? string.Empty);
             }
-        }
-    }
+        } }
 
     /// <summary>Convenience static suffix text rendered when no <see cref="SuffixSlot"/> is supplied.</summary>
-    public string? SuffixText
-    {
-        get => _suffixText;
-        set
+    public string? SuffixText { get; set
         {
-            if (string.Equals(_suffixText, value, StringComparison.Ordinal)) return;
-            _suffixText = value;
-            if (MountedArena is { } arena && !_suffixNode.IsNone && arena.IsAlive(_suffixNode))
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
+            if (MountedArena is { } arena && !SuffixNode.IsNone && arena.IsAlive(SuffixNode))
             {
-                arena.SetText(_suffixNode, _suffixText ?? string.Empty);
+                arena.SetText(SuffixNode, field ?? string.Empty);
             }
-        }
-    }
+        } }
 
     /// <summary>True while the inner input node currently holds focus.</summary>
-    public bool IsFocused => _focused;
+    public bool IsFocused { get; private set; }
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node receiving keyboard, focus, and text events.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Prefix container node if rendered, or <see cref="NodeId.None"/>.</summary>
-    public NodeId PrefixNode => _prefixNode;
+    public NodeId PrefixNode { get; private set; } = NodeId.None;
 
     /// <summary>Suffix container node if rendered, or <see cref="NodeId.None"/>.</summary>
-    public NodeId SuffixNode => _suffixNode;
+    public NodeId SuffixNode { get; private set; } = NodeId.None;
 
     /// <summary>Clear button node when <see cref="AllowClear"/> is enabled, or <see cref="NodeId.None"/>.</summary>
-    public NodeId ClearButtonNode => _clearBtnNode;
+    public NodeId ClearButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>True when the clear button is currently visible and actionable.</summary>
-    public bool IsClearVisible => _allowClear && !_disabled && !_readOnly && _editModel.Text.Length > 0;
+    public bool IsClearVisible => AllowClear && !Disabled && !ReadOnly && EditModel.Text.Length > 0;
 
     /// <summary>Callback invoked whenever the committed text value changes through user input or <see cref="Clear"/>.</summary>
     public Action<string>? ValueChanged { get; set; }
@@ -423,19 +354,19 @@ public sealed partial class AntInput : IAntFormStatusTarget
     /// </summary>
     public Func<ClipboardImage, bool>? OnPasteImage
     {
-        get => _editModel.OnPasteImage;
-        set => _editModel.OnPasteImage = value;
+        get => EditModel.OnPasteImage;
+        set => EditModel.OnPasteImage = value;
     }
 
     /// <summary>Clears the input text if enabled and editable, invoking <see cref="OnClear"/> and <see cref="ValueChanged"/>.</summary>
     public bool Clear()
     {
-        if (_disabled || _readOnly || _editModel.Text.Length == 0)
+        if (Disabled || ReadOnly || EditModel.Text.Length == 0)
         {
             return false;
         }
 
-        _editModel.SetText(string.Empty, recordUndo: true);
+        EditModel.SetText(string.Empty, recordUndo: true);
         OnClear?.Invoke();
         return true;
     }
@@ -468,148 +399,148 @@ public sealed partial class AntInput : IAntFormStatusTarget
     {
         var wrapper = rootNode;
         var arena = ctx.Arena;
-        _editModel.IsReadOnly = _readOnly;
-        _editModel.MaxLength = _maxLength;
+        EditModel.IsReadOnly = ReadOnly;
+        EditModel.MaxLength = MaxLength;
 
         // Optional Prefix slot / text
-        if (PrefixSlot is not null || !string.IsNullOrEmpty(_prefixText))
+        if (PrefixSlot is not null || !string.IsNullOrEmpty(PrefixText))
         {
-            _prefixNode = ctx.CreateElement(PrefixSlot is not null ? ElementTag.Div : ElementTag.Text, "ant-input-prefix");
-            StyleResolver.SetNodeScope(arena, _prefixNode, AntInputStyles.StyleKey.ScopeId);
-            arena.ToggleClass(_prefixNode, AntInputStyles.ClassPrefix, true);
-            ref var prefixLayout = ref LayoutStyleTable.Edit(arena, _prefixNode);
+            PrefixNode = ctx.CreateElement(PrefixSlot is not null ? ElementTag.Div : ElementTag.Text, "ant-input-prefix");
+            StyleResolver.SetNodeScope(arena, PrefixNode, AntInputStyles.StyleKey.ScopeId);
+            arena.ToggleClass(PrefixNode, AntInputStyles.ClassPrefix, true);
+            ref var prefixLayout = ref LayoutStyleTable.Edit(arena, PrefixNode);
             prefixLayout.HasFlexShrink = true;
             prefixLayout.FlexShrink = 0f;
-            arena.AppendChild(wrapper, _prefixNode);
+            arena.AppendChild(wrapper, PrefixNode);
             if (PrefixSlot is not null)
             {
                 var prefixCtx = ctx.ForChildContainer();
-                MountSlot("prefix", ref prefixCtx, _prefixNode, ref disposables);
+                MountSlot("prefix", ref prefixCtx, PrefixNode, ref disposables);
             }
             else
             {
-                arena.SetText(_prefixNode, _prefixText);
+                arena.SetText(PrefixNode, PrefixText);
             }
         }
         else
         {
-            _prefixNode = NodeId.None;
+            PrefixNode = NodeId.None;
         }
 
         // Core Input node
-        _inputNode = ctx.CreateElement(ElementTag.Input, "ant-input");
-        StyleResolver.SetNodeScope(arena, _inputNode, AntInputStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_inputNode, AntInputStyles.ClassInput, true);
-        ref var inputLayout = ref LayoutStyleTable.Edit(arena, _inputNode);
+        InputNode = ctx.CreateElement(ElementTag.Input, "ant-input");
+        StyleResolver.SetNodeScope(arena, InputNode, AntInputStyles.StyleKey.ScopeId);
+        arena.ToggleClass(InputNode, AntInputStyles.ClassInput, true);
+        ref var inputLayout = ref LayoutStyleTable.Edit(arena, InputNode);
         inputLayout.MinWidth = LayoutLength.Px(0f);
         inputLayout.HasFlexShrink = true;
         inputLayout.FlexShrink = 1f;
         inputLayout.OverflowX = OverflowMode.Hidden;
         inputLayout.OverflowY = OverflowMode.Hidden;
-        arena.AppendChild(wrapper, _inputNode);
+        arena.AppendChild(wrapper, InputNode);
 
         // Clear button (retained node toggled via visibility so AllowClear can toggle dynamically with 0 structural churn)
-        _clearBtnNode = ctx.CreateElement(ElementTag.Button, "ant-input-clear-btn");
-        StyleResolver.SetNodeScope(arena, _clearBtnNode, AntInputStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_clearBtnNode, AntInputStyles.ClassClearBtn, true);
-        ref var clearLayout = ref LayoutStyleTable.Edit(arena, _clearBtnNode);
+        ClearButtonNode = ctx.CreateElement(ElementTag.Button, "ant-input-clear-btn");
+        StyleResolver.SetNodeScope(arena, ClearButtonNode, AntInputStyles.StyleKey.ScopeId);
+        arena.ToggleClass(ClearButtonNode, AntInputStyles.ClassClearBtn, true);
+        ref var clearLayout = ref LayoutStyleTable.Edit(arena, ClearButtonNode);
         clearLayout.HasFlexShrink = true;
         clearLayout.FlexShrink = 0f;
-        arena.SetTabIndex(_clearBtnNode, -1);
-        arena.SetText(_clearBtnNode, "×");
-        arena.AppendChild(wrapper, _clearBtnNode);
+        arena.SetTabIndex(ClearButtonNode, -1);
+        arena.SetText(ClearButtonNode, "×");
+        arena.AppendChild(wrapper, ClearButtonNode);
 
         // Optional Suffix slot / text
-        if (SuffixSlot is not null || !string.IsNullOrEmpty(_suffixText))
+        if (SuffixSlot is not null || !string.IsNullOrEmpty(SuffixText))
         {
-            _suffixNode = ctx.CreateElement(SuffixSlot is not null ? ElementTag.Div : ElementTag.Text, "ant-input-suffix");
-            StyleResolver.SetNodeScope(arena, _suffixNode, AntInputStyles.StyleKey.ScopeId);
-            arena.ToggleClass(_suffixNode, AntInputStyles.ClassSuffix, true);
-            ref var suffixLayout = ref LayoutStyleTable.Edit(arena, _suffixNode);
+            SuffixNode = ctx.CreateElement(SuffixSlot is not null ? ElementTag.Div : ElementTag.Text, "ant-input-suffix");
+            StyleResolver.SetNodeScope(arena, SuffixNode, AntInputStyles.StyleKey.ScopeId);
+            arena.ToggleClass(SuffixNode, AntInputStyles.ClassSuffix, true);
+            ref var suffixLayout = ref LayoutStyleTable.Edit(arena, SuffixNode);
             suffixLayout.HasFlexShrink = true;
             suffixLayout.FlexShrink = 0f;
-            arena.AppendChild(wrapper, _suffixNode);
+            arena.AppendChild(wrapper, SuffixNode);
             if (SuffixSlot is not null)
             {
                 var suffixCtx = ctx.ForChildContainer();
-                MountSlot("suffix", ref suffixCtx, _suffixNode, ref disposables);
+                MountSlot("suffix", ref suffixCtx, SuffixNode, ref disposables);
             }
             else
             {
-                arena.SetText(_suffixNode, _suffixText);
+                arena.SetText(SuffixNode, SuffixText);
             }
         }
         else
         {
-            _suffixNode = NodeId.None;
+            SuffixNode = NodeId.None;
         }
 
         ApplyVisualClasses(arena, wrapper);
-        ApplyInteractionStates(arena, wrapper, _inputNode);
-        ApplyInputDisplay(arena, _inputNode);
-        ApplyClearButtonVisibility(arena, _clearBtnNode);
+        ApplyInteractionStates(arena, wrapper, InputNode);
+        ApplyInputDisplay(arena, InputNode);
+        ApplyClearButtonVisibility(arena, ClearButtonNode);
 
         // Subscribe to TextEditModel changes cleanly
         void OnModelTextChanged()
         {
-            ApplyInputDisplay(arena, _inputNode);
-            ApplyClearButtonVisibility(arena, _clearBtnNode);
+            ApplyInputDisplay(arena, InputNode);
+            ApplyClearButtonVisibility(arena, ClearButtonNode);
             if (!_suppressModelNotification)
             {
-                ValueChanged?.Invoke(_editModel.Text);
+                ValueChanged?.Invoke(EditModel.Text);
             }
         }
 
         void OnModelCompositionChanged()
         {
-            ApplyInputDisplay(arena, _inputNode);
+            ApplyInputDisplay(arena, InputNode);
         }
 
         void OnModelSelectionChanged()
         {
-            SyncCaretVisualState(arena, _inputNode, forceActivityBump: true);
+            SyncCaretVisualState(arena, InputNode, forceActivityBump: true);
         }
 
-        _editModel.TextChanged += OnModelTextChanged;
-        _editModel.CompositionChanged += OnModelCompositionChanged;
-        _editModel.SelectionChanged += OnModelSelectionChanged;
+        EditModel.TextChanged += OnModelTextChanged;
+        EditModel.CompositionChanged += OnModelCompositionChanged;
+        EditModel.SelectionChanged += OnModelSelectionChanged;
         disposables.Add(new ActionDisposable(() =>
         {
-            _editModel.TextChanged -= OnModelTextChanged;
-            _editModel.CompositionChanged -= OnModelCompositionChanged;
-            _editModel.SelectionChanged -= OnModelSelectionChanged;
+            EditModel.TextChanged -= OnModelTextChanged;
+            EditModel.CompositionChanged -= OnModelCompositionChanged;
+            EditModel.SelectionChanged -= OnModelSelectionChanged;
         }));
 
         AttachEffectiveImeBridge();
 
         void HandleFocus(RoutedEvent _)
         {
-            if (_disabled || !arena.IsAlive(wrapper)) return;
-            _focused = true;
+            if (Disabled || !arena.IsAlive(wrapper)) return;
+            IsFocused = true;
             arena.ToggleClass(wrapper, AntInputStyles.ClassFocused, true);
             arena.SetStateFlag(wrapper, ElementStateFlags.Focus, true);
             StyleResolver.ResolveNode(arena, wrapper);
-            SyncCaretVisualState(arena, _inputNode, forceActivityBump: true);
+            SyncCaretVisualState(arena, InputNode, forceActivityBump: true);
             AttachEffectiveImeBridge();
-            (_attachedImeBridge ?? ImeBridge)?.BeginTextInput(ComputeCaretRect(arena, _inputNode));
+            (_attachedImeBridge ?? ImeBridge)?.BeginTextInput(ComputeCaretRect(arena, InputNode));
         }
 
         void HandleBlur(RoutedEvent _)
         {
             if (!arena.IsAlive(wrapper)) return;
-            _focused = false;
+            IsFocused = false;
             arena.ToggleClass(wrapper, AntInputStyles.ClassFocused, false);
             arena.SetStateFlag(wrapper, ElementStateFlags.Focus, false);
             StyleResolver.ResolveNode(arena, wrapper);
-            _editModel.EndComposition();
-            SyncCaretVisualState(arena, _inputNode);
+            EditModel.EndComposition();
+            SyncCaretVisualState(arena, InputNode);
             (_attachedImeBridge ?? ImeBridge)?.EndTextInput();
         }
 
         void HandleTextInput(RoutedEvent evt)
         {
-            if (_disabled || _readOnly || string.IsNullOrEmpty(evt.Text)) return;
-            if (_editModel.HandleTextInput(evt.Text))
+            if (Disabled || ReadOnly || string.IsNullOrEmpty(evt.Text)) return;
+            if (EditModel.HandleTextInput(evt.Text))
             {
                 evt.PreventDefault();
             }
@@ -617,15 +548,15 @@ public sealed partial class AntInput : IAntFormStatusTarget
 
         void HandleKeyDown(RoutedEvent evt)
         {
-            if (_disabled || evt.IsDefaultPrevented) return;
+            if (Disabled || evt.IsDefaultPrevented) return;
             var key = (VirtualKey)evt.KeyCode;
             if (key == VirtualKey.Enter && (evt.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == 0)
             {
-                OnPressEnter?.Invoke(_editModel.Text);
+                OnPressEnter?.Invoke(EditModel.Text);
                 return;
             }
 
-            if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
+            if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
             {
                 evt.PreventDefault();
             }
@@ -638,34 +569,34 @@ public sealed partial class AntInput : IAntFormStatusTarget
             _ = Clear();
         }
 
-        var inputNode = _inputNode;
-        var clearBtnNode = _clearBtnNode;
+        var inputNode = InputNode;
+        var clearBtnNode = ClearButtonNode;
 
         void HandleInputPointerDown(RoutedEvent evt)
         {
-            if (_disabled || !arena.IsAlive(inputNode)) return;
+            if (Disabled || !arena.IsAlive(inputNode)) return;
             var fontSize = arena.GetVisualStyle(inputNode).FontSize;
             if (fontSize <= 0f) fontSize = 14f;
             var vp = OverlayPositioner.ComputeNodeViewportRect(arena, inputNode);
             ref var box = ref arena.GetBoxModel(inputNode);
             var localX = evt.PointerX - (vp.X + box.Border.Left + box.Padding.Left);
-            _ = _editModel.MoveCaretToX(TextMeasurer, localX, fontSize, extendSelection: (evt.Modifiers & KeyModifiers.Shift) != 0);
+            _ = EditModel.MoveCaretToX(TextMeasurer, localX, fontSize, extendSelection: (evt.Modifiers & KeyModifiers.Shift) != 0);
             SyncCaretVisualState(arena, inputNode, forceActivityBump: true);
         }
 
         void HandleWrapperPointerDown(RoutedEvent evt)
         {
-            if (_disabled || !arena.IsAlive(inputNode)) return;
+            if (Disabled || !arena.IsAlive(inputNode)) return;
             if (evt.Target == inputNode || evt.Target == clearBtnNode) return;
             var vpInput = OverlayPositioner.ComputeNodeViewportRect(arena, inputNode);
             var extend = (evt.Modifiers & KeyModifiers.Shift) != 0;
             if (evt.PointerX <= vpInput.X)
             {
-                _editModel.MoveHome(extendSelection: extend);
+                EditModel.MoveHome(extendSelection: extend);
             }
             else
             {
-                _editModel.MoveEnd(extendSelection: extend);
+                EditModel.MoveEnd(extendSelection: extend);
             }
             SyncCaretVisualState(arena, inputNode, forceActivityBump: true);
         }
@@ -680,9 +611,9 @@ public sealed partial class AntInput : IAntFormStatusTarget
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (_focused)
+            if (IsFocused)
             {
-                _focused = false;
+                IsFocused = false;
                 (_attachedImeBridge ?? ImeBridge)?.EndTextInput();
             }
             _imeSubscription?.Dispose();
@@ -728,22 +659,22 @@ public sealed partial class AntInput : IAntFormStatusTarget
 
     protected override void OnUnmounting()
     {
-        if (_focused)
+        if (IsFocused)
         {
-            _focused = false;
-            _editModel.EndComposition();
+            IsFocused = false;
+            EditModel.EndComposition();
             (_attachedImeBridge ?? ImeBridge)?.EndTextInput();
         }
         _attachedImeBridge = null;
-        _inputNode = NodeId.None;
-        _prefixNode = NodeId.None;
-        _suffixNode = NodeId.None;
-        _clearBtnNode = NodeId.None;
+        InputNode = NodeId.None;
+        PrefixNode = NodeId.None;
+        SuffixNode = NodeId.None;
+        ClearButtonNode = NodeId.None;
         base.OnUnmounting();
     }
 
     private LayoutRect ComputeCaretRect(NodeArena arena, NodeId inputNode)
-        => AntInputEditHelper.ComputeViewportCaretRect(arena, inputNode, _editModel, TextMeasurer);
+        => AntInputEditHelper.ComputeViewportCaretRect(arena, inputNode, EditModel, TextMeasurer);
 
     private void SyncVisualClasses()
     {
@@ -755,30 +686,30 @@ public sealed partial class AntInput : IAntFormStatusTarget
     private void SyncInteractionStates()
     {
         if (!IsMountedAlive || MountedArena is null) return;
-        ApplyInteractionStates(MountedArena, RootNode, _inputNode);
+        ApplyInteractionStates(MountedArena, RootNode, InputNode);
         StyleResolver.ResolveTree(MountedArena, RootNode);
     }
 
     private void SyncInputDisplay()
     {
-        if (!IsMountedAlive || MountedArena is null || _inputNode.IsNone || !MountedArena.IsAlive(_inputNode)) return;
-        ApplyInputDisplay(MountedArena, _inputNode);
+        if (!IsMountedAlive || MountedArena is null || InputNode.IsNone || !MountedArena.IsAlive(InputNode)) return;
+        ApplyInputDisplay(MountedArena, InputNode);
     }
 
     private void SyncClearButton()
     {
-        if (!IsMountedAlive || MountedArena is null || _clearBtnNode.IsNone || !MountedArena.IsAlive(_clearBtnNode)) return;
-        ApplyClearButtonVisibility(MountedArena, _clearBtnNode);
+        if (!IsMountedAlive || MountedArena is null || ClearButtonNode.IsNone || !MountedArena.IsAlive(ClearButtonNode)) return;
+        ApplyClearButtonVisibility(MountedArena, ClearButtonNode);
     }
 
     private void ApplyVisualClasses(NodeArena arena, NodeId wrapper)
     {
-        arena.ToggleClass(wrapper, AntInputStyles.ClassSm, _size == AntControlSize.Small);
-        arena.ToggleClass(wrapper, AntInputStyles.ClassLg, _size == AntControlSize.Large);
-        arena.ToggleClass(wrapper, AntInputStyles.ClassStatusWarning, _status == AntFormStatus.Warning);
-        arena.ToggleClass(wrapper, AntInputStyles.ClassStatusError, _status == AntFormStatus.Error);
-        arena.ToggleClass(wrapper, AntInputStyles.ClassFocused, _focused);
-        StyleResolver.SetDataAttribute(arena, wrapper, "data-status", _status switch
+        arena.ToggleClass(wrapper, AntInputStyles.ClassSm, Size == AntControlSize.Small);
+        arena.ToggleClass(wrapper, AntInputStyles.ClassLg, Size == AntControlSize.Large);
+        arena.ToggleClass(wrapper, AntInputStyles.ClassStatusWarning, Status == AntFormStatus.Warning);
+        arena.ToggleClass(wrapper, AntInputStyles.ClassStatusError, Status == AntFormStatus.Error);
+        arena.ToggleClass(wrapper, AntInputStyles.ClassFocused, IsFocused);
+        StyleResolver.SetDataAttribute(arena, wrapper, "data-status", Status switch
         {
             AntFormStatus.Warning => "warning",
             AntFormStatus.Error => "error",
@@ -789,10 +720,10 @@ public sealed partial class AntInput : IAntFormStatusTarget
 
     private void ApplyInteractionStates(NodeArena arena, NodeId wrapper, NodeId inputNode)
     {
-        arena.SetStateFlag(wrapper, ElementStateFlags.Disabled, _disabled);
-        arena.ToggleClass(wrapper, AntInputStyles.ClassDisabled, _disabled);
-        arena.ToggleClass(wrapper, AntInputStyles.ClassReadOnly, _readOnly);
-        if (_disabled)
+        arena.SetStateFlag(wrapper, ElementStateFlags.Disabled, Disabled);
+        arena.ToggleClass(wrapper, AntInputStyles.ClassDisabled, Disabled);
+        arena.ToggleClass(wrapper, AntInputStyles.ClassReadOnly, ReadOnly);
+        if (Disabled)
         {
             arena.ToggleClass(wrapper, AntInputStyles.ClassFocused, false);
             arena.SetStateFlag(wrapper, ElementStateFlags.Focus, false);
@@ -800,8 +731,8 @@ public sealed partial class AntInput : IAntFormStatusTarget
 
         if (!inputNode.IsNone && arena.IsAlive(inputNode))
         {
-            arena.SetStateFlag(inputNode, ElementStateFlags.Disabled, _disabled);
-            arena.ToggleClass(inputNode, AntInputStyles.ClassDisabled, _disabled);
+            arena.SetStateFlag(inputNode, ElementStateFlags.Disabled, Disabled);
+            arena.ToggleClass(inputNode, AntInputStyles.ClassDisabled, Disabled);
             SyncCaretVisualState(arena, inputNode);
             SyncInputSemantics(arena, inputNode);
         }
@@ -825,11 +756,11 @@ public sealed partial class AntInput : IAntFormStatusTarget
             arena,
             inputNode,
             role: AriaRole ?? SemanticsRole.TextBox,
-            name: AriaLabel ?? (!string.IsNullOrEmpty(_placeholder) ? _placeholder : "Input"),
-            value: _editModel.Text,
+            name: AriaLabel ?? (!string.IsNullOrEmpty(Placeholder) ? Placeholder : "Input"),
+            value: EditModel.Text,
             helpText: AriaHelpText,
-            isEnabled: !_disabled,
-            isFocusable: !_disabled,
+            isEnabled: !Disabled,
+            isFocusable: !Disabled,
             isHidden: AriaHidden ? true : null);
     }
 
@@ -837,9 +768,9 @@ public sealed partial class AntInput : IAntFormStatusTarget
     {
         if (inputNode.IsNone || !arena.IsAlive(inputNode)) return;
         var showingPlaceholder = IsShowingPlaceholder;
-        var caretIdx = showingPlaceholder ? 0 : _editModel.DisplayCaretIndex;
-        var selStart = showingPlaceholder || _editModel.IsComposing ? caretIdx : _editModel.SelectionStart;
-        var selEnd = showingPlaceholder || _editModel.IsComposing ? caretIdx : _editModel.SelectionEnd;
+        var caretIdx = showingPlaceholder ? 0 : EditModel.DisplayCaretIndex;
+        var selStart = showingPlaceholder || EditModel.IsComposing ? caretIdx : EditModel.SelectionStart;
+        var selEnd = showingPlaceholder || EditModel.IsComposing ? caretIdx : EditModel.SelectionEnd;
         TextInputStateTable.For(arena).UpdateCaretAndSelection(
             arena,
             inputNode,
@@ -847,8 +778,8 @@ public sealed partial class AntInput : IAntFormStatusTarget
             selStart,
             selEnd,
             showingPlaceholder,
-            _readOnly,
-            hideCaret: _disabled,
+            ReadOnly,
+            hideCaret: Disabled,
             forceActivityBump: forceActivityBump);
     }
 

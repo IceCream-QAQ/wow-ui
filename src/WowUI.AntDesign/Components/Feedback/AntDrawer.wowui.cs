@@ -29,19 +29,17 @@ public enum AntDrawerSize : byte
 /// </summary>
 public partial class AntDrawer
 {
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
-    private OverlayEntry? _openEntry;
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; falls back to a self-managed portal host.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -59,7 +57,7 @@ public partial class AntDrawer
     public LayoutRect ViewportRect { get; set; } = new(0f, 0f, 1280f, 720f);
 
     /// <summary>Active portal entry while open, or <see langword="null"/> when closed.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Effective drawer pixel extent along its slide axis.</summary>
     public float EffectiveExtent
@@ -132,7 +130,7 @@ public partial class AntDrawer
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is not null || MountedArena is not { } arena || _activeOverlays is null) return;
+        if (ActiveOverlay is not null || MountedArena is not { } arena || _activeOverlays is null) return;
 
         var rect = ComputeDrawerRect();
         var clsContent = CssAtomRegistry.Intern("ant-drawer-content");
@@ -157,8 +155,8 @@ public partial class AntDrawer
             Height = rect.Height,
             OnClosed = (_, reason) =>
             {
-                _openEntry = null;
-                if (reason != OverlayDismissReason.Programmatic && reason != OverlayDismissReason.OverlayLayerDisposed)
+                ActiveOverlay = null;
+                if (reason is not OverlayDismissReason.Programmatic and not OverlayDismissReason.OverlayLayerDisposed)
                 {
                     Open = false;
                     OnClose?.Invoke();
@@ -166,7 +164,7 @@ public partial class AntDrawer
             }
         };
 
-        _openEntry = _activeOverlays.Open(options, (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>
+        ActiveOverlay = _activeOverlays.Open(options, (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>
         {
             var panel = c.CreateElement(ElementTag.Div, "ant-drawer-content");
             StyleResolver.SetNodeScope(arena, panel, StyleKey.ScopeId);
@@ -261,10 +259,10 @@ public partial class AntDrawer
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is not null && _activeOverlays is not null)
+        if (ActiveOverlay is not null && _activeOverlays is not null)
         {
-            var entry = _openEntry;
-            _openEntry = null;
+            var entry = ActiveOverlay;
+            ActiveOverlay = null;
             _activeOverlays.Close(entry, OverlayDismissReason.Programmatic);
         }
     }

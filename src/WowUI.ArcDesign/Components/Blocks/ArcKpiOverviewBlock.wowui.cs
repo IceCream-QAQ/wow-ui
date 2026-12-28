@@ -18,7 +18,7 @@ public partial class ArcKpiOverviewBlock
     /// <summary>Identifier of the currently selected KPI tile, if any.</summary>
     public string? SelectedKpiId => _selectedId.Value;
 
-    private IReadOnlyList<ArcDashboardKpi> SafeItems => Items ?? Array.Empty<ArcDashboardKpi>();
+    private IReadOnlyList<ArcDashboardKpi> SafeItems => Items ?? [];
 
     internal IndexedKpi[] IndexedItems
     {

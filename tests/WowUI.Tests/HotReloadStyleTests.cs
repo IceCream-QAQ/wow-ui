@@ -55,7 +55,7 @@ public sealed class HotReloadStyleTests
     private sealed class ManualTimeProvider : TimeProvider
     {
         private readonly Lock _gate = new();
-        private readonly List<ManualTimer> _timers = new();
+        private readonly List<ManualTimer> _timers = [];
         private DateTimeOffset _utcNow = new(2026, 12, 16, 12, 0, 0, TimeSpan.Zero);
 
         public override DateTimeOffset GetUtcNow()
@@ -68,7 +68,7 @@ public sealed class HotReloadStyleTests
 
         public void Advance(TimeSpan delta)
         {
-            List<ManualTimer> due = new();
+            List<ManualTimer> due = [];
             lock (_gate)
             {
                 _utcNow += delta;

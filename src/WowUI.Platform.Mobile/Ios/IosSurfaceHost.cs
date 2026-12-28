@@ -96,19 +96,13 @@ public interface IIosSurfaceBackendBridge : IDisposable
 /// On non-iOS headless hosts (when <see cref="AttachNativeImpeller"/> is false), safely preserves headless
 /// frame submission without invoking absent Metal runtime entry points.
 /// </summary>
-public sealed class ImpellerIosSurfaceBridge : IIosSurfaceBackendBridge
+public sealed class ImpellerIosSurfaceBridge(bool? attachNativeImpeller = null, IWowUIRenderBackendFactory? factory = null) : IIosSurfaceBackendBridge
 {
-    private IWowUIRenderBackendFactory? _factory;
+    private IWowUIRenderBackendFactory? _factory = factory;
     private bool _hasAttachedContextOnce;
 
-    public ImpellerIosSurfaceBridge(bool? attachNativeImpeller = null, IWowUIRenderBackendFactory? factory = null)
-    {
-        AttachNativeImpeller = attachNativeImpeller ?? OperatingSystem.IsIOS();
-        _factory = factory;
-    }
-
     /// <summary>When true, invokes the active factory's native Metal attach/detach/reattach methods directly.</summary>
-    public bool AttachNativeImpeller { get; }
+    public bool AttachNativeImpeller { get; } = attachNativeImpeller ?? OperatingSystem.IsIOS();
 
     public bool IsMetalAttached { get; private set; }
     public int MetalAttachCount { get; private set; }
@@ -218,18 +212,11 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
 {
     private readonly IosSurfaceHostOptions _options;
     private readonly IIosMetalLayerDriver _metalDriver;
-    private readonly IIosSurfaceBackendBridge _backendBridge;
     private readonly ImpellerIosSurfaceBridge? _defaultBackendBridge;
     private readonly bool _ownsBackendBridge;
     private readonly bool _ownsDeviceFeatures;
     private IWowUIRenderBackendFactory? _activeFactory;
-    private IRenderBackend? _backend;
-    private IosMetalDrawableSource? _drawableSource;
     private TouchInputRouter? _touchRouter;
-    private nint _viewHandle;
-    private nint _metalLayerHandle;
-    private int _physicalWidth;
-    private int _physicalHeight;
     private bool _hasCreatedSurfaceBefore;
     private bool _disposed;
 
@@ -242,13 +229,13 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
         if (_options.BackendBridge is not null)
         {
             _ownsBackendBridge = false;
-            _backendBridge = _options.BackendBridge;
+            BackendBridge = _options.BackendBridge;
         }
         else
         {
             _ownsBackendBridge = true;
             _defaultBackendBridge = new ImpellerIosSurfaceBridge(_options.AttachNativeImpeller, _activeFactory);
-            _backendBridge = _defaultBackendBridge;
+            BackendBridge = _defaultBackendBridge;
         }
 
         SafeAreaObserver = new IosSafeAreaObserver(_options.InitialSafeArea);
@@ -265,8 +252,8 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
         Share = _options.ShareService ?? new HeadlessMobileShareService();
 
         var scale = MathF.Max(1f, _options.InitialScaleFactor);
-        _physicalWidth = Math.Max(1, (int)MathF.Round(_options.InitialLogicalWidth * scale));
-        _physicalHeight = Math.Max(1, (int)MathF.Round(_options.InitialLogicalHeight * scale));
+        PhysicalWidth = Math.Max(1, (int)MathF.Round(_options.InitialLogicalWidth * scale));
+        PhysicalHeight = Math.Max(1, (int)MathF.Round(_options.InitialLogicalHeight * scale));
         CurrentMetrics = new WindowMetrics(
             _options.InitialLogicalWidth,
             _options.InitialLogicalHeight,
@@ -310,25 +297,25 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
     public IMobileShareService Share { get; }
 
     /// <summary>Bound <c>UIView</c> native pointer (optional diagnostic handle).</summary>
-    public nint ViewHandle => _viewHandle;
+    public nint ViewHandle { get; private set; }
 
     /// <summary>Bound <c>CAMetalLayer</c> native pointer (0 when no layer is attached).</summary>
-    public nint MetalLayerHandle => _metalLayerHandle;
+    public nint MetalLayerHandle { get; private set; }
 
     /// <summary>Active Metal drawable source wrapping <see cref="MetalLayerHandle"/>, or null when detached.</summary>
-    public IosMetalDrawableSource? DrawableSource => _drawableSource;
+    public IosMetalDrawableSource? DrawableSource { get; private set; }
 
     /// <summary>Current physical drawable width in pixels.</summary>
-    public int PhysicalWidth => _physicalWidth;
+    public int PhysicalWidth { get; private set; }
 
     /// <summary>Current physical drawable height in pixels.</summary>
-    public int PhysicalHeight => _physicalHeight;
+    public int PhysicalHeight { get; private set; }
 
     /// <summary>Attached <see cref="IRenderBackend"/>, if any.</summary>
-    public IRenderBackend? RenderBackend => _backend;
+    public IRenderBackend? RenderBackend { get; private set; }
 
     /// <summary>Exposes the active surface backend bridge for lifecycle diagnostics and tests.</summary>
-    public IIosSurfaceBackendBridge BackendBridge => _backendBridge;
+    public IIosSurfaceBackendBridge BackendBridge { get; }
 
     /// <summary>Total number of <see cref="OnSurfaceCreated"/> transitions observed.</summary>
     public int SurfaceCreationCount { get; private set; }
@@ -399,7 +386,7 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
         }
         else
         {
-            var headlessSurface = NativeRenderSurface.CreateHeadless(_physicalWidth, _physicalHeight, CurrentMetrics.ScaleFactor);
+            var headlessSurface = NativeRenderSurface.CreateHeadless(PhysicalWidth, PhysicalHeight, CurrentMetrics.ScaleFactor);
             var creationOptions = new RenderBackendCreationOptions(ExecutionMode: _options.PreferredExecutionMode);
             backend = effectiveFactory.CreateBackend(in headlessSurface, in creationOptions);
         }
@@ -425,10 +412,10 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
             _defaultBackendBridge?.SetFactory(_activeFactory);
         }
 
-        _backend = backend;
-        if (SurfaceState == SurfaceState.Active && _drawableSource is not null)
+        RenderBackend = backend;
+        if (SurfaceState == SurfaceState.Active && DrawableSource is not null)
         {
-            _backendBridge.AttachMetal(backend, _drawableSource, _physicalWidth, _physicalHeight, CurrentMetrics.ScaleFactor);
+            BackendBridge.AttachMetal(backend, DrawableSource, PhysicalWidth, PhysicalHeight, CurrentMetrics.ScaleFactor);
         }
     }
 
@@ -457,7 +444,7 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
             return;
         }
 
-        _viewHandle = uiViewHandle;
+        ViewHandle = uiViewHandle;
         OnSurfaceCreated(caMetalLayerHandle, physW, physH, scale);
     }
 
@@ -475,52 +462,52 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
             return;
         }
 
-        if (_drawableSource is not null)
+        if (DrawableSource is not null)
         {
-            _drawableSource.SetBackgroundSuspended(true);
-            if (_backend is { } existingBackend)
+            DrawableSource.SetBackgroundSuspended(true);
+            if (RenderBackend is { } existingBackend)
             {
-                _backendBridge.DetachSurfaceKeepContext(existingBackend);
+                BackendBridge.DetachSurfaceKeepContext(existingBackend);
             }
-            _drawableSource.Dispose();
-            _drawableSource = null;
+            DrawableSource.Dispose();
+            DrawableSource = null;
         }
 
         var isRecreation = _hasCreatedSurfaceBefore;
         var clampedScale = float.IsFinite(scaleFactor) ? MathF.Max(1f, scaleFactor) : 1f;
-        _metalLayerHandle = nativeSurfaceHandle;
+        MetalLayerHandle = nativeSurfaceHandle;
 
         try
         {
             UpdateMetricsCore(physicalWidth, physicalHeight, clampedScale);
 
-            _drawableSource = new IosMetalDrawableSource(
+            DrawableSource = new IosMetalDrawableSource(
                 nativeSurfaceHandle,
-                _physicalWidth,
-                _physicalHeight,
+                PhysicalWidth,
+                PhysicalHeight,
                 clampedScale,
                 _metalDriver);
 
             var isBackground = AppLifecycleState is MobileAppLifecycleState.Paused or MobileAppLifecycleState.Stopped or MobileAppLifecycleState.Destroyed;
-            _drawableSource.SetBackgroundSuspended(isBackground);
+            DrawableSource.SetBackgroundSuspended(isBackground);
 
-            if (_backend is { } backend)
+            if (RenderBackend is { } backend)
             {
-                _backendBridge.AttachMetal(backend, _drawableSource, _physicalWidth, _physicalHeight, clampedScale);
+                BackendBridge.AttachMetal(backend, DrawableSource, PhysicalWidth, PhysicalHeight, clampedScale);
             }
         }
         catch
         {
             // Roll back partially attached Metal drawable source and backend attachment on failure.
-            if (_backend is { } failedBackend)
+            if (RenderBackend is { } failedBackend)
             {
-                _backendBridge.DetachSurfaceKeepContext(failedBackend);
+                BackendBridge.DetachSurfaceKeepContext(failedBackend);
             }
 
-            _drawableSource?.SetBackgroundSuspended(true);
-            _drawableSource?.Dispose();
-            _drawableSource = null;
-            _metalLayerHandle = 0;
+            DrawableSource?.SetBackgroundSuspended(true);
+            DrawableSource?.Dispose();
+            DrawableSource = null;
+            MetalLayerHandle = 0;
             DisplayLink.UpdateSurfaceState(SurfaceState.Lost);
             TransitionSurfaceState(SurfaceState.Lost);
             throw;
@@ -559,12 +546,12 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
 
         var clampedScale = float.IsFinite(scaleFactor) ? MathF.Max(1f, scaleFactor) : 1f;
         var dimensionsOrScaleChanged =
-            physicalWidth != _physicalWidth
-            || physicalHeight != _physicalHeight
+            physicalWidth != PhysicalWidth
+            || physicalHeight != PhysicalHeight
             || MathF.Abs(clampedScale - CurrentMetrics.ScaleFactor) > 0.0001f
-            || (_drawableSource is not null && (_drawableSource.PhysicalWidth != physicalWidth || _drawableSource.PhysicalHeight != physicalHeight));
+            || (DrawableSource is not null && (DrawableSource.PhysicalWidth != physicalWidth || DrawableSource.PhysicalHeight != physicalHeight));
 
-        if (dimensionsOrScaleChanged && _backend is { } flushBackend)
+        if (dimensionsOrScaleChanged && RenderBackend is { } flushBackend)
         {
             // Drain in-flight DualThread Raster frames before mutating CAMetalLayer.drawableSize on the UI thread.
             flushBackend.Flush();
@@ -575,15 +562,15 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
         // Mutate CAMetalLayer contentsScale/drawableSize strictly on the UI thread after draining Raster.
         if (dimensionsOrScaleChanged)
         {
-            _drawableSource?.ApplyLayerGeometryOnMainThread(_physicalWidth, _physicalHeight, clampedScale);
+            DrawableSource?.ApplyLayerGeometryOnMainThread(PhysicalWidth, PhysicalHeight, clampedScale);
         }
 
-        if (_backend is { } backend)
+        if (RenderBackend is { } backend)
         {
-            _backendBridge.OnSurfaceChanged(backend, _physicalWidth, _physicalHeight, clampedScale);
+            BackendBridge.OnSurfaceChanged(backend, PhysicalWidth, PhysicalHeight, clampedScale);
         }
 
-        if (SurfaceState == SurfaceState.Active && _physicalWidth > 0 && _physicalHeight > 0)
+        if (SurfaceState == SurfaceState.Active && PhysicalWidth > 0 && PhysicalHeight > 0)
         {
             RequestRedraw();
         }
@@ -610,23 +597,23 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
     /// <inheritdoc />
     public void OnSurfaceDestroyed()
     {
-        if (_disposed || (SurfaceState == SurfaceState.Lost && _metalLayerHandle == 0))
+        if (_disposed || (SurfaceState == SurfaceState.Lost && MetalLayerHandle == 0))
         {
             return;
         }
 
         _touchRouter?.CancelAllActiveTouches();
         DisplayLink.UpdateSurfaceState(SurfaceState.Lost);
-        _drawableSource?.SetBackgroundSuspended(true);
+        DrawableSource?.SetBackgroundSuspended(true);
 
-        if (_backend is { } backend)
+        if (RenderBackend is { } backend)
         {
-            _backendBridge.DetachSurfaceKeepContext(backend);
+            BackendBridge.DetachSurfaceKeepContext(backend);
         }
 
-        _drawableSource?.Dispose();
-        _drawableSource = null;
-        _metalLayerHandle = 0;
+        DrawableSource?.Dispose();
+        DrawableSource = null;
+        MetalLayerHandle = 0;
         SurfaceDestructionCount++;
 
         TransitionSurfaceState(SurfaceState.Lost);
@@ -644,8 +631,8 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
         AppLifecycleState = state;
         var isBackground = state is MobileAppLifecycleState.Paused or MobileAppLifecycleState.Stopped or MobileAppLifecycleState.Destroyed;
         DisplayLink.UpdateLifecycleState(state);
-        _drawableSource?.SetBackgroundSuspended(isBackground);
-        if (isBackground && _backend is { } backend)
+        DrawableSource?.SetBackgroundSuspended(isBackground);
+        if (isBackground && RenderBackend is { } backend)
         {
             // Drain any in-flight Raster frame AFTER blocking new drawable acquisition,
             // guaranteeing zero Metal commands execute after the app enters background.
@@ -707,11 +694,11 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
 
     private void UpdateMetricsCore(int physicalWidth, int physicalHeight, float scaleFactor)
     {
-        _physicalWidth = Math.Max(0, physicalWidth);
-        _physicalHeight = Math.Max(0, physicalHeight);
+        PhysicalWidth = Math.Max(0, physicalWidth);
+        PhysicalHeight = Math.Max(0, physicalHeight);
 
-        var logicalWidth = _physicalWidth > 0 ? _physicalWidth / scaleFactor : 0f;
-        var logicalHeight = _physicalHeight > 0 ? _physicalHeight / scaleFactor : 0f;
+        var logicalWidth = PhysicalWidth > 0 ? PhysicalWidth / scaleFactor : 0f;
+        var logicalHeight = PhysicalHeight > 0 ? PhysicalHeight / scaleFactor : 0f;
         CurrentMetrics = new WindowMetrics(logicalWidth, logicalHeight, scaleFactor, SafeAreaObserver.CurrentSafeArea);
         MetricsChanged?.Invoke(CurrentMetrics);
     }
@@ -742,12 +729,12 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
         _disposed = true;
         SafeAreaObserver.SafeAreaChanged -= OnObserverSafeAreaChanged;
 
-        _drawableSource?.Dispose();
-        _drawableSource = null;
+        DrawableSource?.Dispose();
+        DrawableSource = null;
 
         if (_ownsBackendBridge)
         {
-            _backendBridge.Dispose();
+            BackendBridge.Dispose();
         }
 
         DisplayLink.Dispose();
@@ -759,9 +746,9 @@ public sealed class IosSurfaceHost : ISurfaceLifecycleHost, IDisposable
         }
 
         Notifications.Dispose();
-        _backend = null;
+        RenderBackend = null;
         _touchRouter = null;
-        _viewHandle = 0;
-        _metalLayerHandle = 0;
+        ViewHandle = 0;
+        MetalLayerHandle = 0;
     }
 }

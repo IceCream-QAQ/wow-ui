@@ -50,37 +50,36 @@ public static class AntDesignHostingExtensions
 /// <summary><see cref="IWowUIDesignSystem"/> integration for Ant Design.</summary>
 public sealed class AntDesignSystem : IWowUIDesignSystem
 {
-    private readonly ConfigProvider _provider;
     private readonly AntDesignOptions _options;
 
     public AntDesignSystem(ConfigProvider provider, AntDesignOptions options)
     {
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(options);
-        _provider = provider;
+        Provider = provider;
         _options = options;
     }
 
     public string Name => "Ant Design";
 
     /// <summary>Theme provider shared by every Ant Design component in the application.</summary>
-    public ConfigProvider Provider => _provider;
+    public ConfigProvider Provider { get; }
 
     public IDisposable? Attach(WowUIContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var ambient = new AntConfigContext(_provider, _options.ComponentSize, componentDisabled: false, _options.Direction, _options.Locale);
+        var ambient = new AntConfigContext(Provider, _options.ComponentSize, componentDisabled: false, _options.Direction, _options.Locale);
         // Push serves components resolving config while mounting; the subtree scope serves lookups after attachment.
         var mountScope = AntConfigContext.Push(context.Arena, ambient);
         var subtreeScope = AntConfigContext.RegisterSubtreeScope(context.Arena, context.Root, ambient);
         Func<ushort, ResolvedStyleSheet?> lazyResolver = ResolveLazyScopedSheet;
         StyleResolver.RegisterLazyScopedSheetResolver(context.Arena, lazyResolver);
 
-        var themeScheduler = (_provider.Theme as Signal<ResolvedTheme>)?.Scheduler ?? context.Scheduler;
+        var themeScheduler = (Provider.Theme as Signal<ResolvedTheme>)?.Scheduler ?? context.Scheduler;
         var initialized = false;
         var themeEffect = new ReactiveEffect(() =>
         {
-            _ = _provider.Theme.Value;
+            _ = Provider.Theme.Value;
             if (initialized) context.InvalidateTheme();
             initialized = true;
         }, themeScheduler);
@@ -97,9 +96,9 @@ public sealed class AntDesignSystem : IWowUIDesignSystem
     public void ApplyTheme(WowUIContext context, WowComponent? rootComponent)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var theme = ReactiveScheduler.RunUntracked(() => _provider.Theme.Value);
+        var theme = ReactiveScheduler.RunUntracked(() => Provider.Theme.Value);
         context.ActiveTheme = theme;
-        context.ActiveStyleCache = _provider.StyleCache;
+        context.ActiveStyleCache = Provider.StyleCache;
         context.Animations.ApplyThemeMotion(in theme);
         context.ClearColorRgba = theme.Alias.ColorBgLayout.Packed;
         context.Background = theme.Alias.ColorBgLayout;
@@ -107,7 +106,7 @@ public sealed class AntDesignSystem : IWowUIDesignSystem
 
         if (_options.EagerRegisterAllStyleSheets)
         {
-            AntdFullThemeRegistry.RegisterAllSheets(context.Arena, in theme, _provider.StyleCache, _provider);
+            AntdFullThemeRegistry.RegisterAllSheets(context.Arena, in theme, Provider.StyleCache, Provider);
         }
         else
         {
@@ -122,19 +121,19 @@ public sealed class AntDesignSystem : IWowUIDesignSystem
                 }
                 if (comp is IAntdCascadeThemedComponent cascade)
                 {
-                    cascade.RegisterThemeCascade(context.Arena, in theme, _provider.StyleCache, _provider);
+                    cascade.RegisterThemeCascade(context.Arena, in theme, Provider.StyleCache, Provider);
                 }
                 else if (comp is IAntdThemedComponent themed)
                 {
-                    themed.ApplyTheme(context.Arena, _provider);
+                    themed.ApplyTheme(context.Arena, Provider);
                 }
             }
         }
         if (rootComponent is IAntdThemedComponent antd)
         {
-            antd.ApplyTheme(context.Arena, _provider);
+            antd.ApplyTheme(context.Arena, Provider);
         }
-        ThemeAmbient.Publish(context.Arena, in theme, _provider.StyleCache);
+        ThemeAmbient.Publish(context.Arena, in theme, Provider.StyleCache);
     }
 
     private delegate StyleSheetHandle AntScopeSheetFactory(
@@ -152,11 +151,11 @@ public sealed class AntDesignSystem : IWowUIDesignSystem
             return null;
         }
 
-        var theme = ReactiveScheduler.RunUntracked(() => _provider.Theme.Value);
-        var patches = _provider.ComponentOverrides;
-        patches.Button = _provider.ButtonOverride;
-        var handle = factory(in theme, _provider.StyleCache, in patches);
-        return _provider.StyleCache.TryGetSheet(handle, out var sheet) ? sheet : null;
+        var theme = ReactiveScheduler.RunUntracked(() => Provider.Theme.Value);
+        var patches = Provider.ComponentOverrides;
+        patches.Button = Provider.ButtonOverride;
+        var handle = factory(in theme, Provider.StyleCache, in patches);
+        return Provider.StyleCache.TryGetSheet(handle, out var sheet) ? sheet : null;
     }
 
     private static Dictionary<ushort, AntScopeSheetFactory> InitializeScopeFactories()

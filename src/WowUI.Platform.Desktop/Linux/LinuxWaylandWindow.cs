@@ -104,8 +104,6 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
     private readonly nint _windowToken;
     private readonly int _wakeReadFd = -1;
     private readonly int _wakeWriteFd = -1;
-
-    private nint _wlDisplay;
     private nint _wlRegistry;
     private nint _wlCompositor;
     private nint _xdgWmBase;
@@ -116,7 +114,6 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
     private nint _wlDataDeviceManager;
     private uint _wlDataDeviceManagerVersion = 1u;
     private nint _wlDataDevice;
-    private nint _wlSurface;
     private nint _xdgSurface;
     private nint _xdgToplevel;
     private nint _wpAlphaModifier;
@@ -132,18 +129,13 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
     private nint _outputListener;
     private nint _dataDeviceListener;
     private nint _dataOfferListener;
-    private readonly Dictionary<nint, WaylandDataOfferState> _pendingOffers = new();
+    private readonly Dictionary<nint, WaylandDataOfferState> _pendingOffers = [];
     private nint _activeDragOffer;
     private uint _activeDragSerial;
     private float _dragLogicalX;
     private float _dragLogicalY;
     private uint _wlSeatVersion = 1u;
-    private bool _isActive;
     private int _initialConfigureAcked;
-
-    private readonly WindowChromeMode _chromeMode;
-    private WindowVisualState _windowState = WindowVisualState.Normal;
-    private float _windowOpacity = 1f;
     private uint _lastPointerSerial;
     private int _logicalWidth;
     private int _logicalHeight;
@@ -159,16 +151,16 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
     private bool _disposed;
 
     public TargetPlatformKind Platform => TargetPlatformKind.Linux;
-    public WindowChromeMode ChromeMode => _chromeMode;
-    public WindowVisualState WindowState => _windowState;
-    public bool IsMaximized => _windowState == WindowVisualState.Maximized;
+    public WindowChromeMode ChromeMode { get; }
+    public WindowVisualState WindowState { get; private set; } = WindowVisualState.Normal;
+    public bool IsMaximized => WindowState == WindowVisualState.Maximized;
     public bool SupportsWindowOpacity => OperatingSystem.IsLinux() && !_disposed && _wpAlphaModifierSurface != 0;
-    public float WindowOpacity => _windowOpacity;
+    public float WindowOpacity { get; private set; } = 1f;
     public bool UsesNativeTrafficLights => false;
     public float NativeTitleBarHeight => 0f;
-    public nint NativeWindowHandle => _wlSurface;
-    public nint WlDisplay => _wlDisplay;
-    public nint WlSurface => _wlSurface;
+    public nint NativeWindowHandle => WlSurface;
+    public nint WlDisplay { get; private set; }
+    public nint WlSurface { get; private set; }
     public bool HasInitialConfigureAcked => Volatile.Read(ref _initialConfigureAcked) != 0;
     public int UiThreadId { get; }
     public int PhysicalWidth { get; private set; }
@@ -178,8 +170,8 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
     public float LogicalHeight => PhysicalHeight / MathF.Max(0.5f, ScaleFactor);
     public bool IsMinimized { get; private set; }
     public bool IsClosing { get; private set; }
-    public bool IsActive => _isActive;
-    public bool IsVisible => OperatingSystem.IsLinux() && !_disposed && !IsClosing && _wlSurface != 0 && Volatile.Read(ref _initialConfigureAcked) != 0 && !IsMinimized;
+    public bool IsActive { get; private set; }
+    public bool IsVisible => OperatingSystem.IsLinux() && !_disposed && !IsClosing && WlSurface != 0 && Volatile.Read(ref _initialConfigureAcked) != 0 && !IsMinimized;
     public bool SupportsActivation => false;
 
     public CursorKind Cursor
@@ -226,7 +218,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
         }
 
         UiThreadId = Environment.CurrentManagedThreadId;
-        _chromeMode = options?.ChromeMode ?? WindowChromeMode.System;
+        ChromeMode = options?.ChromeMode ?? WindowChromeMode.System;
         _logicalWidth = Math.Max(1, logicalWidth);
         _logicalHeight = Math.Max(1, logicalHeight);
         PhysicalWidth = _logicalWidth;
@@ -251,8 +243,8 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
                 _wakeWriteFd = pipeFds[1];
             }
 
-            _wlDisplay = wl_display_connect(null);
-            if (_wlDisplay == 0)
+            WlDisplay = wl_display_connect(null);
+            if (WlDisplay == 0)
             {
                 throw new InvalidOperationException("wl_display_connect(NULL) returned null. Verify WAYLAND_DISPLAY is active.");
             }
@@ -260,7 +252,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             var registryInterface = GetRequiredWaylandInterface("wl_registry_interface");
             var getRegArgs = stackalloc WlArgument[1];
             getRegArgs[0] = default;
-            _wlRegistry = wl_proxy_marshal_array_flags(_wlDisplay, WlDisplayGetRegistryOpcode, registryInterface, 1, 0, getRegArgs);
+            _wlRegistry = wl_proxy_marshal_array_flags(WlDisplay, WlDisplayGetRegistryOpcode, registryInterface, 1, 0, getRegArgs);
             if (_wlRegistry == 0)
             {
                 throw new InvalidOperationException("Failed to acquire wl_registry proxy.");
@@ -272,7 +264,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             _ = wl_proxy_add_listener(_wlRegistry, _registryListener, _windowToken);
 
             // First roundtrip binds wl_compositor, xdg_wm_base, wl_seat, and wl_output globals.
-            _ = wl_display_roundtrip(_wlDisplay);
+            _ = wl_display_roundtrip(WlDisplay);
 
             if (_wlCompositor == 0 || _xdgWmBase == 0)
             {
@@ -282,8 +274,8 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             var surfaceInterface = GetRequiredWaylandInterface("wl_surface_interface");
             var createSurfArgs = stackalloc WlArgument[1];
             createSurfArgs[0] = default;
-            _wlSurface = wl_proxy_marshal_array_flags(_wlCompositor, WlCompositorCreateSurfaceOpcode, surfaceInterface, 1, 0, createSurfArgs);
-            if (_wlSurface == 0)
+            WlSurface = wl_proxy_marshal_array_flags(_wlCompositor, WlCompositorCreateSurfaceOpcode, surfaceInterface, 1, 0, createSurfArgs);
+            if (WlSurface == 0)
             {
                 throw new InvalidOperationException("Failed to create wl_surface.");
             }
@@ -292,7 +284,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             {
                 var alphaArgs = stackalloc WlArgument[2];
                 alphaArgs[0] = default;
-                alphaArgs[1] = new WlArgument { Handle = _wlSurface };
+                alphaArgs[1] = new WlArgument { Handle = WlSurface };
                 _wpAlphaModifierSurface = wl_proxy_marshal_array_flags(
                     _wpAlphaModifier,
                     WpAlphaModifierGetSurfaceOpcode,
@@ -304,7 +296,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
 
             var xdgSurfArgs = stackalloc WlArgument[2];
             xdgSurfArgs[0] = default;
-            xdgSurfArgs[1] = new WlArgument { Handle = _wlSurface };
+            xdgSurfArgs[1] = new WlArgument { Handle = WlSurface };
             _xdgSurface = wl_proxy_marshal_array_flags(_xdgWmBase, XdgWmBaseGetXdgSurfaceOpcode, s_xdgSurfaceInterface, 1, 0, xdgSurfArgs);
             if (_xdgSurface == 0)
             {
@@ -343,14 +335,14 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
                 _ = TrySetWindowOpacity(initialOpacity);
             }
             CommitSurface();
-            _ = wl_display_flush(_wlDisplay);
+            _ = wl_display_flush(WlDisplay);
 
             // Per xdg-shell protocol, the client must wait for and acknowledge the initial xdg_surface.configure
             // before attaching/presenting a buffer (otherwise the compositor disconnects with unconfigured_buffer).
             if (!WaitForInitialConfigureLoop(
                     () => Volatile.Read(ref _initialConfigureAcked) != 0,
                     () => IsClosing,
-                    () => wl_display_dispatch(_wlDisplay),
+                    () => wl_display_dispatch(WlDisplay),
                     MaxInitialConfigureDispatches))
             {
                 throw new InvalidOperationException(
@@ -410,7 +402,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
     public LinuxVulkanSurfaceProvider CreateVulkanSurfaceProvider()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return LinuxVulkanSurfaceProvider.CreateForWayland(_wlDisplay, _wlSurface);
+        return LinuxVulkanSurfaceProvider.CreateForWayland(WlDisplay, WlSurface);
     }
 
     public void SetTitle(string title)
@@ -429,7 +421,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             args[0] = new WlArgument { Handle = (nint)pTitle };
             _ = wl_proxy_marshal_array_flags(_xdgToplevel, XdgToplevelSetTitleOpcode, 0, 1, 0, args);
         }
-        _ = wl_display_flush(_wlDisplay);
+        _ = wl_display_flush(WlDisplay);
     }
 
     public bool TrySetWindowOpacity(float opacity)
@@ -443,16 +435,16 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
         args[0] = new WlArgument { UIntValue = WindowOpacityMath.ToWaylandAlphaMultiplier(normalized) };
         _ = wl_proxy_marshal_array_flags(_wpAlphaModifierSurface, WpAlphaModifierSurfaceSetMultiplierOpcode, 0, 1u, 0, args);
         CommitSurface();
-        _ = wl_display_flush(_wlDisplay);
+        _ = wl_display_flush(WlDisplay);
 
-        if (MathF.Abs(_windowOpacity - normalized) > 1e-6f)
+        if (MathF.Abs(WindowOpacity - normalized) > 1e-6f)
         {
-            _windowOpacity = normalized;
+            WindowOpacity = normalized;
             WindowOpacityChanged?.Invoke(normalized);
         }
         else
         {
-            _windowOpacity = normalized;
+            WindowOpacity = normalized;
         }
 
         return true;
@@ -479,14 +471,14 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
 
     public bool UpdateImeWindowPosition(LayoutRect logicalCaretRect)
     {
-        if (_disposed || _wlSurface == 0) return false;
+        if (_disposed || WlSurface == 0) return false;
         _ = logicalCaretRect;
         return true;
     }
 
     public bool CancelImeComposition()
     {
-        if (_disposed || _wlSurface == 0) return false;
+        if (_disposed || WlSurface == 0) return false;
         ImeCompositionCanceled?.Invoke();
         ImeCompositionEnded?.Invoke();
         return true;
@@ -500,26 +492,26 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
 
     public bool PollEvents()
     {
-        if (_disposed || _wlDisplay == 0 || !OperatingSystem.IsLinux()) return false;
+        if (_disposed || WlDisplay == 0 || !OperatingSystem.IsLinux()) return false;
 
         DrainWakePipe();
-        _ = wl_display_flush(_wlDisplay);
+        _ = wl_display_flush(WlDisplay);
 
-        if (wl_display_prepare_read(_wlDisplay) == 0)
+        if (wl_display_prepare_read(WlDisplay) == 0)
         {
-            var fd = wl_display_get_fd(_wlDisplay);
+            var fd = wl_display_get_fd(WlDisplay);
             var pfd = new LinuxPollFd { Fd = fd, Events = PollIn };
             if (poll(&pfd, 1, 0) > 0 && (pfd.Revents & PollIn) != 0)
             {
-                _ = wl_display_read_events(_wlDisplay);
+                _ = wl_display_read_events(WlDisplay);
             }
             else
             {
-                wl_display_cancel_read(_wlDisplay);
+                wl_display_cancel_read(WlDisplay);
             }
         }
 
-        if (wl_display_dispatch_pending(_wlDisplay) < 0)
+        if (wl_display_dispatch_pending(WlDisplay) < 0)
         {
             IsClosing = true;
             return false;
@@ -530,13 +522,13 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
 
     public bool WaitForEvents(int timeoutMs = Timeout.Infinite)
     {
-        if (_disposed || IsClosing || _wlDisplay == 0 || !OperatingSystem.IsLinux()) return false;
+        if (_disposed || IsClosing || WlDisplay == 0 || !OperatingSystem.IsLinux()) return false;
 
         // Follow the thread-safe libwayland-client read protocol so DualThreadPipelined Vulkan WSI
         // sharing the same wl_display* can never deadlock WaitForEvents(Timeout.Infinite).
-        while (wl_display_prepare_read(_wlDisplay) != 0)
+        while (wl_display_prepare_read(WlDisplay) != 0)
         {
-            if (wl_display_dispatch_pending(_wlDisplay) < 0)
+            if (wl_display_dispatch_pending(WlDisplay) < 0)
             {
                 IsClosing = true;
                 return false;
@@ -547,14 +539,14 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
         var readPrepared = true;
         try
         {
-            if (wl_display_flush(_wlDisplay) < 0)
+            if (wl_display_flush(WlDisplay) < 0)
             {
-                wl_display_cancel_read(_wlDisplay);
+                wl_display_cancel_read(WlDisplay);
                 readPrepared = false;
                 return false;
             }
 
-            var wlFd = wl_display_get_fd(_wlDisplay);
+            var wlFd = wl_display_get_fd(WlDisplay);
             var fds = stackalloc LinuxPollFd[2];
             fds[0] = new LinuxPollFd { Fd = wlFd, Events = PollIn };
             var count = 1u;
@@ -568,14 +560,14 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             if (ready > 0 && (fds[0].Revents & PollIn) != 0)
             {
                 readPrepared = false;
-                if (wl_display_read_events(_wlDisplay) == 0)
+                if (wl_display_read_events(WlDisplay) == 0)
                 {
-                    _ = wl_display_dispatch_pending(_wlDisplay);
+                    _ = wl_display_dispatch_pending(WlDisplay);
                 }
             }
             else
             {
-                wl_display_cancel_read(_wlDisplay);
+                wl_display_cancel_read(WlDisplay);
                 readPrepared = false;
             }
 
@@ -589,7 +581,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
         {
             if (readPrepared)
             {
-                wl_display_cancel_read(_wlDisplay);
+                wl_display_cancel_read(WlDisplay);
             }
         }
     }
@@ -629,7 +621,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
     {
         if (_disposed || IsClosing || _xdgToplevel == 0 || !OperatingSystem.IsLinux()) return;
         _ = wl_proxy_marshal_array_flags(_xdgToplevel, XdgToplevelSetMinimizedOpcode, 0, 1, 0, null);
-        _ = wl_display_flush(_wlDisplay);
+        _ = wl_display_flush(WlDisplay);
         if (!IsMinimized)
         {
             IsMinimized = true;
@@ -642,17 +634,17 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
     {
         if (_disposed || IsClosing || _xdgToplevel == 0 || !OperatingSystem.IsLinux()) return;
         _ = wl_proxy_marshal_array_flags(_xdgToplevel, XdgToplevelSetMaximizedOpcode, 0, 1, 0, null);
-        _ = wl_display_flush(_wlDisplay);
+        _ = wl_display_flush(WlDisplay);
         UpdateWindowState(WindowVisualState.Maximized);
     }
 
     public void Restore()
     {
         if (_disposed || IsClosing) return;
-        if (_windowState == WindowVisualState.Maximized && _xdgToplevel != 0 && OperatingSystem.IsLinux())
+        if (WindowState == WindowVisualState.Maximized && _xdgToplevel != 0 && OperatingSystem.IsLinux())
         {
             _ = wl_proxy_marshal_array_flags(_xdgToplevel, XdgToplevelUnsetMaximizedOpcode, 0, 1, 0, null);
-            _ = wl_display_flush(_wlDisplay);
+            _ = wl_display_flush(WlDisplay);
         }
         if (IsMinimized)
         {
@@ -676,7 +668,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
         args[0] = new WlArgument { Handle = _wlSeat };
         args[1] = new WlArgument { UIntValue = _lastPointerSerial };
         _ = wl_proxy_marshal_array_flags(_xdgToplevel, XdgToplevelMoveOpcode, 0, 1, 0, args);
-        _ = wl_display_flush(_wlDisplay);
+        _ = wl_display_flush(WlDisplay);
     }
 
     public void BeginResizeDrag(WindowResizeEdge edge)
@@ -689,7 +681,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
         args[1] = new WlArgument { UIntValue = _lastPointerSerial };
         args[2] = new WlArgument { UIntValue = wlEdge };
         _ = wl_proxy_marshal_array_flags(_xdgToplevel, XdgToplevelResizeOpcode, 0, 1, 0, args);
-        _ = wl_display_flush(_wlDisplay);
+        _ = wl_display_flush(WlDisplay);
     }
 
     /// <summary>Maps a <see cref="WindowResizeEdge"/> bitmask to the <c>xdg_toplevel_resize_edge</c> protocol value.</summary>
@@ -705,17 +697,17 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
 
     private void UpdateWindowState(WindowVisualState next)
     {
-        if (_windowState == next) return;
-        _windowState = next;
+        if (WindowState == next) return;
+        WindowState = next;
         _ = MaximizeButtonNcHoverChanged;
         WindowStateChanged?.Invoke(next);
     }
 
     private void CommitSurface()
     {
-        if (_wlSurface != 0)
+        if (WlSurface != 0)
         {
-            _ = wl_proxy_marshal_array_flags(_wlSurface, WlSurfaceCommitOpcode, 0, 1, 0, null);
+            _ = wl_proxy_marshal_array_flags(WlSurface, WlSurfaceCommitOpcode, 0, 1, 0, null);
         }
     }
 
@@ -1118,8 +1110,8 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
 
     private void SetActiveState(bool active)
     {
-        if (_isActive == active) return;
-        _isActive = active;
+        if (IsActive == active) return;
+        IsActive = active;
         ActivatedChanged?.Invoke(active);
     }
 
@@ -1149,10 +1141,10 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
 
     private void ApplySurfaceBufferScale(int integerScale)
     {
-        if (_wlSurface == 0 || integerScale <= 0) return;
+        if (WlSurface == 0 || integerScale <= 0) return;
         var args = stackalloc WlArgument[1];
         args[0] = new WlArgument { IntValue = integerScale };
-        _ = wl_proxy_marshal_array_flags(_wlSurface, WlSurfaceSetBufferScaleOpcode, 0, 3, 0, args);
+        _ = wl_proxy_marshal_array_flags(WlSurface, WlSurfaceSetBufferScaleOpcode, 0, 3, 0, args);
         CommitSurface();
     }
 
@@ -1440,7 +1432,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
 
     private sealed class WaylandDataOfferState
     {
-        public List<string> MimeTypes { get; } = new(4);
+        public List<string> MimeTypes { get; } = [with(4)];
         public uint SourceActions { get; set; } = LinuxDragDropProtocol.WlDndActionCopy;
         public uint CurrentAction { get; set; } = LinuxDragDropProtocol.WlDndActionCopy;
     }
@@ -1514,9 +1506,9 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
 
     private byte[] ReadOfferPayload(nint offer, string mimeType)
     {
-        if (offer == 0 || !OperatingSystem.IsLinux()) return Array.Empty<byte>();
+        if (offer == 0 || !OperatingSystem.IsLinux()) return [];
         var pipeFds = stackalloc int[2];
-        if (pipe(pipeFds) != 0) return Array.Empty<byte>();
+        if (pipe(pipeFds) != 0) return [];
 
         var readFd = pipeFds[0];
         var writeFd = pipeFds[1];
@@ -1533,7 +1525,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
                 args[1] = new WlArgument { Fd = writeFd };
                 _ = wl_proxy_marshal_array_flags(offer, LinuxDragDropProtocol.WlDataOfferReceiveOpcode, 0, _wlDataDeviceManagerVersion, 0, args);
             }
-            _ = wl_display_flush(_wlDisplay);
+            _ = wl_display_flush(WlDisplay);
             _ = close(writeFd);
             writeFd = -1;
 
@@ -1652,7 +1644,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             var wlAction = LinuxDragDropProtocol.ToWaylandDndAction(args.ResultEffect);
             win.SendOfferAccept(offer, serial, args.ResultEffect != DragDropEffect.None ? preferredMime : null);
             win.SendOfferActions(offer, wlAction, wlAction);
-            _ = wl_display_flush(win._wlDisplay);
+            _ = wl_display_flush(win.WlDisplay);
         }
         catch { /* Never propagate managed exceptions across Wayland C ABI boundaries. */ }
     }
@@ -1697,7 +1689,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             var wlAction = LinuxDragDropProtocol.ToWaylandDndAction(args.ResultEffect);
             win.SendOfferAccept(win._activeDragOffer, win._activeDragSerial, args.ResultEffect != DragDropEffect.None ? preferredMime : null);
             win.SendOfferActions(win._activeDragOffer, wlAction, wlAction);
-            _ = wl_display_flush(win._wlDisplay);
+            _ = wl_display_flush(win.WlDisplay);
         }
         catch { /* Never propagate managed exceptions across Wayland C ABI boundaries. */ }
     }
@@ -1729,7 +1721,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             }
 
             win.DestroyOfferProxy(offer);
-            _ = wl_display_flush(win._wlDisplay);
+            _ = wl_display_flush(win.WlDisplay);
         }
         catch { /* Never propagate managed exceptions across Wayland C ABI boundaries. */ }
     }
@@ -1780,10 +1772,10 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
                 _ = wl_proxy_marshal_array_flags(_wpAlphaModifierSurface, WpAlphaModifierSurfaceDestroyOpcode, 0, 1, WlMarshalFlagDestroy, null);
                 _wpAlphaModifierSurface = 0;
             }
-            if (_wlSurface != 0)
+            if (WlSurface != 0)
             {
-                _ = wl_proxy_marshal_array_flags(_wlSurface, WlSurfaceDestroyOpcode, 0, 1, WlMarshalFlagDestroy, null);
-                _wlSurface = 0;
+                _ = wl_proxy_marshal_array_flags(WlSurface, WlSurfaceDestroyOpcode, 0, 1, WlMarshalFlagDestroy, null);
+                WlSurface = 0;
             }
             ReleasePointerProxy();
             ReleaseKeyboardProxy();
@@ -1823,7 +1815,7 @@ public sealed unsafe partial class LinuxWaylandWindow : INativeDesktopWindow
             }
             if (_wlCompositor != 0) { wl_proxy_destroy(_wlCompositor); _wlCompositor = 0; }
             if (_wlRegistry != 0) { wl_proxy_destroy(_wlRegistry); _wlRegistry = 0; }
-            if (_wlDisplay != 0) { wl_display_disconnect(_wlDisplay); _wlDisplay = 0; }
+            if (WlDisplay != 0) { wl_display_disconnect(WlDisplay); WlDisplay = 0; }
             if (_wakeReadFd >= 0) _ = close(_wakeReadFd);
             if (_wakeWriteFd >= 0) _ = close(_wakeWriteFd);
         }

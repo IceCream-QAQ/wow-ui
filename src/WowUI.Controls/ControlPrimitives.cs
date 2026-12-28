@@ -23,7 +23,7 @@ public static class VirtualListEngine
             ? 0
             : (rawFirst >= totalItems ? totalItems : (int)rawFirst);
 
-        var visibleCountDouble = Math.Ceiling((double)safeViewport / itemHeight) + safeOverscan * 2.0 + 1.0;
+        var visibleCountDouble = Math.Ceiling((double)safeViewport / itemHeight) + (safeOverscan * 2.0) + 1.0;
         var visibleCount = visibleCountDouble >= totalItems ? totalItems : Math.Max(0, (int)visibleCountDouble);
         var endExclusive = Math.Min(totalItems, firstVisible + visibleCount);
         if (endExclusive < firstVisible) endExclusive = firstVisible;

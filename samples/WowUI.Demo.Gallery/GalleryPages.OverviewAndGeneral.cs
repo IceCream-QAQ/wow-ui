@@ -212,7 +212,7 @@ public sealed partial class GalleryApp
     private AntCard BuildOverviewFormCard()
     {
         _formController = new AntFormController();
-        _projectInput = Track(new AntInput
+        ProjectInput = Track(new AntInput
         {
             Clipboard = _clipboard,
             ImeBridge = _imeBridge,
@@ -222,7 +222,7 @@ public sealed partial class GalleryApp
             AllowClear = true,
             Size = AntControlSize.Small
         });
-        _inputNumber = Track(new AntInputNumber
+        InputNumber = Track(new AntInputNumber
         {
             Clipboard = _clipboard,
             TextMeasurer = _pipeline?.TextMeasurer ?? EstimatedTextMeasurer.Instance,
@@ -232,7 +232,7 @@ public sealed partial class GalleryApp
             Step = 1,
             Size = AntControlSize.Small
         });
-        _backendSelect = Track(new AntSelect<string>
+        BackendSelect = Track(new AntSelect<string>
         {
             OverlayManager = _overlays,
             ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -252,32 +252,32 @@ public sealed partial class GalleryApp
         {
             Name = "project",
             Label = "Project",
-            ValueGetter = () => _projectInput.Value,
-            ValueSetter = v => _projectInput.Value = v ?? string.Empty,
+            ValueGetter = () => ProjectInput.Value,
+            ValueSetter = v => ProjectInput.Value = v ?? string.Empty,
             InitialValue = "WowUI Native GPU",
             Rules = [FormRules.Required<string>("Project name is required")],
-            Control = _projectInput
+            Control = ProjectInput
         });
         var workersItem = Track(new AntFormItem<double?>
         {
             Name = "workers",
             Label = "Workers",
-            ValueGetter = () => _inputNumber.Value,
-            ValueSetter = v => _inputNumber.Value = v,
+            ValueGetter = () => InputNumber.Value,
+            ValueSetter = v => InputNumber.Value = v,
             InitialValue = 8,
-            Control = _inputNumber
+            Control = InputNumber
         });
         var backendItem = Track(new AntFormItem<string?>
         {
             Name = "backend",
             Label = "Renderer",
-            ValueGetter = () => _backendSelect.Value,
-            ValueSetter = v => _backendSelect.Value = v,
+            ValueGetter = () => BackendSelect.Value,
+            ValueSetter = v => BackendSelect.Value = v,
             InitialValue = "vulkan",
-            Control = _backendSelect
+            Control = BackendSelect
         });
 
-        _demoForm = Track(new AntForm(_formController)
+        DemoForm = Track(new AntForm(_formController)
         {
             Layout = AntFormLayout.Horizontal,
             LabelWidth = 82f,
@@ -300,7 +300,7 @@ public sealed partial class GalleryApp
                     Animations = _animations,
                     OnClick = () =>
                     {
-                        var ok = _demoForm.Submit();
+                        var ok = DemoForm.Submit();
                         if (ok) _messageApi?.Success("Form validation passed!");
                         else _messageApi?.Error("Please check required fields");
                     }
@@ -315,7 +315,7 @@ public sealed partial class GalleryApp
                     Size = AntSpaceSize.Small,
                     Children =
                     [
-                        _demoForm,
+                        DemoForm,
                         Track(new AntSpace
                         {
                             Direction = AntSpaceDirection.Horizontal,
@@ -359,7 +359,7 @@ public sealed partial class GalleryApp
             Size = AntCardSize.Small,
             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
             {
-                _popover = Track(new AntPopover
+                Popover = Track(new AntPopover
                 {
                     OverlayManager = _overlays,
                     TimeProvider = _clock,
@@ -375,7 +375,7 @@ public sealed partial class GalleryApp
                     }
                 });
 
-                _tooltip = Track(new AntTooltip
+                Tooltip = Track(new AntTooltip
                 {
                     OverlayManager = _overlays,
                     TimeProvider = _clock,
@@ -390,7 +390,7 @@ public sealed partial class GalleryApp
                 });
 
                 var spinSmall = Track(new AntSpin { AnimationController = _animations, Size = AntSpinSize.Small, Spinning = true });
-                _spinDefault = Track(new AntSpin { AnimationController = _animations, Size = AntSpinSize.Default, Spinning = true, Tip = "Loading..." });
+                DefaultSpin = Track(new AntSpin { AnimationController = _animations, Size = AntSpinSize.Default, Spinning = true, Tip = "Loading..." });
                 var spinLarge = Track(new AntSpin { AnimationController = _animations, Size = AntSpinSize.Large, Spinning = true });
                 var spinOverlay = Track(new AntSpin
                 {
@@ -442,7 +442,7 @@ public sealed partial class GalleryApp
                                     Type = AntButtonType.Primary,
                                     Size = AntButtonSize.Small,
                                     Animations = _animations,
-                                    OnClick = () => { if (_modal is not null) _modal.Open = true; }
+                                    OnClick = () => { if (Modal is not null) Modal.Open = true; }
                                 }),
                                 Track(new AntButton
                                 {
@@ -450,7 +450,7 @@ public sealed partial class GalleryApp
                                     Type = AntButtonType.Default,
                                     Size = AntButtonSize.Small,
                                     Animations = _animations,
-                                    OnClick = () => { if (_drawer is not null) _drawer.Open = true; }
+                                    OnClick = () => { if (Drawer is not null) Drawer.Open = true; }
                                 }),
                                 Track(new AntButton
                                 {
@@ -468,8 +468,8 @@ public sealed partial class GalleryApp
                                     Animations = _animations,
                                     OnClick = () => _notificationApi?.Info("WowUI Gallery", "4-corner AntNotification card active.")
                                 }),
-                                _popover,
-                                _tooltip
+                                Popover,
+                                Tooltip
                             ]
                         }),
                         Track(new AntDivider { Text = "Spin (@keyframes) & List", Orientation = AntDividerOrientation.Left, Plain = true }),
@@ -478,7 +478,7 @@ public sealed partial class GalleryApp
                             Direction = AntSpaceDirection.Horizontal,
                             Size = AntSpaceSize.Large,
                             Align = AntSpaceAlign.Center,
-                            Children = [spinSmall, _spinDefault, spinLarge, spinOverlay]
+                            Children = [spinSmall, DefaultSpin, spinLarge, spinOverlay]
                         }),
                         highlightList
                     ]
@@ -491,7 +491,7 @@ public sealed partial class GalleryApp
     private AntCard BuildOverviewDataDisplayCard()
     {
         var tableRows = CreateTenThousandRows();
-        _virtualTable = Track(new AntTable<GalleryTableRow, int>
+        VirtualTable = Track(new AntTable<GalleryTableRow, int>
         {
             KeySelector = static r => r.Id,
             RowHeight = 34f,
@@ -535,7 +535,7 @@ public sealed partial class GalleryApp
             DataSource = tableRows
         });
 
-        _dataTabs = Track(new AntTabs
+        DataTabs = Track(new AntTabs
         {
             TabType = AntTabType.Line,
             ActiveKey = "table",
@@ -548,7 +548,7 @@ public sealed partial class GalleryApp
                     Label = "Virtual Table (10,000 rows)",
                     Content = (ref ComponentMountContext tctx, NodeId tparent, NodeId tbefore, ref DisposableBag _) =>
                     {
-                        _virtualTable.Mount(tctx.Arena, tparent, tbefore);
+                        VirtualTable.Mount(tctx.Arena, tparent, tbefore);
                     }
                 },
                 new AntTabItem
@@ -593,7 +593,7 @@ public sealed partial class GalleryApp
                         tctx.Arena.ToggleClass(summary, ClassFooterNote, true);
                         tctx.AttachChild(tparent, summary, tbefore);
                         _tokenSummaryNode = summary;
-                        var theme = _config.Theme.Value;
+                        var theme = Config.Theme.Value;
                         UpdateTokenSummaryText(in theme);
                     }
                 }
@@ -617,7 +617,7 @@ public sealed partial class GalleryApp
             },
             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
             {
-                _dataTabs.Mount(ctx.Arena, parent, before);
+                DataTabs.Mount(ctx.Arena, parent, before);
             }
         });
     }
@@ -631,7 +631,7 @@ public sealed partial class GalleryApp
             Size = AntCardSize.Small,
             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
             {
-                _qrCode = Track(new AntQRCode { Value = "https://ant.design", Size = 72f, ErrorLevel = AntQrErrorLevel.M });
+                QRCode = Track(new AntQRCode { Value = "https://ant.design", Size = 72f, ErrorLevel = AntQrErrorLevel.M });
                 var stack = Track(new AntSpace
                 {
                     Direction = AntSpaceDirection.Vertical,
@@ -646,7 +646,7 @@ public sealed partial class GalleryApp
                             [
                                 Track(new AntProgress { Type = AntProgressType.Circle, Percent = 78f, Size = 68f }),
                                 Track(new AntProgress { Type = AntProgressType.Dashboard, Percent = 64f, Size = 68f }),
-                                _qrCode,
+                                QRCode,
                                 Track(new AntSpace
                                 {
                                     Direction = AntSpaceDirection.Vertical,
@@ -706,7 +706,7 @@ public sealed partial class GalleryApp
             Size = AntCardSize.Small,
             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
             {
-                _steps = Track(new AntSteps
+                Steps = Track(new AntSteps
                 {
                     Current = 1,
                     Size = AntStepsSize.Small,
@@ -717,7 +717,7 @@ public sealed partial class GalleryApp
                         new AntStepItem("Native AOT")
                     ]
                 });
-                _segmented = Track(new AntSegmented
+                Segmented = Track(new AntSegmented
                 {
                     Options =
                     [
@@ -726,9 +726,9 @@ public sealed partial class GalleryApp
                         new AntSegmentedOption("month", "Monthly")
                     ]
                 });
-                _rate = Track(new AntRate { DefaultValue = 4.5f, AllowHalf = true });
-                _slider = Track(new AntSlider { DefaultValue = 65f, TrackLengthPx = 120f });
-                _pagination = Track(new AntPagination { Total = 70, DefaultCurrent = 2, DefaultPageSize = 10, Size = AntPaginationSize.Small });
+                Rate = Track(new AntRate { DefaultValue = 4.5f, AllowHalf = true });
+                Slider = Track(new AntSlider { DefaultValue = 65f, TrackLengthPx = 120f });
+                Pagination = Track(new AntPagination { Total = 70, DefaultCurrent = 2, DefaultPageSize = 10, Size = AntPaginationSize.Small });
 
                 var stack = Track(new AntSpace
                 {
@@ -745,15 +745,15 @@ public sealed partial class GalleryApp
                                 new AntBreadcrumbItem("Overview (70)")
                             ]
                         }),
-                        _steps,
+                        Steps,
                         Track(new AntSpace
                         {
                             Size = AntSpaceSize.Middle,
                             Align = AntSpaceAlign.Center,
                             Wrap = true,
-                            Children = [_segmented, _rate, _slider]
+                            Children = [Segmented, Rate, Slider]
                         }),
-                        _pagination
+                        Pagination
                     ]
                 });
                 stack.Mount(ctx.Arena, parent, before);
@@ -1167,7 +1167,7 @@ public sealed partial class GalleryApp
                                     fctx.AttachChild(fparent, tile, fbefore);
 
                                     icon.Size ??= 22f;
-                                    icon.Theme = _config.Theme;
+                                    icon.Theme = Config.Theme;
                                     icon.OnClick = () => _messageApi?.Info($"Clicked Lucide {toastName}");
                                     Track(icon).Mount(fctx.Arena, tile);
 
@@ -1196,7 +1196,7 @@ public sealed partial class GalleryApp
                                     });
                                     fctx.AttachChild(fparent, tile, fbefore);
 
-                                    icon.Theme = _config.Theme;
+                                    icon.Theme = Config.Theme;
                                     icon.OnClick = () => _messageApi?.Info($"Clicked Lucide {toastName}");
                                     Track(icon).Mount(fctx.Arena, tile);
 
@@ -1284,9 +1284,9 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _affix = Track(new AntAffix
+                                Affix = Track(new AntAffix
                                 {
-                                    TargetScrollView = _contentScroll,
+                                    TargetScrollView = ContentScrollView,
                                     OffsetTop = 12f,
                                     AnchorY = 420f,
                                     DefaultSlot = (ref ComponentMountContext actx, NodeId aparent, NodeId abefore, ref DisposableBag _) =>
@@ -1297,7 +1297,7 @@ public sealed partial class GalleryApp
                                             Type = AntButtonType.Default,
                                             Size = AntButtonSize.Small,
                                             Animations = _animations,
-                                            OnClick = () => _messageApi?.Info($"AntAffix.IsAffixed = {_affix?.IsAffixed}")
+                                            OnClick = () => _messageApi?.Info($"AntAffix.IsAffixed = {Affix?.IsAffixed}")
                                         });
                                         b.Mount(actx.Arena, aparent, abefore);
                                     }
@@ -1305,7 +1305,7 @@ public sealed partial class GalleryApp
 
                                 var nestedConfig = Track(new AntConfigProvider
                                 {
-                                    Provider = _config,
+                                    Provider = Config,
                                     ComponentSize = AntControlSize.Small,
                                     Locale = AntLocale.EnUS,
                                     DefaultSlot = (ref ComponentMountContext nctx, NodeId nparent, NodeId nbefore, ref DisposableBag _) =>
@@ -1363,7 +1363,7 @@ public sealed partial class GalleryApp
                                                 })
                                             ]
                                         }),
-                                        _affix,
+                                        Affix,
                                         nestedConfig,
                                         Track(new AntSpace
                                         {

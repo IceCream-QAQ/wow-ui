@@ -60,7 +60,7 @@ public partial class ArcEmptyState
     private void HandleActionKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             OnAction?.Invoke();

@@ -10,7 +10,7 @@
   float? RowGutter
 ) {
   return (
-    <div ref={_gridRoot} class="ant-masonry" style:gap={Gutter}>
+    <div ref={GridRoot} class="ant-masonry" style:gap={Gutter}>
     </div>
   );
 }

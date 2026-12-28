@@ -17,7 +17,7 @@
         <text class="arc-streamgraph-title">{Title}</text>
       }
       <div class="arc-streamgraph-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-streamgraph-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight}

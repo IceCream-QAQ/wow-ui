@@ -68,7 +68,7 @@ public static class UriListParser
     {
         if (string.IsNullOrWhiteSpace(uriList))
         {
-            return Array.Empty<string>();
+            return [];
         }
 
         var results = new List<string>(4);
@@ -111,7 +111,7 @@ public static class UriListParser
         var paths = ParseLocalFilePaths(uriList);
         if (paths.Count == 0)
         {
-            return Array.Empty<DroppedFile>();
+            return [];
         }
 
         var files = new DroppedFile[paths.Count];

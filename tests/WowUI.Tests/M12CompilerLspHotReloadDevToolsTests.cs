@@ -223,7 +223,7 @@ public sealed class M12CompilerLspHotReloadDevToolsTests
         var styleLine = Array.FindIndex(lines, l => l.Contains("<style></style>", StringComparison.Ordinal));
         var insideEmptyStyleCol = lines[styleLine].IndexOf("<style>", StringComparison.Ordinal) + "<style>".Length;
         var styleCompletions = svc.GetCompletions(uri, new LspPosition(styleLine, insideEmptyStyleCol));
-        Assert.Contains(styleCompletions, c => c.Label == "background" || c.Label == "padding");
+        Assert.Contains(styleCompletions, c => c.Label is "background" or "padding");
 
         // Top-level directives include @inherits, @typeparam, @stylekey, @codebehind
         var dirCompletions = svc.GetCompletions(uri, new LspPosition(0, 1));

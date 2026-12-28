@@ -124,53 +124,27 @@ public static class AntInputNumberStyles
 /// </summary>
 public sealed partial class AntInputNumber : IAntFormStatusTarget
 {
-    private readonly TextEditModel _editModel = new();
-    private IClipboard? _clipboard;
-    private ITextMeasurer? _textMeasurer;
-
     private double? _value;
-    private double _min = double.NegativeInfinity;
-    private double _max = double.PositiveInfinity;
-    private double _step = 1.0;
-    private int? _precision;
-    private AntControlSize _size = AntControlSize.Middle;
-    private AntFormStatus _status = AntFormStatus.Default;
-    private string? _placeholder;
-    private bool _disabled;
-    private bool _readOnly;
-    private bool _controls = true;
     private bool _focused;
-
-    private NodeId _inputNode = NodeId.None;
     private NodeId _handlerWrapNode = NodeId.None;
-    private NodeId _upBtnNode = NodeId.None;
-    private NodeId _downBtnNode = NodeId.None;
 
     public AntInputNumber(double? initialValue = null)
     {
         if (initialValue.HasValue)
         {
             _value = ClampAndRound(initialValue.Value);
-            _editModel.SetText(FormatValue(_value));
+            EditModel.SetText(FormatValue(_value));
         }
     }
 
     /// <summary>Underlying text edit model for direct numeric keyboard editing.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new();
 
     /// <summary>Clipboard integration used by Ctrl+C / Ctrl+X / Ctrl+V shortcuts (defaults to ambient OS clipboard when hosted).</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? AntInput.DefaultSharedClipboard;
-        set => _clipboard = value;
-    }
+    public IClipboard Clipboard { get => field ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? AntInput.DefaultSharedClipboard; set; }
 
     /// <summary>Text measurer used for click-to-position caret hit-testing (defaults to ambient GPU text measurer when hosted).</summary>
-    public ITextMeasurer TextMeasurer
-    {
-        get => _textMeasurer ?? InputServicesAmbient.TryGetTextMeasurer(MountedArena) ?? EstimatedTextMeasurer.Instance;
-        set => _textMeasurer = value;
-    }
+    public ITextMeasurer TextMeasurer { get => field ?? InputServicesAmbient.TryGetTextMeasurer(MountedArena) ?? EstimatedTextMeasurer.Instance; set; }
 
     /// <summary>Current numeric value (clamped to [<see cref="Min"/>, <see cref="Max"/>] and rounded to <see cref="Precision"/>).</summary>
     public double? Value
@@ -187,140 +161,100 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
     }
 
     /// <summary>Minimum allowed value (inclusive).</summary>
-    public double Min
-    {
-        get => _min;
-        set
+    public double Min { get; set
         {
-            if (_min == value) return;
-            _min = value;
+            if (field == value) return;
+            field = value;
             if (_value.HasValue)
             {
                 SetValueCore(_value.Value, notify: false);
             }
             SyncStepButtonStates();
-        }
-    }
+        } } = double.NegativeInfinity;
 
     /// <summary>Maximum allowed value (inclusive).</summary>
-    public double Max
-    {
-        get => _max;
-        set
+    public double Max { get; set
         {
-            if (_max == value) return;
-            _max = value;
+            if (field == value) return;
+            field = value;
             if (_value.HasValue)
             {
                 SetValueCore(_value.Value, notify: false);
             }
             SyncStepButtonStates();
-        }
-    }
+        } } = double.PositiveInfinity;
 
     /// <summary>Step increment/decrement applied by Up/Down arrows and step buttons (default <c>1.0</c>).</summary>
-    public double Step
-    {
-        get => _step;
-        set
+    public double Step { get; set
         {
             if (!double.IsFinite(value) || value <= 0.0)
             {
                 throw new ArgumentOutOfRangeException(nameof(value), value, "AntInputNumber.Step must be positive and finite.");
             }
-            _step = value;
-        }
-    }
+            field = value;
+        } } = 1.0;
 
     /// <summary>Optional fixed decimal precision (e.g. <c>2</c> formats <c>1.5</c> as <c>"1.50"</c>).</summary>
-    public int? Precision
-    {
-        get => _precision;
-        set
+    public int? Precision { get; set
         {
             if (value.HasValue && value.Value < 0)
             {
                 throw new ArgumentOutOfRangeException(nameof(value), value, "AntInputNumber.Precision must be >= 0.");
             }
-            if (_precision == value) return;
-            _precision = value;
+            if (field == value) return;
+            field = value;
             if (_value.HasValue)
             {
                 SetValueCore(_value.Value, notify: false);
             }
-        }
-    }
+        } }
 
     /// <summary>Control height/font size preset.</summary>
-    public AntControlSize Size
-    {
-        get => _size;
-        set { if (_size == value) return; _size = value; SyncVisualClasses(); }
-    }
+    public AntControlSize Size { get; set { if (field == value) return; field = value; SyncVisualClasses(); } } = AntControlSize.Middle;
 
     /// <summary>Validation status highlight (<c>Default</c>/<c>Warning</c>/<c>Error</c>).</summary>
-    public AntFormStatus Status
-    {
-        get => _status;
-        set { if (_status == value) return; _status = value; SyncVisualClasses(); }
-    }
+    public AntFormStatus Status { get; set { if (field == value) return; field = value; SyncVisualClasses(); } } = AntFormStatus.Default;
 
     /// <summary>Placeholder shown when <see cref="Value"/> is <see langword="null"/> and edit text is empty.</summary>
-    public string? Placeholder
-    {
-        get => _placeholder;
-        set
+    public string? Placeholder { get; set
         {
-            if (string.Equals(_placeholder, value, StringComparison.Ordinal)) return;
-            _placeholder = value;
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
             SyncDisplayText();
-        }
-    }
+        } }
 
     /// <summary>Disables stepping and text editing.</summary>
-    public bool Disabled
-    {
-        get => _disabled;
-        set
+    public bool Disabled { get; set
         {
-            if (_disabled == value) return;
-            _disabled = value;
-            if (_disabled) _focused = false;
+            if (field == value) return;
+            field = value;
+            if (field) _focused = false;
             SyncInteractionStates();
-        }
-    }
+        } }
 
     /// <summary>Prevents mutations while allowing focus and Copy.</summary>
-    public bool ReadOnly
-    {
-        get => _readOnly;
-        set
+    public bool ReadOnly { get; set
         {
-            if (_readOnly == value) return;
-            _readOnly = value;
-            _editModel.IsReadOnly = value;
+            if (field == value) return;
+            field = value;
+            EditModel.IsReadOnly = value;
             SyncInteractionStates();
-        }
-    }
+        } }
 
     /// <summary>Shows Up/Down step buttons when <see langword="true"/> (default <see langword="true"/>).</summary>
-    public bool Controls
-    {
-        get => _controls;
-        set { if (_controls == value) return; _controls = value; SyncControlsVisibility(); }
-    }
+    public bool Controls { get; set { if (field == value) return; field = value; SyncControlsVisibility(); } } = true;
 
     /// <summary>Formatted invariant string representation of <see cref="Value"/>.</summary>
     public string FormattedText => FormatValue(_value);
 
     /// <summary>Inner numeric input node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Increment (<c>▲</c>) step button node.</summary>
-    public NodeId StepUpButtonNode => _upBtnNode;
+    public NodeId StepUpButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Decrement (<c>▼</c>) step button node.</summary>
-    public NodeId StepDownButtonNode => _downBtnNode;
+    public NodeId StepDownButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Callback invoked whenever the committed numeric value changes via user input or stepping.</summary>
     public Action<double?>? ValueChanged { get; set; }
@@ -334,7 +268,7 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
     /// <summary>Parses, rounds, and clamps the current text buffer into <see cref="Value"/> (reverting invalid text).</summary>
     public bool CommitText()
     {
-        var raw = _editModel.Text.Trim();
+        var raw = EditModel.Text.Trim();
         if (raw.Length == 0)
         {
             var changed = _value.HasValue;
@@ -349,7 +283,7 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
         }
 
         // Revert invalid text to last valid formatted value
-        _editModel.SetText(FormatValue(_value));
+        EditModel.SetText(FormatValue(_value));
         SyncDisplayText();
         return false;
     }
@@ -382,18 +316,18 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
     {
         var wrapper = rootNode;
         var arena = ctx.Arena;
-        _editModel.IsReadOnly = _readOnly;
+        EditModel.IsReadOnly = ReadOnly;
 
-        _inputNode = ctx.CreateElement(ElementTag.Input, "ant-input-number-input");
-        StyleResolver.SetNodeScope(arena, _inputNode, AntInputNumberStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_inputNode, AntInputNumberStyles.ClassInput, true);
-        ref var inputLayout = ref LayoutStyleTable.Edit(arena, _inputNode);
+        InputNode = ctx.CreateElement(ElementTag.Input, "ant-input-number-input");
+        StyleResolver.SetNodeScope(arena, InputNode, AntInputNumberStyles.StyleKey.ScopeId);
+        arena.ToggleClass(InputNode, AntInputNumberStyles.ClassInput, true);
+        ref var inputLayout = ref LayoutStyleTable.Edit(arena, InputNode);
         inputLayout.MinWidth = LayoutLength.Px(0f);
         inputLayout.HasFlexShrink = true;
         inputLayout.FlexShrink = 1f;
         inputLayout.OverflowX = OverflowMode.Hidden;
         inputLayout.OverflowY = OverflowMode.Hidden;
-        arena.AppendChild(wrapper, _inputNode);
+        arena.AppendChild(wrapper, InputNode);
 
         _handlerWrapNode = ctx.CreateElement(ElementTag.Div, "ant-input-number-handler-wrap");
         StyleResolver.SetNodeScope(arena, _handlerWrapNode, AntInputNumberStyles.StyleKey.ScopeId);
@@ -403,34 +337,34 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
         handlerLayout.FlexShrink = 0f;
         arena.AppendChild(wrapper, _handlerWrapNode);
 
-        _upBtnNode = ctx.CreateElement(ElementTag.Button, "ant-input-number-handler-up");
-        StyleResolver.SetNodeScope(arena, _upBtnNode, AntInputNumberStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_upBtnNode, AntInputNumberStyles.ClassHandlerBtn, true);
-        arena.SetTabIndex(_upBtnNode, -1);
-        arena.SetText(_upBtnNode, "▲");
-        arena.AppendChild(_handlerWrapNode, _upBtnNode);
+        StepUpButtonNode = ctx.CreateElement(ElementTag.Button, "ant-input-number-handler-up");
+        StyleResolver.SetNodeScope(arena, StepUpButtonNode, AntInputNumberStyles.StyleKey.ScopeId);
+        arena.ToggleClass(StepUpButtonNode, AntInputNumberStyles.ClassHandlerBtn, true);
+        arena.SetTabIndex(StepUpButtonNode, -1);
+        arena.SetText(StepUpButtonNode, "▲");
+        arena.AppendChild(_handlerWrapNode, StepUpButtonNode);
 
-        _downBtnNode = ctx.CreateElement(ElementTag.Button, "ant-input-number-handler-down");
-        StyleResolver.SetNodeScope(arena, _downBtnNode, AntInputNumberStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_downBtnNode, AntInputNumberStyles.ClassHandlerBtn, true);
-        arena.SetTabIndex(_downBtnNode, -1);
-        arena.SetText(_downBtnNode, "▼");
-        arena.AppendChild(_handlerWrapNode, _downBtnNode);
+        StepDownButtonNode = ctx.CreateElement(ElementTag.Button, "ant-input-number-handler-down");
+        StyleResolver.SetNodeScope(arena, StepDownButtonNode, AntInputNumberStyles.StyleKey.ScopeId);
+        arena.ToggleClass(StepDownButtonNode, AntInputNumberStyles.ClassHandlerBtn, true);
+        arena.SetTabIndex(StepDownButtonNode, -1);
+        arena.SetText(StepDownButtonNode, "▼");
+        arena.AppendChild(_handlerWrapNode, StepDownButtonNode);
 
         ApplyVisualClasses(arena, wrapper);
         ApplyInteractionStates(arena, wrapper);
-        ApplyDisplayText(arena, _inputNode);
+        ApplyDisplayText(arena, InputNode);
         ApplyControlsVisibility(arena, _handlerWrapNode);
 
         void HandleFocus(RoutedEvent evt)
         {
             _ = evt;
-            if (_disabled || !arena.IsAlive(wrapper)) return;
+            if (Disabled || !arena.IsAlive(wrapper)) return;
             _focused = true;
             arena.ToggleClass(wrapper, AntInputNumberStyles.ClassFocused, true);
             arena.SetStateFlag(wrapper, ElementStateFlags.Focus, true);
             StyleResolver.ResolveNode(arena, wrapper);
-            SyncCaretVisualState(arena, _inputNode, forceActivityBump: true);
+            SyncCaretVisualState(arena, InputNode, forceActivityBump: true);
         }
 
         void HandleBlur(RoutedEvent evt)
@@ -442,22 +376,22 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
             arena.SetStateFlag(wrapper, ElementStateFlags.Focus, false);
             _ = CommitText();
             StyleResolver.ResolveNode(arena, wrapper);
-            SyncCaretVisualState(arena, _inputNode);
+            SyncCaretVisualState(arena, InputNode);
         }
 
         void HandleTextInput(RoutedEvent evt)
         {
-            if (_disabled || _readOnly || string.IsNullOrEmpty(evt.Text)) return;
-            if (_editModel.HandleTextInput(evt.Text))
+            if (Disabled || ReadOnly || string.IsNullOrEmpty(evt.Text)) return;
+            if (EditModel.HandleTextInput(evt.Text))
             {
-                ApplyDisplayText(arena, _inputNode);
+                ApplyDisplayText(arena, InputNode);
                 evt.PreventDefault();
             }
         }
 
         void HandleKeyDown(RoutedEvent evt)
         {
-            if (_disabled) return;
+            if (Disabled) return;
             var key = (VirtualKey)evt.KeyCode;
             if (key == VirtualKey.Up)
             {
@@ -478,9 +412,9 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
                 return;
             }
 
-            if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
+            if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
             {
-                ApplyDisplayText(arena, _inputNode);
+                ApplyDisplayText(arena, InputNode);
                 evt.PreventDefault();
             }
         }
@@ -497,25 +431,25 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
             _ = StepDown();
         }
 
-        var inputNode = _inputNode;
-        var upBtnNode = _upBtnNode;
-        var downBtnNode = _downBtnNode;
+        var inputNode = InputNode;
+        var upBtnNode = StepUpButtonNode;
+        var downBtnNode = StepDownButtonNode;
 
         void OnModelSelectionChanged() => SyncCaretVisualState(arena, inputNode, forceActivityBump: true);
 
         void HandleInputPointerDown(RoutedEvent evt)
         {
-            if (_disabled || !arena.IsAlive(inputNode)) return;
+            if (Disabled || !arena.IsAlive(inputNode)) return;
             var fontSize = arena.GetVisualStyle(inputNode).FontSize;
             if (fontSize <= 0f) fontSize = 14f;
             var vp = OverlayPositioner.ComputeNodeViewportRect(arena, inputNode);
             ref var box = ref arena.GetBoxModel(inputNode);
             var localX = evt.PointerX - (vp.X + box.Border.Left + box.Padding.Left);
-            _ = _editModel.MoveCaretToX(TextMeasurer, localX, fontSize, extendSelection: (evt.Modifiers & KeyModifiers.Shift) != 0);
+            _ = EditModel.MoveCaretToX(TextMeasurer, localX, fontSize, extendSelection: (evt.Modifiers & KeyModifiers.Shift) != 0);
             SyncCaretVisualState(arena, inputNode, forceActivityBump: true);
         }
 
-        _editModel.SelectionChanged += OnModelSelectionChanged;
+        EditModel.SelectionChanged += OnModelSelectionChanged;
         arena.AddEventListener(inputNode, EventKind.Focus, HandleFocus);
         arena.AddEventListener(inputNode, EventKind.Blur, HandleBlur);
         arena.AddEventListener(inputNode, EventKind.TextInput, HandleTextInput);
@@ -526,7 +460,7 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
 
         disposables.Add(new ActionDisposable(() =>
         {
-            _editModel.SelectionChanged -= OnModelSelectionChanged;
+            EditModel.SelectionChanged -= OnModelSelectionChanged;
             TextInputStateTable.TryGetFor(arena)?.Clear(arena, inputNode);
             if (arena.IsAlive(inputNode))
             {
@@ -567,36 +501,36 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
 
     protected override void OnUnmounting()
     {
-        _inputNode = NodeId.None;
+        InputNode = NodeId.None;
         _handlerWrapNode = NodeId.None;
-        _upBtnNode = NodeId.None;
-        _downBtnNode = NodeId.None;
+        StepUpButtonNode = NodeId.None;
+        StepDownButtonNode = NodeId.None;
         _focused = false;
         base.OnUnmounting();
     }
 
     private bool ApplyStep(int direction)
     {
-        if (_disabled || _readOnly) return false;
+        if (Disabled || ReadOnly) return false;
 
-        var baseVal = _value ?? (double.IsFinite(_min) && _min > 0.0 ? _min : 0.0);
+        var baseVal = _value ?? (double.IsFinite(Min) && Min > 0.0 ? Min : 0.0);
         double next;
         try
         {
             // Use decimal arithmetic within safe range to avoid binary float drift (e.g. 0.1 + 0.2).
-            if (Math.Abs(baseVal) < 1e15 && Math.Abs(_step) < 1e15)
+            if (Math.Abs(baseVal) < 1e15 && Math.Abs(Step) < 1e15)
             {
-                var decNext = (decimal)baseVal + ((decimal)_step * direction);
+                var decNext = (decimal)baseVal + ((decimal)Step * direction);
                 next = (double)decNext;
             }
             else
             {
-                next = baseVal + _step * direction;
+                next = baseVal + (Step * direction);
             }
         }
         catch (OverflowException)
         {
-            next = baseVal + _step * direction;
+            next = baseVal + (Step * direction);
         }
 
         return SetValueCore(next, notify: true);
@@ -612,7 +546,7 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
 
         var changed = _value != next;
         _value = next;
-        _editModel.SetText(FormatValue(_value));
+        EditModel.SetText(FormatValue(_value));
         SyncDisplayText();
         SyncStepButtonStates();
 
@@ -626,10 +560,10 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
 
     private double ClampAndRound(double raw)
     {
-        var effectiveMin = _min <= _max ? _min : _max;
-        var effectiveMax = _min <= _max ? _max : _min;
+        var effectiveMin = Min <= Max ? Min : Max;
+        var effectiveMax = Min <= Max ? Max : Min;
         var clamped = Math.Clamp(raw, effectiveMin, effectiveMax);
-        if (_precision is int p)
+        if (Precision is int p)
         {
             clamped = Math.Round(clamped, Math.Min(p, 15), MidpointRounding.AwayFromZero);
             clamped = Math.Clamp(clamped, effectiveMin, effectiveMax);
@@ -644,7 +578,7 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
             return string.Empty;
         }
 
-        if (_precision is int p)
+        if (Precision is int p)
         {
             return value.Value.ToString($"F{p}", CultureInfo.InvariantCulture);
         }
@@ -668,8 +602,8 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
 
     private void SyncDisplayText()
     {
-        if (!IsMountedAlive || MountedArena is null || _inputNode.IsNone || !MountedArena.IsAlive(_inputNode)) return;
-        ApplyDisplayText(MountedArena, _inputNode);
+        if (!IsMountedAlive || MountedArena is null || InputNode.IsNone || !MountedArena.IsAlive(InputNode)) return;
+        ApplyDisplayText(MountedArena, InputNode);
     }
 
     private void SyncStepButtonStates()
@@ -686,53 +620,53 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
 
     private void ApplyVisualClasses(NodeArena arena, NodeId wrapper)
     {
-        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassSm, _size == AntControlSize.Small);
-        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassLg, _size == AntControlSize.Large);
-        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassStatusWarning, _status == AntFormStatus.Warning);
-        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassStatusError, _status == AntFormStatus.Error);
+        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassSm, Size == AntControlSize.Small);
+        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassLg, Size == AntControlSize.Large);
+        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassStatusWarning, Status == AntFormStatus.Warning);
+        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassStatusError, Status == AntFormStatus.Error);
         arena.ToggleClass(wrapper, AntInputNumberStyles.ClassFocused, _focused);
     }
 
     private void ApplyInteractionStates(NodeArena arena, NodeId wrapper)
     {
-        arena.SetStateFlag(wrapper, ElementStateFlags.Disabled, _disabled);
-        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassDisabled, _disabled);
-        if (_disabled)
+        arena.SetStateFlag(wrapper, ElementStateFlags.Disabled, Disabled);
+        arena.ToggleClass(wrapper, AntInputNumberStyles.ClassDisabled, Disabled);
+        if (Disabled)
         {
             arena.ToggleClass(wrapper, AntInputNumberStyles.ClassFocused, false);
             arena.SetStateFlag(wrapper, ElementStateFlags.Focus, false);
         }
-        if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (!InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            arena.SetStateFlag(_inputNode, ElementStateFlags.Disabled, _disabled);
-            arena.ToggleClass(_inputNode, AntInputNumberStyles.ClassDisabled, _disabled);
-            SyncCaretVisualState(arena, _inputNode);
-            SyncInputNumberSemantics(arena, _inputNode);
+            arena.SetStateFlag(InputNode, ElementStateFlags.Disabled, Disabled);
+            arena.ToggleClass(InputNode, AntInputNumberStyles.ClassDisabled, Disabled);
+            SyncCaretVisualState(arena, InputNode);
+            SyncInputNumberSemantics(arena, InputNode);
         }
         ApplyStepButtonStates(arena);
     }
 
     private void ApplyStepButtonStates(NodeArena arena)
     {
-        var upDisabled = _disabled || _readOnly || (_value.HasValue && _value.Value >= _max);
-        var downDisabled = _disabled || _readOnly || (_value.HasValue && _value.Value <= _min);
-        if (!_upBtnNode.IsNone && arena.IsAlive(_upBtnNode))
+        var upDisabled = Disabled || ReadOnly || (_value.HasValue && _value.Value >= Max);
+        var downDisabled = Disabled || ReadOnly || (_value.HasValue && _value.Value <= Min);
+        if (!StepUpButtonNode.IsNone && arena.IsAlive(StepUpButtonNode))
         {
-            arena.SetStateFlag(_upBtnNode, ElementStateFlags.Disabled, upDisabled);
-            StyleResolver.ResolveNode(arena, _upBtnNode);
+            arena.SetStateFlag(StepUpButtonNode, ElementStateFlags.Disabled, upDisabled);
+            StyleResolver.ResolveNode(arena, StepUpButtonNode);
         }
-        if (!_downBtnNode.IsNone && arena.IsAlive(_downBtnNode))
+        if (!StepDownButtonNode.IsNone && arena.IsAlive(StepDownButtonNode))
         {
-            arena.SetStateFlag(_downBtnNode, ElementStateFlags.Disabled, downDisabled);
-            StyleResolver.ResolveNode(arena, _downBtnNode);
+            arena.SetStateFlag(StepDownButtonNode, ElementStateFlags.Disabled, downDisabled);
+            StyleResolver.ResolveNode(arena, StepDownButtonNode);
         }
     }
 
     private void ApplyDisplayText(NodeArena arena, NodeId inputNode)
     {
-        var hasText = !string.IsNullOrEmpty(_editModel.Text);
-        arena.SetText(inputNode, hasText ? _editModel.Text : (_placeholder ?? string.Empty));
-        arena.ToggleClass(inputNode, AntInputNumberStyles.ClassPlaceholder, !hasText && !string.IsNullOrEmpty(_placeholder));
+        var hasText = !string.IsNullOrEmpty(EditModel.Text);
+        arena.SetText(inputNode, hasText ? EditModel.Text : (Placeholder ?? string.Empty));
+        arena.ToggleClass(inputNode, AntInputNumberStyles.ClassPlaceholder, !hasText && !string.IsNullOrEmpty(Placeholder));
         StyleResolver.ResolveNode(arena, inputNode);
         SyncCaretVisualState(arena, inputNode, forceActivityBump: true);
         SyncInputNumberSemantics(arena, inputNode);
@@ -745,21 +679,21 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
             arena,
             inputNode,
             role: AriaRole ?? SemanticsRole.TextBox,
-            name: AriaLabel ?? (!string.IsNullOrEmpty(_placeholder) ? _placeholder : "Number Input"),
-            value: _editModel.Text,
+            name: AriaLabel ?? (!string.IsNullOrEmpty(Placeholder) ? Placeholder : "Number Input"),
+            value: EditModel.Text,
             helpText: AriaHelpText,
-            isEnabled: !_disabled,
-            isFocusable: !_disabled,
+            isEnabled: !Disabled,
+            isFocusable: !Disabled,
             isHidden: AriaHidden ? true : null);
     }
 
     private void SyncCaretVisualState(NodeArena arena, NodeId inputNode, bool forceActivityBump = false)
     {
         if (inputNode.IsNone || !arena.IsAlive(inputNode)) return;
-        var showingPlaceholder = string.IsNullOrEmpty(_editModel.Text) && !string.IsNullOrEmpty(_placeholder);
-        var caretIdx = showingPlaceholder ? 0 : _editModel.DisplayCaretIndex;
-        var selStart = showingPlaceholder ? 0 : _editModel.SelectionStart;
-        var selEnd = showingPlaceholder ? 0 : _editModel.SelectionEnd;
+        var showingPlaceholder = string.IsNullOrEmpty(EditModel.Text) && !string.IsNullOrEmpty(Placeholder);
+        var caretIdx = showingPlaceholder ? 0 : EditModel.DisplayCaretIndex;
+        var selStart = showingPlaceholder ? 0 : EditModel.SelectionStart;
+        var selEnd = showingPlaceholder ? 0 : EditModel.SelectionEnd;
         TextInputStateTable.For(arena).UpdateCaretAndSelection(
             arena,
             inputNode,
@@ -767,14 +701,14 @@ public sealed partial class AntInputNumber : IAntFormStatusTarget
             selStart,
             selEnd,
             showingPlaceholder,
-            _readOnly,
-            hideCaret: _disabled,
+            ReadOnly,
+            hideCaret: Disabled,
             forceActivityBump: forceActivityBump);
     }
 
     private void ApplyControlsVisibility(NodeArena arena, NodeId wrap)
     {
-        if (_controls)
+        if (Controls)
         {
             StyleResolver.ClearInlineStyle(arena, wrap);
         }

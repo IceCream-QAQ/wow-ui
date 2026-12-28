@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Text;
 
 namespace WowUI.Compiler.Core;
@@ -27,34 +25,26 @@ public enum WowPathResolutionStatus
 }
 
 /// <summary>Result of resolving a quoted <c>@import</c> path without touching the filesystem.</summary>
-public readonly struct WowPathResolutionResult : IEquatable<WowPathResolutionResult>
+public readonly struct WowPathResolutionResult(
+    WowPathResolutionStatus status,
+    string normalizedPath,
+    string? actualPath = null,
+    string? errorMessage = null) : IEquatable<WowPathResolutionResult>
 {
     /// <summary>Resolution status code.</summary>
-    public WowPathResolutionStatus Status { get; }
+    public WowPathResolutionStatus Status { get; } = status;
 
     /// <summary>Canonical slash-normalized resolved path (empty when invalid or remote).</summary>
-    public string NormalizedPath { get; }
+    public string NormalizedPath { get; } = normalizedPath ?? string.Empty;
 
     /// <summary>Original declared project path when matched (exact match for <see cref="WowPathResolutionStatus.Ok"/> or actual disk/input casing for <see cref="WowPathResolutionStatus.CaseMismatch"/>).</summary>
-    public string? ActualPath { get; }
+    public string? ActualPath { get; } = actualPath;
 
     /// <summary>Human-readable diagnostic message when <see cref="IsSuccess"/> is <c>false</c>.</summary>
-    public string? ErrorMessage { get; }
+    public string? ErrorMessage { get; } = errorMessage;
 
     /// <summary>True when <see cref="Status"/> is <see cref="WowPathResolutionStatus.Ok"/>.</summary>
     public bool IsSuccess => Status == WowPathResolutionStatus.Ok;
-
-    public WowPathResolutionResult(
-        WowPathResolutionStatus status,
-        string normalizedPath,
-        string? actualPath = null,
-        string? errorMessage = null)
-    {
-        Status = status;
-        NormalizedPath = normalizedPath ?? string.Empty;
-        ActualPath = actualPath;
-        ErrorMessage = errorMessage;
-    }
 
     public bool Equals(WowPathResolutionResult other)
         => Status == other.Status
@@ -130,7 +120,7 @@ public static class WowUiPathResolver
 
             var segStart = pos;
             while (pos < len && replaced[pos] != '/') pos++;
-            var seg = replaced.Substring(segStart, pos - segStart);
+            var seg = replaced[segStart..pos];
 
             if (string.Equals(seg, ".", StringComparison.Ordinal))
             {
@@ -139,7 +129,7 @@ public static class WowUiPathResolver
 
             if (string.Equals(seg, "..", StringComparison.Ordinal))
             {
-                if (stack.Count > 0 && !string.Equals(stack[stack.Count - 1], "..", StringComparison.Ordinal))
+                if (stack.Count > 0 && !string.Equals(stack[^1], "..", StringComparison.Ordinal))
                 {
                     stack.RemoveAt(stack.Count - 1);
                 }
@@ -209,7 +199,7 @@ public static class WowUiPathResolver
         }
 
         var trimmed = path.Trim();
-        if (trimmed[0] == '/' || trimmed[0] == '\\')
+        if (trimmed[0] is '/' or '\\')
         {
             return true;
         }
@@ -269,7 +259,7 @@ public static class WowUiPathResolver
                 if (pos >= dirEnd) break;
                 var segStart = pos;
                 while (pos < dirEnd && normImporter[pos] != '/') pos++;
-                stack.Add(normImporter.Substring(segStart, pos - segStart));
+                stack.Add(normImporter[segStart..pos]);
             }
         }
 
@@ -282,7 +272,7 @@ public static class WowUiPathResolver
 
             var segStart = rPos;
             while (rPos < rLen && relSlash[rPos] != '/') rPos++;
-            var seg = relSlash.Substring(segStart, rPos - segStart);
+            var seg = relSlash[segStart..rPos];
 
             if (string.Equals(seg, ".", StringComparison.Ordinal))
             {
@@ -291,7 +281,7 @@ public static class WowUiPathResolver
 
             if (string.Equals(seg, "..", StringComparison.Ordinal))
             {
-                if (stack.Count > 0 && !string.Equals(stack[stack.Count - 1], "..", StringComparison.Ordinal))
+                if (stack.Count > 0 && !string.Equals(stack[^1], "..", StringComparison.Ordinal))
                 {
                     stack.RemoveAt(stack.Count - 1);
                 }
@@ -446,12 +436,12 @@ public static class WowUiPathResolver
         {
             if (slashPath.Length >= 3 && slashPath[2] == '/')
             {
-                prefix = slashPath.Substring(0, 3);
+                prefix = slashPath[..3];
                 bodyStart = 3;
                 return;
             }
 
-            prefix = slashPath.Substring(0, 2);
+            prefix = slashPath[..2];
             bodyStart = 2;
             return;
         }
@@ -474,7 +464,7 @@ public static class WowUiPathResolver
             return prefix;
         }
 
-        var sb = new StringBuilder(prefix.Length + segments.Count * 12);
+        var sb = new StringBuilder(prefix.Length + (segments.Count * 12));
         sb.Append(prefix);
         for (var i = 0; i < segments.Count; i++)
         {
@@ -526,7 +516,7 @@ public static class WowUiPathResolver
             if (end == 3 && IsAsciiLetter(path[0]) && path[1] == ':') break;
             end--;
         }
-        return end == path.Length ? path : path.Substring(0, end);
+        return end == path.Length ? path : path[..end];
     }
 
     private static bool PathsMatchExactCaseIgnoringDriveLetter(string left, string right)
@@ -553,7 +543,7 @@ public static class WowUiPathResolver
         for (var i = 0; i < path.Length; i++)
         {
             var c = path[i];
-            if (c == '\0' || c == '\r' || c == '\n' || c == '"' || c == '<' || c == '>' || c == '|')
+            if (c is '\0' or '\r' or '\n' or '"' or '<' or '>' or '|')
             {
                 return true;
             }
@@ -562,5 +552,5 @@ public static class WowUiPathResolver
     }
 
     private static bool IsAsciiLetter(char c)
-        => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z';
 }

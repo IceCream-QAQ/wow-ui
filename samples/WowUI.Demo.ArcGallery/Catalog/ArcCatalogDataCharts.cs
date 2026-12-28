@@ -680,7 +680,7 @@ public static partial class ArcComponentCatalog
                         OnClick = () =>
                         {
                             tick++;
-                            var v = 126 + (tick * 7) % 20;
+                            var v = 126 + ((tick * 7) % 20);
                             stream.PushSample(v);
                             ctx.LogInteraction($"ArcRealtimeStream pushed {v} fps");
                         }

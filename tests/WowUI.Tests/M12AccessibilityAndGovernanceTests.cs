@@ -260,15 +260,15 @@ public sealed class M12AccessibilityAndGovernanceTests
     {
         var repoRoot = FindRepoRoot();
 
-        // 1. Mobile csproj & Impeller.targets must not hardcode Avalonia.NImpeller version; version lives centrally in Directory.Packages.props
+        // 1. Mobile csproj & Impeller.targets must not hardcode NImpeller version; version lives centrally in Directory.Packages.props
         var mobileCsproj = File.ReadAllText(Path.Combine(repoRoot, "src", "WowUI.Platform.Mobile", "WowUI.Platform.Mobile.csproj"));
         var impellerTargets = File.ReadAllText(Path.Combine(repoRoot, "src", "WowUI.Rendering.Impeller", "buildTransitive", "WowUI.Rendering.Impeller.targets"));
         var directoryPackages = File.ReadAllText(Path.Combine(repoRoot, "Directory.Packages.props"));
-        Assert.DoesNotContain("3.50.0.7", mobileCsproj, StringComparison.Ordinal);
-        Assert.DoesNotContain("3.50.0.7", impellerTargets, StringComparison.Ordinal);
-        Assert.Contains("$(AvaloniaNImpellerVersion)", impellerTargets, StringComparison.Ordinal);
-        Assert.Contains("<AvaloniaNImpellerVersion>", directoryPackages, StringComparison.Ordinal);
-        Assert.Contains("Include=\"Avalonia.NImpeller\" Version=\"$(AvaloniaNImpellerVersion)\"", directoryPackages, StringComparison.Ordinal);
+        Assert.DoesNotContain("3.50.0.", mobileCsproj, StringComparison.Ordinal);
+        Assert.DoesNotContain("3.50.0.", impellerTargets, StringComparison.Ordinal);
+        Assert.Contains("$(NImpellerVersion)", impellerTargets, StringComparison.Ordinal);
+        Assert.Contains("<NImpellerVersion>", directoryPackages, StringComparison.Ordinal);
+        Assert.Contains("Include=\"NImpeller\" Version=\"$(NImpellerVersion)\"", directoryPackages, StringComparison.Ordinal);
 
         // 2. Actual AntDesign .wowui and [DesignToken] counts match WowUI.AntDesign.csproj and docs/COMPONENTS.md
         var antDesignDir = Path.Combine(repoRoot, "src", "WowUI.AntDesign");
@@ -294,7 +294,7 @@ public sealed class M12AccessibilityAndGovernanceTests
         var packagesDoc = XDocument.Load(Path.Combine(repoRoot, "Directory.Packages.props"));
 
         var centralVersion = packagesDoc.Descendants()
-            .FirstOrDefault(static e => e.Name.LocalName == "AvaloniaNImpellerVersion")
+            .FirstOrDefault(static e => e.Name.LocalName == "NImpellerVersion")
             ?.Value.Trim();
 
         Assert.False(string.IsNullOrWhiteSpace(centralVersion));
@@ -303,9 +303,9 @@ public sealed class M12AccessibilityAndGovernanceTests
         var impellerPkg = packagesDoc.Descendants()
             .FirstOrDefault(static e =>
                 e.Name.LocalName == "PackageVersion"
-                && string.Equals(e.Attribute("Include")?.Value, "Avalonia.NImpeller", StringComparison.Ordinal));
+                && string.Equals(e.Attribute("Include")?.Value, "NImpeller", StringComparison.Ordinal));
         Assert.NotNull(impellerPkg);
-        Assert.Equal("$(AvaloniaNImpellerVersion)", impellerPkg!.Attribute("Version")?.Value);
+        Assert.Equal("$(NImpellerVersion)", impellerPkg!.Attribute("Version")?.Value);
     }
 
     [Fact]

@@ -28,10 +28,8 @@ public partial class AntResult
     private static readonly VectorPath SearchLensPath = VectorPath.ParseSvg("M84 56A22 22 0 1 1 83.99 56ZM100 94L122 116");
     private static readonly VectorPath ServerBoxPath = VectorPath.ParseSvg("M40 30H140V64H40ZM40 76H140V110H40ZM54 47H76M54 93H76M118 42L128 52M128 42L118 52");
 
-    private NodeId _illustrationNode = NodeId.None;
-
     /// <summary>Mounted native vector illustration node for 403/404/500 states.</summary>
-    public NodeId IllustrationNode => _illustrationNode;
+    public NodeId IllustrationNode { get; private set; } = NodeId.None;
 
     private bool IsIllustrationStatus => Status is AntResultStatus.Status403 or AntResultStatus.Status404 or AntResultStatus.Status500;
 
@@ -67,9 +65,9 @@ public partial class AntResult
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (!_illustrationNode.IsNone)
+            if (!IllustrationNode.IsNone)
             {
-                VectorPathTable.TryGetFor(arena)?.Clear(arena, _illustrationNode);
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, IllustrationNode);
             }
         }));
 
@@ -97,7 +95,7 @@ public partial class AntResult
 
     private void SyncIllustration(NodeArena arena)
     {
-        if (!IsIllustrationStatus || _illustrationNode.IsNone || !arena.IsAlive(_illustrationNode)) return;
+        if (!IsIllustrationStatus || IllustrationNode.IsNone || !arena.IsAlive(IllustrationNode)) return;
         var alias = CurrentTheme.Alias;
         var bg = alias.ColorFillQuaternary.Packed;
         var stroke = alias.ColorPrimary.Packed;
@@ -121,6 +119,6 @@ public partial class AntResult
             }
         };
 
-        VectorPathTable.For(arena).Set(arena, _illustrationNode, new NodeVectorPathSpec(layers));
+        VectorPathTable.For(arena).Set(arena, IllustrationNode, new NodeVectorPathSpec(layers));
     }
 }

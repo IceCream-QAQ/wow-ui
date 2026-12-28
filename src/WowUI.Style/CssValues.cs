@@ -174,15 +174,15 @@ internal sealed class CssMathExpression
                 var emBasis = forFontSize ? ctx.ParentFontSize : ctx.ElementFontSize;
                 var pctBasis = forFontSize ? ctx.ParentFontSize : ctx.ContainingBlockSize;
                 var result = Px
-                    + (Percent * pctBasis) * 0.01f
-                    + Em * emBasis
-                    + Rem * ctx.RootFontSize;
+                    + ((Percent * pctBasis) * 0.01f)
+                    + (Em * emBasis)
+                    + (Rem * ctx.RootFontSize);
                 if (UsesViewport)
                 {
-                    result += (Vw * ctx.ViewportWidth) * 0.01f
-                        + (Vh * ctx.ViewportHeight) * 0.01f
-                        + (Vmin * MathF.Min(ctx.ViewportWidth, ctx.ViewportHeight)) * 0.01f
-                        + (Vmax * MathF.Max(ctx.ViewportWidth, ctx.ViewportHeight)) * 0.01f;
+                    result += ((Vw * ctx.ViewportWidth) * 0.01f)
+                        + ((Vh * ctx.ViewportHeight) * 0.01f)
+                        + ((Vmin * MathF.Min(ctx.ViewportWidth, ctx.ViewportHeight)) * 0.01f)
+                        + ((Vmax * MathF.Max(ctx.ViewportWidth, ctx.ViewportHeight)) * 0.01f);
                 }
                 return result;
             }
@@ -364,9 +364,9 @@ public readonly record struct CssLength
             CssLengthUnit.Vmin => (PxValue * MathF.Min(ctx.ViewportWidth, ctx.ViewportHeight)) * 0.01f,
             CssLengthUnit.Vmax => (PxValue * MathF.Max(ctx.ViewportWidth, ctx.ViewportHeight)) * 0.01f,
             CssLengthUnit.Calc => PxValue
-                + (PercentValue * percentBasis) / 100f
-                + EmValue * emBasis
-                + RemValue * ctx.RootFontSize,
+                + ((PercentValue * percentBasis) / 100f)
+                + (EmValue * emBasis)
+                + (RemValue * ctx.RootFontSize),
             CssLengthUnit.MathExpr => CssMathExpressionRegistry.Resolve(_exprId) is { } expr ? expr.Evaluate(in ctx, forFontSize) : 0f,
             _ => 0f
         };
@@ -412,7 +412,7 @@ public readonly record struct CssLength
         {
             if (span.StartsWith("calc(", StringComparison.OrdinalIgnoreCase))
             {
-                var inner = span.Slice(5, span.Length - 6);
+                var inner = span[5..^1];
                 var pos = 0;
                 if (TryParseCalcExpr(inner, ref pos, out var calcVal))
                 {
@@ -454,7 +454,7 @@ public readonly record struct CssLength
             return false;
         }
 
-        var unitSpan = span.Slice(idx);
+        var unitSpan = span[idx..];
         if (unitSpan.IsEmpty)
         {
             // CSS allows unitless 0 as a length; also treat plain numeric tokens as px for convenience only if 0
@@ -491,7 +491,7 @@ public readonly record struct CssLength
             if (pos >= s.Length) break;
 
             var op = s[pos];
-            if (op != '+' && op != '-') { pos = beforeWs; break; }
+            if (op is not '+' and not '-') { pos = beforeWs; break; }
             if (!hadLeadingWs || pos + 1 >= s.Length || !char.IsWhiteSpace(s[pos + 1])) return false;
 
             pos++;
@@ -515,7 +515,7 @@ public readonly record struct CssLength
             SkipWs(s, ref pos);
             if (pos >= s.Length) { pos = saved; break; }
             var op = s[pos];
-            if (op != '*' && op != '/') { pos = saved; break; }
+            if (op is not '*' and not '/') { pos = saved; break; }
 
             pos++;
             SkipWs(s, ref pos);
@@ -597,7 +597,7 @@ public readonly record struct CssLength
         var unitStart = pos;
         if (pos < s.Length && s[pos] == '%') { pos++; }
         else { while (pos < s.Length && char.IsLetter(s[pos])) pos++; }
-        var u = s.Slice(unitStart, pos - unitStart);
+        var u = s[unitStart..pos];
         if (u.IsEmpty)
         {
             node = new CssMathExpression(0, 0, 0, 0, 0, 0, 0, 0, isScalar: true, scalar: num);
@@ -616,7 +616,7 @@ public readonly record struct CssLength
 
     private static bool TryParseMathArgList(ReadOnlySpan<char> s, ref int pos, out List<CssMathExpression> args, int depth)
     {
-        args = new List<CssMathExpression>(3);
+        args = [with(3)];
         while (true)
         {
             SkipWs(s, ref pos);
@@ -693,7 +693,7 @@ public readonly record struct CssLength
             if (pos >= s.Length) break;
 
             var op = s[pos];
-            if (op != '+' && op != '-')
+            if (op is not '+' and not '-')
             {
                 pos = beforeWs;
                 break;
@@ -751,7 +751,7 @@ public readonly record struct CssLength
             }
 
             var op = s[pos];
-            if (op != '*' && op != '/')
+            if (op is not '*' and not '/')
             {
                 pos = saved;
                 break;
@@ -806,7 +806,7 @@ public readonly record struct CssLength
         if (pos >= s.Length) return false;
 
         var sign = 1f;
-        if (s[pos] == '+' || s[pos] == '-')
+        if (s[pos] is '+' or '-')
         {
             // Distinguish unary sign before '(' or 'calc(' from signed number literal
             if (pos + 1 < s.Length && (s[pos + 1] == '(' || s[pos + 1] == 'c' || s[pos + 1] == 'C'))
@@ -862,7 +862,7 @@ public readonly record struct CssLength
             return true;
         }
 
-        var unit = s.Slice(unitStart, pos - unitStart);
+        var unit = s[unitStart..pos];
         if (unit.Equals("px", StringComparison.OrdinalIgnoreCase))
         {
             value = CalcValue.FromLength(num, 0f, 0f, 0f);
@@ -944,7 +944,7 @@ public readonly record struct CssLength
             }
         }
 
-        var slice = s.Slice(start, pos - start);
+        var slice = s[start..pos];
         if (!float.TryParse(slice, NumberStyles.Float, CultureInfo.InvariantCulture, out value) || !IsFinite(value))
         {
             pos = start;
@@ -1041,7 +1041,7 @@ public readonly record struct CssEdgeInsets(CssLength Top, CssLength Right, CssL
             }
 
             if (parenDepth != 0) return false;
-            if (!CssLength.TryParse(span.Slice(tokenStart, pos - tokenStart), out parts[count]))
+            if (!CssLength.TryParse(span[tokenStart..pos], out parts[count]))
             {
                 return false;
             }
@@ -1090,7 +1090,7 @@ internal static class CssColorParser
         if (parenIdx > 0)
         {
             if (span[^1] != ')') return false;
-            var fn = span.Slice(0, parenIdx).Trim();
+            var fn = span[..parenIdx].Trim();
             var args = span.Slice(parenIdx + 1, span.Length - parenIdx - 2).Trim();
 
             if (fn.Equals("rgb", StringComparison.OrdinalIgnoreCase) ||
@@ -1116,7 +1116,7 @@ internal static class CssColorParser
         color = default;
         if (hex.StartsWith("#")) hex = hex[1..];
 
-        if (hex.Length == 3 || hex.Length == 4)
+        if (hex.Length is 3 or 4)
         {
             if (!TryHexNibble(hex[0], out var r) ||
                 !TryHexNibble(hex[1], out var g) ||
@@ -1136,7 +1136,7 @@ internal static class CssColorParser
             return true;
         }
 
-        if (hex.Length == 6 || hex.Length == 8)
+        if (hex.Length is 6 or 8)
         {
             if (!TryHexByte(hex[0], hex[1], out var r) ||
                 !TryHexByte(hex[2], hex[3], out var g) ||
@@ -1298,7 +1298,7 @@ internal static class CssColorParser
         }
         else
         {
-            var unit = s.Slice(unitStart, pos - unitStart);
+            var unit = s[unitStart..pos];
             if (unit.Equals("deg", StringComparison.OrdinalIgnoreCase))
             {
                 degDouble = num;
@@ -1555,9 +1555,9 @@ internal static class CssColorParser
 
     private static bool TryHexNibble(char c, out byte value)
     {
-        if (c >= '0' && c <= '9') { value = (byte)(c - '0'); return true; }
-        if (c >= 'a' && c <= 'f') { value = (byte)(c - 'a' + 10); return true; }
-        if (c >= 'A' && c <= 'F') { value = (byte)(c - 'A' + 10); return true; }
+        if (c is >= '0' and <= '9') { value = (byte)(c - '0'); return true; }
+        if (c is >= 'a' and <= 'f') { value = (byte)(c - 'a' + 10); return true; }
+        if (c is >= 'A' and <= 'F') { value = (byte)(c - 'A' + 10); return true; }
         value = 0;
         return false;
     }

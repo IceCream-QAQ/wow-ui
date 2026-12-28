@@ -96,7 +96,7 @@ public sealed class AntAppModalApi
 /// </summary>
 public sealed class AntAppContext
 {
-    private static readonly ConditionalWeakTable<NodeArena, Stack<AntAppContext>> ArenaStacks = new();
+    private static readonly ConditionalWeakTable<NodeArena, Stack<AntAppContext>> ArenaStacks = [];
 
     public AntMessage Message { get; }
     public AntNotification Notification { get; }
@@ -159,10 +159,7 @@ public partial class AntApp
 {
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedOverlayRoot = NodeId.None;
-    private AntMessageHost? _messageHost;
-    private AntNotificationHost? _notificationHost;
-    private AntAppContext? _appContext;
-    private readonly List<AntModal> _activeDialogs = new();
+    private readonly List<AntModal> _activeDialogs = [];
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; when omitted, an overlay host is created automatically.</summary>
     public PortalOverlayManager? OverlayManager { get; set; }
@@ -171,13 +168,13 @@ public partial class AntApp
     public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 
     /// <summary>The active <see cref="AntAppContext"/> (<c>Message</c>, <c>Notification</c>, <c>Modal</c>).</summary>
-    public AntAppContext? Context => _appContext;
+    public AntAppContext? Context { get; private set; }
 
     /// <summary>Mounted contextual <see cref="AntMessageHost"/>.</summary>
-    public AntMessageHost? MessageHost => _messageHost;
+    public AntMessageHost? MessageHost { get; private set; }
 
     /// <summary>Mounted contextual <see cref="AntNotificationHost"/>.</summary>
-    public AntNotificationHost? NotificationHost => _notificationHost;
+    public AntNotificationHost? NotificationHost { get; private set; }
 
     /// <summary>Number of currently open imperative modal dialogs.</summary>
     public int ActiveDialogCount => _activeDialogs.Count;
@@ -185,10 +182,7 @@ public partial class AntApp
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
         AttachArena(ctx.Arena);
-        if (Config is null)
-        {
-            Config = AntConfigContext.TryGetCurrent(ctx.Arena)?.Provider;
-        }
+        Config ??= AntConfigContext.TryGetCurrent(ctx.Arena)?.Provider;
     }
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
@@ -206,26 +200,26 @@ public partial class AntApp
             _activeOverlays = new PortalOverlayManager(arena, _ownedOverlayRoot);
         }
 
-        _messageHost = new AntMessageHost
+        MessageHost = new AntMessageHost
         {
             OverlayManager = _activeOverlays,
             TimeProvider = TimeProvider
         };
-        ctx.MountChild(_messageHost, rootNode, ref disposables);
+        ctx.MountChild(MessageHost, rootNode, ref disposables);
 
-        _notificationHost = new AntNotificationHost
+        NotificationHost = new AntNotificationHost
         {
             OverlayManager = _activeOverlays,
             TimeProvider = TimeProvider
         };
-        ctx.MountChild(_notificationHost, rootNode, ref disposables);
+        ctx.MountChild(NotificationHost, rootNode, ref disposables);
 
-        _appContext = new AntAppContext(
-            new AntMessage(_messageHost),
-            new AntNotification(_notificationHost),
+        Context = new AntAppContext(
+            new AntMessage(MessageHost),
+            new AntNotification(NotificationHost),
             new AntAppModalApi(this),
             _activeOverlays);
-        disposables.Add(AntAppContext.Push(arena, _appContext));
+        disposables.Add(AntAppContext.Push(arena, Context));
 
         disposables.Add(new ActionDisposable(() =>
         {
@@ -235,9 +229,9 @@ public partial class AntApp
                 _activeDialogs[i].Unmount(arena);
             }
             _activeDialogs.Clear();
-            _appContext = null;
-            _messageHost = null;
-            _notificationHost = null;
+            Context = null;
+            MessageHost = null;
+            NotificationHost = null;
             _activeOverlays = null;
             _ownedOverlayRoot = NodeId.None;
         }));

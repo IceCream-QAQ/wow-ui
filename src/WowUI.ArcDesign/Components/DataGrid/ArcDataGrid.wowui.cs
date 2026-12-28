@@ -23,8 +23,8 @@ public partial class ArcDataGrid
 
     private readonly record struct CellCoordKey(string RowId, string ColumnKey);
 
-    private readonly Dictionary<CellCoordKey, string> _cellOverrides = new();
-    private readonly HashSet<string> _collapsedGroups = new(StringComparer.Ordinal);
+    private readonly Dictionary<CellCoordKey, string> _cellOverrides = [];
+    private readonly HashSet<string> _collapsedGroups = [with(StringComparer.Ordinal)];
 
     private readonly ArcScopedState<int> _selectedRow = new(-1);
     private readonly ArcScopedState<int> _selectedCol = new(-1);
@@ -170,7 +170,7 @@ public partial class ArcDataGrid
         get
         {
             var cols = Columns;
-            if (cols is null || cols.Count == 0) return Array.Empty<ArcDataGridHeaderCellView>();
+            if (cols is null || cols.Count == 0) return [];
 
             var sortKey = _sortColumnKey.Value;
             var sortDir = _sortDirection.Value;
@@ -215,7 +215,7 @@ public partial class ArcDataGrid
             _ = _revision.Value;
             var cols = Columns;
             var ordered = BuildOrderedRows();
-            if (ordered.Count == 0) return Array.Empty<ArcDataGridVisualRow>();
+            if (ordered.Count == 0) return [];
 
             var colCount = cols?.Count ?? 0;
             var selR = _selectedRow.Value;
@@ -262,7 +262,7 @@ public partial class ArcDataGrid
                             DataRowIndex: -1,
                             RowNumberText: string.Empty,
                             IsRowSelected: false,
-                            Cells: Array.Empty<ArcDataGridCellView>()));
+                            Cells: []));
                     }
 
                     if (!isCollapsed)
@@ -1069,7 +1069,7 @@ public partial class ArcDataGrid
     private List<ArcDataGridRow> BuildOrderedRows()
     {
         var src = Rows;
-        if (src is null || src.Count == 0) return new List<ArcDataGridRow>(0);
+        if (src is null || src.Count == 0) return [];
 
         var list = new List<ArcDataGridRow>(src.Count);
         for (var i = 0; i < src.Count; i++) list.Add(src[i]);
@@ -1112,7 +1112,7 @@ public partial class ArcDataGrid
                 var g = NormalizeGroupLabel(ResolveCellValue(list[i], groupKeyCol));
                 if (!buckets.TryGetValue(g, out var bucket))
                 {
-                    bucket = new List<ArcDataGridRow>(4);
+                    bucket = [with(4)];
                     buckets[g] = bucket;
                     groupOrder.Add(g);
                 }
@@ -1375,7 +1375,7 @@ public partial class ArcDataGrid
                 currentRow.Add(field.ToString());
                 field.Clear();
             }
-            else if (ch == '\r' || ch == '\n')
+            else if (ch is '\r' or '\n')
             {
                 if (ch == '\r' && i + 1 < content.Length && content[i + 1] == '\n') i++;
                 currentRow.Add(field.ToString());
@@ -1383,7 +1383,7 @@ public partial class ArcDataGrid
                 if (currentRow.Count > 1 || (currentRow.Count == 1 && currentRow[0].Length > 0))
                 {
                     rows.Add(currentRow);
-                    currentRow = new List<string>(8);
+                    currentRow = [with(8)];
                 }
                 else
                 {

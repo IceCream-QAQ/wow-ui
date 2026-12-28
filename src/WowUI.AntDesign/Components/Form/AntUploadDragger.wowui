@@ -12,7 +12,7 @@
   Action<AntUploadFile, IReadOnlyList<AntUploadFile>>? OnChange
 ) {
   return (
-    <AntUpload ref={_uploadRef} Multiple={Multiple} MaxCount={MaxCount} Disabled={Disabled} OnChange={OnChange}>
+    <AntUpload ref={UploadRef} Multiple={Multiple} MaxCount={MaxCount} Disabled={Disabled} OnChange={OnChange}>
       <div class="ant-upload-drag"
            class:ant-upload-drag-disabled={Disabled}
            class:ant-upload-drag-hover={_isDragOver.Value}

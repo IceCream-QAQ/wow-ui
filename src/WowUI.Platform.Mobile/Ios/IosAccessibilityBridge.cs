@@ -49,22 +49,21 @@ public readonly record struct IosAccessibilityElement(
 /// </summary>
 public sealed class IosAccessibilityBridge : IAccessibilityBridge
 {
-    private readonly List<NodeId> _focusHistory = new();
-    private readonly List<AccessibilityPropertyChange> _propertyChanges = new();
-    private readonly List<string> _announcements = new();
+    private readonly List<NodeId> _focusHistory = [];
+    private readonly List<AccessibilityPropertyChange> _propertyChanges = [];
+    private readonly List<string> _announcements = [];
     private NodeArena? _arena;
     private NodeId _root = NodeId.None;
     private Func<NodeId, LayoutRect>? _screenBoundsMapper;
     private SemanticsSnapshot? _snapshot;
     private bool _snapshotDirty = true;
-    private bool _clientActive;
     private bool _disposed;
 
     /// <summary>True while attached to a live <see cref="NodeArena"/> root.</summary>
     public bool IsAttached => _arena is not null && !_root.IsNone;
 
     /// <inheritdoc />
-    public bool IsClientActive => _clientActive;
+    public bool IsClientActive { get; private set; }
 
     /// <summary>Number of times a <see cref="SemanticsSnapshot"/> was built (verifies lazy 0-work inactive behavior).</summary>
     public int SnapshotBuildCount { get; private set; }
@@ -116,7 +115,7 @@ public sealed class IosAccessibilityBridge : IAccessibilityBridge
     /// <summary>Enables or disables VoiceOver client active mode (<c>UIAccessibilityIsVoiceOverRunning</c>).</summary>
     public void SetClientActive(bool active)
     {
-        _clientActive = active;
+        IsClientActive = active;
         if (active)
         {
             _snapshotDirty = true;
@@ -155,7 +154,7 @@ public sealed class IosAccessibilityBridge : IAccessibilityBridge
         }
 
         _snapshotDirty = true;
-        if (_clientActive)
+        if (IsClientActive)
         {
             LayoutChangedNotificationCount++;
         }
@@ -164,7 +163,7 @@ public sealed class IosAccessibilityBridge : IAccessibilityBridge
     /// <inheritdoc />
     public void NotifyFocusChanged(NodeId focusedNode)
     {
-        if (_disposed || !IsAttached || !_clientActive)
+        if (_disposed || !IsAttached || !IsClientActive)
         {
             return;
         }
@@ -180,7 +179,7 @@ public sealed class IosAccessibilityBridge : IAccessibilityBridge
         string? oldValue = null,
         string? newValue = null)
     {
-        if (_disposed || !IsAttached || !_clientActive)
+        if (_disposed || !IsAttached || !IsClientActive)
         {
             return;
         }
@@ -193,7 +192,7 @@ public sealed class IosAccessibilityBridge : IAccessibilityBridge
     public void PostAnnouncement(string announcement)
     {
         ArgumentNullException.ThrowIfNull(announcement);
-        if (_disposed || !_clientActive || string.IsNullOrWhiteSpace(announcement))
+        if (_disposed || !IsClientActive || string.IsNullOrWhiteSpace(announcement))
         {
             return;
         }
@@ -204,7 +203,7 @@ public sealed class IosAccessibilityBridge : IAccessibilityBridge
     /// <summary>Posts <c>UIAccessibilityScreenChangedNotification</c> when transitioning screens/dialogs.</summary>
     public void PostScreenChanged(NodeId focusTarget = default)
     {
-        if (_disposed || !_clientActive)
+        if (_disposed || !IsClientActive)
         {
             return;
         }

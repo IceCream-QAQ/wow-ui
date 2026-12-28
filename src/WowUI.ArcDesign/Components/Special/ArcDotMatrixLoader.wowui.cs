@@ -46,12 +46,12 @@ public partial class ArcDotMatrixLoader
                     else
                     {
                         var wavePos = (((r + c - phase) % span) + span) % span;
-                        var norm = 1f - (float)wavePos / span;
+                        var norm = 1f - ((float)wavePos / span);
                         var pulse = MathF.Pow(norm, 1.8f);
-                        opacity = 0.22f + 0.78f * pulse;
-                        scale = 0.78f + 0.34f * pulse;
+                        opacity = 0.22f + (0.78f * pulse);
+                        scale = 0.78f + (0.34f * pulse);
                     }
-                    cells[c] = new MatrixDotCell(r * 16 + c, opacity, scale);
+                    cells[c] = new MatrixDotCell((r * 16) + c, opacity, scale);
                 }
                 rows[r] = new MatrixDotRow(r, cells);
             }

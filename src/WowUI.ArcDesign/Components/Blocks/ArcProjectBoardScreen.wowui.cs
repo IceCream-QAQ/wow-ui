@@ -19,7 +19,7 @@ public partial class ArcProjectBoardScreen
     /// <summary>Identifier of the most recently clicked card, if any.</summary>
     public string? SelectedCardId => _selectedCardId.Value;
 
-    private IReadOnlyList<ArcKanbanColumn> SafeColumns => Columns ?? Array.Empty<ArcKanbanColumn>();
+    private IReadOnlyList<ArcKanbanColumn> SafeColumns => Columns ?? [];
 
     private string BoardSummaryLabel
     {
@@ -48,7 +48,7 @@ public partial class ArcProjectBoardScreen
                 var srcCards = col.Cards;
                 if (srcCards is null || srcCards.Count == 0)
                 {
-                    result[i] = new IndexedColumn(col, Array.Empty<IndexedCard>());
+                    result[i] = new IndexedColumn(col, []);
                 }
                 else
                 {

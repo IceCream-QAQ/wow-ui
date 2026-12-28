@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Style;
@@ -174,7 +173,7 @@ internal static class DevToolsCssEngine
 
             if ((ch == ';' || ch == '\n') && parenDepth == 0)
             {
-                var segment = span.Slice(start, i - start).Trim();
+                var segment = span[start..i].Trim();
                 start = i + 1;
                 if (segment.IsEmpty) continue;
                 // Strip leading/trailing comments if any
@@ -1189,7 +1188,7 @@ internal static class DevToolsCssEngine
             case "inset":
             {
                 var parts = val.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 1 || parts.Length > 4) { error = Invalid(canonicalProp, val); return false; }
+                if (parts.Length is < 1 or > 4) { error = Invalid(canonicalProp, val); return false; }
                 Span<LayoutLength> lens = stackalloc LayoutLength[4];
                 for (var i = 0; i < parts.Length; i++)
                 {
@@ -1205,7 +1204,7 @@ internal static class DevToolsCssEngine
             case "flex":
             {
                 if (lower == "none") { ext.HasFlexShrink = true; ext.FlexShrink = 0f; ext.FlexBasis = LayoutLength.Auto; return true; }
-                if (lower == "auto" || lower == "initial") { ext.HasFlexShrink = true; ext.FlexShrink = 1f; ext.FlexBasis = LayoutLength.Auto; return true; }
+                if (lower is "auto" or "initial") { ext.HasFlexShrink = true; ext.FlexShrink = 1f; ext.FlexBasis = LayoutLength.Auto; return true; }
                 var parts = val.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length == 1)
                 {
@@ -1228,7 +1227,7 @@ internal static class DevToolsCssEngine
             case "flex-flow":
             {
                 var parts = val.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 1 || parts.Length > 2) { error = Invalid(canonicalProp, val); return false; }
+                if (parts.Length is < 1 or > 2) { error = Invalid(canonicalProp, val); return false; }
                 for (var i = 0; i < parts.Length; i++)
                 {
                     var tok = parts[i].ToLowerInvariant();
@@ -1557,7 +1556,7 @@ internal static class DevToolsCssEngine
         color = null;
         style = null;
         var tokens = SplitWhitespaceRespectingParens(raw);
-        if (tokens.Count == 0 || tokens.Count > 3) return false;
+        if (tokens.Count is 0 or > 3) return false;
         var foundAny = false;
         for (var i = 0; i < tokens.Count; i++)
         {
@@ -1599,7 +1598,7 @@ internal static class DevToolsCssEngine
 
         // Split layers by top-level commas (outside parentheses).
         var layerStrs = SplitTopLevelCommas(raw);
-        if (layerStrs.Count == 0 || layerStrs.Count > 3) return false;
+        if (layerStrs.Count is 0 or > 3) return false;
 
         var layers = new BoxShadowLayer[layerStrs.Count];
         for (var i = 0; i < layerStrs.Count; i++)
@@ -1691,7 +1690,7 @@ internal static class DevToolsCssEngine
                 else if (input[i] == ')' && depth > 0) depth--;
                 i++;
             }
-            list.Add(input.Substring(start, i - start));
+            list.Add(input[start..i]);
         }
         return list;
     }

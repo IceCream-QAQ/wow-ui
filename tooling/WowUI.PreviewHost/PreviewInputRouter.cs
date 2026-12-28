@@ -11,38 +11,25 @@ namespace WowUI.PreviewHost;
 /// events directly into <see cref="NodeArena"/>, <see cref="FlexLayoutEngine"/>, <see cref="FocusManager"/>,
 /// and <see cref="PortalOverlayManager"/>.
 /// </summary>
-internal sealed class PreviewInputRouter
+internal sealed class PreviewInputRouter(
+    NodeArena arena,
+    NodeId root,
+    FlexLayoutEngine layout,
+    RenderFramePipeline pipeline,
+    FocusManager focus,
+    PortalOverlayManager overlays)
 {
-    private readonly NodeArena _arena;
-    private readonly NodeId _root;
-    private readonly FlexLayoutEngine _layout;
-    private readonly RenderFramePipeline _pipeline;
-    private readonly FocusManager _focus;
-    private readonly PortalOverlayManager _overlays;
-
-    private NodeId _hoveredNode = NodeId.None;
+    private readonly NodeArena _arena = arena;
+    private readonly NodeId _root = root;
+    private readonly FlexLayoutEngine _layout = layout;
+    private readonly RenderFramePipeline _pipeline = pipeline;
+    private readonly FocusManager _focus = focus;
+    private readonly PortalOverlayManager _overlays = overlays;
     private NodeId _pressedNode = NodeId.None;
     private NodeId _activeStateNode = NodeId.None;
-    private string _cursor = "default";
 
-    public PreviewInputRouter(
-        NodeArena arena,
-        NodeId root,
-        FlexLayoutEngine layout,
-        RenderFramePipeline pipeline,
-        FocusManager focus,
-        PortalOverlayManager overlays)
-    {
-        _arena = arena;
-        _root = root;
-        _layout = layout;
-        _pipeline = pipeline;
-        _focus = focus;
-        _overlays = overlays;
-    }
-
-    public string Cursor => _cursor;
-    public NodeId HoveredNode => _hoveredNode;
+    public string Cursor { get; private set; } = "default";
+    public NodeId HoveredNode { get; private set; } = NodeId.None;
 
     public bool OnPointerMove(float x, float y)
     {
@@ -68,14 +55,14 @@ internal sealed class PreviewInputRouter
             }
         }
 
-        if (hit != _hoveredNode)
+        if (hit != HoveredNode)
         {
             _arena.UpdatePointerHover(hit, x, y);
-            _hoveredNode = hit;
+            HoveredNode = hit;
             var stats = StyleResolver.ResolveDirtyTree(_arena, _root);
             var nextCursor = !hit.IsNone && _arena.IsAlive(hit) ? ResolveCursor(_arena, hit) : "default";
-            var cursorChanged = !string.Equals(nextCursor, _cursor, StringComparison.Ordinal);
-            _cursor = nextCursor;
+            var cursorChanged = !string.Equals(nextCursor, Cursor, StringComparison.Ordinal);
+            Cursor = nextCursor;
             if (stats.Impact != StyleChangeImpact.None || cursorChanged)
             {
                 _pipeline.RequestFrame();
@@ -88,10 +75,10 @@ internal sealed class PreviewInputRouter
 
     public bool OnPointerLeave()
     {
-        if (_hoveredNode.IsNone) return false;
+        if (HoveredNode.IsNone) return false;
         _arena.UpdatePointerHover(NodeId.None, -1f, -1f);
-        _hoveredNode = NodeId.None;
-        _cursor = "default";
+        HoveredNode = NodeId.None;
+        Cursor = "default";
         StyleResolver.ResolveDirtyTree(_arena, _root);
         _pipeline.RequestFrame();
         return true;

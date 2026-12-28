@@ -39,11 +39,10 @@ public sealed class AndroidNotificationCenter : INotificationCenter
 
     private readonly IAndroidNotificationAdapter? _adapter;
     private readonly InMemoryNotificationCenter _fallback = new();
-    private readonly Dictionary<string, AndroidNotificationChannel> _channels = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, int> _idToIntId = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AndroidNotificationChannel> _channels = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, int> _idToIntId = [with(StringComparer.Ordinal)];
     private NotificationPermissionStatus _permission;
     private int _nextIntId = 1000;
-    private int _badgeCount;
     private bool _disposed;
 
     public AndroidNotificationCenter(IAndroidNotificationAdapter? adapter = null)
@@ -63,7 +62,7 @@ public sealed class AndroidNotificationCenter : INotificationCenter
     public bool UsesNativeAdapter => _adapter is not null;
     public bool IsSupported => true;
     public NotificationPermissionStatus PermissionStatus => _adapter is not null ? _permission : _fallback.PermissionStatus;
-    public int BadgeCount => _adapter is not null ? _badgeCount : _fallback.BadgeCount;
+    public int BadgeCount { get => _adapter is not null ? field : _fallback.BadgeCount; private set; }
     public IReadOnlyDictionary<string, AndroidNotificationChannel> Channels => _channels;
 
     public event Action<NotificationActivatedEvent>? Activated;
@@ -169,7 +168,7 @@ public sealed class AndroidNotificationCenter : INotificationCenter
         if (_disposed) return false;
         var clamped = Math.Max(0, count);
         if (_adapter is null) return _fallback.SetBadgeCount(clamped);
-        _badgeCount = clamped;
+        BadgeCount = clamped;
         return _adapter.SetBadgeCount(clamped);
     }
 

@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
@@ -9,37 +7,28 @@ namespace WowUI.Compiler.Core;
 /// Positioned compile-time diagnostic produced while parsing a <c>.svg</c> vector asset (code <c>WOW031</c>).
 /// Value-equatable for Roslyn incremental generator caching and compatible with <c>netstandard2.0</c> and <c>net11.0</c>.
 /// </summary>
-public sealed class SvgAssetDiagnostic : IEquatable<SvgAssetDiagnostic>
+/// <remarks>Creates a new positioned SVG asset diagnostic.</remarks>
+public sealed class SvgAssetDiagnostic(
+    string code,
+    string message,
+    WowDiagnosticSeverity severity,
+    int line = 1,
+    int column = 1) : IEquatable<SvgAssetDiagnostic>
 {
     /// <summary>Diagnostic identifier (typically <c>WOW031</c>).</summary>
-    public string Code { get; }
+    public string Code { get; } = code ?? SvgAssetParser.DiagnosticCode;
 
     /// <summary>Human-readable diagnostic description.</summary>
-    public string Message { get; }
+    public string Message { get; } = message ?? string.Empty;
 
     /// <summary>Diagnostic severity level.</summary>
-    public WowDiagnosticSeverity Severity { get; }
+    public WowDiagnosticSeverity Severity { get; } = severity;
 
     /// <summary>1-based line number in the source <c>.svg</c> file.</summary>
-    public int Line { get; }
+    public int Line { get; } = line > 0 ? line : 1;
 
     /// <summary>1-based column number in the source <c>.svg</c> file.</summary>
-    public int Column { get; }
-
-    /// <summary>Creates a new positioned SVG asset diagnostic.</summary>
-    public SvgAssetDiagnostic(
-        string code,
-        string message,
-        WowDiagnosticSeverity severity,
-        int line = 1,
-        int column = 1)
-    {
-        Code = code ?? SvgAssetParser.DiagnosticCode;
-        Message = message ?? string.Empty;
-        Severity = severity;
-        Line = line > 0 ? line : 1;
-        Column = column > 0 ? column : 1;
-    }
+    public int Column { get; } = column > 0 ? column : 1;
 
     /// <inheritdoc />
     public bool Equals(SvgAssetDiagnostic? other)
@@ -79,62 +68,48 @@ public sealed class SvgAssetDiagnostic : IEquatable<SvgAssetDiagnostic>
 /// All ancestor <c>&lt;g&gt;</c> / element 2D affine transforms are pre-baked into <see cref="PathData"/>
 /// so runtime execution only invokes <c>VectorPath.ParseSvg</c> with zero XML parser dependency.
 /// </summary>
-public sealed class SvgAssetLayer : IEquatable<SvgAssetLayer>
+/// <remarks>Creates a new baked SVG drawing layer.</remarks>
+public sealed class SvgAssetLayer(
+    string pathData,
+    uint fillRgba = 0u,
+    bool useCurrentColorForFill = false,
+    uint strokeRgba = 0u,
+    bool useCurrentColorForStroke = false,
+    float strokeWidth = 0f,
+    string fillRule = "NonZero",
+    string strokeCap = "Butt",
+    string strokeJoin = "Miter",
+    float opacity = 1f) : IEquatable<SvgAssetLayer>
 {
     /// <summary>Canonical absolute SVG path data (<c>M/L/Q/C/Z</c>) with all 2D transforms pre-baked.</summary>
-    public string PathData { get; }
+    public string PathData { get; } = pathData ?? string.Empty;
 
     /// <summary>Packed ARGB fill color (<c>0xAARRGGBB</c>, matching <c>ColorRgba.Packed</c>), or <c>0</c> if none/currentColor.</summary>
-    public uint FillRgba { get; }
+    public uint FillRgba { get; } = fillRgba;
 
     /// <summary>True when fill inherits the owning node's CSS <c>color</c> (<c>currentColor</c>).</summary>
-    public bool UseCurrentColorForFill { get; }
+    public bool UseCurrentColorForFill { get; } = useCurrentColorForFill;
 
     /// <summary>Packed ARGB stroke color (<c>0xAARRGGBB</c>, matching <c>ColorRgba.Packed</c>), or <c>0</c> if none/currentColor.</summary>
-    public uint StrokeRgba { get; }
+    public uint StrokeRgba { get; } = strokeRgba;
 
     /// <summary>True when stroke inherits the owning node's CSS <c>color</c> (<c>currentColor</c>).</summary>
-    public bool UseCurrentColorForStroke { get; }
+    public bool UseCurrentColorForStroke { get; } = useCurrentColorForStroke;
 
     /// <summary>Stroke width in viewBox coordinates (<c>0</c> when unstroked).</summary>
-    public float StrokeWidth { get; }
+    public float StrokeWidth { get; } = strokeWidth;
 
     /// <summary>Fill winding rule enum name (<c>"NonZero"</c> or <c>"EvenOdd"</c>).</summary>
-    public string FillRule { get; }
+    public string FillRule { get; } = string.IsNullOrEmpty(fillRule) ? "NonZero" : fillRule;
 
     /// <summary>Stroke line-cap enum name (<c>"Butt"</c>, <c>"Round"</c>, or <c>"Square"</c>).</summary>
-    public string StrokeCap { get; }
+    public string StrokeCap { get; } = string.IsNullOrEmpty(strokeCap) ? "Butt" : strokeCap;
 
     /// <summary>Stroke line-join enum name (<c>"Miter"</c>, <c>"Round"</c>, or <c>"Bevel"</c>).</summary>
-    public string StrokeJoin { get; }
+    public string StrokeJoin { get; } = string.IsNullOrEmpty(strokeJoin) ? "Miter" : strokeJoin;
 
     /// <summary>Effective composited opacity in <c>[0, 1]</c>.</summary>
-    public float Opacity { get; }
-
-    /// <summary>Creates a new baked SVG drawing layer.</summary>
-    public SvgAssetLayer(
-        string pathData,
-        uint fillRgba = 0u,
-        bool useCurrentColorForFill = false,
-        uint strokeRgba = 0u,
-        bool useCurrentColorForStroke = false,
-        float strokeWidth = 0f,
-        string fillRule = "NonZero",
-        string strokeCap = "Butt",
-        string strokeJoin = "Miter",
-        float opacity = 1f)
-    {
-        PathData = pathData ?? string.Empty;
-        FillRgba = fillRgba;
-        UseCurrentColorForFill = useCurrentColorForFill;
-        StrokeRgba = strokeRgba;
-        UseCurrentColorForStroke = useCurrentColorForStroke;
-        StrokeWidth = strokeWidth;
-        FillRule = string.IsNullOrEmpty(fillRule) ? "NonZero" : fillRule;
-        StrokeCap = string.IsNullOrEmpty(strokeCap) ? "Butt" : strokeCap;
-        StrokeJoin = string.IsNullOrEmpty(strokeJoin) ? "Miter" : strokeJoin;
-        Opacity = opacity;
-    }
+    public float Opacity { get; } = opacity;
 
     /// <inheritdoc />
     public bool Equals(SvgAssetLayer? other)
@@ -180,34 +155,44 @@ public sealed class SvgAssetLayer : IEquatable<SvgAssetLayer>
 /// Parsed compile-time representation of a <c>.svg</c> vector asset ready for C# component code emission.
 /// Value-equatable for incremental generator caching and compatible with <c>netstandard2.0</c> and <c>net11.0</c>.
 /// </summary>
-public sealed class SvgAssetDocument : IEquatable<SvgAssetDocument>
+/// <remarks>Creates a new parsed SVG asset document.</remarks>
+public sealed class SvgAssetDocument(
+    string filePath,
+    float viewBoxX,
+    float viewBoxY,
+    float viewBoxWidth,
+    float viewBoxHeight,
+    List<SvgAssetLayer>? layers = null,
+    List<SvgAssetDiagnostic>? diagnostics = null,
+    float? explicitWidth = null,
+    float? explicitHeight = null) : IEquatable<SvgAssetDocument>
 {
     /// <summary>Original source file path of the <c>.svg</c> asset.</summary>
-    public string FilePath { get; }
+    public string FilePath { get; } = filePath ?? string.Empty;
 
     /// <summary>Minimum X coordinate of the resolved SVG viewBox.</summary>
-    public float ViewBoxX { get; }
+    public float ViewBoxX { get; } = viewBoxX;
 
     /// <summary>Minimum Y coordinate of the resolved SVG viewBox.</summary>
-    public float ViewBoxY { get; }
+    public float ViewBoxY { get; } = viewBoxY;
 
     /// <summary>Width of the resolved SVG viewBox.</summary>
-    public float ViewBoxWidth { get; }
+    public float ViewBoxWidth { get; } = viewBoxWidth;
 
     /// <summary>Height of the resolved SVG viewBox.</summary>
-    public float ViewBoxHeight { get; }
+    public float ViewBoxHeight { get; } = viewBoxHeight;
 
     /// <summary>Optional explicit numeric <c>width</c> declared on the root <c>&lt;svg&gt;</c> element.</summary>
-    public float? ExplicitWidth { get; }
+    public float? ExplicitWidth { get; } = explicitWidth;
 
     /// <summary>Optional explicit numeric <c>height</c> declared on the root <c>&lt;svg&gt;</c> element.</summary>
-    public float? ExplicitHeight { get; }
+    public float? ExplicitHeight { get; } = explicitHeight;
 
     /// <summary>Ordered baked vector drawing layers in painter's order.</summary>
-    public List<SvgAssetLayer> Layers { get; }
+    public List<SvgAssetLayer> Layers { get; } = layers ?? [];
 
     /// <summary>Compile-time diagnostics (code <c>WOW031</c>) emitted during parsing.</summary>
-    public List<SvgAssetDiagnostic> Diagnostics { get; }
+    public List<SvgAssetDiagnostic> Diagnostics { get; } = diagnostics ?? [];
 
     /// <summary>True when <see cref="Diagnostics"/> contains at least one error.</summary>
     public bool HasErrors
@@ -223,29 +208,6 @@ public sealed class SvgAssetDocument : IEquatable<SvgAssetDocument>
             }
             return false;
         }
-    }
-
-    /// <summary>Creates a new parsed SVG asset document.</summary>
-    public SvgAssetDocument(
-        string filePath,
-        float viewBoxX,
-        float viewBoxY,
-        float viewBoxWidth,
-        float viewBoxHeight,
-        List<SvgAssetLayer>? layers = null,
-        List<SvgAssetDiagnostic>? diagnostics = null,
-        float? explicitWidth = null,
-        float? explicitHeight = null)
-    {
-        FilePath = filePath ?? string.Empty;
-        ViewBoxX = viewBoxX;
-        ViewBoxY = viewBoxY;
-        ViewBoxWidth = viewBoxWidth;
-        ViewBoxHeight = viewBoxHeight;
-        ExplicitWidth = explicitWidth;
-        ExplicitHeight = explicitHeight;
-        Layers = layers ?? new List<SvgAssetLayer>();
-        Diagnostics = diagnostics ?? new List<SvgAssetDiagnostic>();
     }
 
     /// <inheritdoc />
@@ -337,10 +299,10 @@ public static class SvgAssetParser
 
         var normalized = filePath.Trim().Replace('\\', '/');
         var slash = normalized.LastIndexOf('/');
-        var fileName = slash >= 0 ? normalized.Substring(slash + 1) : normalized;
+        var fileName = slash >= 0 ? normalized[(slash + 1)..] : normalized;
         if (fileName.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
         {
-            fileName = fileName.Substring(0, fileName.Length - 4);
+            fileName = fileName[..^4];
         }
 
         var sb = new StringBuilder(fileName.Length + 3);
@@ -385,7 +347,7 @@ public static class SvgAssetParser
         var source = svgXml ?? string.Empty;
         if (source.Length > 0 && source[0] == '\uFEFF')
         {
-            source = source.Substring(1);
+            source = source[1..];
         }
 
         if (string.IsNullOrWhiteSpace(source))
@@ -680,18 +642,11 @@ public static class SvgAssetParser
     // Presentation State Inheritance & Inline style="..." Parsing
     // =========================================================================
 
-    private readonly struct ElementFrame
+    private readonly struct ElementFrame(SvgAssetParser.SvgStyleState style, bool skipSubtree, bool inDefs)
     {
-        public SvgStyleState Style { get; }
-        public bool SkipSubtree { get; }
-        public bool InDefs { get; }
-
-        public ElementFrame(SvgStyleState style, bool skipSubtree, bool inDefs)
-        {
-            Style = style;
-            SkipSubtree = skipSubtree;
-            InDefs = inDefs;
-        }
+        public SvgStyleState Style { get; } = style;
+        public bool SkipSubtree { get; } = skipSubtree;
+        public bool InDefs { get; } = inDefs;
     }
 
     private struct SvgStyleState
@@ -716,7 +671,7 @@ public static class SvgAssetParser
         public bool DisplayNone;
         public Affine2D Transform;
 
-        public static SvgStyleState RootDefault => new SvgStyleState
+        public static SvgStyleState RootDefault => new()
         {
             HasFill = true,
             FillRgba = OpaqueBlackArgb,
@@ -815,25 +770,25 @@ public static class SvgAssetParser
                     pos++;
                     continue;
                 }
-                if (c == '"' || c == '\'') quote = c;
+                if (c is '"' or '\'') quote = c;
                 else if (c == '(') paren++;
                 else if (c == ')' && paren > 0) paren--;
                 else if (c == ';' && paren == 0) break;
                 pos++;
             }
 
-            var decl = inlineStyle.Substring(declStart, pos - declStart).Trim();
+            var decl = inlineStyle[declStart..pos].Trim();
             if (pos < len && inlineStyle[pos] == ';') pos++;
             if (decl.Length == 0) continue;
 
             var colon = decl.IndexOf(':');
             if (colon <= 0 || colon >= decl.Length - 1) continue;
 
-            var prop = decl.Substring(0, colon).Trim();
-            var val = decl.Substring(colon + 1).Trim();
+            var prop = decl[..colon].Trim();
+            var val = decl[(colon + 1)..].Trim();
             if (val.EndsWith("!important", StringComparison.OrdinalIgnoreCase))
             {
-                val = val.Substring(0, val.Length - "!important".Length).Trim();
+                val = val[..^"!important".Length].Trim();
             }
 
             ApplyPresentationProperty(ref state, prop, val, ref localOpacity, ref localTransform, line, column, diagnostics);
@@ -1119,7 +1074,7 @@ public static class SvgAssetParser
                 AppendMoveTo(sb, in style.Transform, nums[0], nums[1]);
                 for (var i = 1; i < pairCount; i++)
                 {
-                    AppendLineTo(sb, in style.Transform, nums[i * 2], nums[i * 2 + 1]);
+                    AppendLineTo(sb, in style.Transform, nums[i * 2], nums[(i * 2) + 1]);
                 }
 
                 if (string.Equals(localName, "polygon", StringComparison.OrdinalIgnoreCase))
@@ -1412,9 +1367,9 @@ public static class SvgAssetParser
                         hadSyntaxError = true;
                         return false;
                     }
-                    var isPrevCubic = lastCmd == 'C' || lastCmd == 'c' || lastCmd == 'S' || lastCmd == 's';
-                    var x1 = isPrevCubic ? 2.0 * curX - lastCtrlX : curX;
-                    var y1 = isPrevCubic ? 2.0 * curY - lastCtrlY : curY;
+                    var isPrevCubic = lastCmd is 'C' or 'c' or 'S' or 's';
+                    var x1 = isPrevCubic ? (2.0 * curX) - lastCtrlX : curX;
+                    var y1 = isPrevCubic ? (2.0 * curY) - lastCtrlY : curY;
                     if (cmd == 's')
                     {
                         x2 += curX; y2 += curY;
@@ -1462,9 +1417,9 @@ public static class SvgAssetParser
                         hadSyntaxError = true;
                         return false;
                     }
-                    var isPrevQuad = lastCmd == 'Q' || lastCmd == 'q' || lastCmd == 'T' || lastCmd == 't';
-                    var x1 = isPrevQuad ? 2.0 * curX - lastCtrlX : curX;
-                    var y1 = isPrevQuad ? 2.0 * curY - lastCtrlY : curY;
+                    var isPrevQuad = lastCmd is 'Q' or 'q' or 'T' or 't';
+                    var x1 = isPrevQuad ? (2.0 * curX) - lastCtrlX : curX;
+                    var y1 = isPrevQuad ? (2.0 * curY) - lastCtrlY : curY;
                     if (cmd == 't')
                     {
                         x += curX; y += curY;
@@ -1560,15 +1515,15 @@ public static class SvgAssetParser
 
         var dx2 = (x1 - x2) * 0.5;
         var dy2 = (y1 - y2) * 0.5;
-        var x1p = cosPhi * dx2 + sinPhi * dy2;
-        var y1p = -sinPhi * dx2 + cosPhi * dy2;
+        var x1p = (cosPhi * dx2) + (sinPhi * dy2);
+        var y1p = (-sinPhi * dx2) + (cosPhi * dy2);
 
         var rxSq = rx * rx;
         var rySq = ry * ry;
         var x1pSq = x1p * x1p;
         var y1pSq = y1p * y1p;
 
-        var radiiCheck = x1pSq / rxSq + y1pSq / rySq;
+        var radiiCheck = (x1pSq / rxSq) + (y1pSq / rySq);
         if (radiiCheck > 1.0)
         {
             var scale = Math.Sqrt(radiiCheck);
@@ -1578,8 +1533,8 @@ public static class SvgAssetParser
             rySq = ry * ry;
         }
 
-        var num = rxSq * rySq - rxSq * y1pSq - rySq * x1pSq;
-        var den = rxSq * y1pSq + rySq * x1pSq;
+        var num = (rxSq * rySq) - (rxSq * y1pSq) - (rySq * x1pSq);
+        var den = (rxSq * y1pSq) + (rySq * x1pSq);
         var factor = den > 1e-18 && num > 0.0 ? Math.Sqrt(num / den) : 0.0;
         if (largeArcFlag == sweepFlag)
         {
@@ -1589,8 +1544,8 @@ public static class SvgAssetParser
         var cxp = factor * ((rx * y1p) / ry);
         var cyp = factor * (-(ry * x1p) / rx);
 
-        var cx = cosPhi * cxp - sinPhi * cyp + (x1 + x2) * 0.5;
-        var cy = sinPhi * cxp + cosPhi * cyp + (y1 + y2) * 0.5;
+        var cx = (cosPhi * cxp) - (sinPhi * cyp) + ((x1 + x2) * 0.5);
+        var cy = (sinPhi * cxp) + (cosPhi * cyp) + ((y1 + y2) * 0.5);
 
         var ux = (x1p - cxp) / rx;
         var uy = (y1p - cyp) / ry;
@@ -1608,7 +1563,7 @@ public static class SvgAssetParser
 
         for (var i = 0; i < segments; i++)
         {
-            var t1 = theta1 + i * delta;
+            var t1 = theta1 + (i * delta);
             var t2 = t1 + delta;
             var cos1 = Math.Cos(t1);
             var sin1 = Math.Sin(t1);
@@ -1620,17 +1575,17 @@ public static class SvgAssetParser
             var e2x = cos2;
             var e2y = sin2;
 
-            var c1x = e1x - alpha * sin1;
-            var c1y = e1y + alpha * cos1;
-            var c2x = e2x + alpha * sin2;
-            var c2y = e2y - alpha * cos2;
+            var c1x = e1x - (alpha * sin1);
+            var c1y = e1y + (alpha * cos1);
+            var c2x = e2x + (alpha * sin2);
+            var c2y = e2y - (alpha * cos2);
 
-            var ac1x = cosPhi * (rx * c1x) - sinPhi * (ry * c1y) + cx;
-            var ac1y = sinPhi * (rx * c1x) + cosPhi * (ry * c1y) + cy;
-            var ac2x = cosPhi * (rx * c2x) - sinPhi * (ry * c2y) + cx;
-            var ac2y = sinPhi * (rx * c2x) + cosPhi * (ry * c2y) + cy;
-            var ax = cosPhi * (rx * e2x) - sinPhi * (ry * e2y) + cx;
-            var ay = sinPhi * (rx * e2x) + cosPhi * (ry * e2y) + cy;
+            var ac1x = (cosPhi * (rx * c1x)) - (sinPhi * (ry * c1y)) + cx;
+            var ac1y = (sinPhi * (rx * c1x)) + (cosPhi * (ry * c1y)) + cy;
+            var ac2x = (cosPhi * (rx * c2x)) - (sinPhi * (ry * c2y)) + cx;
+            var ac2y = (sinPhi * (rx * c2x)) + (cosPhi * (ry * c2y)) + cy;
+            var ax = (cosPhi * (rx * e2x)) - (sinPhi * (ry * e2y)) + cx;
+            var ay = (sinPhi * (rx * e2x)) + (cosPhi * (ry * e2y)) + cy;
 
             AppendCubicTo(sb, in transform, ac1x, ac1y, ac2x, ac2y, ax, ay);
         }
@@ -1640,14 +1595,14 @@ public static class SvgAssetParser
 
     private static double VectorAngle(double ux, double uy, double vx, double vy)
     {
-        var dot = ux * vx + uy * vy;
-        var mag = Math.Sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy));
+        var dot = (ux * vx) + (uy * vy);
+        var mag = Math.Sqrt(((ux * ux) + (uy * uy)) * ((vx * vx) + (vy * vy)));
         if (mag < 1e-18) return 0.0;
         var cosVal = dot / mag;
         if (cosVal < -1.0) cosVal = -1.0;
         else if (cosVal > 1.0) cosVal = 1.0;
         var angle = Math.Acos(cosVal);
-        if (ux * vy - uy * vx < 0.0) angle = -angle;
+        if ((ux * vy) - (uy * vx) < 0.0) angle = -angle;
         return angle;
     }
 
@@ -1740,32 +1695,22 @@ public static class SvgAssetParser
     // 2D Affine Transform Parser & Matrix Math
     // =========================================================================
 
-    private readonly struct Affine2D
+    private readonly struct Affine2D(double a, double b, double c, double d, double e, double f)
     {
-        public readonly double A;
-        public readonly double B;
-        public readonly double C;
-        public readonly double D;
-        public readonly double E;
-        public readonly double F;
+        public readonly double A = a;
+        public readonly double B = b;
+        public readonly double C = c;
+        public readonly double D = d;
+        public readonly double E = e;
+        public readonly double F = f;
 
-        public static readonly Affine2D Identity = new Affine2D(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
-
-        public Affine2D(double a, double b, double c, double d, double e, double f)
-        {
-            A = a;
-            B = b;
-            C = c;
-            D = d;
-            E = e;
-            F = f;
-        }
+        public static readonly Affine2D Identity = new(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
 
         public static Affine2D Translate(double tx, double ty)
-            => new Affine2D(1.0, 0.0, 0.0, 1.0, tx, ty);
+            => new(1.0, 0.0, 0.0, 1.0, tx, ty);
 
         public static Affine2D Scale(double sx, double sy)
-            => new Affine2D(sx, 0.0, 0.0, sy, 0.0, 0.0);
+            => new(sx, 0.0, 0.0, sy, 0.0, 0.0);
 
         public static Affine2D Rotate(double angleDeg)
         {
@@ -1776,29 +1721,29 @@ public static class SvgAssetParser
         }
 
         public static Affine2D SkewX(double angleDeg)
-            => new Affine2D(1.0, 0.0, Math.Tan(angleDeg * (Math.PI / 180.0)), 1.0, 0.0, 0.0);
+            => new(1.0, 0.0, Math.Tan(angleDeg * (Math.PI / 180.0)), 1.0, 0.0, 0.0);
 
         public static Affine2D SkewY(double angleDeg)
-            => new Affine2D(1.0, Math.Tan(angleDeg * (Math.PI / 180.0)), 0.0, 1.0, 0.0, 0.0);
+            => new(1.0, Math.Tan(angleDeg * (Math.PI / 180.0)), 0.0, 1.0, 0.0, 0.0);
 
         public static Affine2D Multiply(in Affine2D left, in Affine2D right)
-            => new Affine2D(
-                left.A * right.A + left.C * right.B,
-                left.B * right.A + left.D * right.B,
-                left.A * right.C + left.C * right.D,
-                left.B * right.C + left.D * right.D,
-                left.A * right.E + left.C * right.F + left.E,
-                left.B * right.E + left.D * right.F + left.F);
+            => new(
+                (left.A * right.A) + (left.C * right.B),
+                (left.B * right.A) + (left.D * right.B),
+                (left.A * right.C) + (left.C * right.D),
+                (left.B * right.C) + (left.D * right.D),
+                (left.A * right.E) + (left.C * right.F) + left.E,
+                (left.B * right.E) + (left.D * right.F) + left.F);
 
         public void TransformPoint(double x, double y, out double tx, out double ty)
         {
-            tx = A * x + C * y + E;
-            ty = B * x + D * y + F;
+            tx = (A * x) + (C * y) + E;
+            ty = (B * x) + (D * y) + F;
         }
 
         public double GetUniformStrokeScale()
         {
-            var det = Math.Abs(A * D - B * C);
+            var det = Math.Abs((A * D) - (B * C));
             return det > 1e-12 ? Math.Sqrt(det) : 1.0;
         }
     }
@@ -1818,7 +1763,7 @@ public static class SvgAssetParser
             var nameStart = pos;
             while (pos < len && char.IsLetter(raw[pos])) pos++;
             if (pos == nameStart) return false;
-            var fn = raw.Substring(nameStart, pos - nameStart);
+            var fn = raw[nameStart..pos];
 
             while (pos < len && char.IsWhiteSpace(raw[pos])) pos++;
             if (pos >= len || raw[pos] != '(') return false;
@@ -1827,7 +1772,7 @@ public static class SvgAssetParser
             var closeParen = raw.IndexOf(')', pos);
             if (closeParen < 0) return false;
 
-            var argsStr = raw.Substring(pos, closeParen - pos);
+            var argsStr = raw[pos..closeParen];
             pos = closeParen + 1;
 
             var args = new List<double>(6);
@@ -1836,12 +1781,12 @@ public static class SvgAssetParser
 
             if (string.Equals(fn, "translate", StringComparison.OrdinalIgnoreCase))
             {
-                if (args.Count < 1 || args.Count > 2) return false;
+                if (args.Count is < 1 or > 2) return false;
                 step = Affine2D.Translate(args[0], args.Count == 2 ? args[1] : 0.0);
             }
             else if (string.Equals(fn, "scale", StringComparison.OrdinalIgnoreCase))
             {
-                if (args.Count < 1 || args.Count > 2) return false;
+                if (args.Count is < 1 or > 2) return false;
                 step = Affine2D.Scale(args[0], args.Count == 2 ? args[1] : args[0]);
             }
             else if (string.Equals(fn, "rotate", StringComparison.OrdinalIgnoreCase))
@@ -2104,7 +2049,7 @@ public static class SvgAssetParser
 
         if (s.EndsWith('%'))
         {
-            if (float.TryParse(s.Substring(0, s.Length - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pct)
+            if (float.TryParse(s[..^1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pct)
                 && IsFinite(pct))
             {
                 value = Clamp01(pct * 0.01f);
@@ -2131,31 +2076,31 @@ public static class SvgAssetParser
         var multiplier = 1.0;
         if (s.EndsWith("px", StringComparison.OrdinalIgnoreCase))
         {
-            s = s.Substring(0, s.Length - 2).Trim();
+            s = s[..^2].Trim();
         }
         else if (s.EndsWith("pt", StringComparison.OrdinalIgnoreCase))
         {
-            s = s.Substring(0, s.Length - 2).Trim();
+            s = s[..^2].Trim();
             multiplier = 96.0 / 72.0;
         }
         else if (s.EndsWith("pc", StringComparison.OrdinalIgnoreCase))
         {
-            s = s.Substring(0, s.Length - 2).Trim();
+            s = s[..^2].Trim();
             multiplier = 16.0;
         }
         else if (s.EndsWith("in", StringComparison.OrdinalIgnoreCase))
         {
-            s = s.Substring(0, s.Length - 2).Trim();
+            s = s[..^2].Trim();
             multiplier = 96.0;
         }
         else if (s.EndsWith("cm", StringComparison.OrdinalIgnoreCase))
         {
-            s = s.Substring(0, s.Length - 2).Trim();
+            s = s[..^2].Trim();
             multiplier = 96.0 / 2.54;
         }
         else if (s.EndsWith("mm", StringComparison.OrdinalIgnoreCase))
         {
-            s = s.Substring(0, s.Length - 2).Trim();
+            s = s[..^2].Trim();
             multiplier = 96.0 / 25.4;
         }
         else if (s.EndsWith('%'))
@@ -2200,10 +2145,10 @@ public static class SvgAssetParser
     }
 
     private static bool IsPathCommandChar(char c)
-        => c == 'M' || c == 'm' || c == 'L' || c == 'l' || c == 'H' || c == 'h' ||
-           c == 'V' || c == 'v' || c == 'C' || c == 'c' || c == 'S' || c == 's' ||
-           c == 'Q' || c == 'q' || c == 'T' || c == 't' || c == 'A' || c == 'a' ||
-           c == 'Z' || c == 'z';
+        => c is 'M' or 'm' or 'L' or 'l' or 'H' or 'h' or
+           'V' or 'v' or 'C' or 'c' or 'S' or 's' or
+           'Q' or 'q' or 'T' or 't' or 'A' or 'a' or
+           'Z' or 'z';
 
     private static bool TryReadArcFlag(string s, ref int pos, out bool flag)
     {
@@ -2233,7 +2178,7 @@ public static class SvgAssetParser
         if (pos >= s.Length) return false;
 
         var start = pos;
-        if (s[pos] == '+' || s[pos] == '-') pos++;
+        if (s[pos] is '+' or '-') pos++;
 
         var hasInt = false;
         while (pos < s.Length && IsAsciiDigit(s[pos]))
@@ -2273,7 +2218,7 @@ public static class SvgAssetParser
             if (!hasExp) pos = expSave;
         }
 
-        var token = s.Substring(start, pos - start);
+        var token = s[start..pos];
         if (double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && IsFinite(value))
         {
             return true;
@@ -2283,7 +2228,7 @@ public static class SvgAssetParser
         return false;
     }
 
-    private static bool IsAsciiDigit(char c) => c >= '0' && c <= '9';
+    private static bool IsAsciiDigit(char c) => c is >= '0' and <= '9';
 
     private static bool IsFinite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
 
@@ -2308,69 +2253,38 @@ public static class SvgAssetParser
         Error = 3
     }
 
-    private readonly struct OpenTagInfo
+    private readonly struct OpenTagInfo(string fullName, int line, int column)
     {
-        public string FullName { get; }
-        public int Line { get; }
-        public int Column { get; }
-
-        public OpenTagInfo(string fullName, int line, int column)
-        {
-            FullName = fullName;
-            Line = line;
-            Column = column;
-        }
+        public string FullName { get; } = fullName;
+        public int Line { get; } = line;
+        public int Column { get; } = column;
     }
 
-    private struct SvgXmlScanner
+    private struct SvgXmlScanner(string source)
     {
         private const int MaxElementDepth = 512;
         private const int MaxEntityReferenceLength = 64;
 
-        private readonly string _source;
-        private readonly int _length;
-        private readonly Stack<OpenTagInfo> _openTags;
-        private readonly HashSet<string> _seenAttributes;
-        private readonly StringBuilder _valueBuffer;
-        private int _pos;
-        private int _line;
-        private int _column;
-        private bool _rootClosed;
+        private readonly string _source = source;
+        private readonly int _length = source.Length;
+        private readonly Stack<OpenTagInfo> _openTags = new Stack<OpenTagInfo>(16);
+        private readonly HashSet<string> _seenAttributes = [with(StringComparer.Ordinal)];
+        private readonly StringBuilder _valueBuffer = new StringBuilder(64);
+        private int _pos = 0;
+        private int _line = 1;
+        private int _column = 1;
+        private bool _rootClosed = false;
 
-        public SvgXmlNodeKind NodeKind { get; private set; }
-        public string LocalName { get; private set; }
-        public bool IsEmptyElement { get; private set; }
-        public int NodeLine { get; private set; }
-        public int NodeColumn { get; private set; }
+        public SvgXmlNodeKind NodeKind { get; private set; } = SvgXmlNodeKind.None;
+        public string LocalName { get; private set; } = string.Empty;
+        public bool IsEmptyElement { get; private set; } = false;
+        public int NodeLine { get; private set; } = 1;
+        public int NodeColumn { get; private set; } = 1;
 
-        public bool HasError { get; private set; }
-        public string ErrorMessage { get; private set; }
-        public int ErrorLine { get; private set; }
-        public int ErrorColumn { get; private set; }
-
-        public SvgXmlScanner(string source)
-        {
-            _source = source;
-            _length = source.Length;
-            _openTags = new Stack<OpenTagInfo>(16);
-            _seenAttributes = new HashSet<string>(StringComparer.Ordinal);
-            _valueBuffer = new StringBuilder(64);
-            _pos = 0;
-            _line = 1;
-            _column = 1;
-            _rootClosed = false;
-
-            NodeKind = SvgXmlNodeKind.None;
-            LocalName = string.Empty;
-            IsEmptyElement = false;
-            NodeLine = 1;
-            NodeColumn = 1;
-
-            HasError = false;
-            ErrorMessage = string.Empty;
-            ErrorLine = 1;
-            ErrorColumn = 1;
-        }
+        public bool HasError { get; private set; } = false;
+        public string ErrorMessage { get; private set; } = string.Empty;
+        public int ErrorLine { get; private set; } = 1;
+        public int ErrorColumn { get; private set; } = 1;
 
         public bool ReadNext(Dictionary<string, string> attrs)
         {
@@ -2999,7 +2913,7 @@ public static class SvgAssetParser
                 }
 
                 // XML 1.0 §3.3.3: normalize literal whitespace (#x9, #xA, #xD) in attribute values to #x20.
-                _valueBuffer.Append(consumed == '\n' || consumed == '\t' ? ' ' : consumed);
+                _valueBuffer.Append(consumed is '\n' or '\t' ? ' ' : consumed);
             }
 
             value = string.Empty;
@@ -3085,7 +2999,7 @@ public static class SvgAssetParser
                     for (var i = contentStart + 1; i < contentStart + contentLen; i++)
                     {
                         var ch = _source[i];
-                        if (ch < '0' || ch > '9')
+                        if (ch is < '0' or > '9')
                         {
                             return Fail(ampLine, ampCol, $"Malformed SVG XML: invalid decimal character reference '&{_source.Substring(contentStart, contentLen)};'.");
                         }
@@ -3097,12 +3011,10 @@ public static class SvgAssetParser
                     }
                 }
 
-                var isValidCodePoint = codePoint == 0x09
-                    || codePoint == 0x0A
-                    || codePoint == 0x0D
-                    || (codePoint >= 0x20 && codePoint <= 0xD7FF)
-                    || (codePoint >= 0xE000 && codePoint <= 0xFFFD)
-                    || (codePoint >= 0x10000 && codePoint <= 0x10FFFF);
+                var isValidCodePoint = codePoint is 0x09
+                    or 0x0A
+                    or 0x0D
+                    or >= 0x20 and <= 0xD7FF or >= 0xE000 and <= 0xFFFD or >= 0x10000 and <= 0x10FFFF;
 
                 if (!isValidCodePoint)
                 {
@@ -3319,7 +3231,7 @@ public static class SvgAssetParser
             for (var i = 0; i < asciiUpperLiteral.Length; i++)
             {
                 var c = _source[_pos + i];
-                if (c >= 'a' && c <= 'z')
+                if (c is >= 'a' and <= 'z')
                 {
                     c = (char)(c - ('a' - 'A'));
                 }
@@ -3363,15 +3275,15 @@ public static class SvgAssetParser
         }
 
         private static bool IsXmlWhitespace(char ch)
-            => ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
+            => ch is ' ' or '\t' or '\r' or '\n';
 
         private static bool IsIllegalXmlChar(char ch)
         {
             if (ch < 0x20)
             {
-                return ch != '\t' && ch != '\n' && ch != '\r';
+                return ch is not '\t' and not '\n' and not '\r';
             }
-            return ch == '\uFFFE' || ch == '\uFFFF';
+            return ch is '\uFFFE' or '\uFFFF';
         }
 
         private static bool IsXmlNameSurrogatePair(char high, char low)
@@ -3379,7 +3291,7 @@ public static class SvgAssetParser
 
         private static bool IsXmlNameStartChar(char ch)
         {
-            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' || ch == ':')
+            if (ch is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '_' or ':')
             {
                 return true;
             }
@@ -3387,28 +3299,15 @@ public static class SvgAssetParser
             {
                 return false;
             }
-            return (ch >= 0xC0 && ch <= 0xD6)
-                || (ch >= 0xD8 && ch <= 0xF6)
-                || (ch >= 0xF8 && ch <= 0x2FF)
-                || (ch >= 0x370 && ch <= 0x37D)
-                || (ch >= 0x37F && ch <= 0x1FFF)
-                || (ch >= 0x200C && ch <= 0x200D)
-                || (ch >= 0x2070 && ch <= 0x218F)
-                || (ch >= 0x2C00 && ch <= 0x2FEF)
-                || (ch >= 0x3001 && ch <= 0xD7FF)
-                || (ch >= 0xF900 && ch <= 0xFDCF)
-                || (ch >= 0xFDF0 && ch <= 0xFFFD);
+            return ch is >= (char)0xC0 and <= (char)0xD6 or >= (char)0xD8 and <= (char)0xF6 or >= (char)0xF8 and <= (char)0x2FF or >= (char)0x370 and <= (char)0x37D or >= (char)0x37F and <= (char)0x1FFF or >= (char)0x200C and <= (char)0x200D or >= (char)0x2070 and <= (char)0x218F or >= (char)0x2C00 and <= (char)0x2FEF or >= (char)0x3001 and <= (char)0xD7FF or >= (char)0xF900 and <= (char)0xFDCF or >= (char)0xFDF0 and <= (char)0xFFFD;
         }
 
         private static bool IsXmlNameChar(char ch)
         {
-            if ((ch >= 'a' && ch <= 'z')
-                || (ch >= 'A' && ch <= 'Z')
-                || (ch >= '0' && ch <= '9')
-                || ch == '_'
-                || ch == '-'
-                || ch == '.'
-                || ch == ':')
+            if (ch is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_'
+                or '-'
+                or '.'
+                or ':')
             {
                 return true;
             }
@@ -3424,9 +3323,9 @@ public static class SvgAssetParser
 
         private static int HexDigitValue(char ch)
         {
-            if (ch >= '0' && ch <= '9') return ch - '0';
-            if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
-            if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+            if (ch is >= '0' and <= '9') return ch - '0';
+            if (ch is >= 'a' and <= 'f') return ch - 'a' + 10;
+            if (ch is >= 'A' and <= 'F') return ch - 'A' + 10;
             return -1;
         }
     }

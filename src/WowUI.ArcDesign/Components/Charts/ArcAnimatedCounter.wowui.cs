@@ -18,7 +18,6 @@ public partial class ArcAnimatedCounter
     private readonly ArcScopedState<double> _currentValue = new(0.0);
     private readonly ArcScopedState<double> _progress = new(1.0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _accentPathNode = NodeId.None;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _tickTimer;
     private double _animStartValue;
@@ -45,7 +44,7 @@ public partial class ArcAnimatedCounter
     public string FormattedText => $"{Prefix}{FormattedNumber}{Suffix}";
 
     /// <summary>Mounted GPU vector accent bar node.</summary>
-    public NodeId AccentPathNode => _accentPathNode;
+    public NodeId AccentPathNode { get; private set; } = NodeId.None;
 
     /// <summary>Active floating hover tooltip payload, or <see langword="null"/> when hidden.</summary>
     public ArcChartTooltipInfo? HoveredTooltip => _tooltip.Current;
@@ -77,8 +76,8 @@ public partial class ArcAnimatedCounter
 
         // Cubic ease-out
         var inv = 1.0 - linear;
-        var eased = 1.0 - inv * inv * inv;
-        var next = _animStartValue + (_animTargetValue - _animStartValue) * eased;
+        var eased = 1.0 - (inv * inv * inv);
+        var next = _animStartValue + ((_animTargetValue - _animStartValue) * eased);
         _currentValue.Value = next;
         _progress.Value = eased;
         if (MountedArena is { } arena)
@@ -113,7 +112,7 @@ public partial class ArcAnimatedCounter
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var barNode = _accentPathNode;
+        var barNode = AccentPathNode;
         var scheduler = ReactiveScheduler.Current;
         _mountedScheduler = scheduler;
 
@@ -265,7 +264,7 @@ public partial class ArcAnimatedCounter
 
     private void SyncAccentBar(NodeArena arena)
     {
-        if (_accentPathNode.IsNone || !arena.IsAlive(_accentPathNode)) return;
+        if (AccentPathNode.IsNone || !arena.IsAlive(AccentPathNode)) return;
 
         var token = ResolveCurrentChartToken();
         var trackBuilder = new VectorPathBuilder(10);
@@ -279,6 +278,6 @@ public partial class ArcAnimatedCounter
             ArcChartVectorHelper.CreateFillLayer(trackBuilder.Build(), BarWidth, BarHeight, token.Track, opacity: 0.55f),
             ArcChartVectorHelper.CreateFillLayer(fillBuilder.Build(), BarWidth, BarHeight, token.Accent));
 
-        VectorPathTable.For(arena).Set(arena, _accentPathNode, spec);
+        VectorPathTable.For(arena).Set(arena, AccentPathNode, spec);
     }
 }

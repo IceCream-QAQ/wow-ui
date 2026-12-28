@@ -181,20 +181,14 @@ public sealed class UnsupportedNotificationCenter : INotificationCenter
 }
 
 /// <summary>Deterministic in-memory <see cref="INotificationCenter"/> for headless execution and automated tests.</summary>
-public sealed class InMemoryNotificationCenter : INotificationCenter
+public sealed class InMemoryNotificationCenter(NotificationPermissionStatus initialPermission = NotificationPermissionStatus.Granted) : INotificationCenter
 {
-    private readonly Dictionary<string, NotificationRequest> _active = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, NotificationRequest> _active = [with(StringComparer.Ordinal)];
     private readonly List<NotificationRequest> _history = [];
-    private NotificationPermissionStatus _permission;
     private bool _disposed;
 
-    public InMemoryNotificationCenter(NotificationPermissionStatus initialPermission = NotificationPermissionStatus.Granted)
-    {
-        _permission = initialPermission;
-    }
-
     public bool IsSupported => true;
-    public NotificationPermissionStatus PermissionStatus => _permission;
+    public NotificationPermissionStatus PermissionStatus { get; private set; } = initialPermission;
     public int BadgeCount { get; private set; }
     public IReadOnlyDictionary<string, NotificationRequest> ActiveNotifications => _active;
     public IReadOnlyList<NotificationRequest> DeliveredHistory => _history;
@@ -209,11 +203,11 @@ public sealed class InMemoryNotificationCenter : INotificationCenter
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_disposed) return ValueTask.FromResult(NotificationPermissionStatus.Unsupported);
-        if (_permission is NotificationPermissionStatus.Unknown or NotificationPermissionStatus.NotDetermined)
+        if (PermissionStatus is NotificationPermissionStatus.Unknown or NotificationPermissionStatus.NotDetermined)
         {
-            _permission = NextPermissionRequestOutcome;
+            PermissionStatus = NextPermissionRequestOutcome;
         }
-        return ValueTask.FromResult(_permission);
+        return ValueTask.FromResult(PermissionStatus);
     }
 
     public ValueTask<NotificationResult> ShowAsync(NotificationRequest request, CancellationToken cancellationToken = default)
@@ -227,7 +221,7 @@ public sealed class InMemoryNotificationCenter : INotificationCenter
             return ValueTask.FromResult(new NotificationResult(false, id, "Notification center has been disposed."));
         }
 
-        if (_permission == NotificationPermissionStatus.Denied)
+        if (PermissionStatus == NotificationPermissionStatus.Denied)
         {
             return ValueTask.FromResult(new NotificationResult(false, id, "Notification permission denied."));
         }
@@ -268,7 +262,7 @@ public sealed class InMemoryNotificationCenter : INotificationCenter
         return true;
     }
 
-    public void SetPermissionStatus(NotificationPermissionStatus status) => _permission = status;
+    public void SetPermissionStatus(NotificationPermissionStatus status) => PermissionStatus = status;
 
     public bool SimulateActivate(string notificationId, string? actionId = null)
     {

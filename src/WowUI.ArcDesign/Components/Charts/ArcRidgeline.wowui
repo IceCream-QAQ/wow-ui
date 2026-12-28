@@ -14,7 +14,7 @@
   return (
     <div class="arc-ridgeline">
       <div class="arc-ridgeline-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-ridgeline-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight}

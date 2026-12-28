@@ -77,7 +77,7 @@ public partial class ArcServerRack
         {
             _ = _themeRev.Value;
             var units = Units;
-            if (units is null || units.Count == 0) return Array.Empty<ServerUnitView>();
+            if (units is null || units.Count == 0) return [];
 
             var sel = _selectedUnitId.Value;
             var g = CurrentArcToken;

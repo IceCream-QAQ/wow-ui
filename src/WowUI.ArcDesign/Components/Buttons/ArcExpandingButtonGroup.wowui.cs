@@ -28,7 +28,7 @@ public partial class ArcExpandingButtonGroup
     /// <summary>True when either <see cref="Disabled"/> or the ambient <see cref="ArcThemeProvider"/> is disabled.</summary>
     public bool EffectiveDisabled => Disabled || AmbientDisabled;
 
-    internal IReadOnlyList<ArcButtonItem> SafeItems => Items ?? Array.Empty<ArcButtonItem>();
+    internal IReadOnlyList<ArcButtonItem> SafeItems => Items ?? [];
 
     private float ResolvedIconSize => Size switch
     {

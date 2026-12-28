@@ -18,7 +18,7 @@ public partial class ArcPiiRedaction
         string DisplayText);
 
     private readonly ArcScopedState<int> _overrideVersion = new(0);
-    private readonly Dictionary<string, bool> _segmentOverrides = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _segmentOverrides = [with(StringComparer.Ordinal)];
 
     /// <summary>Total number of redacted entity spans in <see cref="Segments"/>.</summary>
     public int RedactedCount
@@ -45,7 +45,7 @@ public partial class ArcPiiRedaction
         {
             _ = _overrideVersion.Value;
             var src = Segments;
-            if (src is null || src.Count == 0) return Array.Empty<ResolvedPiiSegment>();
+            if (src is null || src.Count == 0) return [];
 
             var revealAll = RevealAll;
             var rows = new ResolvedPiiSegment[src.Count];

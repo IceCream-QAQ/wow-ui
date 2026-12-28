@@ -22,14 +22,13 @@ public sealed class BrowserLucideCard : WowComponent
     private static readonly ushort ClassTile = CssAtomRegistry.Intern("lucide-wasm-tile");
     private static readonly ushort ClassTileLabel = CssAtomRegistry.Intern("lucide-wasm-tile-label");
 
-    private readonly List<LucideIconBase> _icons = new(20);
-    private readonly Signal<string> _statusBadge = new("Click any icon | Alias: LucideHome -> LucideHouse");
+    private readonly List<LucideIconBase> _icons = [with(20)];
 
     /// <summary>Invoked when a Lucide icon tile is clicked so the browser host can schedule a fresh frame.</summary>
     public Action<string>? OnIconClicked { get; set; }
 
     /// <summary>Live status label displayed in the card header badge.</summary>
-    public Signal<string> StatusBadge => _statusBadge;
+    public Signal<string> StatusBadge { get; } = new("Click any icon | Alias: LucideHome -> LucideHouse");
 
     /// <summary>Number of mounted Lucide icon components inside this card.</summary>
     public int IconCount => _icons.Count;
@@ -54,14 +53,14 @@ public sealed class BrowserLucideCard : WowComponent
         StyleResolver.SetNodeScope(arena, title, CardStyleKey.ScopeId);
         arena.ToggleClass(title, ClassTitle, true);
 
-        var badge = ctx.CreateText(header, _statusBadge.Peek(), "LucideWasmBadge");
+        var badge = ctx.CreateText(header, StatusBadge.Peek(), "LucideWasmBadge");
         StyleResolver.SetNodeScope(arena, badge, CardStyleKey.ScopeId);
         arena.ToggleClass(badge, ClassBadge, true);
         disposables.Add(new ReactiveEffect(() =>
         {
             if (arena.IsAlive(badge))
             {
-                arena.SetText(badge, _statusBadge.Value);
+                arena.SetText(badge, StatusBadge.Value);
             }
         }, scheduler));
 
@@ -230,7 +229,7 @@ public sealed class BrowserLucideCard : WowComponent
 
     private void HandleTileClick(string label)
     {
-        _statusBadge.Value = $"Selected: {label} (Skwasm Interactive)";
+        StatusBadge.Value = $"Selected: {label} (Skwasm Interactive)";
         OnIconClicked?.Invoke(label);
     }
 }

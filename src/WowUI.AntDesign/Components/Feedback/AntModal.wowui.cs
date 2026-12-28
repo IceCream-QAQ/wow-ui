@@ -135,12 +135,10 @@ public sealed partial class AntModal : IAntdThemedComponent
     private string? _title;
     private string _okText = "OK";
     private string _cancelText = "Cancel";
-    private bool _showCancel = true;
     private bool _closable = true;
     private bool _maskClosable = true;
     private bool _keyboard = true;
     private bool _confirmLoading;
-    private float _width = 520f;
     private string? _bodyText;
     private ColorRgba _maskBg = OverlayOptions.DefaultBackdropColor;
 
@@ -156,7 +154,6 @@ public sealed partial class AntModal : IAntdThemedComponent
 
     private NodeArena? _mountedArena;
     private ReactiveScheduler? _mountedScheduler;
-    private OverlayEntry? _activeOverlay;
     private bool _closingInternally;
 
     /// <summary>Most recently applied scoped stylesheet.</summary>
@@ -166,7 +163,7 @@ public sealed partial class AntModal : IAntdThemedComponent
     public PortalOverlayManager? OverlayManager { get; set; }
 
     /// <summary>Currently open <see cref="OverlayEntry"/>, or <see langword="null"/> when closed.</summary>
-    public OverlayEntry? ActiveOverlay => _activeOverlay;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Modal card root node inside the active portal, or <see cref="NodeId.None"/>.</summary>
     public NodeId DialogNode { get; private set; } = NodeId.None;
@@ -250,11 +247,7 @@ public sealed partial class AntModal : IAntdThemedComponent
 
     /// <summary>Cancel button label (default <c>"Cancel"</c>).</summary>
     /// <summary>When false, omits the default Cancel button in the footer (used by Info/Success/Warning/Error dialogs).</summary>
-    public bool ShowCancel
-    {
-        get => _showCancel;
-        set => _showCancel = value;
-    }
+    public bool ShowCancel { get; set; } = true;
 
     public string CancelText
     {
@@ -326,11 +319,7 @@ public sealed partial class AntModal : IAntdThemedComponent
     }
 
     /// <summary>Dialog width in logical pixels (default <c>520</c>).</summary>
-    public float Width
-    {
-        get => _width;
-        set => _width = float.IsFinite(value) && value > 0f ? value : 520f;
-    }
+    public float Width { get; set => field = float.IsFinite(value) && value > 0f ? value : 520f; } = 520f;
 
     /// <summary>Optional custom header slot (synchronized with named slot <c>"header"</c>).</summary>
     public WowSlot? HeaderSlot
@@ -386,7 +375,7 @@ public sealed partial class AntModal : IAntdThemedComponent
             {
                 StyleResolver.ResolveTree(arena, RootNode);
             }
-            if (_activeOverlay is { IsOpen: true } overlay)
+            if (ActiveOverlay is { IsOpen: true } overlay)
             {
                 if (!overlay.BackdropNode.IsNone && arena.IsAlive(overlay.BackdropNode))
                 {
@@ -437,7 +426,7 @@ public sealed partial class AntModal : IAntdThemedComponent
         {
             var maskClosable = _maskClosableSignal.Value;
             var keyboard = _keyboardSignal.Value;
-            if (_activeOverlay is { IsOpen: true } overlay)
+            if (ActiveOverlay is { IsOpen: true } overlay)
             {
                 overlay.DismissOnClickOutside = maskClosable;
                 overlay.DismissOnEscape = keyboard;
@@ -466,7 +455,7 @@ public sealed partial class AntModal : IAntdThemedComponent
 
     private void EnsurePortalOpen()
     {
-        if (_activeOverlay is { IsOpen: true })
+        if (ActiveOverlay is { IsOpen: true })
         {
             return;
         }
@@ -488,12 +477,12 @@ public sealed partial class AntModal : IAntdThemedComponent
             RestoreFocusOnClose = true,
             AutoFocusFirstTabbable = true,
             CenterInViewport = true,
-            Width = _width,
+            Width = Width,
             OnClosed = (entry, reason) =>
             {
-                if (ReferenceEquals(_activeOverlay, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
-                    _activeOverlay = null;
+                    ActiveOverlay = null;
                     ClearDialogHandles();
                 }
 
@@ -509,7 +498,7 @@ public sealed partial class AntModal : IAntdThemedComponent
             }
         };
 
-        _activeOverlay = manager.Open(options, (ref ComponentMountContext pctx, NodeId portalRoot, NodeId insertBefore, ref DisposableBag pdisp) =>
+        ActiveOverlay = manager.Open(options, (ref ComponentMountContext pctx, NodeId portalRoot, NodeId insertBefore, ref DisposableBag pdisp) =>
         {
             var dialog = pctx.CreateElement(ElementTag.Div, "AntModalContent");
             StyleResolver.SetNodeScope(arena, dialog, scopeId);
@@ -641,7 +630,7 @@ public sealed partial class AntModal : IAntdThemedComponent
             }
             else
             {
-                if (_showCancel)
+                if (ShowCancel)
                 {
                     var cancelBtn = pctx.CreateElement(ElementTag.Button, "AntModalCancelBtn");
                     StyleResolver.SetNodeScope(arena, cancelBtn, scopeId);
@@ -696,7 +685,7 @@ public sealed partial class AntModal : IAntdThemedComponent
             pdisp.Add(new ActionDisposable(ClearDialogHandles));
         });
 
-        if (_activeOverlay is { IsOpen: true } opened && arena.IsAlive(opened.ContentNode))
+        if (ActiveOverlay is { IsOpen: true } opened && arena.IsAlive(opened.ContentNode))
         {
             StyleResolver.ResolveTree(arena, opened.ContentNode);
         }
@@ -704,7 +693,7 @@ public sealed partial class AntModal : IAntdThemedComponent
 
     private void RequestCancel()
     {
-        if (_activeOverlay is { IsOpen: true } overlay)
+        if (ActiveOverlay is { IsOpen: true } overlay)
         {
             _closingInternally = true;
             try
@@ -722,7 +711,7 @@ public sealed partial class AntModal : IAntdThemedComponent
 
     private void ClosePortalProgrammatically()
     {
-        if (_activeOverlay is { IsOpen: true } overlay)
+        if (ActiveOverlay is { IsOpen: true } overlay)
         {
             _closingInternally = true;
             try
@@ -734,7 +723,7 @@ public sealed partial class AntModal : IAntdThemedComponent
                 _closingInternally = false;
             }
         }
-        _activeOverlay = null;
+        ActiveOverlay = null;
         ClearDialogHandles();
     }
 

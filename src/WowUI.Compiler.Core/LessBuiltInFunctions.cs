@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 
 namespace WowUI.Compiler.Core;
@@ -107,7 +104,7 @@ public static partial class LessCompiler
                     TryExtractNumericArg(args[1], out var spinDeg))
                 {
                     RgbToHsl(r, g, b, out var h, out var s, out var l);
-                    h = ((h + spinDeg) % 360.0 + 360.0) % 360.0;
+                    h = (((h + spinDeg) % 360.0) + 360.0) % 360.0;
                     HslToRgb(h, s, l, out var or, out var og, out var ob);
                     result = LessEvalValue.FromColor(or, og, ob, a);
                     return true;
@@ -162,7 +159,7 @@ public static partial class LessCompiler
                 return false;
 
             case "contrast":
-                if (args.Count >= 1 && args.Count <= 4 && TryExtractStaticColor(args[0], out r, out g, out b, out a))
+                if (args.Count >= 1 && args.Count <= 4 && TryExtractStaticColor(args[0], out r, out g, out b, out _))
                 {
                     byte dr = 0, dg = 0, db = 0, da = 255;
                     byte lr = 255, lg = 255, lb = 255, la = 255;
@@ -258,7 +255,7 @@ public static partial class LessCompiler
             case "luminance":
                 if (args.Count == 1 && TryExtractStaticColor(args[0], out r, out g, out b, out _))
                 {
-                    var lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+                    var lum = ((0.2126 * r) + (0.7152 * g) + (0.0722 * b)) / 255.0;
                     result = LessEvalValue.FromDimension(Math.Round(lum * 100.0, 4), "%");
                     return true;
                 }
@@ -391,7 +388,7 @@ public static partial class LessCompiler
                 result = LessEvalValue.FromRaw(IsTruthyLessCondition(args[0], scope, span, ctx) ? "true" : "false");
                 return true;
 
-            case "if" when args.Count >= 2 && args.Count <= 3:
+            case "if" when args.Count is >= 2 and <= 3:
                 {
                     var cond = IsTruthyLessCondition(args[0], scope, span, ctx);
                     result = cond
@@ -408,10 +405,10 @@ public static partial class LessCompiler
                 result = LessEvalValue.FromRaw(Uri.EscapeDataString(UnquoteForInterpolation(args[0].ToCssString())));
                 return true;
 
-            case "replace" when args.Count >= 3 && args.Count <= 4:
+            case "replace" when args.Count is >= 3 and <= 4:
                 {
                     var srcRaw = args[0].ToCssString();
-                    var quote = srcRaw.Length >= 2 && (srcRaw[0] == '"' || srcRaw[0] == '\'') && srcRaw[srcRaw.Length - 1] == srcRaw[0]
+                    var quote = srcRaw.Length >= 2 && (srcRaw[0] == '"' || srcRaw[0] == '\'') && srcRaw[^1] == srcRaw[0]
                         ? srcRaw[0]
                         : '\0';
                     var input = UnquoteForInterpolation(srcRaw);
@@ -488,7 +485,7 @@ public static partial class LessCompiler
             case "isstring" when args.Count == 1:
                 {
                     var txt = args[0].ToCssString().Trim();
-                    var isStr = txt.Length >= 2 && ((txt[0] == '"' && txt[txt.Length - 1] == '"') || (txt[0] == '\'' && txt[txt.Length - 1] == '\''));
+                    var isStr = txt.Length >= 2 && ((txt[0] == '"' && txt[^1] == '"') || (txt[0] == '\'' && txt[^1] == '\''));
                     result = LessEvalValue.FromRaw(isStr ? "true" : "false");
                     return true;
                 }
@@ -593,7 +590,7 @@ public static partial class LessCompiler
     private static List<string> SplitLessList(string text)
     {
         var trimmed = text.Trim();
-        if (trimmed.Length == 0) return new List<string>(0);
+        if (trimmed.Length == 0) return [];
 
         if (ContainsTopLevelChar(trimmed, ','))
         {
@@ -621,7 +618,7 @@ public static partial class LessCompiler
                 if (c == quote) quote = '\0';
                 continue;
             }
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 if (start < 0) start = i;
                 quote = c;
@@ -639,7 +636,7 @@ public static partial class LessCompiler
             {
                 if (start >= 0)
                 {
-                    result.Add(trimmed.Substring(start, i - start));
+                    result.Add(trimmed[start..i]);
                     start = -1;
                 }
             }
@@ -648,7 +645,7 @@ public static partial class LessCompiler
                 start = i;
             }
         }
-        if (start >= 0) result.Add(trimmed.Substring(start));
+        if (start >= 0) result.Add(trimmed[start..]);
         return result;
     }
 
@@ -658,11 +655,7 @@ public static partial class LessCompiler
         if (string.Equals(txt, "true", StringComparison.OrdinalIgnoreCase)) return true;
         if (string.Equals(txt, "false", StringComparison.OrdinalIgnoreCase) || txt.Length == 0) return false;
         // Support inline comparison expressions inside if(a > b, ...) / boolean(a = b)
-        if (ContainsChar(txt, '=') || ContainsChar(txt, '<') || ContainsChar(txt, '>'))
-        {
-            return EvaluateGuardExpression(txt, scope, span, ctx, anyNonDefaultMatched: false);
-        }
-        return false;
+        return (ContainsChar(txt, '=') || ContainsChar(txt, '<') || ContainsChar(txt, '>')) && EvaluateGuardExpression(txt, scope, span, ctx, anyNonDefaultMatched: false);
     }
 
     private static string ReplaceLightweightPattern(string input, string pattern, string replacement, bool ignoreCase, bool global)
@@ -672,7 +665,7 @@ public static partial class LessCompiler
 
         // Fast path for common ^prefix / suffix$ anchored literals and plain literals without dragging System.Text.RegularExpressions into Native AOT.
         var anchorStart = pattern[0] == '^';
-        var anchorEnd = pattern[pattern.Length - 1] == '$' && (pattern.Length < 2 || pattern[pattern.Length - 2] != '\\');
+        var anchorEnd = pattern[^1] == '$' && (pattern.Length < 2 || pattern[^2] != '\\');
         var core = pattern.Substring(anchorStart ? 1 : 0, pattern.Length - (anchorStart ? 1 : 0) - (anchorEnd ? 1 : 0));
 
         // Unescape simple backslash escapes (\., \-, \/, \+) when no regex quantifiers are present
@@ -684,7 +677,7 @@ public static partial class LessCompiler
             if (c == '\\' && i + 1 < core.Length)
             {
                 var next = core[i + 1];
-                if (next == 'd' || next == 'w' || next == 's' || next == 'D' || next == 'W' || next == 'S' || next == 'b')
+                if (next is 'd' or 'w' or 's' or 'D' or 'W' or 'S' or 'b')
                 {
                     isSimpleLiteral = false;
                     break;
@@ -693,7 +686,7 @@ public static partial class LessCompiler
                 i++;
                 continue;
             }
-            if (c == '.' || c == '*' || c == '+' || c == '?' || c == '[' || c == '(' || c == '|' || c == '{')
+            if (c is '.' or '*' or '+' or '?' or '[' or '(' or '|' or '{')
             {
                 isSimpleLiteral = false;
                 break;
@@ -713,7 +706,7 @@ public static partial class LessCompiler
             {
                 if (!input.StartsWith(lit, cmp)) return input;
                 var startSb = new StringBuilder(input.Length);
-                startSb.Append(ExpandSimpleReplacement(replacement, input.Substring(0, lit.Length)));
+                startSb.Append(ExpandSimpleReplacement(replacement, input[..lit.Length]));
                 startSb.Append(input, lit.Length, input.Length - lit.Length);
                 return startSb.ToString();
             }
@@ -723,7 +716,7 @@ public static partial class LessCompiler
                 var endSb = new StringBuilder(input.Length);
                 var tailStart = input.Length - lit.Length;
                 endSb.Append(input, 0, tailStart);
-                endSb.Append(ExpandSimpleReplacement(replacement, input.Substring(tailStart)));
+                endSb.Append(ExpandSimpleReplacement(replacement, input[tailStart..]));
                 return endSb.ToString();
             }
 
@@ -854,7 +847,7 @@ public static partial class LessCompiler
     private static bool MatchesPatternAtom(char ch, string pat, int start, int end, bool ignoreCase)
     {
         var len = end - start;
-        if (len == 1 && pat[start] == '.') return ch != '\r' && ch != '\n';
+        if (len == 1 && pat[start] == '.') return ch is not '\r' and not '\n';
         if (len == 2 && pat[start] == '\\')
         {
             var esc = pat[start + 1];
@@ -994,7 +987,7 @@ public static partial class LessCompiler
         var rl = LinearizeSrgb(r / 255.0);
         var gl = LinearizeSrgb(g / 255.0);
         var bl = LinearizeSrgb(b / 255.0);
-        return 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;
+        return (0.2126 * rl) + (0.7152 * gl) + (0.0722 * bl);
     }
 
     private static double LinearizeSrgb(double c)
@@ -1016,9 +1009,9 @@ public static partial class LessCompiler
             return;
         }
         s = l > 0.5 ? d / (2.0 - max - min) : d / (max + min);
-        if (Math.Abs(max - rf) < 1e-12) h = ((gf - bf) / d + (gf < bf ? 6.0 : 0.0)) * 60.0;
-        else if (Math.Abs(max - gf) < 1e-12) h = ((bf - rf) / d + 2.0) * 60.0;
-        else h = ((rf - gf) / d + 4.0) * 60.0;
+        if (Math.Abs(max - rf) < 1e-12) h = (((gf - bf) / d) + (gf < bf ? 6.0 : 0.0)) * 60.0;
+        else if (Math.Abs(max - gf) < 1e-12) h = (((bf - rf) / d) + 2.0) * 60.0;
+        else h = (((rf - gf) / d) + 4.0) * 60.0;
     }
 
     private static void HslToRgb(double h, double s, double l, out byte r, out byte g, out byte b)
@@ -1032,21 +1025,21 @@ public static partial class LessCompiler
             r = g = b = gray;
             return;
         }
-        var q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
-        var p = 2.0 * l - q;
+        var q = l < 0.5 ? l * (1.0 + s) : l + s - (l * s);
+        var p = (2.0 * l) - q;
         var hk = h / 360.0;
-        r = ClampByte(Math.Round(HueToChannel(p, q, hk + 1.0 / 3.0) * 255.0, MidpointRounding.AwayFromZero));
+        r = ClampByte(Math.Round(HueToChannel(p, q, hk + (1.0 / 3.0)) * 255.0, MidpointRounding.AwayFromZero));
         g = ClampByte(Math.Round(HueToChannel(p, q, hk) * 255.0, MidpointRounding.AwayFromZero));
-        b = ClampByte(Math.Round(HueToChannel(p, q, hk - 1.0 / 3.0) * 255.0, MidpointRounding.AwayFromZero));
+        b = ClampByte(Math.Round(HueToChannel(p, q, hk - (1.0 / 3.0)) * 255.0, MidpointRounding.AwayFromZero));
     }
 
     private static double HueToChannel(double p, double q, double t)
     {
         if (t < 0.0) t += 1.0;
         if (t > 1.0) t -= 1.0;
-        if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
+        if (t < 1.0 / 6.0) return p + ((q - p) * 6.0 * t);
         if (t < 0.5) return q;
-        if (t < 2.0 / 3.0) return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+        if (t < 2.0 / 3.0) return p + ((q - p) * ((2.0 / 3.0) - t) * 6.0);
         return p;
     }
 
@@ -1054,7 +1047,7 @@ public static partial class LessCompiler
     {
         h = ((h % 360.0) + 360.0) % 360.0;
         var c = v * s;
-        var x = c * (1.0 - Math.Abs((h / 60.0) % 2.0 - 1.0));
+        var x = c * (1.0 - Math.Abs(((h / 60.0) % 2.0) - 1.0));
         var m = v - c;
         double rf, gf, bf;
         if (h < 60.0) { rf = c; gf = x; bf = 0; }
@@ -1076,7 +1069,7 @@ public static partial class LessCompiler
     {
         var ab = a1 / 255.0;
         var @as = a2 / 255.0;
-        var ar = @as + ab * (1.0 - @as);
+        var ar = @as + (ab * (1.0 - @as));
         a = ClampByte(Math.Round(ar * 255.0, MidpointRounding.AwayFromZero));
         r = BlendChannel(mode, r1 / 255.0, r2 / 255.0, ab, @as, ar);
         g = BlendChannel(mode, g1 / 255.0, g2 / 255.0, ab, @as, ar);
@@ -1089,22 +1082,22 @@ public static partial class LessCompiler
         switch (mode)
         {
             case "multiply": cr = cb * cs; break;
-            case "screen": cr = cb + cs - cb * cs; break;
-            case "overlay": cr = cb <= 0.5 ? 2.0 * cb * cs : 1.0 - 2.0 * (1.0 - cb) * (1.0 - cs); break;
-            case "hardlight": cr = cs <= 0.5 ? 2.0 * cb * cs : 1.0 - 2.0 * (1.0 - cb) * (1.0 - cs); break;
+            case "screen": cr = cb + cs - (cb * cs); break;
+            case "overlay": cr = cb <= 0.5 ? 2.0 * cb * cs : 1.0 - (2.0 * (1.0 - cb) * (1.0 - cs)); break;
+            case "hardlight": cr = cs <= 0.5 ? 2.0 * cb * cs : 1.0 - (2.0 * (1.0 - cb) * (1.0 - cs)); break;
             case "softlight":
-                var e = cb <= 0.25 ? ((16.0 * cb - 12.0) * cb + 4.0) * cb : Math.Sqrt(cb);
-                cr = cs <= 0.5 ? cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb) : cb + (2.0 * cs - 1.0) * (e - cb);
+                var e = cb <= 0.25 ? ((((16.0 * cb) - 12.0) * cb) + 4.0) * cb : Math.Sqrt(cb);
+                cr = cs <= 0.5 ? cb - ((1.0 - (2.0 * cs)) * cb * (1.0 - cb)) : cb + (((2.0 * cs) - 1.0) * (e - cb));
                 break;
             case "difference": cr = Math.Abs(cb - cs); break;
-            case "exclusion": cr = cb + cs - 2.0 * cb * cs; break;
+            case "exclusion": cr = cb + cs - (2.0 * cb * cs); break;
             case "average": cr = (cb + cs) * 0.5; break;
             case "negation": cr = 1.0 - Math.Abs(cb + cs - 1.0); break;
             default: cr = cs; break;
         }
         if (ar > 1e-12)
         {
-            cr = (@as * cs + ab * (cb - @as * (cb + cs - cr))) / ar;
+            cr = ((@as * cs) + (ab * (cb - (@as * (cb + cs - cr))))) / ar;
         }
         return ClampByte(Math.Round(Clamp01(cr) * 255.0, MidpointRounding.AwayFromZero));
     }
@@ -1165,16 +1158,16 @@ public static partial class LessCompiler
             t.Length > 3 &&
             (char.IsWhiteSpace(t[3]) || t[3] == '('))
         {
-            return !EvaluateGuardTerm(t.Substring(3).Trim(), scope, span, ctx, anyNonDefaultMatched);
+            return !EvaluateGuardTerm(t[3..].Trim(), scope, span, ctx, anyNonDefaultMatched);
         }
 
         // Strip balanced outer parentheses
-        while (t.Length >= 2 && t[0] == '(' && t[t.Length - 1] == ')')
+        while (t.Length >= 2 && t[0] == '(' && t[^1] == ')')
         {
             var p = 0;
             if (WowUiLexer.TrySkipBalancedParens(t, ref p, t.Length) && p == t.Length)
             {
-                t = t.Substring(1, t.Length - 2).Trim();
+                t = t[1..^1].Trim();
             }
             else
             {
@@ -1232,7 +1225,7 @@ public static partial class LessCompiler
                 if (c == quote) quote = '\0';
                 continue;
             }
-            if (c == '"' || c == '\'') quote = c;
+            if (c is '"' or '\'') quote = c;
             else if (c == '(') paren++;
             else if (c == ')' && paren > 0) paren--;
             else if (paren == 0 &&
@@ -1243,13 +1236,13 @@ public static partial class LessCompiler
                 var rightOk = i + kwLen < text.Length && (char.IsWhiteSpace(text[i + kwLen]) || text[i + kwLen] == '(');
                 if (leftOk && rightOk)
                 {
-                    result.Add(text.Substring(start, i - start));
+                    result.Add(text[start..i]);
                     start = i + kwLen;
                     i += kwLen - 1;
                 }
             }
         }
-        result.Add(text.Substring(start));
+        result.Add(text[start..]);
         return result;
     }
 
@@ -1267,30 +1260,30 @@ public static partial class LessCompiler
                 if (c == quote) quote = '\0';
                 continue;
             }
-            if (c == '"' || c == '\'') quote = c;
+            if (c is '"' or '\'') quote = c;
             else if (c == '(') paren++;
             else if (c == ')' && paren > 0) paren--;
             else if (paren == 0)
             {
                 if ((c == '>' || c == '<' || c == '!') && i + 1 < text.Length && text[i + 1] == '=')
                 {
-                    lhs = text.Substring(0, i).Trim();
+                    lhs = text[..i].Trim();
                     op = text.Substring(i, 2);
-                    rhs = text.Substring(i + 2).Trim();
+                    rhs = text[(i + 2)..].Trim();
                     return lhs.Length > 0 && rhs.Length > 0;
                 }
                 if (c == '=' && i + 1 < text.Length && (text[i + 1] == '<' || text[i + 1] == '>'))
                 {
-                    lhs = text.Substring(0, i).Trim();
+                    lhs = text[..i].Trim();
                     op = text[i + 1] == '<' ? "<=" : ">=";
-                    rhs = text.Substring(i + 2).Trim();
+                    rhs = text[(i + 2)..].Trim();
                     return lhs.Length > 0 && rhs.Length > 0;
                 }
-                if (c == '=' || c == '>' || c == '<')
+                if (c is '=' or '>' or '<')
                 {
-                    lhs = text.Substring(0, i).Trim();
+                    lhs = text[..i].Trim();
                     op = c.ToString();
-                    rhs = text.Substring(i + 1).Trim();
+                    rhs = text[(i + 1)..].Trim();
                     return lhs.Length > 0 && rhs.Length > 0;
                 }
             }

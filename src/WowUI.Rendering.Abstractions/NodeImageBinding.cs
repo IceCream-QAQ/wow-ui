@@ -12,7 +12,7 @@ namespace WowUI.Rendering.Abstractions;
 /// </summary>
 public static class NodeImageBinding
 {
-    private static readonly ConditionalWeakTable<NodeArena, ArenaImageState> ArenaStates = new();
+    private static readonly ConditionalWeakTable<NodeArena, ArenaImageState> ArenaStates = [];
 
     /// <summary>Associates <paramref name="pipeline"/> with <paramref name="arena"/> and starts any pending image loads.</summary>
     public static void AttachPipeline(NodeArena arena, RenderFramePipeline pipeline)
@@ -187,7 +187,7 @@ public static class NodeImageBinding
             {
                 if (entry.PendingPipeline && state._arena.IsAlive(entry.Node))
                 {
-                    pending ??= new List<BindingEntry>(4);
+                    pending ??= [with(4)];
                     pending.Add(entry);
                 }
             }
@@ -205,7 +205,7 @@ public static class NodeImageBinding
 
         public void SetFit(NodeId node, ImageFit fit)
         {
-            var entries = _entries ??= new Dictionary<uint, BindingEntry>();
+            var entries = _entries ??= [];
             if (!entries.TryGetValue(node.RawValue, out var entry))
             {
                 entry = new BindingEntry { Node = node, Fit = fit };
@@ -241,7 +241,7 @@ public static class NodeImageBinding
             AsyncImageLoader? loaderOverride,
             RenderFramePipeline? pipelineOverride)
         {
-            var entries = _entries ??= new Dictionary<uint, BindingEntry>();
+            var entries = _entries ??= [];
             if (!entries.TryGetValue(node.RawValue, out var entry))
             {
                 entry = new BindingEntry { Node = node };
@@ -312,7 +312,7 @@ public static class NodeImageBinding
             var entries = state._entries;
             if (entries is null || entries.Count == 0) return;
 
-            var scratch = state._pruneScratch ??= new List<uint>(8);
+            var scratch = state._pruneScratch ??= [with(8)];
             scratch.Clear();
             foreach (var kv in entries)
             {

@@ -17,12 +17,11 @@ public partial class ArcDonutChart
     private readonly ArcScopedState<int> _hoveredIndex = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private readonly List<SliceArc> _sliceArcs = new(8);
-    private NodeId _canvasNode = NodeId.None;
+    private readonly List<SliceArc> _sliceArcs = [with(8)];
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently selected slice index, or <c>-1</c>.</summary>
     public int SelectedSliceIndex => _selectedIndex.Value;
@@ -104,7 +103,7 @@ public partial class ArcDonutChart
         {
             _ = _themeRevision.Value;
             var list = Slices;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var total = TotalValue;
@@ -136,7 +135,7 @@ public partial class ArcDonutChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -223,7 +222,7 @@ public partial class ArcDonutChart
         var innerR = outerR * ClampedInnerRatio;
         var dx = localX - cx;
         var dy = localY - cy;
-        var dist = MathF.Sqrt(dx * dx + dy * dy);
+        var dist = MathF.Sqrt((dx * dx) + (dy * dy));
         if (dist < MathF.Max(0f, innerR - 2f) || dist > outerR + 3f) return -1;
 
         var deg = ArcChartHoverTooltipHost.NormalizePolarDegreesFromTop(dx, dy);
@@ -240,7 +239,7 @@ public partial class ArcDonutChart
 
     private void HandleStagePointerDown(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             return;
         }
@@ -256,7 +255,7 @@ public partial class ArcDonutChart
             HandleStagePointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedSize, ResolvedSize, evt, out var lx, out var ly))
         {
             HandleStagePointerLeave();
             return;
@@ -297,7 +296,7 @@ public partial class ArcDonutChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var size = ResolvedSize;
         var token = ResolveCurrentChartToken();
@@ -306,7 +305,7 @@ public partial class ArcDonutChart
         var outerR = MathF.Max(12f, size * 0.45f);
         var innerR = outerR * ClampedInnerRatio;
         var thickness = MathF.Max(2f, outerR - innerR);
-        var midR = innerR + thickness * 0.5f;
+        var midR = innerR + (thickness * 0.5f);
 
         var list = Slices;
         var layers = new List<VectorPathLayer>((list?.Count ?? 0) + 1);
@@ -337,7 +336,7 @@ public partial class ArcDonutChart
 
                 var rawSweep = (float)(v / total * 360.0);
                 var effectiveGap = rawSweep > gapDeg * 2.2f ? gapDeg : 0f;
-                var drawStart = cursorDeg + effectiveGap * 0.5f;
+                var drawStart = cursorDeg + (effectiveGap * 0.5f);
                 var drawSweep = MathF.Max(0.5f, rawSweep - effectiveGap);
                 _sliceArcs.Add(new SliceArc(i, cursorDeg, cursorDeg + rawSweep, v));
                 cursorDeg += rawSweep;
@@ -357,6 +356,6 @@ public partial class ArcDonutChart
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

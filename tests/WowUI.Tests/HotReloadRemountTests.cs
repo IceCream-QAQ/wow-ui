@@ -20,7 +20,7 @@ public sealed class HotReloadRemountTests
         bool throwInBuild = false) : WowComponent, IHotReloadState
     {
         public Signal<int> Counter { get; } = new(0, scheduler);
-        public List<string> LifecycleLog { get; } = new();
+        public List<string> LifecycleLog { get; } = [];
         public NodeId TextNode { get; private set; } = NodeId.None;
 
         public void CaptureHotReloadState(HotReloadStateBag state)

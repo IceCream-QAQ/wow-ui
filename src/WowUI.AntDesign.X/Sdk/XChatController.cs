@@ -37,7 +37,7 @@ public sealed class XChatController : IDisposable
         _agent = agent ?? throw new ArgumentNullException(nameof(agent));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _scheduler = scheduler ?? ReactiveScheduler.Current;
-        var seed = initialMessages is { Count: > 0 } ? CopyList(initialMessages) : Array.Empty<XChatMessage>();
+        var seed = initialMessages is { Count: > 0 } ? CopyList(initialMessages) : [];
         Messages = new Signal<IReadOnlyList<XChatMessage>>(seed, _scheduler);
         IsRequesting = new Signal<bool>(false, _scheduler);
         LastError = new Signal<string?>(null, _scheduler);
@@ -198,7 +198,7 @@ public sealed class XChatController : IDisposable
     {
         Abort();
         LastError.Value = null;
-        Messages.Value = Array.Empty<XChatMessage>();
+        Messages.Value = [];
     }
 
     /// <inheritdoc />

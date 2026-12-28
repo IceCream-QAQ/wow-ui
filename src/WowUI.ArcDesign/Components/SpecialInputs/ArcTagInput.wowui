@@ -36,7 +36,7 @@
           }
         </div>
       }
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-tag-draft"
              class:arc-tag-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

@@ -25,7 +25,7 @@
          onPointerMove={HandlePointerMove}
          onPointerUp={HandlePointerUp}
          onPointerCancel={HandlePointerCancel}>
-      <path ref={_minimapPathNode}
+      <path ref={MinimapPathNode}
             class="arc-workflow-minimap-canvas"
             style:width={ResolvedWidth}
             style:height={ResolvedHeight} />

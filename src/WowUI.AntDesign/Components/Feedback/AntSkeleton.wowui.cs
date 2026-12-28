@@ -38,8 +38,6 @@ public partial class AntSkeleton
             new KeyframeStop(0.5f) { Opacity = 0.45f },
             new KeyframeStop(1f) { Opacity = 1f }
         ]);
-
-    private NodeId _skeletonRoot = NodeId.None;
     private NodeId _titleNode = NodeId.None;
     private NodeId _paragraphNode = NodeId.None;
 
@@ -47,7 +45,7 @@ public partial class AntSkeleton
     public AnimationController? Animations { get; set; }
 
     /// <summary>Root node of the skeleton container.</summary>
-    public NodeId SkeletonRoot => _skeletonRoot;
+    public NodeId SkeletonRoot { get; private set; } = NodeId.None;
 
     internal IReadOnlyList<SkeletonLine> ParagraphRowIndices
     {

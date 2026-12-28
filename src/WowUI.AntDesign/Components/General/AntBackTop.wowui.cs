@@ -1,6 +1,5 @@
 using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Reactive;
 using WowUI.Style;
 
 namespace WowUI.AntDesign;
@@ -12,19 +11,18 @@ namespace WowUI.AntDesign;
 public partial class AntBackTop
 {
     private readonly ScopedState<float> _scrollOffsetY = new(0f);
-    private ScrollViewController? _targetScrollView;
     private bool _subscribedToScrollView;
 
     /// <summary>Optional bound <see cref="ScrollViewController"/> monitored and reset on click.</summary>
     public ScrollViewController? TargetScrollView
     {
-        get => _targetScrollView;
+        get;
         set
         {
-            if (ReferenceEquals(_targetScrollView, value)) return;
+            if (ReferenceEquals(field, value)) return;
             DetachScrollView();
-            _targetScrollView = value;
-            if (IsMountedAlive && _targetScrollView is not null)
+            field = value;
+            if (IsMountedAlive && field is not null)
             {
                 AttachScrollView();
             }
@@ -44,16 +42,16 @@ public partial class AntBackTop
 
     private void AttachScrollView()
     {
-        if (_subscribedToScrollView || _targetScrollView is null) return;
-        _targetScrollView.Scrolled += OnTargetScrolled;
+        if (_subscribedToScrollView || TargetScrollView is null) return;
+        TargetScrollView.Scrolled += OnTargetScrolled;
         _subscribedToScrollView = true;
-        _scrollOffsetY.Value = MathF.Max(0f, _targetScrollView.ScrollOffsetY);
+        _scrollOffsetY.Value = MathF.Max(0f, TargetScrollView.ScrollOffsetY);
     }
 
     private void DetachScrollView()
     {
-        if (!_subscribedToScrollView || _targetScrollView is null) return;
-        _targetScrollView.Scrolled -= OnTargetScrolled;
+        if (!_subscribedToScrollView || TargetScrollView is null) return;
+        TargetScrollView.Scrolled -= OnTargetScrolled;
         _subscribedToScrollView = false;
     }
 
@@ -61,9 +59,9 @@ public partial class AntBackTop
     {
         AttachArena(ctx.Arena);
         _scrollOffsetY.Attach(ref disposables);
-        if (_targetScrollView is not null)
+        if (TargetScrollView is not null)
         {
-            _scrollOffsetY.Value = MathF.Max(0f, _targetScrollView.ScrollOffsetY);
+            _scrollOffsetY.Value = MathF.Max(0f, TargetScrollView.ScrollOffsetY);
         }
     }
 

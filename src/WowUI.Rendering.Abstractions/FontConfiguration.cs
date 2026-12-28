@@ -144,14 +144,7 @@ public static class FontFallbackResolver
     /// <summary>Returns true if <paramref name="ch"/> belongs to CJK, Kana, Hangul, CJK punctuation, or fullwidth forms.</summary>
     public static bool IsCjkOrWideChar(char ch)
     {
-        return (ch >= '\u3000' && ch <= '\u30FF')   // CJK Symbols & Punctuation, Hiragana, Katakana
-            || (ch >= '\u3100' && ch <= '\u31FF')   // Bopomofo, Hangul Compat Jamo, Kanbun, Katakana Ext
-            || (ch >= '\u3200' && ch <= '\u4DBF')   // Enclosed CJK, CJK Unified Ideographs Ext A
-            || (ch >= '\u4E00' && ch <= '\u9FFF')   // CJK Unified Ideographs
-            || (ch >= '\uAC00' && ch <= '\uD7AF')   // Hangul Syllables
-            || (ch >= '\uF900' && ch <= '\uFAFF')   // CJK Compatibility Ideographs
-            || (ch >= '\uFE30' && ch <= '\uFE4F')   // CJK Compatibility Forms
-            || (ch >= '\uFF00' && ch <= '\uFFEF');  // Halfwidth and Fullwidth Forms
+        return ch is >= '\u3000' and <= '\u30FF' or >= '\u3100' and <= '\u31FF' or >= '\u3200' and <= '\u4DBF' or >= '\u4E00' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7AF' or >= '\uF900' and <= '\uFAFF' or >= '\uFE30' and <= '\uFE4F' or >= '\uFF00' and <= '\uFFEF';  // Halfwidth and Fullwidth Forms
     }
 
     /// <summary>Returns true if any character in <paramref name="text"/> requires a CJK/wide font.</summary>
@@ -168,7 +161,7 @@ public static class FontFallbackResolver
     /// Returns true if <paramref name="ch"/> falls in the Unicode BMP Private Use Area (<c>U+E000..U+F8FF</c>)
     /// commonly used by icon fonts such as Segoe Fluent Icons, FontAwesome, Material Icons, and Iconfont.
     /// </summary>
-    public static bool IsPrivateUseOrIconGlyph(char ch) => ch >= '\uE000' && ch <= '\uF8FF';
+    public static bool IsPrivateUseOrIconGlyph(char ch) => ch is >= '\uE000' and <= '\uF8FF';
 
     /// <summary>Returns true if any character in <paramref name="text"/> is a Private Use Area icon glyph.</summary>
     public static bool ContainsPrivateUseOrIconGlyph(ReadOnlySpan<char> text)
@@ -201,11 +194,10 @@ public static class FontFallbackResolver
 
         if ((uint)(codepoint - 0x231A) <= (0x23FA - 0x231A))
         {
-            return codepoint <= 0x231B
-                || codepoint == 0x2328
-                || codepoint == 0x23CF
-                || (codepoint >= 0x23E9 && codepoint <= 0x23F3)
-                || codepoint >= 0x23F8;
+            return codepoint is <= 0x231B
+                or 0x2328
+                or 0x23CF
+                or >= 0x23E9 and <= 0x23F3 or >= 0x23F8;
         }
 
         return codepoint is 0x2B50 or 0x2B55 or 0x2B1B or 0x2B1C or 0x25FD or 0x25FE;
@@ -750,7 +742,7 @@ public static class FontFallbackResolver
         return true;
     }
 
-    private static bool IsKeycapBase(int cp) => (cp >= '0' && cp <= '9') || cp == '#' || cp == '*';
+    private static bool IsKeycapBase(int cp) => cp is >= '0' and <= '9' or '#' or '*';
 
     private static bool IsRegionalIndicator(int cp) => (uint)(cp - 0x1F1E6) <= (0x1F1FF - 0x1F1E6);
 
@@ -760,9 +752,8 @@ public static class FontFallbackResolver
         => cp is 0x00A9 or 0x00AE or 0x203C or 0x2049 or 0x2122 or 0x2139 or 0x24C2
             or 0x25AA or 0x25AB or 0x25B6 or 0x25C0 or 0x25FB or 0x25FC
             or 0x2934 or 0x2935 or 0x3030 or 0x303D or 0x3297 or 0x3299
-            || (cp >= 0x2194 && cp <= 0x2199)
-            || cp is 0x21A9 or 0x21AA
-            || (cp >= 0x2B05 && cp <= 0x2B07);
+            or >= 0x2194 and <= 0x2199 or 0x21A9 or 0x21AA
+            or >= 0x2B05 and <= 0x2B07;
 
     private static void ConsumeEmojiExtenders(ReadOnlySpan<char> text, ref int pos)
     {

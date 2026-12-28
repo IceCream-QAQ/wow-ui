@@ -84,7 +84,7 @@ public sealed class RenderClipTransformWebGpuTests
 
         // Verify card emitted PushTransformMatrix (pivot fixed point preserved), PushSaveLayer(0.5), and PushClipRect
         var cardBox = arena.GetBoxModel(card).BorderBox;
-        var cardPivot = new Vector2(cardBox.X + cardBox.Width * 0.5f, cardBox.Y + cardBox.Height * 0.5f);
+        var cardPivot = new Vector2(cardBox.X + (cardBox.Width * 0.5f), cardBox.Y + (cardBox.Height * 0.5f));
         var cardTransform = cmds.First(c => c.Kind == DisplayListCommandKind.PushTransformMatrix);
         var transformedPivot = Vector2.Transform(cardPivot, cardTransform.Transform);
         Assert.Equal(cardPivot.X, transformedPivot.X, precision: 3);

@@ -98,8 +98,8 @@ internal static class ArcAdvancedChartGeometry
             return;
         }
 
-        var x0 = cx + radius * MathF.Cos(startRad);
-        var y0 = cy + radius * MathF.Sin(startRad);
+        var x0 = cx + (radius * MathF.Cos(startRad));
+        var y0 = cy + (radius * MathF.Sin(startRad));
         if (moveToStart)
         {
             builder.MoveTo(x0, y0);
@@ -121,22 +121,22 @@ internal static class ArcAdvancedChartGeometry
 
         for (var i = 0; i < segments; i++)
         {
-            var t1 = startRad + i * delta;
+            var t1 = startRad + (i * delta);
             var t2 = t1 + delta;
             var cos1 = MathF.Cos(t1);
             var sin1 = MathF.Sin(t1);
             var cos2 = MathF.Cos(t2);
             var sin2 = MathF.Sin(t2);
 
-            var p1x = cx + radius * cos1;
-            var p1y = cy + radius * sin1;
-            var p2x = cx + radius * cos2;
-            var p2y = cy + radius * sin2;
+            var p1x = cx + (radius * cos1);
+            var p1y = cy + (radius * sin1);
+            var p2x = cx + (radius * cos2);
+            var p2y = cy + (radius * sin2);
 
-            var c1x = p1x - k * radius * sin1;
-            var c1y = p1y + k * radius * cos1;
-            var c2x = p2x + k * radius * sin2;
-            var c2y = p2y - k * radius * cos2;
+            var c1x = p1x - (k * radius * sin1);
+            var c1y = p1y + (k * radius * cos1);
+            var c2x = p2x + (k * radius * sin2);
+            var c2y = p2y - (k * radius * cos2);
 
             builder.CubicTo(c1x, c1y, c2x, c2y, p2x, p2y);
         }

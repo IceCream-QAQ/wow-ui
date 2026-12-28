@@ -4,7 +4,6 @@ using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Platform.Abstractions;
-using WowUI.Style;
 
 namespace WowUI.ArcDesign;
 
@@ -108,7 +107,7 @@ internal static class ArcTextEditHelper
         var lineIndex = model.IsMultiline ? model.GetDisplayCaretLineIndex() : 0;
         var caretX = model.GetDisplayCaretX(measurer, fontSize);
         var height = !model.IsMultiline && box.ContentBox.Height > 0f ? box.ContentBox.Height : lineHeight;
-        return new LayoutRect(contentX + caretX, contentY + lineIndex * lineHeight, 1f, height);
+        return new LayoutRect(contentX + caretX, contentY + (lineIndex * lineHeight), 1f, height);
     }
 
     /// <summary>Synchronizes caret and selection state from <paramref name="model"/> to <see cref="TextInputStateTable"/>.</summary>
@@ -220,9 +219,9 @@ internal static class ArcTextEditHelper
 
     /// <summary>Returns true if <paramref name="ch"/> can appear inside a signed decimal string.</summary>
     public static bool IsNumericChar(char ch)
-        => (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '+';
+        => ch is >= '0' and <= '9' or '.' or '-' or '+';
 
     /// <summary>Returns true if <paramref name="ch"/> can appear inside a phone number string.</summary>
     public static bool IsPhoneChar(char ch)
-        => (ch >= '0' && ch <= '9') || ch == ' ' || ch == '-' || ch == '(' || ch == ')' || ch == '.';
+        => ch is >= '0' and <= '9' or ' ' or '-' or '(' or ')' or '.';
 }

@@ -39,8 +39,9 @@ public readonly record struct XCodeLine(int LineNumber, IReadOnlyList<XCodeToken
 /// </summary>
 public static class XCodeLexer
 {
-    private static readonly HashSet<string> CSharpKeywords = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> CSharpKeywords =
+    [
+        with(StringComparer.Ordinal),
         "abstract", "as", "async", "await", "base", "bool", "break", "byte", "case", "catch",
         "char", "checked", "class", "const", "continue", "decimal", "default", "delegate", "do",
         "double", "else", "enum", "event", "explicit", "extern", "false", "finally", "fixed",
@@ -51,10 +52,11 @@ public static class XCodeLexer
         "sizeof", "stackalloc", "static", "string", "struct", "switch", "this", "throw", "true",
         "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "var",
         "virtual", "void", "volatile", "when", "where", "while", "with", "yield"
-    };
+    ];
 
-    private static readonly HashSet<string> JsTsKeywords = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> JsTsKeywords =
+    [
+        with(StringComparer.Ordinal),
         "abstract", "any", "as", "async", "await", "bigint", "boolean", "break", "case", "catch",
         "class", "const", "continue", "debugger", "declare", "default", "delete", "do", "else",
         "enum", "export", "extends", "false", "finally", "for", "from", "function", "get", "if",
@@ -63,37 +65,40 @@ public static class XCodeLexer
         "package", "private", "protected", "public", "readonly", "return", "satisfies", "set",
         "static", "string", "super", "switch", "symbol", "this", "throw", "true", "try", "type",
         "typeof", "undefined", "unique", "unknown", "var", "void", "while", "with", "yield"
-    };
+    ];
 
-    private static readonly HashSet<string> SqlKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> SqlKeywords =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "SELECT", "FROM", "WHERE", "INSERT", "INTO", "VALUES", "UPDATE", "SET", "DELETE",
         "CREATE", "TABLE", "INDEX", "VIEW", "DROP", "ALTER", "ADD", "JOIN", "INNER", "LEFT",
         "RIGHT", "FULL", "OUTER", "ON", "AS", "AND", "OR", "NOT", "IN", "IS", "NULL", "TRUE",
         "FALSE", "ORDER", "BY", "GROUP", "HAVING", "LIMIT", "OFFSET", "DISTINCT", "UNION",
         "ALL", "CASE", "WHEN", "THEN", "ELSE", "END", "PRIMARY", "KEY", "FOREIGN", "REFERENCES",
         "ASC", "DESC", "COUNT", "SUM", "AVG", "MIN", "MAX", "EXISTS", "BETWEEN", "LIKE"
-    };
+    ];
 
-    private static readonly HashSet<string> BashKeywords = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> BashKeywords =
+    [
+        with(StringComparer.Ordinal),
         "if", "then", "else", "elif", "fi", "for", "in", "do", "done", "while", "until",
         "case", "esac", "function", "return", "local", "export", "readonly", "declare",
         "unset", "shift", "break", "continue", "exit", "true", "false", "echo", "cd", "pwd",
         "set", "source", "eval", "exec", "trap"
-    };
+    ];
 
-    private static readonly HashSet<string> JsonKeywords = new(StringComparer.Ordinal)
-    {
-        "true", "false", "null"
-    };
+    private static readonly HashSet<string> JsonKeywords =
+    [
+with(StringComparer.Ordinal),         "true", "false", "null"
+    ];
 
-    private static readonly HashSet<string> CssKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> CssKeywords =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "important", "inherit", "initial", "unset", "none", "auto", "flex", "grid", "block",
         "inline", "row", "column", "center", "transparent", "solid", "dashed", "hidden", "scroll",
         "absolute", "relative", "fixed", "sticky", "wrap", "nowrap"
-    };
+    ];
 
     private enum LanguageKind : byte
     {
@@ -112,7 +117,7 @@ public static class XCodeLexer
     {
         if (string.IsNullOrEmpty(code))
         {
-            return Array.Empty<XCodeLine>();
+            return [];
         }
 
         var lang = ResolveLanguage(language);
@@ -156,7 +161,7 @@ public static class XCodeLexer
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
-            if (c == '\r' || c == '\n')
+            if (c is '\r' or '\n')
             {
                 lines.Add(text[start..i]);
                 if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
@@ -198,7 +203,7 @@ public static class XCodeLexer
             var ch = line[pos];
 
             // Whitespace run
-            if (ch == ' ' || ch == '\t')
+            if (ch is ' ' or '\t')
             {
                 var wsStart = pos;
                 while (pos < len && (line[pos] == ' ' || line[pos] == '\t'))

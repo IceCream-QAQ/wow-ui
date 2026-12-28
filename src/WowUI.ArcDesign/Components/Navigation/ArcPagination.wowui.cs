@@ -35,7 +35,7 @@ public partial class ArcPagination
             {
                 return string.Create(CultureInfo.InvariantCulture, $"0 items ({EffectivePageSize} / page)");
             }
-            var start = (ActivePage - 1) * EffectivePageSize + 1;
+            var start = ((ActivePage - 1) * EffectivePageSize) + 1;
             var end = Math.Min(total, ActivePage * EffectivePageSize);
             return string.Create(CultureInfo.InvariantCulture, $"{start}-{end} of {total} ({EffectivePageSize} / page)");
         }
@@ -48,7 +48,7 @@ public partial class ArcPagination
             var total = TotalPages;
             var cur = ActivePage;
             var siblings = Math.Max(0, SiblingCount);
-            var fullSlots = siblings * 2 + 5;
+            var fullSlots = (siblings * 2) + 5;
 
             var list = new List<PageToken>(Math.Min(total, fullSlots + 2));
             if (total <= fullSlots)
@@ -65,7 +65,7 @@ public partial class ArcPagination
             var left = Math.Max(2, cur - siblings);
             var right = Math.Min(total - 1, cur + siblings);
 
-            var windowSize = siblings * 2 + 1;
+            var windowSize = (siblings * 2) + 1;
             if (cur <= siblings + 2)
             {
                 right = Math.Min(total - 1, Math.Max(right, windowSize + 1));

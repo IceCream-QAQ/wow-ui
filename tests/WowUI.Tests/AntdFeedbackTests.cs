@@ -94,7 +94,7 @@ public sealed class AntdFeedbackTests
             }
         }
 
-        private readonly List<FakeTimer> _timers = new();
+        private readonly List<FakeTimer> _timers = [];
         private long _nowTicks;
 
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
@@ -654,7 +654,7 @@ public sealed class AntdFeedbackTests
             scheduler.FlushFrame();
         }
         var widened = tooltip.ActiveOverlay!.AssignedRect!.Value;
-        Assert.True(widened.Width > 250f && widened.Width <= 360.5f, $"MaxWidth=360 override must expand AntTooltip (got {widened.Width:0.##}).");
+        Assert.True(widened.Width is > 250f and <= 360.5f, $"MaxWidth=360 override must expand AntTooltip (got {widened.Width:0.##}).");
         Assert.True(widened.Height <= 40f, $"19-char CJK text must fit single-line under MaxWidth=360 (height={widened.Height:0.##}).");
 
         // 5. Token patch / theme font-size change shrinks bubble padding and font metrics immediately.

@@ -125,7 +125,7 @@ public sealed class PieChart : ChartCanvasBase
                 polar.CenterY,
                 innerR,
                 outerR,
-                currentAngle + effectivePad * 0.5f,
+                currentAngle + (effectivePad * 0.5f),
                 sweep,
                 vw,
                 vh,
@@ -133,8 +133,8 @@ public sealed class PieChart : ChartCanvasBase
                 strokeColor: context.Token.PlotBackgroundColor,
                 strokeWidth: visibleSlices.Count > 1 ? 1.2f : 0f));
 
-            var midAngle = currentAngle + rawSweep * 0.5f;
-            var midR = innerR + (outerR - innerR) * 0.6f;
+            var midAngle = currentAngle + (rawSweep * 0.5f);
+            var midR = innerR + ((outerR - innerR) * 0.6f);
             var (hx, hy) = polar.ToCartesianDegrees(midAngle, midR);
             var hitR = MathF.Max(10f, MathF.Min((outerR - innerR) * 0.45f, outerR * (float)(fraction * Math.PI)));
             var formatted = $"{LinearScale.FormatValue(value)} ({FormatPercent(fraction)})";
@@ -144,7 +144,7 @@ public sealed class PieChart : ChartCanvasBase
                 polar.CenterY,
                 innerR,
                 outerR,
-                currentAngle + effectivePad * 0.5f,
+                currentAngle + (effectivePad * 0.5f),
                 sweep,
                 hx,
                 hy,

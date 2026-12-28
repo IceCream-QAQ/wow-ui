@@ -67,20 +67,14 @@ public static class Win32ClipboardCodec
 /// (registered <c>"PNG"</c>, <c>"image/png"</c>, <c>CF_DIBV5</c>, and <c>CF_DIB</c>) using <see cref="LibraryImportAttribute"/>.
 /// Handles transient clipboard lock contention via bounded retries and strictly follows Win32 <c>HGLOBAL</c> ownership rules.
 /// </summary>
-public sealed unsafe partial class Win32Clipboard : IClipboard
+public sealed unsafe partial class Win32Clipboard(nint ownerHwnd = 0, int maxOpenRetries = Win32Clipboard.DefaultMaxOpenRetries) : IClipboard
 {
     private const int DefaultMaxOpenRetries = 5;
     private static uint s_cfPng;
     private static uint s_cfImagePng;
 
-    private readonly nint _ownerHwnd;
-    private readonly int _maxOpenRetries;
-
-    public Win32Clipboard(nint ownerHwnd = 0, int maxOpenRetries = DefaultMaxOpenRetries)
-    {
-        _ownerHwnd = ownerHwnd;
-        _maxOpenRetries = Math.Max(1, maxOpenRetries);
-    }
+    private readonly nint _ownerHwnd = ownerHwnd;
+    private readonly int _maxOpenRetries = Math.Max(1, maxOpenRetries);
 
     /// <inheritdoc />
     public bool IsImageSupported => OperatingSystem.IsWindows();
@@ -113,7 +107,7 @@ public sealed unsafe partial class Win32Clipboard : IClipboard
 
             var byteSize = GlobalSize(handle);
             var maxChars = byteSize / sizeof(char);
-            if (maxChars == 0 || maxChars > int.MaxValue)
+            if (maxChars is 0 or > int.MaxValue)
             {
                 return false;
             }
@@ -452,7 +446,7 @@ public sealed unsafe partial class Win32Clipboard : IClipboard
 
     private static bool TryReadClipboardBytes(uint format, out byte[] bytes)
     {
-        bytes = Array.Empty<byte>();
+        bytes = [];
         var handle = GetClipboardData(format);
         if (handle == 0)
         {
@@ -460,7 +454,7 @@ public sealed unsafe partial class Win32Clipboard : IClipboard
         }
 
         var byteSize = GlobalSize(handle);
-        if (byteSize == 0 || byteSize > (nuint)ClipboardPngCodec.MaxDecodedPixelBytes || byteSize > (nuint)int.MaxValue)
+        if (byteSize is 0 or > ((nuint)ClipboardPngCodec.MaxDecodedPixelBytes) or > ((nuint)int.MaxValue))
         {
             return false;
         }

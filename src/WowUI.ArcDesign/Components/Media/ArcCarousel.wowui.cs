@@ -68,7 +68,7 @@ public partial class ArcCarousel
         get
         {
             var n = SlideCount;
-            if (n == 0) return Array.Empty<int>();
+            if (n == 0) return [];
             var arr = new int[n];
             for (var i = 0; i < n; i++) arr[i] = i;
             return arr;

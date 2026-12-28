@@ -33,7 +33,7 @@ public sealed partial class LocalizationJsonContext : JsonSerializerContext;
 public sealed class DictionaryLocalizationCatalog : ILocalizationCatalog
 {
     private readonly Lock _sync = new();
-    private readonly Dictionary<string, Dictionary<string, string>> _cultures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<string, string>> _cultures = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Snapshot of normalized culture tags currently populated in this catalog.</summary>
     public IReadOnlyList<string> Cultures
@@ -44,7 +44,7 @@ public sealed class DictionaryLocalizationCatalog : ILocalizationCatalog
             {
                 if (_cultures.Count == 0)
                 {
-                    return Array.Empty<string>();
+                    return [];
                 }
 
                 var result = new string[_cultures.Count];
@@ -173,7 +173,7 @@ public sealed class DictionaryLocalizationCatalog : ILocalizationCatalog
     {
         if (!_cultures.TryGetValue(normalizedCulture, out var table))
         {
-            table = new Dictionary<string, string>(StringComparer.Ordinal);
+            table = [with(StringComparer.Ordinal)];
             _cultures[normalizedCulture] = table;
         }
         return table;

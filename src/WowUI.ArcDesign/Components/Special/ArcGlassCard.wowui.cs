@@ -31,8 +31,8 @@ public partial class ArcGlassCard
             var g = CurrentArcToken;
             var tint = NormalizedTintStrength;
             var alpha = g.IsDark
-                ? 0.42 + tint * 0.46
-                : 0.46 + tint * 0.46;
+                ? 0.42 + (tint * 0.46)
+                : 0.46 + (tint * 0.46);
             var baseColor = g.IsDark ? g.SurfaceRaised : LightGlassBase;
             var tinted = ArcOklch.MixOklab(baseColor, g.Accent, tint * (g.IsDark ? 0.12 : 0.06));
             return ArcOklch.WithAlpha(tinted, alpha);

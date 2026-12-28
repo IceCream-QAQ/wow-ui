@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using WowUI.Compiler.Core;
 using WowUI.Core;
 using WowUI.DevTools;
 using WowUI.Hosting;
@@ -257,8 +256,6 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
     private readonly WowUIDesktopSession _session;
     private readonly WowUIDeveloperToolsOptions _options;
     private readonly List<(string FilePath, IHotReloadStyleSubscription Subscription)> _styleWatchers = [];
-    private DevToolsAgent? _agent;
-    private InAppDevToolsPanel? _panel;
     private DevToolsRemoteServer? _remoteServer;
     private WowUIDesktopSession? _undockedWindowSession;
     private bool _preferUndockedWindow;
@@ -295,13 +292,13 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
     }
 
     internal int MountId { get; }
-    internal DevToolsAgent? Agent => _agent;
-    internal InAppDevToolsPanel? Panel => _panel;
+    internal DevToolsAgent? Agent { get; private set; }
+    internal InAppDevToolsPanel? Panel { get; private set; }
 
     public bool OwnsRootComponent => _disposeHotReloadMount is not null;
-    public bool IsDevToolsEnabled => _agent is not null && _panel is not null;
-    public bool IsDevToolsOpen => _panel is { IsOpen: true };
-    public bool IsElementPickerActive => _agent is { Overlay.IsPickerActive: true };
+    public bool IsDevToolsEnabled => Agent is not null && Panel is not null;
+    public bool IsDevToolsOpen => Panel is { IsOpen: true };
+    public bool IsElementPickerActive => Agent is { Overlay.IsPickerActive: true };
     public bool IsHotReloadEnabled => _disposeHotReloadMount is not null;
     public int HotReloadGeneration => _reloadGenGetter?.Invoke() ?? 0;
     public int StyleSwapGeneration => _styleSwapGenGetter?.Invoke() ?? 0;
@@ -311,7 +308,7 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
     private void InitializeDevTools(bool isPrimaryWindow)
     {
         var styleCache = _session.Context.ActiveStyleCache ?? _session.DefaultStyleCache;
-        _agent = new DevToolsAgent(
+        Agent = new DevToolsAgent(
             _session.Arena,
             _session.Pipeline,
             _session.Backend,
@@ -322,19 +319,19 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
             OverlayManager = _session.Context.Overlays,
             AnimationClock = _session.Context.Animations
         };
-        _agent.OnWakeRequested = _session.Window.PostWakeUp;
+        Agent.OnWakeRequested = _session.Window.PostWakeUp;
         if (_options.OnThemeUpdateRequested is { } onThemeReq)
         {
-            _agent.OnThemeUpdateRequested = req => onThemeReq(_session.Context, req);
+            Agent.OnThemeUpdateRequested = req => onThemeReq(_session.Context, req);
         }
         else
         {
-            _agent.OnThemeUpdateRequested = HandleDefaultThemeUpdate;
+            Agent.OnThemeUpdateRequested = HandleDefaultThemeUpdate;
         }
-        _agent.AttachOverlay(_session.Context.Root);
+        Agent.AttachOverlay(_session.Context.Root);
 
         _preferUndockedWindow = _options.OpenInSeparateWindow;
-        _panel = new InAppDevToolsPanel(_agent, () => _session.Context.Root)
+        Panel = new InAppDevToolsPanel(Agent, () => _session.Context.Root)
         {
             DockPosition = _options.InitialDockPosition,
             SplitViewport = _options.SplitViewportOnOpen,
@@ -354,11 +351,11 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
         {
             try
             {
-                var server = new DevToolsRemoteServer(_agent, () => _session.Context.Root, _options.RemoteServerPort);
+                var server = new DevToolsRemoteServer(Agent, () => _session.Context.Root, _options.RemoteServerPort);
                 server.Start();
                 _remoteServer = server;
-                _panel.RemoteEndpointUrl = server.EndpointUrl;
-                _panel.OnOpenRemoteRequested = () => TryOpenRemoteBrowser(server.EndpointUrl);
+                Panel.RemoteEndpointUrl = server.EndpointUrl;
+                Panel.OnOpenRemoteRequested = () => TryOpenRemoteBrowser(server.EndpointUrl);
             }
             catch
             {
@@ -495,7 +492,7 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
         if (IsDevToolsOpen)
         {
-            _panel!.Refresh();
+            Panel!.Refresh();
         }
     }
 
@@ -505,8 +502,8 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
     /// <summary>Switches the open F12 DevTools workbench between in-window docked mode and an independent native GPU window.</summary>
     public void ToggleUndockedWindow()
     {
-        if (_disposed || _agent is null || _panel is null || _isTransitioningWindowMode) return;
-        _preferUndockedWindow = !_panel.IsUndockedWindow;
+        if (_disposed || Agent is null || Panel is null || _isTransitioningWindowMode) return;
+        _preferUndockedWindow = !Panel.IsUndockedWindow;
         if (!IsDevToolsOpen)
         {
             OpenDevTools();
@@ -524,9 +521,9 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
             // Redock back into the inspected host window
             CloseUndockedWindowOnly();
             using var scope = _session.EnterSchedulerScope();
-            _panel.IsUndockedWindow = false;
-            _panel.PanelPipeline = _session.Pipeline;
-            _panel.Mount(_session.Arena, _session.Context.Root);
+            Panel.IsUndockedWindow = false;
+            Panel.PanelPipeline = _session.Pipeline;
+            Panel.Mount(_session.Arena, _session.Context.Root);
             StyleResolver.ResolveDirtyTree(_session.Arena, _session.Context.Root);
             _session.Pipeline.RequestFrame();
         }
@@ -538,15 +535,15 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
     private bool TryOpenUndockedDevToolsWindow()
     {
-        if (_panel is null || _agent is null) return false;
+        if (Panel is null || Agent is null) return false;
         var wm = _session.Context.Services?.GetService<IWowUIWindowManager>();
         if (wm is null) return false;
 
-        if (_panel.IsOpen && _undockedWindowSession is null)
+        if (Panel.IsOpen && _undockedWindowSession is null)
         {
             using (_session.EnterSchedulerScope())
             {
-                _panel.Unmount(_session.Arena);
+                Panel.Unmount(_session.Arena);
             }
         }
 
@@ -556,7 +553,7 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
             return true;
         }
 
-        var panelRef = _panel;
+        var panelRef = Panel;
         var devWin = wm.OpenWindow(
             contentFactory: null,
             options: new WowUIWindowOpenOptions
@@ -622,11 +619,11 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
         if (win is null) return;
         _undockedWindowSession = null;
 
-        if (_panel is { IsOpen: true })
+        if (Panel is { IsOpen: true })
         {
             using (win.EnterSchedulerScope())
             {
-                _panel.Unmount(win.Arena);
+                Panel.Unmount(win.Arena);
             }
         }
 
@@ -643,25 +640,25 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
     private void ResetHostOverlayOnClose()
     {
-        if (_agent is null) return;
+        if (Agent is null) return;
         _pickerConsumedDown = false;
         _pickerConsumedRightDown = false;
-        _agent.Overlay.IsPickerActive = false;
-        _agent.Overlay.ShowLayoutBounds = false;
-        _agent.Overlay.HoveredNode = NodeId.None;
-        _agent.Overlay.SelectedNode = NodeId.None;
+        Agent.Overlay.IsPickerActive = false;
+        Agent.Overlay.ShowLayoutBounds = false;
+        Agent.Overlay.HoveredNode = NodeId.None;
+        Agent.Overlay.SelectedNode = NodeId.None;
         _session.Window.SetCursor(CursorKind.Default);
         _session.Pipeline.RequestFrame();
     }
 
     public void OpenDevTools()
     {
-        if (_disposed || _agent is null || _panel is null) return;
+        if (_disposed || Agent is null || Panel is null) return;
         _openOnStartupPending = false;
 
         if (_options.ShowLayoutBoundsOnOpen)
         {
-            _agent.Overlay.ShowLayoutBounds = true;
+            Agent.Overlay.ShowLayoutBounds = true;
         }
 
         if (_preferUndockedWindow && CanOpenSeparateDevToolsWindow())
@@ -674,15 +671,15 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
         }
 
         using var scope = _session.EnterSchedulerScope();
-        _panel.IsUndockedWindow = false;
-        _panel.PanelPipeline = _session.Pipeline;
-        if (!_panel.IsOpen)
+        Panel.IsUndockedWindow = false;
+        Panel.PanelPipeline = _session.Pipeline;
+        if (!Panel.IsOpen)
         {
-            _panel.Mount(_session.Arena, _session.Context.Root);
+            Panel.Mount(_session.Arena, _session.Context.Root);
         }
         else
         {
-            _panel.Refresh();
+            Panel.Refresh();
         }
 
         StyleResolver.ResolveDirtyTree(_session.Arena, _session.Context.Root);
@@ -691,7 +688,7 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
     public void CloseDevTools()
     {
-        if (_disposed || _agent is null || _panel is null) return;
+        if (_disposed || Agent is null || Panel is null) return;
         _openOnStartupPending = false;
 
         if (_undockedWindowSession is not null)
@@ -709,9 +706,9 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
         else
         {
             using var scope = _session.EnterSchedulerScope();
-            if (_panel.IsOpen)
+            if (Panel.IsOpen)
             {
-                _panel.Unmount(_session.Arena);
+                Panel.Unmount(_session.Arena);
             }
         }
 
@@ -732,16 +729,16 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
     public void SetElementPickerActive(bool active)
     {
-        if (_disposed || _agent is null || _panel is null) return;
-        if (active && !_panel.IsOpen)
+        if (_disposed || Agent is null || Panel is null) return;
+        if (active && !Panel.IsOpen)
         {
             OpenDevTools();
         }
 
-        _agent.Overlay.IsPickerActive = active;
+        Agent.Overlay.IsPickerActive = active;
         if (!active)
         {
-            _agent.Overlay.HoveredNode = NodeId.None;
+            Agent.Overlay.HoveredNode = NodeId.None;
             _session.Window.SetCursor(CursorKind.Default);
         }
         _session.Pipeline.RequestFrame();
@@ -749,8 +746,8 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
     public void RefreshDevTools()
     {
-        if (_disposed || _panel is not { IsOpen: true }) return;
-        _panel.Refresh();
+        if (_disposed || Panel is not { IsOpen: true }) return;
+        Panel.Refresh();
     }
 
     internal WowUiChangeClassification ProcessWatchedSourceChange(string filePath, string nextSource)
@@ -774,20 +771,20 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
         _lastHostPointerY = y;
         _hasHostPointer = true;
 
-        if (_disposed || _agent is null || !_agent.Overlay.IsPickerActive) return;
+        if (_disposed || Agent is null || !Agent.Overlay.IsPickerActive) return;
         var altHeld = (_session.Window.CurrentModifiers & KeyModifiers.Alt) != 0;
         var rawHit = _session.Context.Layout.HitTest(_session.Arena, _session.Context.Root, x, y);
-        if (!rawHit.IsNone && _agent.IsNodeExcluded(rawHit))
+        if (!rawHit.IsNone && Agent.IsNodeExcluded(rawHit))
         {
             return;
         }
-        _ = _agent.UpdatePickerHoverAt(_session.Context.Root, x, y, includeHitTestInvisible: altHeld);
+        _ = Agent.UpdatePickerHoverAt(_session.Context.Root, x, y, includeHitTestInvisible: altHeld);
     }
 
     private void OnHostWindowPointerButtonDown(DesktopPointerEvent evt)
     {
         _pendingModifierQuickInspect = false;
-        if (_disposed || _agent is null || !_agent.Overlay.IsPickerActive) return;
+        if (_disposed || Agent is null || !Agent.Overlay.IsPickerActive) return;
         if (evt.Button != 0)
         {
             // Right / Middle click cancels Pick Mode cleanly (OpenDevTools behavior)
@@ -806,7 +803,7 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
     private void OnHostWindowVirtualKeyUp(VirtualKey key, KeyModifiers modifiers)
     {
-        if (_disposed || _agent is null || _panel is null) return;
+        if (_disposed || Agent is null || Panel is null) return;
         UpdateCtrlRefreshHold(key, modifiers, isDown: false);
 
         if (_pendingModifierQuickInspect && IsModifierOnlyKey(key))
@@ -815,38 +812,38 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
             if (_hasHostPointer)
             {
                 var hit = _session.Context.Layout.HitTest(_session.Arena, _session.Context.Root, _lastHostPointerX, _lastHostPointerY);
-                if (!hit.IsNone && !_agent.IsNodeExcluded(hit))
+                if (!hit.IsNone && !Agent.IsNodeExcluded(hit))
                 {
-                    if (!_panel.IsOpen) OpenDevTools();
-                    _agent.Overlay.HoveredNode = NodeId.None;
-                    _agent.Overlay.SelectedNode = hit;
-                    _panel.SelectTab(DevToolsTab.Elements);
+                    if (!Panel.IsOpen) OpenDevTools();
+                    Agent.Overlay.HoveredNode = NodeId.None;
+                    Agent.Overlay.SelectedNode = hit;
+                    Panel.SelectTab(DevToolsTab.Elements);
                     _session.Pipeline.RequestFrame();
                 }
             }
         }
 
-        if (_agent.Overlay.IsPickerActive && IsAltKey(key) && _hasHostPointer)
+        if (Agent.Overlay.IsPickerActive && IsAltKey(key) && _hasHostPointer)
         {
-            _ = _agent.UpdatePickerHoverAt(_session.Context.Root, _lastHostPointerX, _lastHostPointerY, includeHitTestInvisible: false);
+            _ = Agent.UpdatePickerHoverAt(_session.Context.Root, _lastHostPointerX, _lastHostPointerY, includeHitTestInvisible: false);
         }
     }
 
     private void UpdateCtrlRefreshHold(VirtualKey key, KeyModifiers modifiers, bool isDown)
     {
-        if (_panel is not { IsOpen: true }) return;
+        if (Panel is not { IsOpen: true }) return;
         if (isDown && IsControlKey(key) && modifiers is KeyModifiers.Control or KeyModifiers.None)
         {
-            if (!_panel.IsRefreshPaused)
+            if (!Panel.IsRefreshPaused)
             {
                 _ctrlHoldPausedPanel = true;
-                _panel.IsRefreshPaused = true;
+                Panel.IsRefreshPaused = true;
             }
         }
         else if (!isDown && _ctrlHoldPausedPanel && (IsControlKey(key) || (modifiers & KeyModifiers.Control) == 0))
         {
             _ctrlHoldPausedPanel = false;
-            _panel.IsRefreshPaused = false;
+            Panel.IsRefreshPaused = false;
         }
     }
 
@@ -857,7 +854,7 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
     public bool HandleKeyDown(VirtualKey key, KeyModifiers modifiers)
     {
-        if (_disposed || _agent is null || _panel is null) return false;
+        if (_disposed || Agent is null || Panel is null) return false;
 
         // OpenDevTools Ctrl+Shift modifier-only hover quick-inspect tracking
         if (_options.EnableHoverQuickInspectShortcut)
@@ -890,8 +887,8 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
         if (key == VirtualKey.F
             && (modifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == (KeyModifiers.Control | KeyModifiers.Alt))
         {
-            _ = _agent.ExecuteCommand(new WowUI.DevTools.Protocol.DevToolsCommandDto("setPopupFreeze"));
-            _panel.Refresh();
+            _ = Agent.ExecuteCommand(new WowUI.DevTools.Protocol.DevToolsCommandDto("setPopupFreeze"));
+            Panel.Refresh();
             return true;
         }
 
@@ -899,8 +896,8 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
         if (key == VirtualKey.Space
             && (modifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == (KeyModifiers.Control | KeyModifiers.Alt))
         {
-            _ = _agent.ExecuteCommand(new WowUI.DevTools.Protocol.DevToolsCommandDto("setAnimationClock", Enabled: !_agent.IsClockFrozen));
-            _panel.Refresh();
+            _ = Agent.ExecuteCommand(new WowUI.DevTools.Protocol.DevToolsCommandDto("setAnimationClock", Enabled: !Agent.IsClockFrozen));
+            Panel.Refresh();
             return true;
         }
 
@@ -909,11 +906,11 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
             && (modifiers & (KeyModifiers.Control | KeyModifiers.Shift)) == (KeyModifiers.Control | KeyModifiers.Shift)
             && (modifiers & (KeyModifiers.Alt | KeyModifiers.Meta)) == 0)
         {
-            SetElementPickerActive(!_agent.Overlay.IsPickerActive);
+            SetElementPickerActive(!Agent.Overlay.IsPickerActive);
             return true;
         }
 
-        if (_agent.Overlay.IsPickerActive)
+        if (Agent.Overlay.IsPickerActive)
         {
             if (key == VirtualKey.Escape)
             {
@@ -922,12 +919,12 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
             }
             if (IsAltKey(key) && _hasHostPointer)
             {
-                _ = _agent.UpdatePickerHoverAt(_session.Context.Root, _lastHostPointerX, _lastHostPointerY, includeHitTestInvisible: true);
+                _ = Agent.UpdatePickerHoverAt(_session.Context.Root, _lastHostPointerX, _lastHostPointerY, includeHitTestInvisible: true);
                 return true;
             }
         }
 
-        if (_panel.IsOpen && !_panel.IsUndockedWindow && _panel.HandlePanelKeyDown(key, modifiers))
+        if (Panel.IsOpen && !Panel.IsUndockedWindow && Panel.HandlePanelKeyDown(key, modifiers))
         {
             return true;
         }
@@ -937,27 +934,27 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
     public bool HandlePointerMoved(NodeId hit)
     {
-        if (_disposed || _agent is null || _panel is null) return false;
-        if (!_panel.IsOpen && !_agent.Overlay.IsPickerActive) return false;
+        if (_disposed || Agent is null || Panel is null) return false;
+        if (!Panel.IsOpen && !Agent.Overlay.IsPickerActive) return false;
 
-        if (!hit.IsNone && _agent.IsNodeExcluded(hit))
+        if (!hit.IsNone && Agent.IsNodeExcluded(hit))
         {
-            _agent.Overlay.HoveredNode = _panel.TryGetTreeRowTarget(hit, out var rowTarget)
+            Agent.Overlay.HoveredNode = Panel.TryGetTreeRowTarget(hit, out var rowTarget)
                 ? rowTarget
                 : NodeId.None;
             return false;
         }
 
-        if (_agent.Overlay.IsPickerActive)
+        if (Agent.Overlay.IsPickerActive)
         {
             if (_hasHostPointer)
             {
                 var altHeld = (_session.Window.CurrentModifiers & KeyModifiers.Alt) != 0;
-                hit = _agent.UpdatePickerHoverAt(_session.Context.Root, _lastHostPointerX, _lastHostPointerY, includeHitTestInvisible: altHeld);
+                hit = Agent.UpdatePickerHoverAt(_session.Context.Root, _lastHostPointerX, _lastHostPointerY, includeHitTestInvisible: altHeld);
             }
             else
             {
-                _agent.Overlay.HoveredNode = hit;
+                Agent.Overlay.HoveredNode = hit;
             }
 
             if (!hit.IsNone)
@@ -968,29 +965,29 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
             return false;
         }
 
-        _agent.Overlay.HoveredNode = hit;
+        Agent.Overlay.HoveredNode = hit;
         return false;
     }
 
     public bool HandlePointerDown(NodeId hit)
     {
         _pendingModifierQuickInspect = false;
-        if (_disposed || _agent is null || _panel is null) return false;
+        if (_disposed || Agent is null || Panel is null) return false;
 
-        if (_agent.Overlay.IsPickerActive)
+        if (Agent.Overlay.IsPickerActive)
         {
-            var chosen = !_agent.Overlay.HoveredNode.IsNone && _session.Arena.IsAlive(_agent.Overlay.HoveredNode) && !_agent.IsNodeExcluded(_agent.Overlay.HoveredNode)
-                ? _agent.Overlay.HoveredNode
+            var chosen = !Agent.Overlay.HoveredNode.IsNone && _session.Arena.IsAlive(Agent.Overlay.HoveredNode) && !Agent.IsNodeExcluded(Agent.Overlay.HoveredNode)
+                ? Agent.Overlay.HoveredNode
                 : hit;
-            if (!chosen.IsNone && _session.Arena.IsAlive(chosen) && !_agent.IsNodeExcluded(chosen))
+            if (!chosen.IsNone && _session.Arena.IsAlive(chosen) && !Agent.IsNodeExcluded(chosen))
             {
                 _pickerConsumedDown = true;
-                _agent.Overlay.HoveredNode = NodeId.None;
-                _agent.Overlay.SelectedNode = chosen;
-                _agent.Overlay.IsPickerActive = false;
-                if (_panel.IsOpen)
+                Agent.Overlay.HoveredNode = NodeId.None;
+                Agent.Overlay.SelectedNode = chosen;
+                Agent.Overlay.IsPickerActive = false;
+                if (Panel.IsOpen)
                 {
-                    _panel.SelectTab(DevToolsTab.Elements);
+                    Panel.SelectTab(DevToolsTab.Elements);
                 }
                 _session.Window.SetCursor(CursorKind.Default);
                 _session.Pipeline.RequestFrame();
@@ -1014,36 +1011,36 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
 
     public bool HandleMouseWheel(MouseWheelEvent wheel, NodeId hit)
     {
-        if (_disposed || _agent is null || _panel is null) return false;
+        if (_disposed || Agent is null || Panel is null) return false;
 
         // OpenDevTools Pick Mode wheel layer cycling through overlapping elements!
-        if (_agent.Overlay.IsPickerActive && (hit.IsNone || !_agent.IsNodeExcluded(hit)))
+        if (Agent.Overlay.IsPickerActive && (hit.IsNone || !Agent.IsNodeExcluded(hit)))
         {
             var altHeld = (_session.Window.CurrentModifiers & KeyModifiers.Alt) != 0;
-            if (_agent.Overlay.HoveredNode.IsNone)
+            if (Agent.Overlay.HoveredNode.IsNone)
             {
-                _ = _agent.UpdatePickerHoverAt(_session.Context.Root, wheel.LogicalX, wheel.LogicalY, includeHitTestInvisible: altHeld);
+                _ = Agent.UpdatePickerHoverAt(_session.Context.Root, wheel.LogicalX, wheel.LogicalY, includeHitTestInvisible: altHeld);
             }
             if (MathF.Abs(wheel.DeltaY) > 0.001f)
             {
-                _ = _agent.CyclePickerHitLayer(wheel.DeltaY < 0f ? +1 : -1);
-                _panel.Refresh();
+                _ = Agent.CyclePickerHitLayer(wheel.DeltaY < 0f ? +1 : -1);
+                Panel.Refresh();
             }
             return true;
         }
 
-        if (_panel is not { IsOpen: true } || _panel.IsUndockedWindow) return false;
-        if (hit.IsNone || !_agent.IsNodeExcluded(hit)) return false;
+        if (Panel is not { IsOpen: true } || Panel.IsUndockedWindow) return false;
+        if (hit.IsNone || !Agent.IsNodeExcluded(hit)) return false;
 
-        _ = _panel.HandleWheelAt(hit, -wheel.DeltaY * 64f);
+        _ = Panel.HandleWheelAt(hit, -wheel.DeltaY * 64f);
         return true;
     }
 
     public CursorKind? ResolveCursor(NodeId hit)
     {
-        if (_disposed || _panel is not { IsOpen: true } || _agent is null) return null;
-        if (hit.IsNone || !_agent.IsNodeExcluded(hit)) return null;
-        return _panel.ResolveCursorForNode(hit);
+        if (_disposed || Panel is not { IsOpen: true } || Agent is null) return null;
+        if (hit.IsNone || !Agent.IsNodeExcluded(hit)) return null;
+        return Panel.ResolveCursorForNode(hit);
     }
 
     private static void TryOpenRemoteBrowser(string url)
@@ -1061,10 +1058,10 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
     private void ClearTransientDevToolsState()
     {
         _session.Input.CancelActiveInteraction();
-        if (_agent is not null)
+        if (Agent is not null)
         {
-            _agent.Overlay.HoveredNode = NodeId.None;
-            _agent.Overlay.SelectedNode = NodeId.None;
+            Agent.Overlay.HoveredNode = NodeId.None;
+            Agent.Overlay.SelectedNode = NodeId.None;
         }
     }
 
@@ -1112,14 +1109,14 @@ internal sealed class WowUIDeveloperToolsAttachment : IWowUIDeveloperToolsAttach
         _remoteServer?.Dispose();
         _remoteServer = null;
 
-        if (_panel is not null)
+        if (Panel is not null)
         {
-            _panel.Dispose();
-            _panel = null;
+            Panel.Dispose();
+            Panel = null;
         }
 
-        _agent?.DetachOverlay();
-        _agent = null;
+        Agent?.DetachOverlay();
+        Agent = null;
 
         for (var i = 0; i < _styleWatchers.Count; i++)
         {

@@ -16,10 +16,9 @@ public partial class ArcGauge
     private const float TotalSweepDeg = 240f;
 
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Active floating hover tooltip payload, or <see langword="null"/> when hidden.</summary>
     public ArcChartTooltipInfo? HoveredTooltip => _tooltip.Current;
@@ -58,7 +57,7 @@ public partial class ArcGauge
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -145,14 +144,14 @@ public partial class ArcGauge
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var size = ResolvedSize;
         var token = ResolveCurrentChartToken();
         var cx = size * 0.5f;
         var cy = size * 0.52f;
         var strokeW = Math.Clamp(size * 0.085f, 6f, 16f);
-        var radius = MathF.Max(16f, size * 0.42f - strokeW * 0.5f);
+        var radius = MathF.Max(16f, (size * 0.42f) - (strokeW * 0.5f));
         var ratio = (float)NormalizedRatio;
         var activeSweep = TotalSweepDeg * ratio;
         var activeColor = token.ResolveStatusColor(Status);
@@ -161,16 +160,16 @@ public partial class ArcGauge
 
         // Outer radial scale ticks (0%, 25%, 50%, 75%, 100%)
         var tickBuilder = new VectorPathBuilder(12);
-        var tickInner = radius + strokeW * 0.55f + 2f;
+        var tickInner = radius + (strokeW * 0.55f) + 2f;
         var tickOuter = tickInner + 4f;
         for (var t = 0; t <= 4; t++)
         {
-            var deg = StartAngleDeg + TotalSweepDeg * (t * 0.25f);
+            var deg = StartAngleDeg + (TotalSweepDeg * (t * 0.25f));
             var rad = deg * (MathF.PI / 180f);
             var cos = MathF.Cos(rad);
             var sin = MathF.Sin(rad);
-            tickBuilder.MoveTo(cx + cos * tickInner, cy + sin * tickInner)
-                .LineTo(cx + cos * tickOuter, cy + sin * tickOuter);
+            tickBuilder.MoveTo(cx + (cos * tickInner), cy + (sin * tickInner))
+                .LineTo(cx + (cos * tickOuter), cy + (sin * tickOuter));
         }
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(tickBuilder.Build(), size, size, token.BorderStrong, 1.25f, opacity: 0.7f));
 
@@ -187,8 +186,8 @@ public partial class ArcGauge
 
         // Crisp tip knob indicator
         var tipRad = (StartAngleDeg + activeSweep) * (MathF.PI / 180f);
-        var tipX = cx + MathF.Cos(tipRad) * radius;
-        var tipY = cy + MathF.Sin(tipRad) * radius;
+        var tipX = cx + (MathF.Cos(tipRad) * radius);
+        var tipY = cy + (MathF.Sin(tipRad) * radius);
         var knobBuilder = new VectorPathBuilder(8);
         ArcChartVectorHelper.AppendCircle(knobBuilder, tipX, tipY, strokeW * 0.44f);
         layers.Add(ArcChartVectorHelper.CreateFillLayer(
@@ -199,6 +198,6 @@ public partial class ArcGauge
             strokeColor: activeColor,
             strokeWidth: 2f));
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

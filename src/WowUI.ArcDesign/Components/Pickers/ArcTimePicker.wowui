@@ -17,7 +17,7 @@
     <div class="arc-time-picker"
          class:arc-time-picker-open={Open}
          class:arc-time-picker-disabled={Disabled}>
-      <button ref={_triggerNode}
+      <button ref={TriggerNode}
               class="arc-time-picker-trigger"
               class:arc-time-picker-sm={Size == ArcControlSize.Small}
               class:arc-time-picker-lg={Size == ArcControlSize.Large}

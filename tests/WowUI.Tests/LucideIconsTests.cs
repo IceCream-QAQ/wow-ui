@@ -103,14 +103,9 @@ public sealed class LucideIconsTests
             => genericType || typeArguments.Any(static a => a);
     }
 
-    private sealed class DeclarativeLucideHost : DeclarativeComponent
+    private sealed class DeclarativeLucideHost(LucideIconRegistry registry) : DeclarativeComponent
     {
-        private readonly LucideIconRegistry _registry;
-
-        public DeclarativeLucideHost(LucideIconRegistry registry)
-        {
-            _registry = registry;
-        }
+        private readonly LucideIconRegistry _registry = registry;
 
         public Signal<LucideIconData?> DynamicData { get; } = new(LucideSearch.Data);
         public Signal<string?> DynamicName { get; } = new("house");

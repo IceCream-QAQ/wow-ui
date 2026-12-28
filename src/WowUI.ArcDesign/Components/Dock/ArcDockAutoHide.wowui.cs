@@ -46,7 +46,7 @@ public partial class ArcDockAutoHide
         get
         {
             var src = Panes;
-            if (src is null || src.Count == 0) return Array.Empty<IndexedAutoHidePane>();
+            if (src is null || src.Count == 0) return [];
             var expanded = EffectiveExpandedPaneId;
             var arr = new IndexedAutoHidePane[src.Count];
             for (var i = 0; i < src.Count; i++)

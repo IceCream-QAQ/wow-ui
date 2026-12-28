@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
@@ -81,37 +79,28 @@ public sealed class WowUiEmitOptions
 /// <summary>
 /// Describes an inspectable public property or <c>Signal&lt;T&gt;</c> member declared in a partial C# code-behind file (<c>.wowui.cs</c>).
 /// </summary>
-public sealed class WowUiExternalInspectableMember
+/// <remarks>Initializes a new <see cref="WowUiExternalInspectableMember"/> descriptor.</remarks>
+public sealed class WowUiExternalInspectableMember(
+    string name,
+    string typeName,
+    bool isSignal = false,
+    string? sourceFile = null,
+    int sourceLine = 0)
 {
     /// <summary>Member identifier name.</summary>
-    public string Name { get; }
+    public string Name { get; } = name ?? string.Empty;
 
     /// <summary>Declared C# type syntax text.</summary>
-    public string TypeName { get; }
+    public string TypeName { get; } = typeName ?? string.Empty;
 
     /// <summary>True when the member is a <c>Signal&lt;T&gt;</c> field or property rather than a direct value property.</summary>
-    public bool IsSignal { get; }
+    public bool IsSignal { get; } = isSignal;
 
     /// <summary>Optional originating C# file path.</summary>
-    public string? SourceFile { get; }
+    public string? SourceFile { get; } = sourceFile;
 
     /// <summary>1-based line number in <see cref="SourceFile"/>, or <c>0</c> when unknown.</summary>
-    public int SourceLine { get; }
-
-    /// <summary>Initializes a new <see cref="WowUiExternalInspectableMember"/> descriptor.</summary>
-    public WowUiExternalInspectableMember(
-        string name,
-        string typeName,
-        bool isSignal = false,
-        string? sourceFile = null,
-        int sourceLine = 0)
-    {
-        Name = name ?? string.Empty;
-        TypeName = typeName ?? string.Empty;
-        IsSignal = isSignal;
-        SourceFile = sourceFile;
-        SourceLine = sourceLine;
-    }
+    public int SourceLine { get; } = sourceLine;
 }
 
 /// <summary>
@@ -861,12 +850,12 @@ public static class WowUiCodeEmitter
 
         foreach (var imp in doc.Imports)
         {
-            if (imp.Kind == WowImportKind.StyleFile || imp.Kind == WowImportKind.UnsupportedFile)
+            if (imp.Kind is WowImportKind.StyleFile or WowImportKind.UnsupportedFile)
             {
                 continue;
             }
 
-            if (imp.Kind == WowImportKind.ComponentFile || imp.Kind == WowImportKind.SvgFile)
+            if (imp.Kind is WowImportKind.ComponentFile or WowImportKind.SvgFile)
             {
                 if (options?.ResolvedPathImportTypes is not null &&
                     options.ResolvedPathImportTypes.TryGetValue(imp.Target, out var fqType) &&
@@ -1149,11 +1138,11 @@ public static class WowUiCodeEmitter
     {
         var t = fqType.Trim();
         var angle = t.IndexOf('<');
-        if (angle >= 0) t = t.Substring(0, angle);
+        if (angle >= 0) t = t[..angle];
         var lastDot = t.LastIndexOf('.');
-        if (lastDot >= 0) return t.Substring(lastDot + 1).Trim();
+        if (lastDot >= 0) return t[(lastDot + 1)..].Trim();
         var lastColon = t.LastIndexOf("::", StringComparison.Ordinal);
-        return lastColon >= 0 ? t.Substring(lastColon + 2).Trim() : t;
+        return lastColon >= 0 ? t[(lastColon + 2)..].Trim() : t;
     }
 
     private static string CollapseNewlines(string text)
@@ -1161,29 +1150,28 @@ public static class WowUiCodeEmitter
             ? text
             : text.Replace("\r\n", " ").Replace("\r", " ").Replace("\n", " ");
 
-    private readonly struct LoopBinding
+    private readonly struct LoopBinding(string varName, string signalVarName, bool isIndex = false)
     {
-        public string VarName { get; }
-        public string SignalVarName { get; }
-        public bool IsIndex { get; }
-
-        public LoopBinding(string varName, string signalVarName, bool isIndex = false)
-        {
-            VarName = varName;
-            SignalVarName = signalVarName;
-            IsIndex = isIndex;
-        }
+        public string VarName { get; } = varName;
+        public string SignalVarName { get; } = signalVarName;
+        public bool IsIndex { get; } = isIndex;
     }
 
-    private sealed class EmitContext
+    private sealed class EmitContext(
+        string filePath,
+        HashSet<string> declaredSignalNames,
+        HashSet<string> declaredValueRoots,
+        bool hasExtendedLayout,
+        bool hasInlineExtLayout,
+        string styleKeyExpr = "StyleKey")
     {
-        public string FilePath { get; }
-        public HashSet<string> DeclaredSignalNames { get; }
-        public HashSet<string> DeclaredValueRoots { get; }
-        public bool HasExtendedLayout { get; }
-        public bool HasInlineExtLayout { get; }
+        public string FilePath { get; } = filePath;
+        public HashSet<string> DeclaredSignalNames { get; } = declaredSignalNames;
+        public HashSet<string> DeclaredValueRoots { get; } = declaredValueRoots;
+        public bool HasExtendedLayout { get; } = hasExtendedLayout;
+        public bool HasInlineExtLayout { get; } = hasInlineExtLayout;
         public string ExtLayoutRefreshMethod => HasInlineExtLayout ? "__RefreshExtendedLayout" : "ApplyExtendedLayoutTree";
-        public string StyleKeyExpr { get; }
+        public string StyleKeyExpr { get; } = styleKeyExpr;
         public int NodeCounter { get; set; }
         public int ComponentCounter { get; set; }
         public int SlotCounter { get; set; }
@@ -1203,23 +1191,7 @@ public static class WowUiCodeEmitter
         public bool NeedsDirectionStyleHelper { get; set; }
         public bool NeedsUntrackedHelper { get; set; }
         public bool NeedsInpcHelper { get; set; }
-        public List<LoopBinding> LoopScopes { get; } = new List<LoopBinding>();
-
-        public EmitContext(
-            string filePath,
-            HashSet<string> declaredSignalNames,
-            HashSet<string> declaredValueRoots,
-            bool hasExtendedLayout,
-            bool hasInlineExtLayout,
-            string styleKeyExpr = "StyleKey")
-        {
-            FilePath = filePath;
-            DeclaredSignalNames = declaredSignalNames;
-            DeclaredValueRoots = declaredValueRoots;
-            HasExtendedLayout = hasExtendedLayout;
-            HasInlineExtLayout = hasInlineExtLayout;
-            StyleKeyExpr = styleKeyExpr;
-        }
+        public List<LoopBinding> LoopScopes { get; } = [];
 
         public string FormatLoopLocals(bool peek, string? excludeVarName = null)
         {
@@ -1249,26 +1221,15 @@ public static class WowUiCodeEmitter
         }
     }
 
-    private readonly struct EmitScope
+    private readonly struct EmitScope(string ctxVar, string dispVar, string? parentVar, string? insertBeforeVar, bool isDirectSlotChild, bool inDynamicScope, string indent)
     {
-        public string CtxVar { get; }
-        public string DispVar { get; }
-        public string? ParentVar { get; }
-        public string? InsertBeforeVar { get; }
-        public bool IsDirectSlotChild { get; }
-        public bool InDynamicScope { get; }
-        public string Indent { get; }
-
-        public EmitScope(string ctxVar, string dispVar, string? parentVar, string? insertBeforeVar, bool isDirectSlotChild, bool inDynamicScope, string indent)
-        {
-            CtxVar = ctxVar;
-            DispVar = dispVar;
-            ParentVar = parentVar;
-            InsertBeforeVar = insertBeforeVar;
-            IsDirectSlotChild = isDirectSlotChild;
-            InDynamicScope = inDynamicScope;
-            Indent = indent;
-        }
+        public string CtxVar { get; } = ctxVar;
+        public string DispVar { get; } = dispVar;
+        public string? ParentVar { get; } = parentVar;
+        public string? InsertBeforeVar { get; } = insertBeforeVar;
+        public bool IsDirectSlotChild { get; } = isDirectSlotChild;
+        public bool InDynamicScope { get; } = inDynamicScope;
+        public string Indent { get; } = indent;
     }
 
     private static void EmitRuntimeHelpers(StringBuilder sb, EmitContext emitCtx)
@@ -1888,7 +1849,7 @@ public static class WowUiCodeEmitter
             }
             else if (kv.Key.StartsWith("class:", StringComparison.Ordinal))
             {
-                var cls = kv.Key.Substring("class:".Length);
+                var cls = kv.Key["class:".Length..];
                 var expr = UnwrapBraces(kv.Value);
                 var inpcChains = ExtractInpcWatchChains(expr, emitCtx);
                 if (inpcChains.Count > 0)
@@ -1935,7 +1896,7 @@ public static class WowUiCodeEmitter
             }
             else if (kv.Key.StartsWith("bind:", StringComparison.Ordinal))
             {
-                var targetProp = kv.Key.Substring("bind:".Length);
+                var targetProp = kv.Key["bind:".Length..];
                 if (string.Equals(targetProp, "value", StringComparison.OrdinalIgnoreCase))
                 {
                     EmitBindValue(sb, emitCtx, scope, varName, UnwrapBraces(kv.Value), valueSpan, loopLocalsReactive);
@@ -1943,12 +1904,12 @@ public static class WowUiCodeEmitter
             }
             else if (kv.Key.StartsWith("style:", StringComparison.Ordinal))
             {
-                var styleProp = kv.Key.Substring("style:".Length);
+                var styleProp = kv.Key["style:".Length..];
                 styleBindings.Add((styleProp, kv.Value, valueSpan));
             }
             else if (kv.Key.StartsWith("state:", StringComparison.Ordinal))
             {
-                var stateName = kv.Key.Substring("state:".Length);
+                var stateName = kv.Key["state:".Length..];
                 if (TryMapStateFlag(stateName, out var flagName))
                 {
                     var expr = UnwrapBraces(kv.Value);
@@ -2195,7 +2156,7 @@ public static class WowUiCodeEmitter
         for (var i = 0; i < elem.ChildNodes.Count; i++)
         {
             var cn = elem.ChildNodes[i];
-            if (cn is WowTemplateTextNode || cn is WowTemplateInterpolationNode)
+            if (cn is WowTemplateTextNode or WowTemplateInterpolationNode)
             {
                 textParts.Add(cn);
             }
@@ -2272,7 +2233,7 @@ public static class WowUiCodeEmitter
             {
                 if (!namedSlots.TryGetValue(slotName, out var list))
                 {
-                    list = new List<WowTemplateNode>();
+                    list = [];
                     namedSlots[slotName] = list;
                     namedSlotOrder.Add(slotName);
                 }
@@ -2487,8 +2448,8 @@ public static class WowUiCodeEmitter
             {
                 var idStart = cursor++;
                 while (cursor < len && (char.IsLetterOrDigit(script[cursor]) || script[cursor] == '_')) cursor++;
-                var ident = script.Substring(idStart, cursor - idStart);
-                if (ident != "new" && ident != "where" && ident != "return")
+                var ident = script[idStart..cursor];
+                if (ident is not "new" and not "where" and not "return")
                 {
                     names.Add(ident);
                 }
@@ -2500,16 +2461,10 @@ public static class WowUiCodeEmitter
         return names;
     }
 
-    private sealed class InpcWatchChain
+    private sealed class InpcWatchChain(string root, List<string> segments)
     {
-        public string Root { get; }
-        public List<string> Segments { get; }
-
-        public InpcWatchChain(string root, List<string> segments)
-        {
-            Root = root;
-            Segments = segments;
-        }
+        public string Root { get; } = root;
+        public List<string> Segments { get; } = segments;
     }
 
     private static HashSet<string> CollectDeclaredValueRoots(WowUiDocument doc, HashSet<string> declaredSignalNames)
@@ -2652,10 +2607,10 @@ public static class WowUiCodeEmitter
             {
                 var start = pos;
                 SkipBalanced(script, ref pos, '<', '>');
-                var genericArg = script.Substring(start, pos - start);
+                var genericArg = script[start..pos];
                 if (headerTokens.Count > 0)
                 {
-                    headerTokens[headerTokens.Count - 1] += genericArg;
+                    headerTokens[^1] += genericArg;
                 }
                 continue;
             }
@@ -2664,21 +2619,21 @@ public static class WowUiCodeEmitter
             {
                 var start = pos;
                 SkipBalanced(script, ref pos, '[', ']');
-                var bracket = script.Substring(start, pos - start);
+                var bracket = script[start..pos];
                 if (headerTokens.Count > 0)
                 {
-                    headerTokens[headerTokens.Count - 1] += bracket;
+                    headerTokens[^1] += bracket;
                 }
                 continue;
             }
 
-            if (c == '.' || c == '?' || c == ':')
+            if (c is '.' or '?' or ':')
             {
                 var tokenStr = (c == ':' && pos + 1 < len && script[pos + 1] == ':') ? "::" : c.ToString();
                 pos += tokenStr.Length;
                 if (headerTokens.Count > 0)
                 {
-                    headerTokens[headerTokens.Count - 1] += tokenStr;
+                    headerTokens[^1] += tokenStr;
                 }
                 continue;
             }
@@ -2687,12 +2642,12 @@ public static class WowUiCodeEmitter
             {
                 var start = pos++;
                 while (pos < len && (char.IsLetterOrDigit(script[pos]) || script[pos] == '_')) pos++;
-                var ident = script.Substring(start, pos - start);
+                var ident = script[start..pos];
                 if (headerTokens.Count > 0 &&
-                    (headerTokens[headerTokens.Count - 1].EndsWith('.') ||
-                     headerTokens[headerTokens.Count - 1].EndsWith("::", StringComparison.Ordinal)))
+                    (headerTokens[^1].EndsWith('.') ||
+                     headerTokens[^1].EndsWith("::", StringComparison.Ordinal)))
                 {
-                    headerTokens[headerTokens.Count - 1] += ident;
+                    headerTokens[^1] += ident;
                 }
                 else
                 {
@@ -2742,21 +2697,21 @@ public static class WowUiCodeEmitter
         if (headerTokens.Count - idx < 2) return;
 
         var first = headerTokens[idx];
-        if (first == "class" || first == "struct" || first == "record" || first == "interface" ||
-            first == "enum" || first == "delegate" || first == "event" || first == "namespace" ||
-            first == "using" || first == "void" || first == "operator" || first == "implicit" ||
-            first == "explicit")
+        if (first is "class" or "struct" or "record" or "interface" or
+            "enum" or "delegate" or "event" or "namespace" or
+            "using" or "void" or "operator" or "implicit" or
+            "explicit")
         {
             return;
         }
 
-        var memberName = headerTokens[headerTokens.Count - 1];
+        var memberName = headerTokens[^1];
         if (!IsSimpleIdent(memberName) || IsCSharpKeyword(memberName) || declaredSignalNames.Contains(memberName))
         {
             return;
         }
 
-        var typeName = headerTokens[headerTokens.Count - 2];
+        var typeName = headerTokens[^2];
         if (headerTokens.Count - idx > 2)
         {
             // E.g. "ref readonly MyType Field" or multi-part declaration
@@ -2786,12 +2741,12 @@ public static class WowUiCodeEmitter
     private static bool IsKnownNonInpcType(string rawType)
     {
         var t = rawType.Trim();
-        while (t.EndsWith('?')) t = t.Substring(0, t.Length - 1).TrimEnd();
-        if (t.StartsWith("global::", StringComparison.Ordinal)) t = t.Substring("global::".Length);
-        if (t.StartsWith("System.", StringComparison.Ordinal)) t = t.Substring("System.".Length);
-        if (t.StartsWith("WowUI.Reactive.", StringComparison.Ordinal)) t = t.Substring("WowUI.Reactive.".Length);
-        if (t.StartsWith("WowUI.Core.", StringComparison.Ordinal)) t = t.Substring("WowUI.Core.".Length);
-        if (t.StartsWith("WowUI.Style.", StringComparison.Ordinal)) t = t.Substring("WowUI.Style.".Length);
+        while (t.EndsWith('?')) t = t[..^1].TrimEnd();
+        if (t.StartsWith("global::", StringComparison.Ordinal)) t = t["global::".Length..];
+        if (t.StartsWith("System.", StringComparison.Ordinal)) t = t["System.".Length..];
+        if (t.StartsWith("WowUI.Reactive.", StringComparison.Ordinal)) t = t["WowUI.Reactive.".Length..];
+        if (t.StartsWith("WowUI.Core.", StringComparison.Ordinal)) t = t["WowUI.Core.".Length..];
+        if (t.StartsWith("WowUI.Style.", StringComparison.Ordinal)) t = t["WowUI.Style.".Length..];
 
         if (t.StartsWith("Signal<", StringComparison.Ordinal) ||
             t.StartsWith("IReadOnlySignal<", StringComparison.Ordinal) ||
@@ -2941,10 +2896,10 @@ public static class WowUiCodeEmitter
             {
                 var idStart = pos++;
                 while (pos < end && (char.IsLetterOrDigit(expr[pos]) || expr[pos] == '_')) pos++;
-                var ident = expr.Substring(idStart, pos - idStart);
+                var ident = expr[idStart..pos];
 
                 // Compile-time operators (nameof/typeof/sizeof) never evaluate their argument at runtime
-                if (ident == "nameof" || ident == "typeof" || ident == "sizeof")
+                if (ident is "nameof" or "typeof" or "sizeof")
                 {
                     var parenPos = pos;
                     while (parenPos < end && char.IsWhiteSpace(expr[parenPos])) parenPos++;
@@ -2958,9 +2913,9 @@ public static class WowUiCodeEmitter
                 }
 
                 var disqualifiedPrev =
-                    prevToken == "." || prevToken == "?." || prevToken == "::" || prevToken == "->" ||
-                    prevToken == "new" || prevToken == "typeof" || prevToken == "nameof" ||
-                    prevToken == "default" || prevToken == "is" || prevToken == "as" || prevToken == "case";
+                    prevToken is "." or "?." or "::" or "->" or
+                    "new" or "typeof" or "nameof" or
+                    "default" or "is" or "as" or "case";
 
                 if (!disqualifiedPrev && activeRoots.Contains(ident))
                 {
@@ -2987,7 +2942,7 @@ public static class WowUiCodeEmitter
 
                             var segStart = scan++;
                             while (scan < end && (char.IsLetterOrDigit(expr[scan]) || expr[scan] == '_')) scan++;
-                            var segName = expr.Substring(segStart, scan - segStart);
+                            var segName = expr[segStart..scan];
 
                             var afterSeg = scan;
                             while (afterSeg < end && char.IsWhiteSpace(expr[afterSeg])) afterSeg++;
@@ -3025,7 +2980,7 @@ public static class WowUiCodeEmitter
                         {
                             AddUniqueInpcChain(result, new InpcWatchChain(ident, segments));
                             pos = scan;
-                            prevToken = segments[segments.Count - 1];
+                            prevToken = segments[^1];
                             continue;
                         }
                     }
@@ -3318,7 +3273,7 @@ public static class WowUiCodeEmitter
 
     private static bool TrySplitSimpleMemberChain(string expr, out List<string> parts)
     {
-        parts = new List<string>(3);
+        parts = [with(3)];
         if (string.IsNullOrWhiteSpace(expr)) return false;
 
         var pos = 0;
@@ -3330,7 +3285,7 @@ public static class WowUiCodeEmitter
             if (pos >= len || !(char.IsLetter(expr[pos]) || expr[pos] == '_')) return false;
             pos++;
             while (pos < len && (char.IsLetterOrDigit(expr[pos]) || expr[pos] == '_')) pos++;
-            parts.Add(expr.Substring(start, pos - start));
+            parts.Add(expr[start..pos]);
 
             while (pos < len && char.IsWhiteSpace(expr[pos])) pos++;
             if (pos >= len) break;
@@ -3535,7 +3490,7 @@ public static class WowUiCodeEmitter
         var isSignalValue = isDeclaredSignal;
         if (!isSignalValue && boundTarget.EndsWith(".Value", StringComparison.Ordinal))
         {
-            var receiver = boundTarget.Substring(0, boundTarget.Length - ".Value".Length).Trim();
+            var receiver = boundTarget[..^".Value".Length].Trim();
             isSignalValue = IsSimpleIdent(receiver) && emitCtx.DeclaredSignalNames.Contains(receiver);
         }
         List<string>? simpleChain = null;
@@ -3551,7 +3506,7 @@ public static class WowUiCodeEmitter
             var startIdx = string.Equals(simpleChain[0], "this", StringComparison.Ordinal) ? 1 : 0;
             var rootExpr = startIdx == 1 ? "this." + simpleChain[1] : simpleChain[0];
             var intermediateCount = simpleChain.Count - 1 - startIdx;
-            var leafProp = simpleChain[simpleChain.Count - 1];
+            var leafProp = simpleChain[^1];
 
             var guardSb = new StringBuilder();
             var prevVar = string.Empty;
@@ -3575,7 +3530,7 @@ public static class WowUiCodeEmitter
             sb.Append(indent).Append("    (__bv) => { ").Append(loopLocalsPeek)
               .Append("if (").Append(guardCondition).Append(") ").Append(prevVar).Append('.').Append(leafProp).Append(" = __bv; },\n");
             sb.Append(indent).Append("    watchInpc: (__o) => { ").Append(loopLocalsReactive);
-            AppendInpcWatchStatements(sb, "__o", new List<InpcWatchChain> { watchChain });
+            AppendInpcWatchStatements(sb, "__o", [watchChain]);
             sb.Append("});\n");
             return;
         }
@@ -3587,10 +3542,10 @@ public static class WowUiCodeEmitter
             var lastDot = FindLastTopLevelDot(boundTarget);
             if (lastDot > 0)
             {
-                var candidateProp = boundTarget.Substring(lastDot + 1).Trim();
+                var candidateProp = boundTarget[(lastDot + 1)..].Trim();
                 if (IsSimpleIdent(candidateProp))
                 {
-                    notifyReceiver = boundTarget.Substring(0, lastDot).Trim();
+                    notifyReceiver = boundTarget[..lastDot].Trim();
                     notifyPropName = candidateProp;
                 }
             }
@@ -3860,11 +3815,11 @@ public static class WowUiCodeEmitter
                 emitCtx.NeedsExtLayoutStyleHelper = true;
                 extLayout.Add((norm, b.RawVal, b.Span));
             }
-            else if (norm == "width" || norm == "height" || norm == "background" || norm == "backgroundcolor" ||
-                     norm == "color" || norm == "borderradius" || norm == "fontsize" || norm == "fontfamily" ||
-                     norm == "direction" || norm == "bordercolor" || norm == "borderwidth" || norm == "padding" ||
-                     norm == "margin" || norm == "gap" || norm == "scalex" || norm == "scaley" ||
-                     norm == "rotate" || norm == "rotation" || norm == "flexgrow")
+            else if (norm is "width" or "height" or "background" or "backgroundcolor" or
+                     "color" or "borderradius" or "fontsize" or "fontfamily" or
+                     "direction" or "bordercolor" or "borderwidth" or "padding" or
+                     "margin" or "gap" or "scalex" or "scaley" or
+                     "rotate" or "rotation" or "flexgrow")
             {
                 if (norm == "fontfamily")
                 {
@@ -4059,9 +4014,9 @@ public static class WowUiCodeEmitter
                     ? ToFontFamilyExpr(trimmed)
                     : norm == "direction"
                         ? ToDirectionExpr(trimmed)
-                        : (norm == "background" || norm == "backgroundcolor" || norm == "color" || norm == "bordercolor")
+                        : (norm is "background" or "backgroundcolor" or "color" or "bordercolor")
                             ? ToColorExpr(trimmed)
-                            : (norm == "scalex" || norm == "scaley" || norm == "rotate" || norm == "rotation" || norm == "borderwidth" || norm == "padding" || norm == "margin" || norm == "flexgrow")
+                            : (norm is "scalex" or "scaley" or "rotate" or "rotation" or "borderwidth" or "padding" or "margin" or "flexgrow")
                                 ? ToFloatExpr(trimmed)
                                 : ToLengthExpr(trimmed);
                 sb.Append(indent).Append(helperMethod).Append('(').Append(stVar).Append(", ").Append(literalExpr).Append(");\n");
@@ -4160,7 +4115,7 @@ public static class WowUiCodeEmitter
     private static string NormalizeStyleBindingKey(string key)
     {
         var lower = key.Trim().ToLowerInvariant();
-        if (lower == "background-color" || lower == "backgroundcolor") return "background";
+        if (lower is "background-color" or "backgroundcolor") return "background";
         if (lower == "translate-x") return "translatex";
         if (lower == "translate-y") return "translatey";
         if (lower == "border-radius") return "borderradius";
@@ -4208,7 +4163,7 @@ public static class WowUiCodeEmitter
                 {
                     var attr = elem.AttributeNodes[a];
                     if (attr.Kind != WowAttributeKind.StyleBinding) continue;
-                    var key = attr.BindingTarget ?? (attr.Name.StartsWith("style:", StringComparison.Ordinal) ? attr.Name.Substring("style:".Length) : attr.Name);
+                    var key = attr.BindingTarget ?? (attr.Name.StartsWith("style:", StringComparison.Ordinal) ? attr.Name["style:".Length..] : attr.Name);
                     if (!IsSupportedStyleBindingKey(key))
                     {
                         diagnostics.Add(new WowDiagnostic(
@@ -4259,7 +4214,7 @@ public static class WowUiCodeEmitter
                 {
                     var attr = elem.AttributeNodes[a];
                     if (attr.Kind != WowAttributeKind.StyleBinding) continue;
-                    var key = attr.BindingTarget ?? (attr.Name.StartsWith("style:", StringComparison.Ordinal) ? attr.Name.Substring("style:".Length) : attr.Name);
+                    var key = attr.BindingTarget ?? (attr.Name.StartsWith("style:", StringComparison.Ordinal) ? attr.Name["style:".Length..] : attr.Name);
                     if (IsExtLayoutStyleBindingKey(NormalizeStyleBindingKey(key))) return true;
                 }
                 if (elem.ChildNodes.Count > 0 && HasInlineExtLayoutBindings(elem.ChildNodes)) return true;
@@ -4317,7 +4272,7 @@ public static class WowUiCodeEmitter
                 if (c == quote) quote = '\0';
                 continue;
             }
-            if (c == '"' || c == '\'') quote = c;
+            if (c is '"' or '\'') quote = c;
             else if (c == '(') paren++;
             else if (c == ')' && paren > 0) paren--;
             else if (c == '[') bracket++;
@@ -5065,7 +5020,7 @@ public static class WowUiCodeEmitter
                 var p = d.Property.Trim().ToLowerInvariant();
                 var v = d.RawValue.Trim();
                 if (p == "opacity" && TryToNumberExpr(v, out var op)) inits.Add($"Opacity = {op}");
-                else if (p == "background" || p == "background-color") { if (TryToColorExpr(v, out var bg)) inits.Add($"Background = {bg}"); }
+                else if (p is "background" or "background-color") { if (TryToColorExpr(v, out var bg)) inits.Add($"Background = {bg}"); }
                 else if (p == "color") { if (TryToColorExpr(v, out var fg)) inits.Add($"Color = {fg}"); }
                 else if (p == "border-color") { if (TryToColorExpr(v, out var bc)) inits.Add($"BorderColor = {bc}"); }
                 else if (p == "border-radius" && TryToPxGapFloatExpr(v, out var br)) inits.Add($"BorderRadius = {br}");
@@ -5158,7 +5113,7 @@ public static class WowUiCodeEmitter
                     AppendCssCall(declSb, ".Margin(", ruleFilePath, v, marginExpr, d.ValueSpan);
                 }
             }
-            else if (p == "margin-top" || p == "margin-right" || p == "margin-bottom" || p == "margin-left")
+            else if (p is "margin-top" or "margin-right" or "margin-bottom" or "margin-left")
             {
                 var sideCall = p switch
                 {
@@ -5196,7 +5151,7 @@ public static class WowUiCodeEmitter
                     }
                 }
             }
-            else if (p == "border-top" || p == "border-right" || p == "border-bottom" || p == "border-left")
+            else if (p is "border-top" or "border-right" or "border-bottom" or "border-left")
             {
                 if (CssPropertyCatalog.TryParseBorderShorthand(v, out var bwExpr, out var bcExpr, out var bsExpr, out var bcIsCurrentColor))
                 {
@@ -5258,7 +5213,7 @@ public static class WowUiCodeEmitter
                     }
                 }
             }
-            else if (p == "border-top-style" || p == "border-right-style" || p == "border-bottom-style" || p == "border-left-style")
+            else if (p is "border-top-style" or "border-right-style" or "border-bottom-style" or "border-left-style")
             {
                 var sideStyleCall = p switch
                 {
@@ -5315,7 +5270,7 @@ public static class WowUiCodeEmitter
             else if (p == "border-bottom-right-radius") { if (TryToPxGapFloatExpr(v, out var cr)) AppendCssCall(declSb, ".BorderBottomRightRadius(", ruleFilePath, v, cr, d.ValueSpan); }
             else if (p == "border-bottom-left-radius") { if (TryToPxGapFloatExpr(v, out var cr)) AppendCssCall(declSb, ".BorderBottomLeftRadius(", ruleFilePath, v, cr, d.ValueSpan); }
             else if (p == "font-style") { if (CssPropertyCatalog.TryMapFontStyle(v, out var fsEnum)) declSb.Append(".FontStyle(").Append(fsEnum).Append(')'); }
-            else if (p == "text-decoration" || p == "text-decoration-line")
+            else if (p is "text-decoration" or "text-decoration-line")
             {
                 if (CssPropertyCatalog.TryParseTextDecoration(v, out var tdLine, out var tdCol))
                 {
@@ -5331,7 +5286,7 @@ public static class WowUiCodeEmitter
                 else if (TryToLengthExpr(v, allowAuto: false, out var ls)) AppendCssCall(declSb, ".LetterSpacing(", ruleFilePath, v, ls, d.ValueSpan);
             }
             else if (p == "word-break") { if (CssPropertyCatalog.TryMapWordBreak(v, out var wbEnum)) declSb.Append(".WordBreak(").Append(wbEnum).Append(')'); }
-            else if (p == "overflow-wrap" || p == "word-wrap") { if (CssPropertyCatalog.TryMapOverflowWrap(v, out var owEnum)) declSb.Append(".OverflowWrap(").Append(owEnum).Append(')'); }
+            else if (p is "overflow-wrap" or "word-wrap") { if (CssPropertyCatalog.TryMapOverflowWrap(v, out var owEnum)) declSb.Append(".OverflowWrap(").Append(owEnum).Append(')'); }
             else if (p == "text-shadow") { if (CssPropertyCatalog.TryParseTextShadow(v, out var tsExpr)) declSb.Append(".TextShadow(").Append(tsExpr).Append(')'); }
             else if (p == "visibility") { if (CssPropertyCatalog.TryMapVisibility(v, out var visEnum)) declSb.Append(".Visibility(").Append(visEnum).Append(')'); }
             else if (p == "pointer-events") { if (CssPropertyCatalog.TryMapPointerEvents(v, out var peEnum)) declSb.Append(".PointerEvents(").Append(peEnum).Append(')'); }
@@ -5662,36 +5617,24 @@ public static class WowUiCodeEmitter
         sb.Append(declChain).Append(";\n");
     }
 
-    private sealed class ExtendedLayoutRuleEntry
+    private sealed class ExtendedLayoutRuleEntry(
+        string selectorExpr,
+        int idSpecificity,
+        int classLikeSpecificity,
+        int typeSpecificity,
+        int sourceOrder,
+        List<WowCssDeclaration> declarations,
+        string? mediaQuery = null,
+        bool isImportant = false)
     {
-        public string SelectorExpr { get; }
-        public int IdSpecificity { get; }
-        public int ClassLikeSpecificity { get; }
-        public int TypeSpecificity { get; }
-        public int SourceOrder { get; }
-        public List<WowCssDeclaration> Declarations { get; }
-        public string? MediaQuery { get; }
-        public bool IsImportant { get; }
-
-        public ExtendedLayoutRuleEntry(
-            string selectorExpr,
-            int idSpecificity,
-            int classLikeSpecificity,
-            int typeSpecificity,
-            int sourceOrder,
-            List<WowCssDeclaration> declarations,
-            string? mediaQuery = null,
-            bool isImportant = false)
-        {
-            SelectorExpr = selectorExpr;
-            IdSpecificity = idSpecificity;
-            ClassLikeSpecificity = classLikeSpecificity;
-            TypeSpecificity = typeSpecificity;
-            SourceOrder = sourceOrder;
-            Declarations = declarations;
-            MediaQuery = mediaQuery;
-            IsImportant = isImportant;
-        }
+        public string SelectorExpr { get; } = selectorExpr;
+        public int IdSpecificity { get; } = idSpecificity;
+        public int ClassLikeSpecificity { get; } = classLikeSpecificity;
+        public int TypeSpecificity { get; } = typeSpecificity;
+        public int SourceOrder { get; } = sourceOrder;
+        public List<WowCssDeclaration> Declarations { get; } = declarations;
+        public string? MediaQuery { get; } = mediaQuery;
+        public bool IsImportant { get; } = isImportant;
     }
 
     private static List<ExtendedLayoutRuleEntry> CollectExtendedLayoutRules(WowUiDocument doc)
@@ -5709,7 +5652,7 @@ public static class WowUiCodeEmitter
                 var d = rule.Declarations[j];
                 if (CssPropertyCatalog.DeclarationAppliesInExtendedLayout(d))
                 {
-                    if (d.IsImportant) (importantExtDecls ??= new List<WowCssDeclaration>()).Add(d);
+                    if (d.IsImportant) (importantExtDecls ??= []).Add(d);
                     else normalExtDecls.Add(d);
                 }
             }
@@ -5770,7 +5713,7 @@ public static class WowUiCodeEmitter
                 var v = decl.RawValue.Trim();
                 if (CssPropertyCatalog.ContainsCssVarFunction(v)) return true;
                 var p = decl.Property.Trim().ToLowerInvariant();
-                if (p == "gap" || p == "row-gap" || p == "column-gap")
+                if (p is "gap" or "row-gap" or "column-gap")
                 {
                     var parts = SplitTopLevelWhitespace(v);
                     for (var k = 0; k < parts.Count; k++)
@@ -6281,9 +6224,9 @@ public static class WowUiCodeEmitter
             {
                 var pseudo = seg.PseudoClasses[p];
                 var parenIdx = pseudo.IndexOf('(');
-                if (parenIdx > 0 && pseudo[pseudo.Length - 1] == ')')
+                if (parenIdx > 0 && pseudo[^1] == ')')
                 {
-                    var fn = pseudo.Substring(0, parenIdx);
+                    var fn = pseudo[..parenIdx];
                     var inner = pseudo.Substring(parenIdx + 1, pseudo.Length - parenIdx - 2).Trim();
                     if (fn == "where")
                     {
@@ -6524,7 +6467,7 @@ public static class WowUiCodeEmitter
 
         // Space-separated mixed dynamic expressions or border-width keywords
         var parts = SplitTopLevelWhitespace(raw);
-        if (parts.Count < 1 || parts.Count > 4)
+        if (parts.Count is < 1 or > 4)
         {
             expr = string.Empty;
             return false;
@@ -6545,7 +6488,7 @@ public static class WowUiCodeEmitter
             {
                 plainExprs[i] = UnwrapBraces(pt);
             }
-            else if (allowBorderWidthKeywords && TryToBorderWidthLengthExpr(pt, out var bwLit) && bwLit.Length > 0 && bwLit[bwLit.Length - 1] == 'f')
+            else if (allowBorderWidthKeywords && TryToBorderWidthLengthExpr(pt, out var bwLit) && bwLit.Length > 0 && bwLit[^1] == 'f')
             {
                 plainExprs[i] = bwLit;
             }
@@ -6722,8 +6665,8 @@ public static class WowUiCodeEmitter
         {
             var seg = complex.Segments[i];
             if (seg.Ids.Count > 0) return true;
-            if (seg.CombinatorFromLeft == ParsedSelectorCombinator.AdjacentSibling ||
-                seg.CombinatorFromLeft == ParsedSelectorCombinator.GeneralSibling) return true;
+            if (seg.CombinatorFromLeft is ParsedSelectorCombinator.AdjacentSibling or
+                ParsedSelectorCombinator.GeneralSibling) return true;
             if (!TryFormatStateFlags(seg.PseudoClasses, out _)) return true;
         }
         return false;
@@ -6787,15 +6730,15 @@ public static class WowUiCodeEmitter
     private static bool IsSupportedRuntimePseudo(string pseudo)
     {
         var parenIdx = pseudo.IndexOf('(');
-        if (parenIdx > 0 && pseudo[pseudo.Length - 1] == ')')
+        if (parenIdx > 0 && pseudo[^1] == ')')
         {
-            var fn = pseudo.Substring(0, parenIdx);
+            var fn = pseudo[..parenIdx];
             var inner = pseudo.Substring(parenIdx + 1, pseudo.Length - parenIdx - 2).Trim();
-            if (fn == "nth-child" || fn == "nth-last-child")
+            if (fn is "nth-child" or "nth-last-child")
             {
                 return CssSelectorParser.TryParseNthExpression(inner, out _, out _);
             }
-            if (fn == "not" || fn == "is" || fn == "where")
+            if (fn is "not" or "is" or "where")
             {
                 if (!CssSelectorParser.TryParseSelectorList(inner, out var innerList, out _)) return false;
                 for (var i = 0; i < innerList.Count; i++)
@@ -6806,10 +6749,10 @@ public static class WowUiCodeEmitter
             }
             return false;
         }
-        return pseudo == "hover" || pseudo == "active" || pseudo == "focus" || pseudo == "focus-visible" ||
-               pseudo == "focus-within" || pseudo == "disabled" || pseudo == "enabled" || pseudo == "checked" ||
-               pseudo == "selected" || pseudo == "loading" || pseudo == "dragging" || pseudo == "drag-over" ||
-               pseudo == "first-child" || pseudo == "last-child" || pseudo == "only-child" || pseudo == "empty";
+        return pseudo is "hover" or "active" or "focus" or "focus-visible" or
+               "focus-within" or "disabled" or "enabled" or "checked" or
+               "selected" or "loading" or "dragging" or "drag-over" or
+               "first-child" or "last-child" or "only-child" or "empty";
     }
 
     private static bool TryFormatComplexStyleSelectorExpr(ParsedComplexSelector complex, out string selectorExpr)
@@ -6948,7 +6891,7 @@ public static class WowUiCodeEmitter
     {
         if (IsSingleBraceExpression(raw))
             return UnwrapBraces(raw);
-        var stripped = raw.EndsWith("px", StringComparison.OrdinalIgnoreCase) ? raw.Substring(0, raw.Length - 2) : raw;
+        var stripped = raw.EndsWith("px", StringComparison.OrdinalIgnoreCase) ? raw[..^2] : raw;
         return float.TryParse(stripped, NumberStyles.Float, CultureInfo.InvariantCulture, out var f)
             ? FormatFloat(f)
             : "0f";
@@ -7101,7 +7044,7 @@ public static class WowUiCodeEmitter
     private static bool IsSingleBraceExpression(string raw)
     {
         var t = raw.Trim();
-        if (t.Length < 2 || t[0] != '{' || t[t.Length - 1] != '}') return false;
+        if (t.Length < 2 || t[0] != '{' || t[^1] != '}') return false;
         var pos = 0;
         return WowUiLexer.TrySkipBalancedBraces(t, ref pos, t.Length) && pos == t.Length;
     }
@@ -7129,7 +7072,7 @@ public static class WowUiCodeEmitter
                     pos++;
                     continue;
                 }
-                if (c == '"' || c == '\'') quote = c;
+                if (c is '"' or '\'') quote = c;
                 else if (c == '{') brace++;
                 else if (c == '}' && brace > 0) brace--;
                 else if (c == '(') paren++;
@@ -7137,7 +7080,7 @@ public static class WowUiCodeEmitter
                 else if (brace == 0 && paren == 0 && char.IsWhiteSpace(c)) break;
                 pos++;
             }
-            parts.Add(raw.Substring(start, pos - start));
+            parts.Add(raw[start..pos]);
         }
         return parts;
     }
@@ -7146,7 +7089,7 @@ public static class WowUiCodeEmitter
     {
         var t = expr.Trim();
         if (t.StartsWith('{') && t.EndsWith('}'))
-            return t.Substring(1, t.Length - 2).Trim();
+            return t[1..^1].Trim();
         return t;
     }
 
@@ -7191,64 +7134,41 @@ public static class WowUiCodeEmitter
         Enum = 6
     }
 
-    private sealed class DevToolsEnumHelperSpec
+    private sealed class DevToolsEnumHelperSpec(int index, string enumTypeExpr, string[] members)
     {
-        public int Index { get; }
-        public string EnumTypeExpr { get; }
-        public string[] Members { get; }
-
-        public DevToolsEnumHelperSpec(int index, string enumTypeExpr, string[] members)
-        {
-            Index = index;
-            EnumTypeExpr = enumTypeExpr;
-            Members = members;
-        }
+        public int Index { get; } = index;
+        public string EnumTypeExpr { get; } = enumTypeExpr;
+        public string[] Members { get; } = members;
     }
 
-    private sealed class DevToolsInspectablePropSpec
+    private sealed class DevToolsInspectablePropSpec(
+        string displayName,
+        string csharpMemberName,
+        string displayTypeName,
+        string category,
+        bool isSignal,
+WowUiCodeEmitter.EmittedDevToolsEditorKind editorKind,
+        bool isNullable,
+        string canonicalScalarType,
+WowUiCodeEmitter.DevToolsEnumHelperSpec? enumHelper,
+        string? defaultValue,
+        string? sourceFile,
+        int sourceLine)
     {
-        public string DisplayName { get; }
-        public string CSharpMemberName { get; }
-        public string DisplayTypeName { get; }
-        public string Category { get; }
-        public bool IsSignal { get; }
-        public EmittedDevToolsEditorKind EditorKind { get; }
-        public bool IsNullable { get; }
-        public string CanonicalScalarType { get; }
-        public DevToolsEnumHelperSpec? EnumHelper { get; }
-        public string? DefaultValue { get; }
-        public string? SourceFile { get; }
-        public int SourceLine { get; }
+        public string DisplayName { get; } = displayName;
+        public string CSharpMemberName { get; } = csharpMemberName;
+        public string DisplayTypeName { get; } = displayTypeName;
+        public string Category { get; } = category;
+        public bool IsSignal { get; } = isSignal;
+        public EmittedDevToolsEditorKind EditorKind { get; } = editorKind;
+        public bool IsNullable { get; } = isNullable;
+        public string CanonicalScalarType { get; } = canonicalScalarType;
+        public DevToolsEnumHelperSpec? EnumHelper { get; } = enumHelper;
+        public string? DefaultValue { get; } = defaultValue;
+        public string? SourceFile { get; } = sourceFile;
+        public int SourceLine { get; } = sourceLine;
 
         public bool IsReadOnly => EditorKind == EmittedDevToolsEditorKind.ReadOnly;
-
-        public DevToolsInspectablePropSpec(
-            string displayName,
-            string csharpMemberName,
-            string displayTypeName,
-            string category,
-            bool isSignal,
-            EmittedDevToolsEditorKind editorKind,
-            bool isNullable,
-            string canonicalScalarType,
-            DevToolsEnumHelperSpec? enumHelper,
-            string? defaultValue,
-            string? sourceFile,
-            int sourceLine)
-        {
-            DisplayName = displayName;
-            CSharpMemberName = csharpMemberName;
-            DisplayTypeName = displayTypeName;
-            Category = category;
-            IsSignal = isSignal;
-            EditorKind = editorKind;
-            IsNullable = isNullable;
-            CanonicalScalarType = canonicalScalarType;
-            EnumHelper = enumHelper;
-            DefaultValue = defaultValue;
-            SourceFile = sourceFile;
-            SourceLine = sourceLine;
-        }
     }
 
     private static void EmitDevToolsInspectionMembers(StringBuilder sb, WowUiDocument doc, WowUiEmitOptions options)
@@ -7677,7 +7597,7 @@ public static class WowUiCodeEmitter
             if (string.IsNullOrWhiteSpace(p.PropertyName)) continue;
 
             var rawIdent = p.PropertyName.Trim();
-            var displayName = rawIdent.StartsWith('@') ? rawIdent.Substring(1) : rawIdent;
+            var displayName = rawIdent.StartsWith('@') ? rawIdent[1..] : rawIdent;
             if (displayName.Length == 0 || !seenNames.Add(displayName)) continue;
 
             var csMemberName = FormatDevToolsCSharpIdent(displayName);
@@ -7722,7 +7642,7 @@ public static class WowUiCodeEmitter
             for (var i = 0; i < scriptSignals.Count; i++)
             {
                 var sig = scriptSignals[i];
-                var displayName = sig.Ident.StartsWith('@') ? sig.Ident.Substring(1) : sig.Ident;
+                var displayName = sig.Ident.StartsWith('@') ? sig.Ident[1..] : sig.Ident;
                 if (displayName.Length == 0 || !seenNames.Add(displayName)) continue;
 
                 var csMemberName = FormatDevToolsCSharpIdent(displayName);
@@ -7762,7 +7682,7 @@ public static class WowUiCodeEmitter
                 if (ext is null || string.IsNullOrWhiteSpace(ext.Name)) continue;
 
                 var rawIdent = ext.Name.Trim();
-                var displayName = rawIdent.StartsWith('@') ? rawIdent.Substring(1) : rawIdent;
+                var displayName = rawIdent.StartsWith('@') ? rawIdent[1..] : rawIdent;
                 if (displayName.Length == 0 || !seenNames.Add(displayName)) continue;
 
                 var csMemberName = FormatDevToolsCSharpIdent(displayName);
@@ -7852,7 +7772,7 @@ public static class WowUiCodeEmitter
         }
 
         var withoutGlobal = baseType.StartsWith("global::", StringComparison.Ordinal)
-            ? baseType.Substring("global::".Length).TrimStart()
+            ? baseType["global::".Length..].TrimStart()
             : baseType;
 
         if (typeParamNames.Contains(withoutGlobal))
@@ -7863,11 +7783,11 @@ public static class WowUiCodeEmitter
         var stripped = withoutGlobal;
         if (stripped.StartsWith("System.", StringComparison.Ordinal))
         {
-            stripped = stripped.Substring("System.".Length).TrimStart();
+            stripped = stripped["System.".Length..].TrimStart();
         }
         else if (stripped.StartsWith("WowUI.Style.", StringComparison.Ordinal))
         {
-            stripped = stripped.Substring("WowUI.Style.".Length).TrimStart();
+            stripped = stripped["WowUI.Style.".Length..].TrimStart();
         }
 
         switch (stripped)
@@ -7962,7 +7882,7 @@ public static class WowUiCodeEmitter
         }
 
         var lastDot = withoutGlobal.LastIndexOf('.');
-        var simpleName = lastDot >= 0 ? withoutGlobal.Substring(lastDot + 1).Trim() : withoutGlobal;
+        var simpleName = lastDot >= 0 ? withoutGlobal[(lastDot + 1)..].Trim() : withoutGlobal;
         if (simpleName.Length == 0 || typeParamNames.Contains(simpleName))
         {
             return;
@@ -8023,20 +7943,20 @@ public static class WowUiCodeEmitter
         }
 
         var t = CollapseNewlines(rawTypeName).Trim();
-        while (t.Length > 0 && t[t.Length - 1] == '?')
+        while (t.Length > 0 && t[^1] == '?')
         {
             isNullable = true;
-            t = t.Substring(0, t.Length - 1).TrimEnd();
+            t = t[..^1].TrimEnd();
         }
 
         var probe = t;
         if (probe.StartsWith("global::", StringComparison.Ordinal))
         {
-            probe = probe.Substring("global::".Length).TrimStart();
+            probe = probe["global::".Length..].TrimStart();
         }
         if (probe.StartsWith("System.", StringComparison.Ordinal))
         {
-            probe = probe.Substring("System.".Length).TrimStart();
+            probe = probe["System.".Length..].TrimStart();
         }
         if (probe.StartsWith("Nullable<", StringComparison.Ordinal) &&
             probe.EndsWith('>') &&
@@ -8058,18 +7978,18 @@ public static class WowUiCodeEmitter
         }
 
         var t = CollapseNewlines(rawTypeName).Trim();
-        while (t.Length > 0 && t[t.Length - 1] == '?')
+        while (t.Length > 0 && t[^1] == '?')
         {
-            t = t.Substring(0, t.Length - 1).TrimEnd();
+            t = t[..^1].TrimEnd();
         }
 
         if (t.StartsWith("global::", StringComparison.Ordinal))
         {
-            t = t.Substring("global::".Length).TrimStart();
+            t = t["global::".Length..].TrimStart();
         }
         if (t.StartsWith("WowUI.Reactive.", StringComparison.Ordinal))
         {
-            t = t.Substring("WowUI.Reactive.".Length).TrimStart();
+            t = t["WowUI.Reactive.".Length..].TrimStart();
         }
 
         if (!t.StartsWith("Signal<", StringComparison.Ordinal) || !t.EndsWith('>'))
@@ -8126,7 +8046,7 @@ public static class WowUiCodeEmitter
         for (var i = 0; i < typeName.Length; i++)
         {
             var c = typeName[i];
-            if (c == '<' || c == '>' || c == '[' || c == ']' || c == '(' || c == ')' || c == ',' || c == '*')
+            if (c is '<' or '>' or '[' or ']' or '(' or ')' or ',' or '*')
             {
                 return true;
             }
@@ -8137,20 +8057,12 @@ public static class WowUiCodeEmitter
     private static string FormatDevToolsCSharpIdent(string displayName)
         => IsCSharpKeyword(displayName) ? "@" + displayName : displayName;
 
-    private readonly struct ExtractedScriptSignal
+    private readonly struct ExtractedScriptSignal(string ident, string declaredSignalType, string innerType, int sourceLine)
     {
-        public string Ident { get; }
-        public string DeclaredSignalType { get; }
-        public string InnerType { get; }
-        public int SourceLine { get; }
-
-        public ExtractedScriptSignal(string ident, string declaredSignalType, string innerType, int sourceLine)
-        {
-            Ident = ident;
-            DeclaredSignalType = declaredSignalType;
-            InnerType = innerType;
-            SourceLine = sourceLine;
-        }
+        public string Ident { get; } = ident;
+        public string DeclaredSignalType { get; } = declaredSignalType;
+        public string InnerType { get; } = innerType;
+        public int SourceLine { get; } = sourceLine;
     }
 
     private static List<ExtractedScriptSignal> ExtractTopLevelScriptSignals(string script, int scriptStartLine)
@@ -8279,11 +8191,11 @@ public static class WowUiCodeEmitter
             {
                 var start = pos;
                 SkipBalanced(script, ref pos, '<', '>');
-                var genericArg = script.Substring(start, pos - start);
+                var genericArg = script[start..pos];
                 if (headerTokens.Count > 0)
                 {
-                    var last = headerTokens[headerTokens.Count - 1];
-                    headerTokens[headerTokens.Count - 1] = (last.Text + genericArg, last.Offset);
+                    var last = headerTokens[^1];
+                    headerTokens[^1] = (last.Text + genericArg, last.Offset);
                 }
                 continue;
             }
@@ -8292,23 +8204,23 @@ public static class WowUiCodeEmitter
             {
                 var start = pos;
                 SkipBalanced(script, ref pos, '[', ']');
-                var bracket = script.Substring(start, pos - start);
+                var bracket = script[start..pos];
                 if (headerTokens.Count > 0)
                 {
-                    var last = headerTokens[headerTokens.Count - 1];
-                    headerTokens[headerTokens.Count - 1] = (last.Text + bracket, last.Offset);
+                    var last = headerTokens[^1];
+                    headerTokens[^1] = (last.Text + bracket, last.Offset);
                 }
                 continue;
             }
 
-            if (c == '.' || c == '?' || c == ':')
+            if (c is '.' or '?' or ':')
             {
                 var tokenStr = (c == ':' && pos + 1 < len && script[pos + 1] == ':') ? "::" : c.ToString();
                 pos += tokenStr.Length;
                 if (headerTokens.Count > 0)
                 {
-                    var last = headerTokens[headerTokens.Count - 1];
-                    headerTokens[headerTokens.Count - 1] = (last.Text + tokenStr, last.Offset);
+                    var last = headerTokens[^1];
+                    headerTokens[^1] = (last.Text + tokenStr, last.Offset);
                 }
                 continue;
             }
@@ -8319,13 +8231,13 @@ public static class WowUiCodeEmitter
                 if (script[pos] == '@') pos++;
                 pos++;
                 while (pos < len && (char.IsLetterOrDigit(script[pos]) || script[pos] == '_')) pos++;
-                var ident = script.Substring(start, pos - start);
+                var ident = script[start..pos];
                 if (headerTokens.Count > 0 &&
-                    (headerTokens[headerTokens.Count - 1].Text.EndsWith('.') ||
-                     headerTokens[headerTokens.Count - 1].Text.EndsWith("::", StringComparison.Ordinal)))
+                    (headerTokens[^1].Text.EndsWith('.') ||
+                     headerTokens[^1].Text.EndsWith("::", StringComparison.Ordinal)))
                 {
-                    var last = headerTokens[headerTokens.Count - 1];
-                    headerTokens[headerTokens.Count - 1] = (last.Text + ident, last.Offset);
+                    var last = headerTokens[^1];
+                    headerTokens[^1] = (last.Text + ident, last.Offset);
                 }
                 else
                 {
@@ -8374,7 +8286,7 @@ public static class WowUiCodeEmitter
                 SkipBalanced(script, ref pos, '{', '}');
                 continue;
             }
-            if (c == '"' || c == '\'' || c == '@' || c == '$')
+            if (c is '"' or '\'' or '@' or '$')
             {
                 if (c == '"' || c == '\'' ||
                     (pos + 1 < limit && (script[pos + 1] == '"' || script[pos + 1] == '$' || script[pos + 1] == '@')))
@@ -8387,7 +8299,7 @@ public static class WowUiCodeEmitter
             {
                 var start = pos++;
                 while (pos < limit && (char.IsLetterOrDigit(script[pos]) || script[pos] == '_')) pos++;
-                var word = script.Substring(start, pos - start);
+                var word = script[start..pos];
                 if (string.Equals(word, "get", StringComparison.Ordinal))
                 {
                     return true;
@@ -8427,7 +8339,7 @@ public static class WowUiCodeEmitter
         var identToken = headerTokens[idx + 1].Text;
         var identOffset = headerTokens[idx + 1].Offset;
 
-        var plainIdent = identToken.StartsWith('@') ? identToken.Substring(1) : identToken;
+        var plainIdent = identToken.StartsWith('@') ? identToken[1..] : identToken;
         if (!IsSimpleIdent(plainIdent))
         {
             return;

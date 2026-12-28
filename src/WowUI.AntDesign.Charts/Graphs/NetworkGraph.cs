@@ -152,7 +152,7 @@ public sealed class NetworkGraph : ChartCanvasBase
                 {
                     var dx = posX[i] - posX[j];
                     var dy = posY[i] - posY[j];
-                    var distSq = dx * dx + dy * dy + 1e-4f;
+                    var distSq = (dx * dx) + (dy * dy) + 1e-4f;
                     var dist = MathF.Sqrt(distSq);
                     var force = kSq / dist;
                     var fx = (dx / dist) * force;
@@ -170,7 +170,7 @@ public sealed class NetworkGraph : ChartCanvasBase
                 var (u, v, _) = activeEdges[e];
                 var dx = posX[u] - posX[v];
                 var dy = posY[u] - posY[v];
-                var dist = MathF.Sqrt(dx * dx + dy * dy + 1e-4f);
+                var dist = MathF.Sqrt((dx * dx) + (dy * dy) + 1e-4f);
                 var force = (dist * dist) / MathF.Max(0.01f, k);
                 var fx = (dx / dist) * force;
                 var fy = (dy / dist) * force;
@@ -186,7 +186,7 @@ public sealed class NetworkGraph : ChartCanvasBase
                 dispX[i] -= posX[i] * 0.15f;
                 dispY[i] -= posY[i] * 0.15f;
 
-                var mag = MathF.Sqrt(dispX[i] * dispX[i] + dispY[i] * dispY[i]);
+                var mag = MathF.Sqrt((dispX[i] * dispX[i]) + (dispY[i] * dispY[i]));
                 if (mag > 1e-5f)
                 {
                     var step = MathF.Min(mag, temp);
@@ -221,8 +221,8 @@ public sealed class NetworkGraph : ChartCanvasBase
 
         for (var i = 0; i < count; i++)
         {
-            screenX[i] = count == 1 ? plot.CenterX : plot.Left + ((posX[i] - minX) / spanX) * plot.Width;
-            screenY[i] = count == 1 ? plot.CenterY : plot.Top + ((posY[i] - minY) / spanY) * plot.Height;
+            screenX[i] = count == 1 ? plot.CenterX : plot.Left + (((posX[i] - minX) / spanX) * plot.Width);
+            screenY[i] = count == 1 ? plot.CenterY : plot.Top + (((posY[i] - minY) / spanY) * plot.Height);
         }
 
         // Compute degree/weight scores for node radius scaling
@@ -245,7 +245,7 @@ public sealed class NetworkGraph : ChartCanvasBase
         {
             var (u, v, edge) = activeEdges[i];
             Span<(float X, float Y)> pts = [(screenX[u], screenY[u]), (screenX[v], screenY[v])];
-            var strokeW = Math.Clamp(1f + (float)Math.Log10(Math.Max(1.0, edge.Weight)) * 0.7f, 1f, 3f);
+            var strokeW = Math.Clamp(1f + ((float)Math.Log10(Math.Max(1.0, edge.Weight)) * 0.7f), 1f, 3f);
             context.AddLayer(ChartPathBuilder.CreateLineLayer(pts, vw, vh, context.Token.AxisLineColor, strokeW, opacity: 0.65f));
         }
 
@@ -254,7 +254,7 @@ public sealed class NetworkGraph : ChartCanvasBase
         {
             var (node, colorIdx, cat) = visible[i];
             var t = (maxScore - minScore) > 1e-6 ? (scores[i] - minScore) / scoreSpan : 0.4;
-            var r = minR + (float)t * (maxR - minR);
+            var r = minR + ((float)t * (maxR - minR));
             var color = context.Token.GetSeriesColor(colorIdx);
 
             context.AddLayer(ChartPathBuilder.CreateCircleLayer(

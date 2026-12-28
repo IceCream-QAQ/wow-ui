@@ -13,14 +13,14 @@ public sealed record AntSegmentedOption(
 /// <summary>Ant Design v5 Segmented (<c>AntSegmented.wowui</c> + <c>AntSegmented.wowui.cs</c>).</summary>
 public partial class AntSegmented
 {
-    private readonly ScopedState<IReadOnlyList<AntSegmentedOption>> _options = new(Array.Empty<AntSegmentedOption>());
+    private readonly ScopedState<IReadOnlyList<AntSegmentedOption>> _options = new([]);
     private readonly ScopedState<string> _uncontrolledValue = new(string.Empty);
 
     /// <summary>Available segmented options.</summary>
     public IReadOnlyList<AntSegmentedOption> Options
     {
         get => _options.Value;
-        set => _options.Value = value ?? Array.Empty<AntSegmentedOption>();
+        set => _options.Value = value ?? [];
     }
 
     /// <summary>Effective selected option value.</summary>
@@ -97,7 +97,7 @@ public partial class AntSegmented
 
         for (var attempt = 1; attempt <= opts.Count; attempt++)
         {
-            var idx = (curIdx + step * attempt + opts.Count * 2) % opts.Count;
+            var idx = (curIdx + (step * attempt) + (opts.Count * 2)) % opts.Count;
             if (!opts[idx].Disabled)
             {
                 Select(opts[idx].Value);

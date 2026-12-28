@@ -1,5 +1,4 @@
 using WowUI.AntDesign;
-using WowUI.Core;
 using WowUI.Style;
 using Xunit;
 

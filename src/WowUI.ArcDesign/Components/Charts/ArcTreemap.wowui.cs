@@ -16,14 +16,13 @@ public partial class ArcTreemap
     private readonly ArcScopedState<int> _hoveredTile = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private uint _lastThemeHash;
-    private (string Label, double Value, LayoutRect Rect)[] _computedTiles = Array.Empty<(string, double, LayoutRect)>();
-    private int[] _computedTileOriginalIndices = Array.Empty<int>();
+    private (string Label, double Value, LayoutRect Rect)[] _computedTiles = [];
+    private int[] _computedTileOriginalIndices = [];
     private double _computedTotal;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Hovered index inside <see cref="ComputedTiles"/>, or <c>-1</c>.</summary>
     public int HoveredTileIndex => _hoveredTile.Value;
@@ -43,7 +42,7 @@ public partial class ArcTreemap
         {
             _ = _themeRevision.Value;
             var list = Items;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var total = 0.0;
             for (var i = 0; i < list.Count; i++)
@@ -79,7 +78,7 @@ public partial class ArcTreemap
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -160,7 +159,7 @@ public partial class ArcTreemap
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -214,7 +213,7 @@ public partial class ArcTreemap
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -223,11 +222,11 @@ public partial class ArcTreemap
 
         if (list is null || list.Count == 0)
         {
-            _computedTiles = Array.Empty<(string, double, LayoutRect)>();
+            _computedTiles = [];
             var emptyBuilder = new VectorPathBuilder(12);
             ArcChartVectorHelper.AppendRoundedRect(emptyBuilder, 1f, 1f, w - 2f, h - 2f, token.RadiusSM);
             var emptyLayer = ArcChartVectorHelper.CreateFillLayer(emptyBuilder.Build(), w, h, token.SurfaceMuted, token.Border, 1f);
-            VectorPathTable.For(arena).SetLayer(arena, _canvasNode, in emptyLayer);
+            VectorPathTable.For(arena).SetLayer(arena, CanvasNode, in emptyLayer);
             return;
         }
 
@@ -245,11 +244,11 @@ public partial class ArcTreemap
 
         if (sorted.Count == 0 || total <= 1e-9)
         {
-            _computedTiles = Array.Empty<(string, double, LayoutRect)>();
+            _computedTiles = [];
             var emptyBuilder = new VectorPathBuilder(12);
             ArcChartVectorHelper.AppendRoundedRect(emptyBuilder, 1f, 1f, w - 2f, h - 2f, token.RadiusSM);
             var emptyLayer = ArcChartVectorHelper.CreateFillLayer(emptyBuilder.Build(), w, h, token.SurfaceMuted, token.Border, 1f);
-            VectorPathTable.For(arena).SetLayer(arena, _canvasNode, in emptyLayer);
+            VectorPathTable.For(arena).SetLayer(arena, CanvasNode, in emptyLayer);
             return;
         }
 
@@ -272,8 +271,8 @@ public partial class ArcTreemap
             var inset = MathF.Min(gutter * 0.5f, MathF.Min(rawRect.Width, rawRect.Height) * 0.2f);
             var rx = rawRect.X + inset;
             var ry = rawRect.Y + inset;
-            var rw = MathF.Max(1f, rawRect.Width - inset * 2f);
-            var rh = MathF.Max(1f, rawRect.Height - inset * 2f);
+            var rw = MathF.Max(1f, rawRect.Width - (inset * 2f));
+            var rh = MathF.Max(1f, rawRect.Height - (inset * 2f));
             var finalRect = new LayoutRect(rx, ry, rw, rh);
             computed[i] = (entry.Point.Label, entry.Value, finalRect);
             origIndices[i] = entry.OriginalIndex;
@@ -295,7 +294,7 @@ public partial class ArcTreemap
         _computedTiles = computed;
         _computedTileOriginalIndices = origIndices;
         _computedTotal = total;
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers));
     }
 
     private static void PartitionTreemap(

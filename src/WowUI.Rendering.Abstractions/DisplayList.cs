@@ -65,10 +65,10 @@ public readonly record struct DisplayListCommand(
 
 public sealed class DisplayList
 {
-    private readonly List<DisplayListCommand> _commands = new(64);
-    private readonly Dictionary<uint, DisplayList> _layers = new();
+    private readonly List<DisplayListCommand> _commands = [with(64)];
+    private readonly Dictionary<uint, DisplayList> _layers = [];
     private readonly Stack<DisplayList> _recycledLayers = new();
-    private readonly List<uint> _retiredLayerIds = new();
+    private readonly List<uint> _retiredLayerIds = [];
     private bool _ownsLayerCopies;
 
     public uint ClearColorRgba { get; set; } = 0xFFF5F5F5u;
@@ -555,31 +555,25 @@ public readonly record struct FrameMetrics(
     bool Skipped = false);
 
 /// <summary>Fixed-size ring buffer storing recent frame metrics with zero heap allocation during rendering.</summary>
-public sealed class FrameMetricsRingBuffer
+public sealed class FrameMetricsRingBuffer(int capacity = 240)
 {
-    private readonly FrameMetrics[] _buffer;
+    private readonly FrameMetrics[] _buffer = new FrameMetrics[Math.Max(16, capacity)];
     private int _writeIndex;
-    private int _count;
 
-    public FrameMetricsRingBuffer(int capacity = 240)
-    {
-        _buffer = new FrameMetrics[Math.Max(16, capacity)];
-    }
-
-    public int Count => _count;
+    public int Count { get; private set; }
 
     public void Push(in FrameMetrics metrics)
     {
         _buffer[_writeIndex] = metrics;
         _writeIndex = (_writeIndex + 1) % _buffer.Length;
-        if (_count < _buffer.Length) _count++;
+        if (Count < _buffer.Length) Count++;
     }
 
     public FrameMetrics[] Snapshot()
     {
-        var result = new FrameMetrics[_count];
-        var start = _count < _buffer.Length ? 0 : _writeIndex;
-        for (var i = 0; i < _count; i++)
+        var result = new FrameMetrics[Count];
+        var start = Count < _buffer.Length ? 0 : _writeIndex;
+        for (var i = 0; i < Count; i++)
         {
             result[i] = _buffer[(start + i) % _buffer.Length];
         }
@@ -588,14 +582,14 @@ public sealed class FrameMetricsRingBuffer
 
     public double AverageFps()
     {
-        if (_count == 0) return 0;
+        if (Count == 0) return 0;
         double totalMs = 0;
-        var start = _count < _buffer.Length ? 0 : _writeIndex;
-        for (var i = 0; i < _count; i++)
+        var start = Count < _buffer.Length ? 0 : _writeIndex;
+        for (var i = 0; i < Count; i++)
         {
             totalMs += _buffer[(start + i) % _buffer.Length].TotalFrameMs;
         }
-        var avgMs = totalMs / _count;
+        var avgMs = totalMs / Count;
         return avgMs <= 0.0001 ? 120.0 : Math.Min(240.0, 1000.0 / avgMs);
     }
 }

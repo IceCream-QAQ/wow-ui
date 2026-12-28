@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Text;
 using NImpeller;
 using WowUI.Core;
 using WowUI.Platform.Abstractions;

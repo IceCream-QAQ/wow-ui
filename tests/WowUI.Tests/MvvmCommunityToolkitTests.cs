@@ -1192,73 +1192,66 @@ public sealed partial class MvvmCommunityToolkitTests
 
     private sealed class CountingProfileVm(string displayName) : CountingNotifyBase
     {
-        private string _displayName = displayName;
         public string DisplayName
         {
-            get => _displayName;
+            get;
             set
             {
-                if (_displayName == value) return;
-                _displayName = value;
+                if (field == value) return;
+                field = value;
                 RaisePropertyChanged(nameof(DisplayName));
             }
-        }
+        } = displayName;
     }
 
     private sealed class CountingOrgVm(string title, CountingProfileVm? leadProfile) : CountingNotifyBase
     {
-        private string _title = title;
-        private CountingProfileVm? _leadProfile = leadProfile;
-
         public string Title
         {
-            get => _title;
+            get;
             set
             {
-                if (_title == value) return;
-                _title = value;
+                if (field == value) return;
+                field = value;
                 RaisePropertyChanged(nameof(Title));
             }
-        }
+        } = title;
 
         public CountingProfileVm? LeadProfile
         {
-            get => _leadProfile;
+            get;
             set
             {
-                if (ReferenceEquals(_leadProfile, value)) return;
-                _leadProfile = value;
+                if (ReferenceEquals(field, value)) return;
+                field = value;
                 RaisePropertyChanged(nameof(LeadProfile));
             }
-        }
+        } = leadProfile;
     }
 
     private sealed class CountingRootVm(CountingOrgVm? org, CountingProfileVm? profile) : CountingNotifyBase
     {
-        private CountingOrgVm? _org = org;
-        private CountingProfileVm? _profile = profile;
-
         public CountingOrgVm? Org
         {
-            get => _org;
+            get;
             set
             {
-                if (ReferenceEquals(_org, value)) return;
-                _org = value;
+                if (ReferenceEquals(field, value)) return;
+                field = value;
                 RaisePropertyChanged(nameof(Org));
             }
-        }
+        } = org;
 
         public CountingProfileVm? Profile
         {
-            get => _profile;
+            get;
             set
             {
-                if (ReferenceEquals(_profile, value)) return;
-                _profile = value;
+                if (ReferenceEquals(field, value)) return;
+                field = value;
                 RaisePropertyChanged(nameof(Profile));
             }
-        }
+        } = profile;
     }
 
     private sealed class TrackingAsyncRelayCommand(IAsyncRelayCommand inner) : IAsyncRelayCommand
@@ -1377,7 +1370,7 @@ public sealed partial class MvvmCommunityToolkitTests
         if (!string.IsNullOrWhiteSpace(rawVersion))
         {
             var plus = rawVersion.IndexOf('+', StringComparison.Ordinal);
-            var cleanVersion = plus > 0 ? rawVersion.Substring(0, plus) : rawVersion;
+            var cleanVersion = plus > 0 ? rawVersion[..plus] : rawVersion;
             var exactDir = Path.Combine(pkgRoot, cleanVersion);
             if (Directory.Exists(exactDir))
             {

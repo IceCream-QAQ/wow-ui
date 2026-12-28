@@ -26,7 +26,7 @@
       }
       <div class="arc-windrose-body">
         <div class="arc-windrose-stage" style:width={ResolvedSize} style:height={ResolvedSize}>
-          <path ref={_canvasNode}
+          <path ref={CanvasNode}
                 class="arc-windrose-canvas"
                 style:width={ResolvedSize}
                 style:height={ResolvedSize}

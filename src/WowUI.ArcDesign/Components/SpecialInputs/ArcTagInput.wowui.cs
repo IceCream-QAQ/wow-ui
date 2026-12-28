@@ -16,31 +16,24 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
 {
     private readonly record struct IndexedTag(string Key, int Index, string Label);
 
-    private readonly TextEditModel _editModel = new(isMultiline: false);
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
-    private NodeId _inputNode = NodeId.None;
 
     /// <summary>Underlying text editing model for the pending tag draft.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: false);
 
     /// <summary>Clipboard integration used by editing shortcuts.</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+    public IClipboard Clipboard { get; set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard; } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the draft input holds keyboard focus.</summary>
     public bool IsFocused => _focused.Value;
 
     /// <summary>Active non-null list of committed tags.</summary>
-    public IReadOnlyList<string> CurrentTags => Tags ?? Array.Empty<string>();
+    public IReadOnlyList<string> CurrentTags => Tags ?? [];
 
     /// <summary>True when <see cref="MaxTags"/> has been reached.</summary>
     public bool IsAtCapacity => MaxTags.HasValue && CurrentTags.Count >= Math.Max(0, MaxTags.Value);
@@ -51,7 +44,7 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
         get
         {
             _ = _editVersion.Value;
-            return _editModel.Text.Length == 0 && !string.IsNullOrEmpty(Placeholder);
+            return EditModel.Text.Length == 0 && !string.IsNullOrEmpty(Placeholder);
         }
     }
 
@@ -60,7 +53,7 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
         get
         {
             var src = CurrentTags;
-            if (src.Count == 0) return Array.Empty<IndexedTag>();
+            if (src.Count == 0) return [];
             var list = new IndexedTag[src.Count];
             for (var i = 0; i < src.Count; i++)
             {
@@ -139,7 +132,7 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
     public void ClearTags()
     {
         if (Disabled) return;
-        _editModel.SetText(string.Empty);
+        EditModel.SetText(string.Empty);
         if (CurrentTags.Count == 0) return;
         var empty = Array.Empty<string>();
         Tags = empty;
@@ -156,7 +149,7 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var inputNode = _inputNode;
+        var inputNode = InputNode;
         var scheduler = ReactiveScheduler.Current;
 
         if (!inputNode.IsNone)
@@ -166,8 +159,8 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
                 _editVersion.Value = _editVersion.Peek() + 1;
             }
 
-            _editModel.TextChanged += OnModelChanged;
-            _editModel.SelectionChanged += OnModelChanged;
+            EditModel.TextChanged += OnModelChanged;
+            EditModel.SelectionChanged += OnModelChanged;
 
             disposables.Add(new ReactiveEffect(() =>
             {
@@ -175,23 +168,23 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
                 _ = Tags;
                 _ = MaxTags;
                 _ = Disabled;
-                _editModel.IsReadOnly = Disabled || IsAtCapacity;
+                EditModel.IsReadOnly = Disabled || IsAtCapacity;
 
-                var raw = _editModel.Text;
+                var raw = EditModel.Text;
                 var showingPlaceholder = raw.Length == 0 && !string.IsNullOrEmpty(Placeholder);
                 var display = raw.Length == 0 ? (Placeholder ?? string.Empty) : raw;
                 if (arena.IsAlive(inputNode))
                 {
                     arena.SetText(inputNode, display);
-                    ArcTextEditHelper.SyncCaretState(arena, inputNode, _editModel, showingPlaceholder, isReadOnly: _editModel.IsReadOnly, forceActivityBump: true);
+                    ArcTextEditHelper.SyncCaretState(arena, inputNode, EditModel, showingPlaceholder, isReadOnly: EditModel.IsReadOnly, forceActivityBump: true);
                     SyncInputSemantics(arena, inputNode);
                 }
             }, scheduler));
 
             disposables.Add(new ActionDisposable(() =>
             {
-                _editModel.TextChanged -= OnModelChanged;
-                _editModel.SelectionChanged -= OnModelChanged;
+                EditModel.TextChanged -= OnModelChanged;
+                EditModel.SelectionChanged -= OnModelChanged;
                 TextInputStateTable.TryGetFor(arena)?.Clear(arena, inputNode);
             }));
         }
@@ -212,9 +205,9 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
 
     protected override void SyncSemantics(NodeArena arena, NodeId rootNode)
     {
-        if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (!InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            SyncInputSemantics(arena, _inputNode);
+            SyncInputSemantics(arena, InputNode);
         }
     }
 
@@ -236,10 +229,10 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
 
     private void CommitDraft()
     {
-        var text = _editModel.Text;
+        var text = EditModel.Text;
         if (string.IsNullOrWhiteSpace(text)) return;
         _ = TryAddTag(text);
-        _editModel.SetText(string.Empty);
+        EditModel.SetText(string.Empty);
         _editVersion.Value = _editVersion.Peek() + 1;
     }
 
@@ -261,19 +254,19 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
         var text = evt.Text;
         if (text.Contains(','))
         {
-            var combined = _editModel.Text + text;
+            var combined = EditModel.Text + text;
             var parts = combined.Split(',');
             for (var i = 0; i < parts.Length - 1; i++)
             {
                 _ = TryAddTag(parts[i]);
             }
-            _editModel.SetText(parts[^1]);
+            EditModel.SetText(parts[^1]);
             _editVersion.Value = _editVersion.Peek() + 1;
             evt.PreventDefault();
             return;
         }
 
-        if (_editModel.HandleTextInput(text))
+        if (EditModel.HandleTextInput(text))
         {
             evt.PreventDefault();
         }
@@ -289,14 +282,14 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
             CommitDraft();
             return;
         }
-        if (key == VirtualKey.Backspace && _editModel.Text.Length == 0 && CurrentTags.Count > 0)
+        if (key == VirtualKey.Backspace && EditModel.Text.Length == 0 && CurrentTags.Count > 0)
         {
             evt.PreventDefault();
             _ = RemoveTagAt(CurrentTags.Count - 1);
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -304,7 +297,7 @@ public partial class ArcTagInput : IArcFormStatusTarget, IArcFormDisabledTarget
 
     private void HandlePointerDown(RoutedEvent evt)
     {
-        if (Disabled || MountedArena is not { } arena || _inputNode.IsNone) return;
-        ArcTextEditHelper.MoveCaretFromPointer(arena, _inputNode, _editModel, _textMeasurer, evt, IsShowingPlaceholder, isReadOnly: _editModel.IsReadOnly);
+        if (Disabled || MountedArena is not { } arena || InputNode.IsNone) return;
+        ArcTextEditHelper.MoveCaretFromPointer(arena, InputNode, EditModel, _textMeasurer, evt, IsShowingPlaceholder, isReadOnly: EditModel.IsReadOnly);
     }
 }

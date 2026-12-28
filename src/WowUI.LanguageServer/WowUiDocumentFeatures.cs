@@ -1,4 +1,3 @@
-using System.Text;
 using WowUI.Compiler.Core;
 
 namespace WowUI.LanguageServer;
@@ -14,8 +13,9 @@ namespace WowUI.LanguageServer;
 /// </summary>
 internal static class WowUiDocumentFeatures
 {
-    private static readonly HashSet<string> ReservedKeywords = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> ReservedKeywords =
+    [
+        with(StringComparer.Ordinal),
         "public", "private", "protected", "internal", "static", "readonly", "sealed", "abstract",
         "virtual", "override", "async", "await", "class", "struct", "record", "interface", "enum",
         "void", "var", "string", "int", "long", "float", "double", "decimal", "bool", "byte", "char",
@@ -23,7 +23,7 @@ internal static class WowUiDocumentFeatures
         "return", "break", "continue", "throw", "try", "catch", "finally", "new", "this", "base",
         "true", "false", "null", "using", "namespace", "get", "set", "init", "ref", "out", "in",
         "div", "span", "text", "button", "input", "img", "path", "slot", "style", "template", "script"
-    };
+    ];
 
     public static IReadOnlyList<LspDocumentHighlight> GetDocumentHighlights(
         IncrementalTextBuffer buffer,
@@ -56,7 +56,7 @@ internal static class WowUiDocumentFeatures
             return null;
         }
 
-        var clean = isLessVar && symbol.StartsWith('@') ? symbol.Substring(1) : symbol;
+        var clean = isLessVar && symbol.StartsWith('@') ? symbol[1..] : symbol;
         if (string.IsNullOrEmpty(clean) || ReservedKeywords.Contains(clean))
         {
             return null;
@@ -89,10 +89,10 @@ internal static class WowUiDocumentFeatures
         }
         if (isCssClass && trimmedNew.StartsWith('.'))
         {
-            trimmedNew = trimmedNew.Substring(1);
+            trimmedNew = trimmedNew[1..];
         }
 
-        var checkIdent = isLessVar ? trimmedNew.Substring(1) : trimmedNew;
+        var checkIdent = isLessVar ? trimmedNew[1..] : trimmedNew;
         if (string.IsNullOrEmpty(checkIdent) || ReservedKeywords.Contains(checkIdent))
         {
             return null;
@@ -220,7 +220,7 @@ internal static class WowUiDocumentFeatures
                 i++;
                 continue;
             }
-            if (c == '"' || c == '\'') { inQuote = c; continue; }
+            if (c is '"' or '\'') { inQuote = c; continue; }
             if (c == '{') braceStack.Push(line);
             else if (c == '}' && braceStack.Count > 0)
             {
@@ -305,21 +305,21 @@ internal static class WowUiDocumentFeatures
         while (start > 0 && WorkspaceSymbolIndex.IsIdentPart(lineText[start - 1])) start--;
         var end = pos + 1;
         while (end < lineText.Length && WorkspaceSymbolIndex.IsIdentPart(lineText[end])) end++;
-        var ident = lineText.Substring(start, end - start);
+        var ident = lineText[start..end];
         if (string.IsNullOrEmpty(ident) || ReservedKeywords.Contains(ident)) return false;
 
         // Check preceded by `onXxx={` or `OnXxx={`
-        var before = lineText.Substring(0, start).TrimEnd();
+        var before = lineText[..start].TrimEnd();
         if (!before.EndsWith('{')) return false;
-        before = before.Substring(0, before.Length - 1).TrimEnd();
+        before = before[..^1].TrimEnd();
         if (!before.EndsWith('=')) return false;
-        before = before.Substring(0, before.Length - 1).TrimEnd();
+        before = before[..^1].TrimEnd();
 
         var attrEnd = before.Length;
         var attrStart = attrEnd;
         while (attrStart > 0 && WorkspaceSymbolIndex.IsIdentPart(before[attrStart - 1])) attrStart--;
         if (attrStart >= attrEnd) return false;
-        var attrName = before.Substring(attrStart, attrEnd - attrStart);
+        var attrName = before[attrStart..attrEnd];
         if (!attrName.StartsWith("on", StringComparison.OrdinalIgnoreCase) || attrName.Length <= 2) return false;
 
         // Make sure method/member doesn't already exist on component or code-behind
@@ -389,7 +389,7 @@ internal static class WowUiDocumentFeatures
         if (string.IsNullOrEmpty(lineText)) return fallback;
         var len = 0;
         while (len < lineText.Length && (lineText[len] == ' ' || lineText[len] == '\t')) len++;
-        return len > 0 ? lineText.Substring(0, len) : fallback;
+        return len > 0 ? lineText[..len] : fallback;
     }
 
     private static LspTextEdit? TryCreateOrganizeUsingsEdit(
@@ -555,11 +555,11 @@ internal static class WowUiDocumentFeatures
             return false;
         }
 
-        symbol = lineText.Substring(start, end - start);
+        symbol = lineText[start..end];
         range = new LspRange(new LspPosition(position.Line, start), new LspPosition(position.Line, end));
 
         // Detect CSS class token: `.foo` in style, `class="foo bar"`, or `class:foo={...}`
-        var beforeStart = lineText.Substring(0, start);
+        var beforeStart = lineText[..start];
         if ((start > 0 && lineText[start - 1] == '.' && (start == 1 || !WorkspaceSymbolIndex.IsIdentPart(lineText[start - 2]))) ||
             beforeStart.EndsWith("class:", StringComparison.Ordinal) ||
             IsInsideClassQuote(beforeStart))
@@ -621,7 +621,7 @@ internal static class WowUiDocumentFeatures
                 else
                 {
                     var pPos = buffer.GetPosition(idx);
-                    var lineBefore = buffer.GetLineText(pPos.Line).Substring(0, Math.Min(pPos.Character, buffer.GetLineText(pPos.Line).Length));
+                    var lineBefore = buffer.GetLineText(pPos.Line)[..Math.Min(pPos.Character, buffer.GetLineText(pPos.Line).Length)];
                     if (lineBefore.EndsWith("class:", StringComparison.Ordinal) || IsInsideClassQuote(lineBefore))
                     {
                         results.Add(new LspRange(pPos, buffer.GetPosition(end)));
@@ -659,7 +659,7 @@ internal static class WowUiDocumentFeatures
                 continue;
             }
             if (c == '/' && i + 1 < limit && line[i + 1] == '/') return true;
-            if (c == '"' || c == '\'') inQuote = c;
+            if (c is '"' or '\'') inQuote = c;
         }
         return inQuote != '\0';
     }
@@ -668,7 +668,7 @@ internal static class WowUiDocumentFeatures
     {
         var idx = lineBefore.LastIndexOf("class=", StringComparison.OrdinalIgnoreCase);
         if (idx < 0) return false;
-        var after = lineBefore.Substring(idx + 6).TrimStart();
+        var after = lineBefore[(idx + 6)..].TrimStart();
         if (after.Length == 0 || (after[0] != '"' && after[0] != '\'')) return false;
         var q = after[0];
         return after.IndexOf(q, 1) < 0;

@@ -10,14 +10,11 @@ namespace WowUI.Platform.Mobile.Ios;
 /// </summary>
 public sealed class IosSafeAreaObserver
 {
-    private SafeAreaInsets _hardwareSafeArea;
-    private float _keyboardHeight;
-
     public IosSafeAreaObserver(SafeAreaInsets? initialSafeArea = null)
     {
-        _hardwareSafeArea = initialSafeArea ?? DynamicIslandPortrait;
-        _keyboardHeight = MathF.Max(0f, _hardwareSafeArea.KeyboardHeight);
-        CurrentSafeArea = _hardwareSafeArea with { KeyboardHeight = _keyboardHeight };
+        HardwareSafeArea = initialSafeArea ?? DynamicIslandPortrait;
+        KeyboardHeight = MathF.Max(0f, HardwareSafeArea.KeyboardHeight);
+        CurrentSafeArea = HardwareSafeArea with { KeyboardHeight = KeyboardHeight };
     }
 
     /// <summary>Typical iPhone Dynamic Island portrait safe area (Top=59pt, Bottom=34pt home indicator).</summary>
@@ -33,13 +30,13 @@ public sealed class IosSafeAreaObserver
     public SafeAreaInsets CurrentSafeArea { get; private set; }
 
     /// <summary>Latest hardware safe-area insets excluding virtual keyboard height.</summary>
-    public SafeAreaInsets HardwareSafeArea => _hardwareSafeArea;
+    public SafeAreaInsets HardwareSafeArea { get; private set; }
 
     /// <summary>Current logical virtual keyboard height in UIKit points.</summary>
-    public float KeyboardHeight => _keyboardHeight;
+    public float KeyboardHeight { get; private set; }
 
     /// <summary>True while the virtual keyboard overlaps the window.</summary>
-    public bool IsKeyboardVisible => _keyboardHeight > 0f;
+    public bool IsKeyboardVisible => KeyboardHeight > 0f;
 
     /// <summary>Animation duration (in milliseconds) reported by the most recent keyboard notification.</summary>
     public double LastKeyboardAnimationDurationMs { get; private set; }
@@ -57,12 +54,12 @@ public sealed class IosSafeAreaObserver
             Right: MathF.Max(0f, (float)edgeInsets.Right),
             Bottom: MathF.Max(0f, (float)edgeInsets.Bottom),
             Left: MathF.Max(0f, (float)edgeInsets.Left),
-            KeyboardHeight: _keyboardHeight));
+            KeyboardHeight: KeyboardHeight));
 
     /// <summary>Applies updated hardware safe-area insets while preserving active keyboard height unless explicitly provided.</summary>
     public void UpdateHardwareSafeArea(SafeAreaInsets safeArea)
     {
-        _hardwareSafeArea = new SafeAreaInsets(
+        HardwareSafeArea = new SafeAreaInsets(
             MathF.Max(0f, safeArea.Top),
             MathF.Max(0f, safeArea.Right),
             MathF.Max(0f, safeArea.Bottom),
@@ -73,8 +70,8 @@ public sealed class IosSafeAreaObserver
         if (safeArea.KeyboardHeight > 0f)
         {
             var nextKeyboard = MathF.Max(0f, safeArea.KeyboardHeight);
-            keyboardChanged = MathF.Abs(_keyboardHeight - nextKeyboard) > 0.001f;
-            _keyboardHeight = nextKeyboard;
+            keyboardChanged = MathF.Abs(KeyboardHeight - nextKeyboard) > 0.001f;
+            KeyboardHeight = nextKeyboard;
         }
 
         PublishMerged(keyboardChanged: keyboardChanged);
@@ -91,9 +88,9 @@ public sealed class IosSafeAreaObserver
     {
         LastKeyboardAnimationDurationMs = Math.Max(0.0, animationDurationMs);
         var raw = MathF.Max(0f, keyboardHeightPoints);
-        var next = subtractBottomSafeArea ? MathF.Max(0f, raw - _hardwareSafeArea.Bottom) : raw;
-        var changed = MathF.Abs(_keyboardHeight - next) > 0.001f;
-        _keyboardHeight = next;
+        var next = subtractBottomSafeArea ? MathF.Max(0f, raw - HardwareSafeArea.Bottom) : raw;
+        var changed = MathF.Abs(KeyboardHeight - next) > 0.001f;
+        KeyboardHeight = next;
         PublishMerged(keyboardChanged: changed);
     }
 
@@ -112,10 +109,10 @@ public sealed class IosSafeAreaObserver
         var overlap = Math.Max(0.0, windowLogicalHeight - keyboardEndFrame.Origin.Y);
         var overlapHeight = (float)Math.Min(overlap, Math.Max(0.0, keyboardEndFrame.Size.Height));
         var netHeight = subtractBottomSafeArea
-            ? MathF.Max(0f, overlapHeight - _hardwareSafeArea.Bottom)
+            ? MathF.Max(0f, overlapHeight - HardwareSafeArea.Bottom)
             : overlapHeight;
-        var changed = MathF.Abs(_keyboardHeight - netHeight) > 0.001f;
-        _keyboardHeight = netHeight;
+        var changed = MathF.Abs(KeyboardHeight - netHeight) > 0.001f;
+        KeyboardHeight = netHeight;
         PublishMerged(keyboardChanged: changed);
     }
 
@@ -123,14 +120,14 @@ public sealed class IosSafeAreaObserver
     public void OnKeyboardWillHide(double animationDurationMs = 250.0)
     {
         LastKeyboardAnimationDurationMs = Math.Max(0.0, animationDurationMs);
-        var changed = _keyboardHeight > 0.001f;
-        _keyboardHeight = 0f;
+        var changed = KeyboardHeight > 0.001f;
+        KeyboardHeight = 0f;
         PublishMerged(keyboardChanged: changed);
     }
 
     private void PublishMerged(bool keyboardChanged)
     {
-        var merged = _hardwareSafeArea with { KeyboardHeight = _keyboardHeight };
+        var merged = HardwareSafeArea with { KeyboardHeight = KeyboardHeight };
         var safeAreaChanged = merged != CurrentSafeArea;
         CurrentSafeArea = merged;
 
@@ -141,7 +138,7 @@ public sealed class IosSafeAreaObserver
 
         if (keyboardChanged)
         {
-            KeyboardInsetChanged?.Invoke(_keyboardHeight);
+            KeyboardInsetChanged?.Invoke(KeyboardHeight);
         }
     }
 }

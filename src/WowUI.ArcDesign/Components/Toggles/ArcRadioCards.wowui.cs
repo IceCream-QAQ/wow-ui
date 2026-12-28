@@ -39,7 +39,7 @@ public partial class ArcRadioCards<TValue>
         get
         {
             var opts = Options;
-            if (opts is null || opts.Count == 0) return Array.Empty<RadioCardView>();
+            if (opts is null || opts.Count == 0) return [];
 
             var current = Value;
             var groupDisabled = EffectiveDisabled;
@@ -156,7 +156,7 @@ public partial class ArcRadioCards<TValue>
 
         for (var attempt = 1; attempt <= opts.Count; attempt++)
         {
-            var nextIdx = (curIdx + step * attempt + opts.Count * 2) % opts.Count;
+            var nextIdx = (curIdx + (step * attempt) + (opts.Count * 2)) % opts.Count;
             if (!opts[nextIdx].Disabled)
             {
                 _ = SelectIndex(nextIdx);

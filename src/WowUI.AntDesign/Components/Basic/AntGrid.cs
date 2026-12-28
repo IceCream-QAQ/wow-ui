@@ -30,7 +30,7 @@ public static class AntGridStyles
 /// <summary>Per-arena gutter table allowing <see cref="AntCol"/> instances to auto-inherit horizontal gutter from their parent <see cref="AntRow"/>.</summary>
 internal static class AntRowGutterRegistry
 {
-    private static readonly ConditionalWeakTable<NodeArena, Dictionary<uint, float>> Tables = new();
+    private static readonly ConditionalWeakTable<NodeArena, Dictionary<uint, float>> Tables = [];
 
     public static void Set(NodeArena arena, NodeId rowNode, float gutterHorizontal)
     {
@@ -65,9 +65,6 @@ public sealed partial class AntRow
 {
     private float _gutterHorizontal;
     private float _gutterVertical;
-    private bool _wrap = true;
-    private JustifyContent _justify = JustifyContent.Start;
-    private AlignItems _align = AlignItems.Stretch;
 
     /// <summary>Horizontal spacing between columns in logical pixels (distributed symmetrically as <c>gutter/2</c> column padding).</summary>
     public float GutterHorizontal
@@ -111,25 +108,13 @@ public sealed partial class AntRow
     }
 
     /// <summary>Allows columns exceeding 24 total span to wrap onto subsequent rows (default <see langword="true"/>).</summary>
-    public bool Wrap
-    {
-        get => _wrap;
-        set { if (_wrap == value) return; _wrap = value; SyncLayoutAndPropagateGutter(); }
-    }
+    public bool Wrap { get; set { if (field == value) return; field = value; SyncLayoutAndPropagateGutter(); } } = true;
 
     /// <summary>Horizontal distribution of columns within the row.</summary>
-    public JustifyContent Justify
-    {
-        get => _justify;
-        set { if (_justify == value) return; _justify = value; SyncLayoutAndPropagateGutter(); }
-    }
+    public JustifyContent Justify { get; set { if (field == value) return; field = value; SyncLayoutAndPropagateGutter(); } } = JustifyContent.Start;
 
     /// <summary>Vertical cross-axis alignment of columns within each wrapped line.</summary>
-    public AlignItems Align
-    {
-        get => _align;
-        set { if (_align == value) return; _align = value; SyncLayoutAndPropagateGutter(); }
-    }
+    public AlignItems Align { get; set { if (field == value) return; field = value; SyncLayoutAndPropagateGutter(); } } = AlignItems.Stretch;
 
     /// <summary>Optional declarative child components (typically <see cref="AntCol"/> instances).</summary>
     public IReadOnlyList<WowComponent>? Children { get; set; }
@@ -220,11 +205,11 @@ public sealed partial class AntRow
         ref var ext = ref table.GetMut(arena, node);
         ext.HasFlexDirection = true;
         ext.FlexDirection = FlexDirection.Row;
-        ext.FlexWrap = _wrap ? FlexWrap.Wrap : FlexWrap.NoWrap;
+        ext.FlexWrap = Wrap ? FlexWrap.Wrap : FlexWrap.NoWrap;
         ext.HasJustifyContent = true;
-        ext.JustifyContent = _justify;
+        ext.JustifyContent = Justify;
         ext.HasAlignItems = true;
-        ext.AlignItems = _align;
+        ext.AlignItems = Align;
         ext.HasRowGap = true;
         ext.RowGap = _gutterVertical;
         ext.HasColumnGap = true;
@@ -254,39 +239,31 @@ public sealed partial class AntRow
 /// </summary>
 public sealed partial class AntCol
 {
-    private int _span = AntGridStyles.TotalColumns;
-    private int _offset;
-    private int _order;
-    private int _push;
-    private int _pull;
-    private float _flexGrow;
-    private float? _explicitGutterHorizontal;
     private float _inheritedGutterHorizontal;
     private NodeId _offsetSpacerNode = NodeId.None;
-    private NodeId _contentNode = NodeId.None;
 
     /// <summary>Number of 24-grid columns to span (<c>0..24</c>, default <c>24</c>).</summary>
     public int Span
     {
-        get => _span;
+        get;
         set
         {
             var clamped = Math.Clamp(value, 0, AntGridStyles.TotalColumns);
-            if (_span == clamped) return;
-            _span = clamped;
+            if (field == clamped) return;
+            field = clamped;
             SyncLayout();
         }
-    }
+    } = AntGridStyles.TotalColumns;
 
     /// <summary>Number of grid columns to offset from the left (<c>0..23</c>).</summary>
     public int Offset
     {
-        get => _offset;
+        get;
         set
         {
             var clamped = Math.Clamp(value, 0, AntGridStyles.TotalColumns - 1);
-            if (_offset == clamped) return;
-            _offset = clamped;
+            if (field == clamped) return;
+            field = clamped;
             SyncLayout();
         }
     }
@@ -294,19 +271,19 @@ public sealed partial class AntCol
     /// <summary>Flex visual ordering key (<c>order</c>).</summary>
     public int Order
     {
-        get => _order;
-        set { if (_order == value) return; _order = value; SyncLayout(); }
+        get;
+        set { if (field == value) return; field = value; SyncLayout(); }
     }
 
     /// <summary>Relative rightward column shift (<c>position: relative; left: push/24</c>).</summary>
     public int Push
     {
-        get => _push;
+        get;
         set
         {
             var clamped = Math.Clamp(value, 0, AntGridStyles.TotalColumns);
-            if (_push == clamped) return;
-            _push = clamped;
+            if (field == clamped) return;
+            field = clamped;
             SyncLayout();
         }
     }
@@ -314,12 +291,12 @@ public sealed partial class AntCol
     /// <summary>Relative leftward column shift (<c>position: relative; right: pull/24</c>).</summary>
     public int Pull
     {
-        get => _pull;
+        get;
         set
         {
             var clamped = Math.Clamp(value, 0, AntGridStyles.TotalColumns);
-            if (_pull == clamped) return;
-            _pull = clamped;
+            if (field == clamped) return;
+            field = clamped;
             SyncLayout();
         }
     }
@@ -327,25 +304,25 @@ public sealed partial class AntCol
     /// <summary>Optional <c>flex-grow</c> used when <see cref="Span"/> is <c>0</c> for auto-fill columns.</summary>
     public float FlexGrow
     {
-        get => _flexGrow;
-        set { if (_flexGrow == value) return; _flexGrow = MathF.Max(0f, value); SyncLayout(); }
+        get;
+        set { if (field == value) return; field = MathF.Max(0f, value); SyncLayout(); }
     }
 
     /// <summary>Optional explicit horizontal gutter override; when <see langword="null"/>, auto-inherits from parent <see cref="AntRow"/>.</summary>
     public float? GutterHorizontal
     {
-        get => _explicitGutterHorizontal;
+        get;
         set
         {
             var next = value.HasValue ? MathF.Max(0f, value.Value) : (float?)null;
-            if (_explicitGutterHorizontal == next) return;
-            _explicitGutterHorizontal = next;
+            if (field == next) return;
+            field = next;
             SyncLayout();
         }
     }
 
     /// <summary>Inner content container node holding this column's exact <c>Span/24</c> box and gutter padding.</summary>
-    public NodeId ContentNode => _contentNode;
+    public NodeId ContentNode { get; private set; } = NodeId.None;
 
     /// <summary>Optional declarative child components mounted inside <see cref="ContentNode"/>.</summary>
     public IReadOnlyList<WowComponent>? Children { get; set; }
@@ -391,16 +368,16 @@ public sealed partial class AntCol
         StyleResolver.SetNodeScope(arena, _offsetSpacerNode, AntGridStyles.StyleKey.ScopeId);
         arena.AppendChild(outerNode, _offsetSpacerNode);
 
-        _contentNode = ctx.CreateElement(ElementTag.Div, "ant-col-inner");
-        StyleResolver.SetNodeScope(arena, _contentNode, AntGridStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_contentNode, AntGridStyles.ClassColInner, true);
-        arena.AppendChild(outerNode, _contentNode);
+        ContentNode = ctx.CreateElement(ElementTag.Div, "ant-col-inner");
+        StyleResolver.SetNodeScope(arena, ContentNode, AntGridStyles.StyleKey.ScopeId);
+        arena.ToggleClass(ContentNode, AntGridStyles.ClassColInner, true);
+        arena.AppendChild(outerNode, ContentNode);
 
         ApplyLayout(arena, outerNode);
 
         var childCtx = ctx.ForChildContainer();
-        MountDeclarativeChildren(Children, ref childCtx, _contentNode, ref disposables);
-        MountSlot(ref childCtx, _contentNode, ref disposables);
+        MountDeclarativeChildren(Children, ref childCtx, ContentNode, ref disposables);
+        MountSlot(ref childCtx, ContentNode, ref disposables);
 
         BindConfigThemeIfPresent(arena, outerNode, ref disposables);
     }
@@ -441,7 +418,7 @@ public sealed partial class AntCol
     protected override void OnUnmounting()
     {
         _offsetSpacerNode = NodeId.None;
-        _contentNode = NodeId.None;
+        ContentNode = NodeId.None;
         base.OnUnmounting();
     }
 
@@ -454,7 +431,7 @@ public sealed partial class AntCol
     private void ApplyLayout(NodeArena arena, NodeId outerNode)
     {
         var table = LayoutStyleTable.For(arena);
-        var gutterH = _explicitGutterHorizontal ?? _inheritedGutterHorizontal;
+        var gutterH = GutterHorizontal ?? _inheritedGutterHorizontal;
         var halfGutter = gutterH * 0.5f;
 
         ref var outerExt = ref table.GetMut(arena, outerNode);
@@ -463,25 +440,25 @@ public sealed partial class AntCol
         outerExt.FlexWrap = FlexWrap.NoWrap;
         outerExt.HasAlignItems = true;
         outerExt.AlignItems = AlignItems.Stretch;
-        outerExt.Order = _order;
+        outerExt.Order = Order;
 
         ref var spacerExt = ref table.GetMut(arena, _offsetSpacerNode);
-        ref var contentExt = ref table.GetMut(arena, _contentNode);
+        ref var contentExt = ref table.GetMut(arena, ContentNode);
         contentExt.HasFlexDirection = true;
         contentExt.FlexDirection = FlexDirection.Column;
 
-        if (_span > 0)
+        if (Span > 0)
         {
-            var totalCols = _span + _offset;
+            var totalCols = Span + Offset;
             var outerPercent = totalCols * 100f / AntGridStyles.TotalColumns;
             outerExt.Width = LayoutLength.Percent(outerPercent);
             outerExt.HasFlexShrink = true;
             outerExt.FlexShrink = 0f;
 
-            if (_offset > 0)
+            if (Offset > 0)
             {
-                var offsetShare = _offset * 100f / totalCols;
-                var spanShare = _span * 100f / totalCols;
+                var offsetShare = Offset * 100f / totalCols;
+                var spanShare = Span * 100f / totalCols;
                 spacerExt.Width = LayoutLength.Percent(offsetShare);
                 spacerExt.HasFlexShrink = true;
                 spacerExt.FlexShrink = 0f;
@@ -503,13 +480,13 @@ public sealed partial class AntCol
 
             StyleResolver.ClearInlineStyle(arena, outerNode);
         }
-        else if (_flexGrow > 0f)
+        else if (FlexGrow > 0f)
         {
             outerExt.Width = LayoutLength.Auto;
             outerExt.HasFlexShrink = false;
             spacerExt.Width = LayoutLength.Px(0f);
             contentExt.Width = LayoutLength.Percent(100f);
-            StyleResolver.SetInlineStyle(arena, outerNode, new StyleDeclaration { FlexGrow = _flexGrow });
+            StyleResolver.SetInlineStyle(arena, outerNode, new StyleDeclaration { FlexGrow = FlexGrow });
         }
         else
         {
@@ -522,11 +499,11 @@ public sealed partial class AntCol
         }
 
         // Push / Pull relative offsets on outerNode (whose containing block is AntRow) so percentage shifts match the 24-col grid
-        if (_push > 0 || _pull > 0)
+        if (Push > 0 || Pull > 0)
         {
             outerExt.Position = PositionType.Relative;
-            outerExt.InsetLeft = _push > 0 ? LayoutLength.Percent(_push * 100f / AntGridStyles.TotalColumns) : LayoutLength.Auto;
-            outerExt.InsetRight = _pull > 0 ? LayoutLength.Percent(_pull * 100f / AntGridStyles.TotalColumns) : LayoutLength.Auto;
+            outerExt.InsetLeft = Push > 0 ? LayoutLength.Percent(Push * 100f / AntGridStyles.TotalColumns) : LayoutLength.Auto;
+            outerExt.InsetRight = Pull > 0 ? LayoutLength.Percent(Pull * 100f / AntGridStyles.TotalColumns) : LayoutLength.Auto;
         }
         else
         {
@@ -537,14 +514,14 @@ public sealed partial class AntCol
 
         if (halfGutter > 0f)
         {
-            StyleResolver.SetInlineStyle(arena, _contentNode, new StyleDeclaration
+            StyleResolver.SetInlineStyle(arena, ContentNode, new StyleDeclaration
             {
                 Padding = EdgeInsets.Symmetric(0f, halfGutter)
             });
         }
         else
         {
-            StyleResolver.ClearInlineStyle(arena, _contentNode);
+            StyleResolver.ClearInlineStyle(arena, ContentNode);
         }
     }
 }

@@ -39,8 +39,8 @@ public readonly record struct MarkdownNodeUpdateHookContext<TNode>(
 public sealed class MarkdownNodeHooks
 {
     private readonly Lock _lock = new();
-    private readonly List<IHookEntry> _entries = new();
-    private volatile IHookEntry[] _cachedSnapshot = Array.Empty<IHookEntry>();
+    private readonly List<IHookEntry> _entries = [];
+    private volatile IHookEntry[] _cachedSnapshot = [];
 
     private interface IHookEntry
     {
@@ -59,8 +59,8 @@ public sealed class MarkdownNodeHooks
         where TNode : MarkdownNode
     {
         private readonly Lock _trackedLock = new();
-        private readonly HashSet<TNode> _initializedNodes = new(ReferenceEqualityComparer.Instance);
-        private readonly Dictionary<TNode, MarkdownRenderer?> _nodeRenderers = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<TNode> _initializedNodes = [with(ReferenceEqualityComparer.Instance)];
+        private readonly Dictionary<TNode, MarkdownRenderer?> _nodeRenderers = [with(ReferenceEqualityComparer.Instance)];
 
         public void OnInitialize(MarkdownNode node, MarkdownRenderer? renderer, MarkdownSyntaxNode? syntax)
         {
@@ -108,7 +108,7 @@ public sealed class MarkdownNodeHooks
             lock (_trackedLock)
             {
                 if (_initializedNodes.Count == 0) return;
-                snapshot = new List<(TNode, MarkdownRenderer?)>(_initializedNodes.Count);
+                snapshot = [with(_initializedNodes.Count)];
                 foreach (var node in _initializedNodes)
                 {
                     _nodeRenderers.TryGetValue(node, out var renderer);
@@ -221,7 +221,7 @@ public sealed class MarkdownNodeHooks
             removed = _entries.Remove(entry);
             if (removed)
             {
-                _cachedSnapshot = _entries.Count == 0 ? Array.Empty<IHookEntry>() : _entries.ToArray();
+                _cachedSnapshot = _entries.Count == 0 ? [] : _entries.ToArray();
             }
         }
         if (removed)
@@ -364,7 +364,7 @@ public abstract class MarkdownNode
     private static readonly Lock RegistryLock = new();
     private static readonly Dictionary<Type, (Type NodeType, Func<MarkdownNode> Factory)> NodeFactories = CreateDefaultFactories();
     private static volatile Dictionary<Type, (Type NodeType, Func<MarkdownNode> Factory)> RegistrySnapshot =
-        new(NodeFactories);
+        [with(NodeFactories)];
 
     private bool _hooksInitialized;
 
@@ -393,7 +393,7 @@ public abstract class MarkdownNode
         {
             var builder = new MarkdownNodeRegistryBuilder(NodeFactories);
             configure(builder);
-            RegistrySnapshot = new Dictionary<Type, (Type NodeType, Func<MarkdownNode> Factory)>(NodeFactories);
+            RegistrySnapshot = [with(NodeFactories)];
         }
     }
 
@@ -535,7 +535,7 @@ public abstract class MarkdownNode
     /// Enumerates persistent document-content <see cref="MarkdownTextBlock"/> instances owned by this node in document order.
     /// Works identically before and after mounting to <see cref="NodeArena"/>.
     /// </summary>
-    public virtual IEnumerable<MarkdownTextBlock> EnumerateTextBlocks() => Array.Empty<MarkdownTextBlock>();
+    public virtual IEnumerable<MarkdownTextBlock> EnumerateTextBlocks() => [];
 
     /// <summary>
     /// Zero-iterator-allocation traversal collecting owned <see cref="MarkdownTextBlock"/> controls into <paramref name="destination"/>.
@@ -661,13 +661,10 @@ public abstract class BlockNode : MarkdownNode
 }
 
 /// <summary>Typed base class for leaf block nodes corresponding to <typeparamref name="TSyntax"/>.</summary>
-public abstract class BlockNode<TSyntax> : BlockNode
+/// <remarks>Creates a typed block node owning <paramref name="control"/>.</remarks>
+public abstract class BlockNode<TSyntax>(MarkdownVisualControl control) : BlockNode(control)
     where TSyntax : MarkdownSyntaxNode
 {
-    /// <summary>Creates a typed block node owning <paramref name="control"/>.</summary>
-    protected BlockNode(MarkdownVisualControl control) : base(control)
-    {
-    }
 
     /// <inheritdoc />
     public sealed override Type TargetSyntaxType => typeof(TSyntax);
@@ -691,15 +688,11 @@ public abstract class BlockNode<TSyntax> : BlockNode
 /// (e.g., <see cref="DocumentNode"/>, <see cref="QuoteBlockNode"/>, <see cref="ListBlockNode"/>, <see cref="ListItemBlockNode"/>)
 /// with in-place incremental diffing and <see cref="NodeArena"/> node reuse.
 /// </summary>
-public abstract class ContainerBlockNode<TSyntax> : BlockNode<TSyntax>
+/// <remarks>Creates a container block node owning <paramref name="control"/>.</remarks>
+public abstract class ContainerBlockNode<TSyntax>(MarkdownVisualControl control) : BlockNode<TSyntax>(control)
     where TSyntax : MarkdownSyntaxNode
 {
-    private readonly List<BlockNode> _children = new();
-
-    /// <summary>Creates a container block node owning <paramref name="control"/>.</summary>
-    protected ContainerBlockNode(MarkdownVisualControl control) : base(control)
-    {
-    }
+    private readonly List<BlockNode> _children = [];
 
     /// <summary>Active child block nodes in document order.</summary>
     public IReadOnlyList<BlockNode> Children => _children;
@@ -867,7 +860,7 @@ public abstract class ContainerBlockNode<TSyntax> : BlockNode<TSyntax>
 /// <summary>Non-generic base class for inline <see cref="MarkdownNode"/> elements.</summary>
 public abstract class InlineNode : MarkdownNode
 {
-    private readonly List<MarkdownInlineElement> _inlines = new();
+    private readonly List<MarkdownInlineElement> _inlines = [];
 
     /// <summary>Primary inline element produced by this node (aligned with <c>context.Node.Inline</c> in <c>LiveMarkdown.Avalonia</c>).</summary>
     public MarkdownInlineElement Inline => _inlines.Count > 0 ? _inlines[0] : EmptyRun;

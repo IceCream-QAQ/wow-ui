@@ -92,7 +92,7 @@ public sealed class GridTemplateAreas
             var start = i;
             while (i < s.Length && s[i] != quote) i++;
             if (i >= s.Length) return false;
-            var rowText = s.Substring(start, i - start).Trim();
+            var rowText = s[start..i].Trim();
             i++;
             var cells = rowText.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (cells.Length == 0) return false;
@@ -264,7 +264,6 @@ public readonly struct GridTemplateTracks : IEquatable<GridTemplateTracks>
     private const int MaxRepeatExpansion = 4096;
 
     private readonly GridTrackSize[]? _tracks;
-    private readonly GridAutoRepeatMode _autoRepeatMode;
     private readonly int _autoRepeatInsertIndex;
     private readonly GridTrackSize[]? _autoRepeatPattern;
 
@@ -275,16 +274,16 @@ public readonly struct GridTemplateTracks : IEquatable<GridTemplateTracks>
         GridTrackSize[]? autoRepeatPattern = null)
     {
         _tracks = tracks;
-        _autoRepeatMode = autoRepeatMode;
+        AutoRepeatMode = autoRepeatMode;
         _autoRepeatInsertIndex = autoRepeatInsertIndex;
         _autoRepeatPattern = autoRepeatPattern;
     }
 
     /// <summary>True when this track list uses <c>repeat(auto-fill, ...)</c> or <c>repeat(auto-fit, ...)</c>.</summary>
-    public bool HasAutoRepeat => _autoRepeatMode != GridAutoRepeatMode.None && _autoRepeatPattern is { Length: > 0 };
+    public bool HasAutoRepeat => AutoRepeatMode != GridAutoRepeatMode.None && _autoRepeatPattern is { Length: > 0 };
 
     /// <summary>Auto-repeat mode (<c>None</c>, <c>AutoFill</c>, or <c>AutoFit</c>).</summary>
-    public GridAutoRepeatMode AutoRepeatMode => _autoRepeatMode;
+    public GridAutoRepeatMode AutoRepeatMode { get; }
 
     /// <summary>
     /// Expands <c>repeat(auto-fill | auto-fit, ...)</c> against <paramref name="containerContentSize"/> and
@@ -296,7 +295,7 @@ public readonly struct GridTemplateTracks : IEquatable<GridTemplateTracks>
         autoRepeatEnd = 0;
         if (!HasAutoRepeat) return this;
 
-        var fixedTracks = _tracks ?? Array.Empty<GridTrackSize>();
+        var fixedTracks = _tracks ?? [];
         var pattern = _autoRepeatPattern!;
         var patternLen = pattern.Length;
 
@@ -311,17 +310,17 @@ public readonly struct GridTemplateTracks : IEquatable<GridTemplateTracks>
         {
             patternUnitSize += MathF.Max(1f, EstimateTrackMinPx(pattern[i], containerContentSize));
         }
-        var patternStride = patternUnitSize + gap * patternLen;
+        var patternStride = patternUnitSize + (gap * patternLen);
 
         var repeats = 1;
         if (float.IsFinite(containerContentSize) && containerContentSize > 0f && patternStride > 0.001f)
         {
-            var availForRepeat = containerContentSize - fixedUsed - gap * Math.Max(0, fixedTracks.Length);
+            var availForRepeat = containerContentSize - fixedUsed - (gap * Math.Max(0, fixedTracks.Length));
             var fit = (int)MathF.Floor((availForRepeat + gap) / patternStride);
             repeats = Math.Clamp(fit, 1, MaxRepeatExpansion / Math.Max(1, patternLen));
         }
 
-        var total = fixedTracks.Length + repeats * patternLen;
+        var total = fixedTracks.Length + (repeats * patternLen);
         var expanded = new GridTrackSize[total];
         var insertAt = Math.Clamp(_autoRepeatInsertIndex, 0, fixedTracks.Length);
         if (insertAt > 0) Array.Copy(fixedTracks, 0, expanded, 0, insertAt);
@@ -380,7 +379,7 @@ public readonly struct GridTemplateTracks : IEquatable<GridTemplateTracks>
     /// <summary>Creates a template by repeating a single <paramref name="track"/> <paramref name="count"/> times (<c>repeat(count, track)</c>).</summary>
     public static GridTemplateTracks Repeat(int count, GridTrackSize track)
     {
-        if (count < 1 || count > MaxRepeatExpansion)
+        if (count is < 1 or > MaxRepeatExpansion)
         {
             throw new ArgumentOutOfRangeException(nameof(count), $"Repeat count must be in [1, {MaxRepeatExpansion}].");
         }
@@ -526,7 +525,7 @@ public readonly struct GridTemplateTracks : IEquatable<GridTemplateTracks>
     /// <inheritdoc />
     public bool Equals(GridTemplateTracks other)
     {
-        if (_autoRepeatMode != other._autoRepeatMode || _autoRepeatInsertIndex != other._autoRepeatInsertIndex) return false;
+        if (AutoRepeatMode != other.AutoRepeatMode || _autoRepeatInsertIndex != other._autoRepeatInsertIndex) return false;
         if ((_autoRepeatPattern?.Length ?? 0) != (other._autoRepeatPattern?.Length ?? 0)) return false;
         if (_autoRepeatPattern is not null && other._autoRepeatPattern is not null)
         {
@@ -632,7 +631,7 @@ public readonly struct GridTemplateTracks : IEquatable<GridTemplateTracks>
                 return true;
             }
 
-            if ((long)count + (long)repeatCount * patternCount > MaxRepeatExpansion)
+            if ((long)count + ((long)repeatCount * patternCount) > MaxRepeatExpansion)
             {
                 return false;
             }

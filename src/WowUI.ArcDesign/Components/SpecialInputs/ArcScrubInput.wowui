@@ -28,7 +28,7 @@
          class:arc-scrub-status-danger={Status == ArcStatus.Danger}
          class:arc-scrub-status-success={Status == ArcStatus.Success}
          state:disabled={Disabled}>
-      <div ref={_handleNode}
+      <div ref={HandleNode}
            class="arc-scrub-handle"
            onPointerDown={HandleScrubDown}
            onPointerMove={HandleScrubMove}
@@ -39,7 +39,7 @@
           <text class="arc-scrub-label">{Label}</text>
         }
       </div>
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-scrub-control"
              state:disabled={Disabled}
              onFocus={HandleFocus}

@@ -322,7 +322,7 @@ public sealed class StyleThemeSwitchBenchmarkTests(ITestOutputHelper output)
         }
 
         Array.Sort(warmTimesMs);
-        var warmMedianMs = (warmTimesMs[warmIterations / 2 - 1] + warmTimesMs[warmIterations / 2]) * 0.5;
+        var warmMedianMs = (warmTimesMs[(warmIterations / 2) - 1] + warmTimesMs[warmIterations / 2]) * 0.5;
         var warmMeanMs = 0.0;
         for (var i = 0; i < warmIterations; i++) warmMeanMs += warmTimesMs[i];
         warmMeanMs /= warmIterations;
@@ -335,7 +335,7 @@ public sealed class StyleThemeSwitchBenchmarkTests(ITestOutputHelper output)
             coldThemes[i] = ThemeEngine.Resolve(new ThemeConfig
             {
                 Algorithms = (i & 1) == 0 ? [ThemeAlgorithm.Dark] : [ThemeAlgorithm.Default],
-                Token = new SeedTokenPatch { ColorPrimary = new ColorRgba((byte)(30 + i * 40), (byte)(110 + i * 20), 240) }
+                Token = new SeedTokenPatch { ColorPrimary = new ColorRgba((byte)(30 + (i * 40)), (byte)(110 + (i * 20)), 240) }
             });
         }
 

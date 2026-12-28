@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Demo.Gallery;
@@ -347,8 +346,8 @@ static int RunClickSmoke(WowUIDesktopSession session, Win32NativeWindow window, 
     void SendRealWin32Click(NodeId node, string label)
     {
         var r = OverlayPositioner.ComputeNodeViewportRect(arena, node);
-        var lx = r.X + r.Width * 0.5f;
-        var ly = r.Y + r.Height * 0.5f;
+        var lx = r.X + (r.Width * 0.5f);
+        var ly = r.Y + (r.Height * 0.5f);
         var lp = PackClientPoint(lx, ly);
         _ = window.SendNativeMessage(Win32InputDecoder.WmMouseMove, 0, lp);
         _ = window.SendNativeMessage(Win32InputDecoder.WmLeftButtonDown, 1, lp);
@@ -400,7 +399,7 @@ static int RunClickSmoke(WowUIDesktopSession session, Win32NativeWindow window, 
     {
         var barVp = OverlayPositioner.ComputeNodeViewportRect(arena, barChart.CanvasNode);
         var hr = barChart.HitRegions[0];
-        var hoverLp = PackClientPoint(barVp.X + hr.X + hr.Width * 0.5f, barVp.Y + hr.Y + hr.Height * 0.5f);
+        var hoverLp = PackClientPoint(barVp.X + hr.X + (hr.Width * 0.5f), barVp.Y + hr.Y + (hr.Height * 0.5f));
         _ = window.SendNativeMessage(Win32InputDecoder.WmMouseMove, 0, hoverLp);
         RenderFrames(3);
         if (barChart.ActiveTooltip.Value is null) { Console.Error.WriteLine("[ClickSmoke FAIL] Scrolled BarChart hover did not activate tooltip."); result = 1; }

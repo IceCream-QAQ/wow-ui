@@ -18,8 +18,6 @@ public partial class AntSlider
 
     private readonly ScopedState<float> _uncontrolledValue = new(0f);
     private readonly ScopedState<(float Start, float End)> _rangeValue = new((0f, 50f));
-    private NodeId _sliderNode = NodeId.None;
-    private NodeId _railNode = NodeId.None;
     private NodeId _trackNode = NodeId.None;
     private NodeId _startHandleNode = NodeId.None;
     private NodeId _endHandleNode = NodeId.None;
@@ -42,10 +40,10 @@ public partial class AntSlider
     public IReadOnlyDictionary<float, string>? Marks { get; set; }
 
     /// <summary>Root slider node.</summary>
-    public NodeId SliderNode => _sliderNode;
+    public NodeId SliderNode { get; private set; } = NodeId.None;
 
     /// <summary>Inner rail node whose laid-out length drives adaptive slider dragging.</summary>
-    public NodeId RailNode => _railNode;
+    public NodeId RailNode { get; private set; } = NodeId.None;
 
     /// <summary>True when <see cref="TrackLengthPx"/> is <see langword="null"/> and the rail adapts to its parent container's width/height.</summary>
     public bool IsAdaptiveLength => !TrackLengthPx.HasValue;
@@ -62,9 +60,9 @@ public partial class AntSlider
             {
                 return MathF.Max(32f, fixedLen);
             }
-            if (MountedArena is { } arena && !_railNode.IsNone && arena.IsAlive(_railNode))
+            if (MountedArena is { } arena && !RailNode.IsNone && arena.IsAlive(RailNode))
             {
-                var box = arena.GetBoxModel(_railNode).BorderBox;
+                var box = arena.GetBoxModel(RailNode).BorderBox;
                 var measured = Vertical ? box.Height : box.Width;
                 if (measured > 1f)
                 {
@@ -94,7 +92,7 @@ public partial class AntSlider
     {
         get
         {
-            if (Marks is null || Marks.Count == 0) return Array.Empty<SliderMarkEntry>();
+            if (Marks is null || Marks.Count == 0) return [];
             var railLength = EffectiveTrackLengthPx;
             var list = new List<SliderMarkEntry>(Marks.Count);
             foreach (var kv in Marks)
@@ -133,7 +131,7 @@ public partial class AntSlider
     {
         if (Disabled) return;
         var t = Math.Clamp(ratio, 0f, 1f);
-        var raw = EffectiveMin + t * Span;
+        var raw = EffectiveMin + (t * Span);
         if (!Range)
         {
             SetValue(raw);
@@ -179,9 +177,9 @@ public partial class AntSlider
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (!_sliderNode.IsNone && arena.IsAlive(_sliderNode))
+        if (!SliderNode.IsNone && arena.IsAlive(SliderNode))
         {
-            var slider = _sliderNode;
+            var slider = SliderNode;
             void OnLostCapture(RoutedEvent _)
             {
                 _activeDragHandle = -1;
@@ -234,9 +232,9 @@ public partial class AntSlider
         var vertical = Vertical;
         var fixedLength = TrackLengthPx;
 
-        if (!_railNode.IsNone && arena.IsAlive(_railNode))
+        if (!RailNode.IsNone && arena.IsAlive(RailNode))
         {
-            ref var railExt = ref LayoutStyleTable.Edit(arena, _railNode);
+            ref var railExt = ref LayoutStyleTable.Edit(arena, RailNode);
             if (vertical)
             {
                 railExt.Width = LayoutLength.Px(4f);
@@ -251,7 +249,7 @@ public partial class AntSlider
                     : LayoutLength.Percent(100f);
                 railExt.Height = LayoutLength.Px(4f);
             }
-            arena.MarkDirty(_railNode, DirtyFlags.Layout | DirtyFlags.Paint);
+            arena.MarkDirty(RailNode, DirtyFlags.Layout | DirtyFlags.Paint);
         }
 
         if (!_trackNode.IsNone && arena.IsAlive(_trackNode))
@@ -316,7 +314,7 @@ public partial class AntSlider
         var clamped = Math.Clamp(v, lo, hi);
         if (Step > 0f)
         {
-            clamped = lo + MathF.Round((clamped - lo) / Step) * Step;
+            clamped = lo + (MathF.Round((clamped - lo) / Step) * Step);
             clamped = Math.Clamp(clamped, lo, hi);
         }
         return clamped;
@@ -332,9 +330,9 @@ public partial class AntSlider
     private float RatioFromPointer(RoutedEvent evt)
     {
         if (MountedArena is not { } arena) return 0f;
-        var target = !_railNode.IsNone && arena.IsAlive(_railNode)
-            ? _railNode
-            : (!_sliderNode.IsNone && arena.IsAlive(_sliderNode) ? _sliderNode : NodeId.None);
+        var target = !RailNode.IsNone && arena.IsAlive(RailNode)
+            ? RailNode
+            : (!SliderNode.IsNone && arena.IsAlive(SliderNode) ? SliderNode : NodeId.None);
         if (target.IsNone) return 0f;
 
         var box = OverlayPositioner.ComputeNodeViewportRect(arena, target);
@@ -353,7 +351,7 @@ public partial class AntSlider
         var ratio = RatioFromPointer(evt);
         if (Range)
         {
-            var raw = EffectiveMin + ratio * Span;
+            var raw = EffectiveMin + (ratio * Span);
             var (s, e) = CurrentRange;
             _activeDragHandle = MathF.Abs(raw - s) <= MathF.Abs(raw - e) ? 0 : 1;
         }
@@ -361,10 +359,10 @@ public partial class AntSlider
         {
             _activeDragHandle = 1;
         }
-        if (MountedArena is { } arena && !_sliderNode.IsNone && arena.IsAlive(_sliderNode))
+        if (MountedArena is { } arena && !SliderNode.IsNone && arena.IsAlive(SliderNode))
         {
             _capturedPointerId = evt.PointerId;
-            arena.SetPointerCapture(_sliderNode, evt.PointerId);
+            arena.SetPointerCapture(SliderNode, evt.PointerId);
         }
         SetNormalized(ratio, _activeDragHandle);
     }
@@ -377,9 +375,9 @@ public partial class AntSlider
 
     private void HandlePointerUp(RoutedEvent evt)
     {
-        if (_capturedPointerId >= 0 && MountedArena is { } arena && !_sliderNode.IsNone && arena.IsAlive(_sliderNode))
+        if (_capturedPointerId >= 0 && MountedArena is { } arena && !SliderNode.IsNone && arena.IsAlive(SliderNode))
         {
-            arena.ReleasePointerCapture(_sliderNode, _capturedPointerId);
+            arena.ReleasePointerCapture(SliderNode, _capturedPointerId);
             _capturedPointerId = -1;
         }
         if (_activeDragHandle < 0) return;

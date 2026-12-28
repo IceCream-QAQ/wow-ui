@@ -82,11 +82,11 @@ public sealed class FishboneGraph : ChartCanvasBase
 
         // Effect head node box at the right end of the spine
         var headX = spineEndX + 4f;
-        var headY = spineY - headH * 0.5f;
+        var headY = spineY - (headH * 0.5f);
         var headColor = context.Token.GetSeriesColor(0);
         context.AddLayer(ChartPathBuilder.CreateRectLayer(headX, headY, headW, headH, vw, vh, headColor, radius: 6f));
         context.AddTextAnnotation(
-            headX + headW * 0.5f,
+            headX + (headW * 0.5f),
             spineY,
             root.Label,
             10.5f,
@@ -95,7 +95,7 @@ public sealed class FishboneGraph : ChartCanvasBase
             fontWeight: 600,
             maxWidth: MathF.Max(20f, headW - 6f),
             boxHeight: headH);
-        var headTip = new ChartTooltipInfo(root.Label, root.Tag ?? "Effect", root.Subtitle ?? "Primary Effect", headX + headW * 0.5f, spineY);
+        var headTip = new ChartTooltipInfo(root.Label, root.Tag ?? "Effect", root.Subtitle ?? "Primary Effect", headX + (headW * 0.5f), spineY);
         context.AddHitRegion(new ChartHitRegion(headX, headY, headW, headH, headTip, root.Id));
 
         if (root.Children is null || root.Children.Count == 0)
@@ -122,7 +122,7 @@ public sealed class FishboneGraph : ChartCanvasBase
         var ribLen = MathF.Max(22f, (plot.Height * 0.44f) / MathF.Sin(ribAngleRad));
         var ribDx = ribLen * MathF.Cos(ribAngleRad);
         var ribDy = ribLen * MathF.Sin(ribAngleRad);
-        var usableSpineStart = spineStartX + ribDx * 0.85f;
+        var usableSpineStart = spineStartX + (ribDx * 0.85f);
         var usableSpineEnd = spineEndX - 18f;
         var pairs = (visibleCauses.Count + 1) / 2;
         var pairStep = pairs > 1 ? MathF.Max(16f, (usableSpineEnd - usableSpineStart) / (pairs - 1)) : 0f;
@@ -133,7 +133,7 @@ public sealed class FishboneGraph : ChartCanvasBase
             var isUpper = i % 2 == 0;
             var pairIdx = i / 2;
             var attachX = pairs > 1
-                ? usableSpineEnd - pairIdx * pairStep
+                ? usableSpineEnd - (pairIdx * pairStep)
                 : (usableSpineStart + usableSpineEnd) * 0.5f;
             var tipX = MathF.Max(plot.Left + 8f, attachX - ribDx);
             var tipY = isUpper ? spineY - ribDy : spineY + ribDy;
@@ -146,12 +146,12 @@ public sealed class FishboneGraph : ChartCanvasBase
             // Cause badge at the outer tip of the rib
             var badgeW = MathF.Min(56f, plot.Width * 0.14f);
             var badgeH = 16f;
-            var bx = Math.Clamp(tipX - badgeW * 0.5f, plot.Left, plot.Right - badgeW);
+            var bx = Math.Clamp(tipX - (badgeW * 0.5f), plot.Left, plot.Right - badgeW);
             var by = isUpper ? tipY - badgeH : tipY;
             context.AddLayer(ChartPathBuilder.CreateRectLayer(bx, by, badgeW, badgeH, vw, vh, color.WithAlpha(0.22f), radius: 3f, strokeColor: color, strokeWidth: 1.2f));
             context.AddTextAnnotation(
-                bx + badgeW * 0.5f,
-                by + badgeH * 0.5f,
+                bx + (badgeW * 0.5f),
+                by + (badgeH * 0.5f),
                 cause.Label,
                 9.5f,
                 context.Token.TitleColor,
@@ -172,8 +172,8 @@ public sealed class FishboneGraph : ChartCanvasBase
                 {
                     var sub = cause.Children[s];
                     var frac = (s + 1f) / (subCount + 1f);
-                    var sx = tipX + (attachX - tipX) * frac;
-                    var sy = tipY + (spineY - tipY) * frac;
+                    var sx = tipX + ((attachX - tipX) * frac);
+                    var sy = tipY + ((spineY - tipY) * frac);
                     var ex = MathF.Max(plot.Left + 4f, sx - twigLen);
 
                     Span<(float X, float Y)> twigPts = [(ex, sy), (sx, sy)];

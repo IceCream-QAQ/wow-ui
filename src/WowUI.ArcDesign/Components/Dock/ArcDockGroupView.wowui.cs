@@ -60,7 +60,7 @@ public partial class ArcDockGroupView
         get
         {
             var src = Panes;
-            if (src is null || src.Count == 0) return Array.Empty<IndexedPane>();
+            if (src is null || src.Count == 0) return [];
             var active = EffectiveActivePaneId;
             var result = new IndexedPane[src.Count];
             for (var i = 0; i < src.Count; i++)

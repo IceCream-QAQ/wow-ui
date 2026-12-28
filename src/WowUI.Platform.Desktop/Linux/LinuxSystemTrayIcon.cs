@@ -35,11 +35,7 @@ public sealed class LinuxSystemTrayIcon : ISystemTrayIcon
     private const string DefaultObjectPath = "/StatusNotifierItem";
 
     private readonly ILinuxTrayDriver? _driver;
-    private readonly string _serviceName;
     private readonly List<TrayMenuItem> _menuItems = [];
-    private string _tooltip;
-    private TrayIconImage? _icon;
-    private bool _isVisible;
     private bool _disposed;
 
     public LinuxSystemTrayIcon(
@@ -47,8 +43,8 @@ public sealed class LinuxSystemTrayIcon : ISystemTrayIcon
         string? serviceName = null,
         ILinuxTrayDriver? driver = null)
     {
-        _tooltip = initialTooltip ?? string.Empty;
-        _serviceName = string.IsNullOrWhiteSpace(serviceName)
+        Tooltip = initialTooltip ?? string.Empty;
+        ServiceName = string.IsNullOrWhiteSpace(serviceName)
             ? $"org.kde.StatusNotifierItem-{Environment.ProcessId}-1"
             : serviceName;
         _driver = driver ?? (OperatingSystem.IsLinux() ? new DbusLinuxTrayDriver() : null);
@@ -61,10 +57,10 @@ public sealed class LinuxSystemTrayIcon : ISystemTrayIcon
 
     public bool IsSupported => _driver is { BackendKind: not LinuxTrayBackendKind.None };
     public LinuxTrayBackendKind BackendKind => _driver?.BackendKind ?? LinuxTrayBackendKind.None;
-    public string ServiceName => _serviceName;
-    public bool IsVisible => _isVisible;
-    public string Tooltip => _tooltip;
-    public TrayIconImage? Icon => _icon;
+    public string ServiceName { get; }
+    public bool IsVisible { get; private set; }
+    public string Tooltip { get; private set; }
+    public TrayIconImage? Icon { get; private set; }
     public IReadOnlyList<TrayMenuItem> MenuItems => _menuItems;
 
     public event Action<TrayClickKind>? Clicked;
@@ -73,18 +69,18 @@ public sealed class LinuxSystemTrayIcon : ISystemTrayIcon
     public bool Show()
     {
         if (_disposed || _driver is null || _driver.BackendKind == LinuxTrayBackendKind.None) return false;
-        _icon ??= TrayIconImage.CreateDefaultBrandIcon(32);
-        var ok = _driver.RegisterItem(_serviceName, DefaultObjectPath, _tooltip, _icon, _menuItems);
-        if (ok) _isVisible = true;
+        Icon ??= TrayIconImage.CreateDefaultBrandIcon(32);
+        var ok = _driver.RegisterItem(ServiceName, DefaultObjectPath, Tooltip, Icon, _menuItems);
+        if (ok) IsVisible = true;
         return ok;
     }
 
     public bool Hide()
     {
         if (_disposed || _driver is null) return false;
-        if (!_isVisible) return true;
+        if (!IsVisible) return true;
         var ok = _driver.UnregisterItem();
-        if (ok) _isVisible = false;
+        if (ok) IsVisible = false;
         return ok;
     }
 
@@ -92,16 +88,16 @@ public sealed class LinuxSystemTrayIcon : ISystemTrayIcon
     {
         ArgumentNullException.ThrowIfNull(tooltip);
         if (_disposed) return;
-        _tooltip = tooltip;
-        if (_isVisible) _driver?.UpdateTooltip(tooltip);
+        Tooltip = tooltip;
+        if (IsVisible) _driver?.UpdateTooltip(tooltip);
     }
 
     public void SetIcon(TrayIconImage icon)
     {
         ArgumentNullException.ThrowIfNull(icon);
         if (_disposed) return;
-        _icon = icon;
-        if (_isVisible) _driver?.UpdateIcon(icon);
+        Icon = icon;
+        if (IsVisible) _driver?.UpdateIcon(icon);
     }
 
     public void SetMenu(IReadOnlyList<TrayMenuItem> items)
@@ -110,7 +106,7 @@ public sealed class LinuxSystemTrayIcon : ISystemTrayIcon
         if (_disposed) return;
         _menuItems.Clear();
         for (var i = 0; i < items.Count; i++) _menuItems.Add(items[i]);
-        if (_isVisible) _driver?.UpdateMenu(_menuItems);
+        if (IsVisible) _driver?.UpdateMenu(_menuItems);
     }
 
     /// <summary>
@@ -195,7 +191,7 @@ public sealed class LinuxSystemTrayIcon : ISystemTrayIcon
     {
         if (_disposed) return;
         _disposed = true;
-        _isVisible = false;
+        IsVisible = false;
         if (_driver is not null)
         {
             _driver.Clicked -= OnDriverClicked;

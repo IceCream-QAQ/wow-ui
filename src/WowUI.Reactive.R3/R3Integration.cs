@@ -20,27 +20,21 @@ namespace WowUI.Reactive.R3;
 /// stays completely idle (0% CPU); registering any frame operator wakes the loop automatically.
 /// </para>
 /// </remarks>
-public sealed class WowUiR3FrameProvider : FrameProvider
+/// <remarks>
+/// Creates a frame provider bound to <paramref name="scheduler"/> (or the current ambient
+/// <see cref="ReactiveScheduler.Current"/> when omitted).
+/// </remarks>
+public sealed class WowUiR3FrameProvider(ReactiveScheduler? scheduler = null) : FrameProvider
 {
-    private readonly ReactiveScheduler _scheduler;
     private readonly Lock _gate = new();
-    private readonly List<IFrameRunnerWorkItem> _items = new();
-    private readonly List<IFrameRunnerWorkItem> _pendingAdditions = new();
+    private readonly List<IFrameRunnerWorkItem> _items = [];
+    private readonly List<IFrameRunnerWorkItem> _pendingAdditions = [];
     private long _frameCount;
     private double _lastDeltaMs;
     private bool _isAdvancing;
 
-    /// <summary>
-    /// Creates a frame provider bound to <paramref name="scheduler"/> (or the current ambient
-    /// <see cref="ReactiveScheduler.Current"/> when omitted).
-    /// </summary>
-    public WowUiR3FrameProvider(ReactiveScheduler? scheduler = null)
-    {
-        _scheduler = scheduler ?? ReactiveScheduler.Current;
-    }
-
     /// <summary>The reactive scheduler that owns this frame provider.</summary>
-    public ReactiveScheduler Scheduler => _scheduler;
+    public ReactiveScheduler Scheduler { get; } = scheduler ?? ReactiveScheduler.Current;
 
     /// <summary>Raised whenever a new frame work item is registered so an idle host loop wakes promptly.</summary>
     public event Action? WorkItemRegistered;
@@ -129,7 +123,7 @@ public sealed class WowUiR3FrameProvider : FrameProvider
     /// </summary>
     public void AdvanceFrame(double deltaMs)
     {
-        _scheduler.VerifyAccess();
+        Scheduler.VerifyAccess();
         if (_isAdvancing)
         {
             throw new InvalidOperationException("Recursive AdvanceFrame() calls are not supported.");
@@ -157,7 +151,7 @@ public sealed class WowUiR3FrameProvider : FrameProvider
         var index = 0;
         try
         {
-            using (_scheduler.EnterScope())
+            using (Scheduler.EnterScope())
             {
                 for (; index < count; index++)
                 {

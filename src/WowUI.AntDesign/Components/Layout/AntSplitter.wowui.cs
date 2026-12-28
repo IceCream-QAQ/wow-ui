@@ -1,5 +1,4 @@
 using WowUI.Core;
-using WowUI.Layout;
 using WowUI.Style;
 
 namespace WowUI.AntDesign;
@@ -10,18 +9,16 @@ namespace WowUI.AntDesign;
 /// </summary>
 public partial class AntSplitter
 {
-    private NodeId _containerNode = NodeId.None;
-    private readonly List<AntSplitterPanel> _panels = new();
-    private float[] _sizes = Array.Empty<float>();
-    private float[] _savedBeforeCollapse = Array.Empty<float>();
-    private int _draggingBarIndex = -1;
+    private readonly List<AntSplitterPanel> _panels = [];
+    private float[] _sizes = [];
+    private float[] _savedBeforeCollapse = [];
     private int _capturedPointerId = -1;
     private float _dragStartCoord;
     private float _dragStartA;
     private float _dragStartB;
 
     /// <summary>Root container node of the splitter.</summary>
-    public NodeId ContainerNode => _containerNode;
+    public NodeId ContainerNode { get; private set; } = NodeId.None;
 
     /// <summary>Ordered list of panels managed by this splitter (populate before mounting).</summary>
     public IList<AntSplitterPanel> Panels => _panels;
@@ -30,7 +27,7 @@ public partial class AntSplitter
     public IReadOnlyList<float> PanelSizes => _sizes;
 
     /// <summary>Index of the split bar currently being dragged, or <c>-1</c> when idle.</summary>
-    public int ActiveDragBarIndex => _draggingBarIndex;
+    public int ActiveDragBarIndex { get; private set; } = -1;
 
     /// <summary>Begins dragging the split bar between panel <paramref name="barIndex"/> and <paramref name="barIndex"/> + 1.</summary>
     public bool BeginDrag(int barIndex, float pointerCoord)
@@ -38,7 +35,7 @@ public partial class AntSplitter
         if (barIndex < 0 || barIndex >= _panels.Count - 1) return false;
         if (!_panels[barIndex].Resizable || !_panels[barIndex + 1].Resizable) return false;
 
-        _draggingBarIndex = barIndex;
+        ActiveDragBarIndex = barIndex;
         _dragStartCoord = pointerCoord;
         _dragStartA = _sizes[barIndex];
         _dragStartB = _sizes[barIndex + 1];
@@ -49,11 +46,11 @@ public partial class AntSplitter
     /// <summary>Updates the active drag operation to <paramref name="pointerCoord"/>, clamping both panes to Min/Max.</summary>
     public void UpdateDrag(float pointerCoord)
     {
-        if (_draggingBarIndex < 0 || _draggingBarIndex >= _panels.Count - 1) return;
+        if (ActiveDragBarIndex < 0 || ActiveDragBarIndex >= _panels.Count - 1) return;
 
         var delta = pointerCoord - _dragStartCoord;
-        var a = _panels[_draggingBarIndex];
-        var b = _panels[_draggingBarIndex + 1];
+        var a = _panels[ActiveDragBarIndex];
+        var b = _panels[ActiveDragBarIndex + 1];
         var total = _dragStartA + _dragStartB;
 
         var minA = MathF.Max(0f, a.Min);
@@ -67,8 +64,8 @@ public partial class AntSplitter
         var nextA = Math.Clamp(_dragStartA + delta, effectiveMinA, effectiveMaxA);
         var nextB = MathF.Max(0f, total - nextA);
 
-        _sizes[_draggingBarIndex] = nextA;
-        _sizes[_draggingBarIndex + 1] = nextB;
+        _sizes[ActiveDragBarIndex] = nextA;
+        _sizes[ActiveDragBarIndex + 1] = nextB;
 
         if (!Lazy)
         {
@@ -80,13 +77,13 @@ public partial class AntSplitter
     /// <summary>Ends the active drag operation and commits final pane sizes.</summary>
     public void EndDrag()
     {
-        if (_capturedPointerId >= 0 && MountedArena is { } arena && !_containerNode.IsNone && arena.IsAlive(_containerNode))
+        if (_capturedPointerId >= 0 && MountedArena is { } arena && !ContainerNode.IsNone && arena.IsAlive(ContainerNode))
         {
-            arena.ReleasePointerCapture(_containerNode, _capturedPointerId);
+            arena.ReleasePointerCapture(ContainerNode, _capturedPointerId);
             _capturedPointerId = -1;
         }
-        if (_draggingBarIndex < 0) return;
-        _draggingBarIndex = -1;
+        if (ActiveDragBarIndex < 0) return;
+        ActiveDragBarIndex = -1;
         ApplyPanelSizesToArena();
         OnResizeEnd?.Invoke((float[])_sizes.Clone());
     }
@@ -157,10 +154,10 @@ public partial class AntSplitter
                 {
                     SyncSizesFromLayoutIfNeeded(arena);
                     var coord = Layout == AntSplitterLayout.Vertical ? evt.PointerY : evt.PointerX;
-                    if (BeginDrag(barIndex, coord) && !_containerNode.IsNone && arena.IsAlive(_containerNode))
+                    if (BeginDrag(barIndex, coord) && !ContainerNode.IsNone && arena.IsAlive(ContainerNode))
                     {
                         _capturedPointerId = evt.PointerId;
-                        arena.SetPointerCapture(_containerNode, evt.PointerId);
+                        arena.SetPointerCapture(ContainerNode, evt.PointerId);
                     }
                 }
 
@@ -210,9 +207,9 @@ public partial class AntSplitter
             }
         }
 
-        if (!_containerNode.IsNone && arena.IsAlive(_containerNode))
+        if (!ContainerNode.IsNone && arena.IsAlive(ContainerNode))
         {
-            var container = _containerNode;
+            var container = ContainerNode;
             void OnLostCapture(RoutedEvent _) => EndDrag();
             arena.AddEventListener(container, EventKind.LostPointerCapture, OnLostCapture);
             disposables.Add(new ActionDisposable(() =>
@@ -227,11 +224,11 @@ public partial class AntSplitter
 
     private void SyncSizesFromLayoutIfNeeded(NodeArena arena)
     {
-        if (_containerNode.IsNone || !arena.IsAlive(_containerNode) || _panels.Count == 0) return;
+        if (ContainerNode.IsNone || !arena.IsAlive(ContainerNode) || _panels.Count == 0) return;
         var isVertical = Layout == AntSplitterLayout.Vertical;
         var measuredTotal = isVertical
-            ? arena.GetBoxModel(_containerNode).ContentBox.Height
-            : arena.GetBoxModel(_containerNode).ContentBox.Width;
+            ? arena.GetBoxModel(ContainerNode).ContentBox.Height
+            : arena.GetBoxModel(ContainerNode).ContentBox.Width;
         var barTotal = MathF.Max(0, _panels.Count - 1) * 6f;
         var available = measuredTotal - barTotal;
         if (available <= 1f) return;
@@ -323,7 +320,7 @@ public partial class AntSplitter
 
     private void HandlePointerMove(RoutedEvent evt)
     {
-        if (_draggingBarIndex < 0) return;
+        if (ActiveDragBarIndex < 0) return;
         var coord = Layout == AntSplitterLayout.Vertical ? evt.PointerY : evt.PointerX;
         UpdateDrag(coord);
     }

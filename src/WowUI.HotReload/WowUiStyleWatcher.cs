@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Text;
 using WowUI.Compiler.Core;
 using WowUI.Core;
-using WowUI.Reactive;
 using WowUI.Style;
 
 namespace WowUI.HotReload;
@@ -91,16 +90,11 @@ public interface IHotReloadStyleSubscription : IDisposable
 /// external <c>.wowui</c>, <c>.css</c>, <c>.less</c>, and <c>.svg</c> <c>@import</c> targets with strict project-root
 /// containment (<c>WOW022</c>) and cross-platform exact-case verification (<c>WOW023</c>).
 /// </summary>
-internal sealed class DiskExternalFileResolver : IWowUiExternalFileResolver
+internal sealed class DiskExternalFileResolver(string? projectRoot = null) : IWowUiExternalFileResolver
 {
-    public DiskExternalFileResolver(string? projectRoot = null)
-    {
-        ProjectRoot = string.IsNullOrWhiteSpace(projectRoot)
+    public string? ProjectRoot { get; } = string.IsNullOrWhiteSpace(projectRoot)
             ? null
             : Path.GetFullPath(projectRoot);
-    }
-
-    public string? ProjectRoot { get; }
 
     public WowPathResolutionResult ResolvePath(string importingFilePath, string relativeImportPath)
     {
@@ -300,7 +294,7 @@ internal sealed class DiskExternalFileResolver : IWowUiExternalFileResolver
         out List<string> segmentsToCheck)
     {
         baseDiskDir = string.Empty;
-        segmentsToCheck = new List<string>(4);
+        segmentsToCheck = [with(4)];
 
         var normImporter = WowUiPathResolver.NormalizePath(importingFilePath ?? string.Empty);
         ExtractSlashPrefix(normImporter, out var prefix, out var bodyStart);
@@ -317,7 +311,7 @@ internal sealed class DiskExternalFileResolver : IWowUiExternalFileResolver
                 if (pos >= dirEnd) break;
                 var segStart = pos;
                 while (pos < dirEnd && normImporter[pos] != '/') pos++;
-                stack.Add(normImporter.Substring(segStart, pos - segStart));
+                stack.Add(normImporter[segStart..pos]);
             }
         }
 
@@ -332,7 +326,7 @@ internal sealed class DiskExternalFileResolver : IWowUiExternalFileResolver
 
             var segStart = rPos;
             while (rPos < rLen && relSlash[rPos] != '/') rPos++;
-            var seg = relSlash.Substring(segStart, rPos - segStart);
+            var seg = relSlash[segStart..rPos];
 
             if (string.Equals(seg, ".", StringComparison.Ordinal))
             {
@@ -361,7 +355,7 @@ internal sealed class DiskExternalFileResolver : IWowUiExternalFileResolver
             return false;
         }
 
-        var sb = new StringBuilder(prefix.Length + minDepth * 12);
+        var sb = new StringBuilder(prefix.Length + (minDepth * 12));
         var sep = Path.DirectorySeparatorChar;
         if (prefix.Length > 0)
         {
@@ -397,12 +391,12 @@ internal sealed class DiskExternalFileResolver : IWowUiExternalFileResolver
         {
             if (slashPath.Length >= 3 && slashPath[2] == '/')
             {
-                prefix = slashPath.Substring(0, 3);
+                prefix = slashPath[..3];
                 bodyStart = 3;
                 return;
             }
 
-            prefix = slashPath.Substring(0, 2);
+            prefix = slashPath[..2];
             bodyStart = 2;
             return;
         }
@@ -419,7 +413,7 @@ internal sealed class DiskExternalFileResolver : IWowUiExternalFileResolver
     }
 
     private static bool IsAsciiLetter(char c)
-        => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z';
 }
 
 /// <summary>
@@ -450,13 +444,12 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
     private readonly DiskExternalFileResolver _fileResolver;
     private readonly Lock _gate = new();
 
-    private readonly Dictionary<string, FileSystemWatcher> _watchers = new(PathComparer);
-    private readonly HashSet<string> _watchedStyleDependencies = new(PathComparer);
-    private readonly HashSet<string> _watchedSvgDependencies = new(PathComparer);
+    private readonly Dictionary<string, FileSystemWatcher> _watchers = [with(PathComparer)];
+    private readonly HashSet<string> _watchedStyleDependencies = [with(PathComparer)];
+    private readonly HashSet<string> _watchedSvgDependencies = [with(PathComparer)];
     private ITimer? _debounceTimer;
     private string _baselineSource;
     private WowUiDocument _baselineDocument;
-    private string? _latestValidSource;
     private WowUiDocument? _latestValidDocument;
     private long _pendingChangeTimestamp;
     private long _changeSequence;
@@ -485,7 +478,7 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
         // Pre-parse the baseline document once at startup (resolving external imports and warming WowUiParser JIT off the edit hot path).
         _baselineDocument = WowUiParser.Parse(_fullPath, _baselineSource, _fileResolver);
         var baselineValid = _baselineSource.Length > 0 && !HotReloadStyleEvaluator.HasFatalDiagnostics(_baselineDocument);
-        _latestValidSource = baselineValid ? _baselineSource : null;
+        LatestValidSource = baselineValid ? _baselineSource : null;
         _latestValidDocument = baselineValid ? _baselineDocument : null;
 
         _debounceTimer = _timeProvider.CreateTimer(
@@ -516,9 +509,11 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
         {
             lock (_gate)
             {
-                return _latestValidSource;
+                return field;
             }
         }
+
+        private set;
     }
 
     /// <summary>
@@ -532,7 +527,7 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
             lock (_gate)
             {
                 return _watchedStyleDependencies.Count == 0
-                    ? Array.Empty<string>()
+                    ? []
                     : _watchedStyleDependencies.ToArray();
             }
         }
@@ -549,7 +544,7 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
             lock (_gate)
             {
                 return _watchedSvgDependencies.Count == 0
-                    ? Array.Empty<string>()
+                    ? []
                     : _watchedSvgDependencies.ToArray();
             }
         }
@@ -567,11 +562,11 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
             {
                 if (_options.EnableFileSystemWatcher)
                 {
-                    return _watchers.Count == 0 ? Array.Empty<string>() : _watchers.Keys.ToArray();
+                    return _watchers.Count == 0 ? [] : _watchers.Keys.ToArray();
                 }
 
                 var desired = CollectDesiredDirectoriesNoLock();
-                return desired.Count == 0 ? Array.Empty<string>() : desired.ToArray();
+                return desired.Count == 0 ? [] : desired.ToArray();
             }
         }
     }
@@ -1000,9 +995,9 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
             {
                 if (!desiredDirs.Contains(kv.Key))
                 {
-                    keysToRemove ??= new List<string>();
+                    keysToRemove ??= [];
                     keysToRemove.Add(kv.Key);
-                    toDispose ??= new List<FileSystemWatcher>();
+                    toDispose ??= [];
                     toDispose.Add(kv.Value);
                 }
             }
@@ -1019,7 +1014,7 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
             {
                 if (!_watchers.ContainsKey(dir))
                 {
-                    dirsToAdd ??= new List<string>();
+                    dirsToAdd ??= [];
                     dirsToAdd.Add(dir);
                 }
             }
@@ -1164,7 +1159,7 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
                 _changeQueued = true;
             }
 
-            _pendingSvgPaths ??= new HashSet<string>(PathComparer);
+            _pendingSvgPaths ??= [with(PathComparer)];
             _pendingSvgPaths.Add(fullSvgPath);
             _debounceTimer?.Change(_options.DebounceDelay, Timeout.InfiniteTimeSpan);
         }
@@ -1375,7 +1370,7 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
         lock (_gate)
         {
             if (_disposed || seq != _changeSequence) return;
-            _latestValidSource = source;
+            LatestValidSource = source;
             _latestValidDocument = parsedDoc;
         }
 
@@ -1425,7 +1420,7 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
             lock (_gate)
             {
                 if (_disposed || seq != _changeSequence) return;
-                _latestValidSource = source;
+                LatestValidSource = source;
                 _latestValidDocument = parsedDoc;
             }
         }
@@ -1509,7 +1504,7 @@ public sealed class WowUiStyleWatcher<TComponent> : IHotReloadStyleSubscription 
             _pendingPrimaryChanged = false;
             _pendingForceReparse = false;
             _pendingSvgPaths?.Clear();
-            watchers = _watchers.Count == 0 ? Array.Empty<FileSystemWatcher>() : _watchers.Values.ToArray();
+            watchers = _watchers.Count == 0 ? [] : _watchers.Values.ToArray();
             _watchers.Clear();
             _watchedStyleDependencies.Clear();
             _watchedSvgDependencies.Clear();

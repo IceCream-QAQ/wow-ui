@@ -14,7 +14,7 @@
   return (
     <div class="arc-split-bar">
       <div class="arc-split-bar-stage" style:width={ResolvedWidth} style:height={ResolvedBarHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-split-bar-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedBarHeight}

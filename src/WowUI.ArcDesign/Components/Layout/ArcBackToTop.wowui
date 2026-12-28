@@ -13,7 +13,7 @@
   return (
     <div class="arc-back-to-top-anchor">
       @if (Visible) {
-        <button ref={_buttonNode}
+        <button ref={ButtonNode}
                 class="arc-back-to-top"
                 class:arc-back-to-top-labeled={!string.IsNullOrEmpty(Label)}
                 tabindex="0"

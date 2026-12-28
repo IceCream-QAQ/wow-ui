@@ -63,7 +63,7 @@ public sealed class RoutePattern
         var normalized = RouteLocation.NormalizePath(template);
         if (normalized == "/")
         {
-            return new RoutePattern("/", Array.Empty<CompiledRouteSegment>(), specificityScore: 1000, caseSensitive);
+            return new RoutePattern("/", [], specificityScore: 1000, caseSensitive);
         }
 
         var parts = normalized[1..].Split('/', StringSplitOptions.RemoveEmptyEntries);

@@ -194,7 +194,7 @@ public static class LinuxKeyMap
         {
             var nl = span.IndexOf('\n');
             var line = nl >= 0 ? span[..nl] : span;
-            span = nl >= 0 ? span[(nl + 1)..] : ReadOnlySpan<char>.Empty;
+            span = nl >= 0 ? span[(nl + 1)..] : [];
 
             var trimmed = line.Trim();
             if (!trimmed.StartsWith("Xft.dpi:", StringComparison.OrdinalIgnoreCase))
@@ -218,7 +218,7 @@ public static class LinuxKeyMap
     /// <summary>Computes the effective Wayland scale factor from integer <c>wl_output.scale</c> or <c>wp_fractional_scale_v1</c> (in 1/120ths).</summary>
     public static float ComputeWaylandScaleFactor(int wlOutputScale, uint fractionalScale120 = 0)
     {
-        if (fractionalScale120 >= 60u && fractionalScale120 <= 480u)
+        if (fractionalScale120 is >= 60u and <= 480u)
         {
             return fractionalScale120 / 120f;
         }

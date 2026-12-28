@@ -80,7 +80,7 @@ public partial class ArcCard
     {
         if (!Clickable) return;
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             OnClick?.Invoke();

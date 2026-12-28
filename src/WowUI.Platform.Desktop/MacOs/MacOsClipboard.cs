@@ -324,11 +324,11 @@ public sealed unsafe class MacOsClipboard : IClipboard
 
     private static bool TryCopyNSDataBytes(nint nsData, out byte[] bytes)
     {
-        bytes = Array.Empty<byte>();
+        bytes = [];
         if (nsData == 0) return false;
 
         var length = ObjCRuntime.SendNUInt(nsData, ObjCRuntime.Sel("length"));
-        if (length == 0 || length > (nuint)ClipboardPngCodec.MaxDecodedPixelBytes || length > (nuint)int.MaxValue)
+        if (length is 0 or > ((nuint)ClipboardPngCodec.MaxDecodedPixelBytes) or > ((nuint)int.MaxValue))
         {
             return false;
         }

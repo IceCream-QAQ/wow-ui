@@ -24,13 +24,13 @@ public partial class ArcPresenceStack
 {
     internal readonly record struct PresenceEntry(ArcPresenceMember Member, EdgeInsets Margin);
 
-    private readonly ArcScopedState<IReadOnlyList<ArcPresenceMember>> _members = new(Array.Empty<ArcPresenceMember>());
+    private readonly ArcScopedState<IReadOnlyList<ArcPresenceMember>> _members = new([]);
 
     /// <summary>Collaborators participating in the live session.</summary>
     public IReadOnlyList<ArcPresenceMember> Members
     {
         get => _members.Value;
-        set => _members.Value = value ?? Array.Empty<ArcPresenceMember>();
+        set => _members.Value = value ?? [];
     }
 
     /// <summary>Number of members currently marked <see cref="ArcPresenceStatus.Online"/>.</summary>
@@ -86,7 +86,7 @@ public partial class ArcPresenceStack
         {
             var src = _members.Value;
             var count = Math.Min(src.Count, Math.Max(0, MaxVisible));
-            if (count == 0) return Array.Empty<PresenceEntry>();
+            if (count == 0) return [];
 
             var overlap = OverlapPx;
             var res = new PresenceEntry[count];

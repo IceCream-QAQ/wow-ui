@@ -20,7 +20,7 @@
         <text class="arc-brush-range">{RangeSummary}</text>
       </div>
       <div class="arc-brush-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-brush-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight}

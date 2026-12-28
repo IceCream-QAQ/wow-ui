@@ -29,7 +29,7 @@
         </div>
       }
       <div class="arc-data-flow-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-data-flow-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight} />

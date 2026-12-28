@@ -119,88 +119,63 @@ public sealed record AdmLocaleStrings(
 /// stylesheet caching, and optional <see cref="PortalOverlayManager"/> integration across a component subtree.
 /// Supports deterministic nested scopes via <see cref="EnterScope"/> and <see cref="AdmConfigProvider"/>.
 /// </summary>
-public sealed class AdmConfigContext
+/// <remarks>Creates a new <see cref="AdmConfigContext"/> with optional parent inheritance and overrides.</remarks>
+public sealed class AdmConfigContext(
+    ResolvedTheme? theme = null,
+    AdmThemeTokenPatch tokenPatch = default,
+    AdmLocale locale = AdmLocale.ZhCN,
+    float safeAreaTop = 0f,
+    float safeAreaBottom = 0f,
+    float safeAreaLeft = 0f,
+    float safeAreaRight = 0f,
+    PortalOverlayManager? portalManager = null,
+    StyleSheetCache? styleCache = null,
+    AdmConfigContext? parent = null,
+    float keyboardHeight = 0f)
 {
     [ThreadStatic]
     private static Stack<AdmConfigContext>? s_ambientStack;
 
-    private static readonly ConditionalWeakTable<NodeArena, AdmConfigContext> s_arenaContexts = new();
-    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, AdmConfigContext>> s_providerNodes = new();
+    private static readonly ConditionalWeakTable<NodeArena, AdmConfigContext> s_arenaContexts = [];
+    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, AdmConfigContext>> s_providerNodes = [];
 
     /// <summary>Process-wide fallback context (light theme, <see cref="AdmLocale.ZhCN"/>, zero safe-area insets).</summary>
     public static AdmConfigContext Default { get; } = new();
 
     private static readonly AdmConfigContext s_defaultEnUS = new(locale: AdmLocale.EnUS);
 
-    private readonly Signal<ResolvedTheme> _theme;
-    private readonly Signal<AdmThemeTokenPatch> _tokenPatch;
-    private readonly Signal<AdmLocale> _locale;
-    private readonly Signal<float> _safeAreaTop;
-    private readonly Signal<float> _safeAreaBottom;
-    private readonly Signal<float> _safeAreaLeft;
-    private readonly Signal<float> _safeAreaRight;
-    private readonly Signal<float> _keyboardHeight;
-    private readonly Signal<PortalOverlayManager?> _portalManager;
-
-    /// <summary>Creates a new <see cref="AdmConfigContext"/> with optional parent inheritance and overrides.</summary>
-    public AdmConfigContext(
-        ResolvedTheme? theme = null,
-        AdmThemeTokenPatch tokenPatch = default,
-        AdmLocale locale = AdmLocale.ZhCN,
-        float safeAreaTop = 0f,
-        float safeAreaBottom = 0f,
-        float safeAreaLeft = 0f,
-        float safeAreaRight = 0f,
-        PortalOverlayManager? portalManager = null,
-        StyleSheetCache? styleCache = null,
-        AdmConfigContext? parent = null,
-        float keyboardHeight = 0f)
-    {
-        Parent = parent;
-        StyleCache = styleCache ?? parent?.StyleCache ?? new StyleSheetCache();
-        _theme = new Signal<ResolvedTheme>(theme ?? parent?.Theme ?? AdmThemeRegistry.ResolveLightTheme());
-        _tokenPatch = new Signal<AdmThemeTokenPatch>(tokenPatch.HasAnyOverride ? tokenPatch : (parent?.TokenPatch ?? default));
-        _locale = new Signal<AdmLocale>(locale);
-        _safeAreaTop = new Signal<float>(SanitizeInset(safeAreaTop));
-        _safeAreaBottom = new Signal<float>(SanitizeInset(safeAreaBottom));
-        _safeAreaLeft = new Signal<float>(SanitizeInset(safeAreaLeft));
-        _safeAreaRight = new Signal<float>(SanitizeInset(safeAreaRight));
-        _keyboardHeight = new Signal<float>(SanitizeInset(keyboardHeight));
-        _portalManager = new Signal<PortalOverlayManager?>(portalManager ?? parent?.PortalManager);
-    }
-
     /// <summary>Optional enclosing parent context when nested inside another <see cref="AdmConfigProvider"/>.</summary>
-    public AdmConfigContext? Parent { get; }
+    public AdmConfigContext? Parent { get; } = parent;
 
     /// <summary>Shared stylesheet cache used to avoid redundant CSS-in-C# compilation across components.</summary>
-    public StyleSheetCache StyleCache { get; }
+    public StyleSheetCache StyleCache { get; } = styleCache ?? parent?.StyleCache ?? new StyleSheetCache();
 
     /// <summary>Reactive resolved theme signal.</summary>
-    public Signal<ResolvedTheme> ThemeSignal => _theme;
+    public Signal<ResolvedTheme> ThemeSignal { get; } = new Signal<ResolvedTheme>(theme ?? parent?.Theme ?? AdmThemeRegistry.ResolveLightTheme());
 
     /// <summary>Reactive mobile token patch signal.</summary>
-    public Signal<AdmThemeTokenPatch> TokenPatchSignal => _tokenPatch;
+    public Signal<AdmThemeTokenPatch> TokenPatchSignal { get; } = new Signal<AdmThemeTokenPatch>(tokenPatch.HasAnyOverride ? tokenPatch : (parent?.TokenPatch ?? default));
 
     /// <summary>Reactive locale signal.</summary>
-    public Signal<AdmLocale> LocaleSignal => _locale;
+    public Signal<AdmLocale> LocaleSignal { get; } = new Signal<AdmLocale>(locale);
 
     /// <summary>Reactive top safe-area inset signal in logical pixels.</summary>
-    public Signal<float> SafeAreaTopSignal => _safeAreaTop;
+    public Signal<float> SafeAreaTopSignal { get; } = new Signal<float>(SanitizeInset(safeAreaTop));
 
     /// <summary>Reactive bottom safe-area inset signal in logical pixels.</summary>
-    public Signal<float> SafeAreaBottomSignal => _safeAreaBottom;
+    public Signal<float> SafeAreaBottomSignal { get; } = new Signal<float>(SanitizeInset(safeAreaBottom));
 
     /// <summary>Reactive left safe-area inset signal in logical pixels.</summary>
-    public Signal<float> SafeAreaLeftSignal => _safeAreaLeft;
+    public Signal<float> SafeAreaLeftSignal { get; } = new Signal<float>(SanitizeInset(safeAreaLeft));
 
     /// <summary>Reactive right safe-area inset signal in logical pixels.</summary>
-    public Signal<float> SafeAreaRightSignal => _safeAreaRight;
+    public Signal<float> SafeAreaRightSignal { get; } = new Signal<float>(SanitizeInset(safeAreaRight));
 
     /// <summary>Reactive virtual soft keyboard height signal in logical pixels (0 when hidden).</summary>
-    public Signal<float> KeyboardHeightSignal => _keyboardHeight;
+    public Signal<float> KeyboardHeightSignal { get; } = new Signal<float>(SanitizeInset(keyboardHeight));
 
     /// <summary>Reactive <see cref="PortalOverlayManager"/> signal for overlays mounted in this scope.</summary>
-    public Signal<PortalOverlayManager?> PortalManagerSignal => _portalManager;
+    public Signal<PortalOverlayManager?> PortalManagerSignal { get; } = new Signal<PortalOverlayManager?>(portalManager ?? parent?.PortalManager);
 
     private static T ReadSignalSafe<T>(Signal<T> signal)
         => ReferenceEquals(signal.Scheduler, ReactiveScheduler.Current) ? signal.Value : signal.Peek();
@@ -208,15 +183,15 @@ public sealed class AdmConfigContext
     /// <summary>Current resolved theme.</summary>
     public ResolvedTheme Theme
     {
-        get => ReadSignalSafe(_theme);
-        set => _theme.Value = value;
+        get => ReadSignalSafe(ThemeSignal);
+        set => ThemeSignal.Value = value;
     }
 
     /// <summary>Current mobile token override patch.</summary>
     public AdmThemeTokenPatch TokenPatch
     {
-        get => ReadSignalSafe(_tokenPatch);
-        set => _tokenPatch.Value = value;
+        get => ReadSignalSafe(TokenPatchSignal);
+        set => TokenPatchSignal.Value = value;
     }
 
     /// <summary>Derived <see cref="AdmThemeToken"/> combining <see cref="Theme"/> and <see cref="TokenPatch"/>.</summary>
@@ -224,8 +199,8 @@ public sealed class AdmConfigContext
     {
         get
         {
-            var alias = ReadSignalSafe(_theme).Alias;
-            var patch = ReadSignalSafe(_tokenPatch);
+            var alias = ReadSignalSafe(ThemeSignal).Alias;
+            var patch = ReadSignalSafe(TokenPatchSignal);
             return AdmThemeToken.FromAlias(in alias, in patch);
         }
     }
@@ -233,56 +208,56 @@ public sealed class AdmConfigContext
     /// <summary>Active mobile locale.</summary>
     public AdmLocale Locale
     {
-        get => ReadSignalSafe(_locale);
-        set => _locale.Value = value;
+        get => ReadSignalSafe(LocaleSignal);
+        set => LocaleSignal.Value = value;
     }
 
     /// <summary>Localized copy bundle for <see cref="Locale"/>.</summary>
-    public AdmLocaleStrings Strings => AdmLocaleStrings.For(ReadSignalSafe(_locale));
+    public AdmLocaleStrings Strings => AdmLocaleStrings.For(ReadSignalSafe(LocaleSignal));
 
     /// <summary>Top safe-area inset in logical pixels (e.g., iOS Dynamic Island / status bar).</summary>
     public float SafeAreaTop
     {
-        get => ReadSignalSafe(_safeAreaTop);
-        set => _safeAreaTop.Value = SanitizeInset(value);
+        get => ReadSignalSafe(SafeAreaTopSignal);
+        set => SafeAreaTopSignal.Value = SanitizeInset(value);
     }
 
     /// <summary>Bottom safe-area inset in logical pixels (e.g., iOS home indicator).</summary>
     public float SafeAreaBottom
     {
-        get => ReadSignalSafe(_safeAreaBottom);
-        set => _safeAreaBottom.Value = SanitizeInset(value);
+        get => ReadSignalSafe(SafeAreaBottomSignal);
+        set => SafeAreaBottomSignal.Value = SanitizeInset(value);
     }
 
     /// <summary>Left safe-area inset in logical pixels (landscape notch).</summary>
     public float SafeAreaLeft
     {
-        get => ReadSignalSafe(_safeAreaLeft);
-        set => _safeAreaLeft.Value = SanitizeInset(value);
+        get => ReadSignalSafe(SafeAreaLeftSignal);
+        set => SafeAreaLeftSignal.Value = SanitizeInset(value);
     }
 
     /// <summary>Right safe-area inset in logical pixels (landscape notch).</summary>
     public float SafeAreaRight
     {
-        get => ReadSignalSafe(_safeAreaRight);
-        set => _safeAreaRight.Value = SanitizeInset(value);
+        get => ReadSignalSafe(SafeAreaRightSignal);
+        set => SafeAreaRightSignal.Value = SanitizeInset(value);
     }
 
     /// <summary>Visible virtual soft keyboard height in logical pixels (0 when hidden).</summary>
     public float KeyboardHeight
     {
-        get => ReadSignalSafe(_keyboardHeight);
-        set => _keyboardHeight.Value = SanitizeInset(value);
+        get => ReadSignalSafe(KeyboardHeightSignal);
+        set => KeyboardHeightSignal.Value = SanitizeInset(value);
     }
 
     /// <summary>Reactive flag indicating whether a virtual soft keyboard is currently visible.</summary>
-    public bool IsKeyboardVisible => ReadSignalSafe(_keyboardHeight) > 0.5f;
+    public bool IsKeyboardVisible => ReadSignalSafe(KeyboardHeightSignal) > 0.5f;
 
     /// <summary>Optional <see cref="PortalOverlayManager"/> hosting popups, modals, action sheets, and toasts.</summary>
     public PortalOverlayManager? PortalManager
     {
-        get => ReadSignalSafe(_portalManager);
-        set => _portalManager.Value = value;
+        get => ReadSignalSafe(PortalManagerSignal);
+        set => PortalManagerSignal.Value = value;
     }
 
     /// <summary>Active ambient <see cref="AdmConfigContext"/> on the current UI thread, or <see langword="null"/> outside a provider scope.</summary>
@@ -423,8 +398,8 @@ public sealed class AdmConfigContext
     {
         ArgumentNullException.ThrowIfNull(config);
         var resolved = ThemeEngine.Resolve(config, Parent?.Theme);
-        _theme.Value = resolved;
-        _tokenPatch.Value = tokenPatch;
+        ThemeSignal.Value = resolved;
+        TokenPatchSignal.Value = tokenPatch;
         return resolved;
     }
 

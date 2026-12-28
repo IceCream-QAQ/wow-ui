@@ -8,17 +8,16 @@ namespace WowUI.LanguageServer;
 /// </summary>
 public sealed class IncrementalTextBuffer
 {
-    private string _text;
     private int[] _lineStarts;
 
     /// <summary>Current document version reported by the LSP client.</summary>
     public int Version { get; private set; }
 
     /// <summary>Current full UTF-16 document text.</summary>
-    public string Text => _text;
+    public string Text { get; private set; }
 
     /// <summary>Total UTF-16 code unit length of the document.</summary>
-    public int Length => _text.Length;
+    public int Length => Text.Length;
 
     /// <summary>Total number of lines in the document (always &gt;= 1).</summary>
     public int LineCount => _lineStarts.Length;
@@ -26,17 +25,17 @@ public sealed class IncrementalTextBuffer
     /// <summary>Initializes a new buffer with <paramref name="initialText"/> and <paramref name="version"/>.</summary>
     public IncrementalTextBuffer(string initialText, int version = 0)
     {
-        _text = initialText ?? string.Empty;
+        Text = initialText ?? string.Empty;
         Version = version;
-        _lineStarts = BuildLineStarts(_text);
+        _lineStarts = BuildLineStarts(Text);
     }
 
     /// <summary>Replaces the entire document text and updates the line index.</summary>
     public void SetText(string newText, int? version = null)
     {
-        _text = newText ?? string.Empty;
+        Text = newText ?? string.Empty;
         Version = version ?? (Version + 1);
-        _lineStarts = BuildLineStarts(_text);
+        _lineStarts = BuildLineStarts(Text);
     }
 
     /// <summary>Applies a single incremental or full LSP <see cref="LspTextDocumentContentChangeEvent"/>.</summary>
@@ -46,8 +45,8 @@ public sealed class IncrementalTextBuffer
         var replacement = change.Text ?? string.Empty;
         if (change.Range is null)
         {
-            _text = replacement;
-            _lineStarts = BuildLineStarts(_text);
+            Text = replacement;
+            _lineStarts = BuildLineStarts(Text);
             return;
         }
 
@@ -58,23 +57,23 @@ public sealed class IncrementalTextBuffer
             end = start;
         }
 
-        var newLen = start + replacement.Length + (_text.Length - end);
+        var newLen = start + replacement.Length + (Text.Length - end);
         var sb = new StringBuilder(newLen);
         if (start > 0)
         {
-            sb.Append(_text, 0, start);
+            sb.Append(Text, 0, start);
         }
         if (replacement.Length > 0)
         {
             sb.Append(replacement);
         }
-        if (end < _text.Length)
+        if (end < Text.Length)
         {
-            sb.Append(_text, end, _text.Length - end);
+            sb.Append(Text, end, Text.Length - end);
         }
 
-        _text = sb.ToString();
-        _lineStarts = BuildLineStarts(_text);
+        Text = sb.ToString();
+        _lineStarts = BuildLineStarts(Text);
     }
 
     /// <summary>Applies a sequence of LSP content changes in order and advances <see cref="Version"/>.</summary>
@@ -98,7 +97,7 @@ public sealed class IncrementalTextBuffer
         }
         if (position.Line >= _lineStarts.Length)
         {
-            return _text.Length;
+            return Text.Length;
         }
 
         var lineStart = _lineStarts[position.Line];
@@ -110,7 +109,7 @@ public sealed class IncrementalTextBuffer
     /// <summary>Converts a 0-based UTF-16 character offset into a 0-based LSP <see cref="LspPosition"/>.</summary>
     public LspPosition GetPosition(int offset)
     {
-        var clamped = offset < 0 ? 0 : (offset > _text.Length ? _text.Length : offset);
+        var clamped = offset < 0 ? 0 : (offset > Text.Length ? Text.Length : offset);
         var idx = Array.BinarySearch(_lineStarts, clamped);
         if (idx < 0)
         {
@@ -130,8 +129,8 @@ public sealed class IncrementalTextBuffer
     /// <summary>Converts a 0-based UTF-16 character span into an LSP <see cref="LspRange"/>.</summary>
     public LspRange GetRange(int startOffset, int length)
     {
-        var start = startOffset < 0 ? 0 : Math.Min(startOffset, _text.Length);
-        var end = length <= 0 ? start : Math.Min(start + length, _text.Length);
+        var start = startOffset < 0 ? 0 : Math.Min(startOffset, Text.Length);
+        var end = length <= 0 ? start : Math.Min(start + length, Text.Length);
         return new LspRange(GetPosition(start), GetPosition(end));
     }
 
@@ -139,7 +138,7 @@ public sealed class IncrementalTextBuffer
     public int GetLineStartOffset(int line)
     {
         if (line <= 0) return 0;
-        if (line >= _lineStarts.Length) return _text.Length;
+        if (line >= _lineStarts.Length) return Text.Length;
         return _lineStarts[line];
     }
 
@@ -152,12 +151,12 @@ public sealed class IncrementalTextBuffer
         }
 
         var start = _lineStarts[line];
-        var end = line + 1 < _lineStarts.Length ? _lineStarts[line + 1] : _text.Length;
-        if (end > start && _text[end - 1] == '\n')
+        var end = line + 1 < _lineStarts.Length ? _lineStarts[line + 1] : Text.Length;
+        if (end > start && Text[end - 1] == '\n')
         {
             end--;
         }
-        if (end > start && _text[end - 1] == '\r')
+        if (end > start && Text[end - 1] == '\r')
         {
             end--;
         }
@@ -174,7 +173,7 @@ public sealed class IncrementalTextBuffer
 
         var start = _lineStarts[line];
         var len = GetLineLength(line);
-        return len == 0 ? string.Empty : _text.Substring(start, len);
+        return len == 0 ? string.Empty : Text.Substring(start, len);
     }
 
     private static int[] BuildLineStarts(string text)

@@ -20,18 +20,14 @@ public enum ArcQrCodeStatus : byte
 /// </summary>
 public partial class ArcQrCode
 {
-    private NodeId _containerNode = NodeId.None;
-    private NodeId _qrPathNode = NodeId.None;
-    private ArcQrMatrix? _matrix;
-
     /// <summary>Most recently encoded ISO/IEC 18004 QR module matrix.</summary>
-    public ArcQrMatrix? Matrix => _matrix;
+    public ArcQrMatrix? Matrix { get; private set; }
 
     /// <summary>Vector path <see cref="NodeId"/> rendering the QR dark modules.</summary>
-    public NodeId QrPathNode => _qrPathNode;
+    public NodeId QrPathNode { get; private set; } = NodeId.None;
 
     /// <summary>Outer QR container <see cref="NodeId"/>.</summary>
-    public NodeId ContainerNode => _containerNode;
+    public NodeId ContainerNode { get; private set; } = NodeId.None;
 
     /// <summary>Clamped outer widget size in logical pixels.</summary>
     public float SafeSizePx => float.IsFinite(SizePx) && SizePx >= 48f ? SizePx : 160f;
@@ -83,9 +79,9 @@ public partial class ArcQrCode
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (!_qrPathNode.IsNone && arena.IsAlive(_qrPathNode))
+            if (!QrPathNode.IsNone && arena.IsAlive(QrPathNode))
             {
-                VectorPathTable.TryGetFor(arena)?.Clear(arena, _qrPathNode);
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, QrPathNode);
             }
         }));
 
@@ -106,25 +102,25 @@ public partial class ArcQrCode
     private void SyncQrVector(NodeArena arena)
     {
         var size = SafeSizePx;
-        if (!_containerNode.IsNone && arena.IsAlive(_containerNode))
+        if (!ContainerNode.IsNone && arena.IsAlive(ContainerNode))
         {
             var decl = new StyleDeclaration { Width = size, Height = size };
             if (BackgroundColor.HasValue)
             {
                 decl.Background = BackgroundColor.Value;
             }
-            StyleResolver.SetInlineStyle(arena, _containerNode, decl);
+            StyleResolver.SetInlineStyle(arena, ContainerNode, decl);
         }
 
-        if (_qrPathNode.IsNone || !arena.IsAlive(_qrPathNode))
+        if (QrPathNode.IsNone || !arena.IsAlive(QrPathNode))
         {
             return;
         }
 
-        _matrix = ArcQrEncoder.Encode(Value, ErrorLevel);
+        Matrix = ArcQrEncoder.Encode(Value, ErrorLevel);
         var quiet = SafeQuietZoneModules;
-        var totalModules = _matrix.Size + quiet * 2;
-        var path = _matrix.ToVectorPath(quiet);
+        var totalModules = Matrix.Size + (quiet * 2);
+        var path = Matrix.ToVectorPath(quiet);
         var explicitFg = ForegroundColor;
         var layer = new VectorPathLayer(
             path,
@@ -133,7 +129,7 @@ public partial class ArcQrCode
             FillRgba: explicitFg?.Packed ?? 0u,
             UseCurrentColorForFill: !explicitFg.HasValue,
             FillRule: VectorFillRule.NonZero);
-        VectorPathTable.For(arena).SetLayer(arena, _qrPathNode, in layer);
+        VectorPathTable.For(arena).SetLayer(arena, QrPathNode, in layer);
     }
 
     protected override void SyncSemantics(NodeArena arena, NodeId rootNode)

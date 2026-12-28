@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Text;
 
 namespace WowUI.Compiler.Core;
@@ -18,34 +16,27 @@ public enum DesignTokenConstructionKind : byte
 /// <summary>
 /// Pure value-equatable description of one member/parameter on a <c>[DesignToken]</c> type (netstandard2.0 compatible).
 /// </summary>
-public sealed class DesignTokenMemberSpec : IEquatable<DesignTokenMemberSpec>
+public sealed class DesignTokenMemberSpec(
+    string name,
+    string typeFullName,
+    bool isExcludedFromPatch = false,
+    string? parameterName = null) : IEquatable<DesignTokenMemberSpec>
 {
-    public DesignTokenMemberSpec(
-        string name,
-        string typeFullName,
-        bool isExcludedFromPatch = false,
-        string? parameterName = null)
-    {
-        Name = name ?? throw new ArgumentNullException(nameof(name));
-        TypeFullName = typeFullName ?? throw new ArgumentNullException(nameof(typeFullName));
-        IsExcludedFromPatch = isExcludedFromPatch;
-        ParameterName = string.IsNullOrEmpty(parameterName) ? name : parameterName!;
-    }
 
     /// <summary>Property/field name on the token type (and field name on the generated patch struct).</summary>
-    public string Name { get; }
+    public string Name { get; } = name ?? throw new ArgumentNullException(nameof(name));
 
     /// <summary>Constructor parameter name (when using <see cref="DesignTokenConstructionKind.Constructor"/>).</summary>
-    public string ParameterName { get; }
+    public string ParameterName { get; } = string.IsNullOrEmpty(parameterName) ? name : parameterName!;
 
     /// <summary>Fully qualified C# type name (e.g. <c>global::WowUI.Style.ColorRgba</c> or <c>float</c>).</summary>
-    public string TypeFullName { get; }
+    public string TypeFullName { get; } = typeFullName ?? throw new ArgumentNullException(nameof(typeFullName));
 
     /// <summary>
     /// True when this member should be preserved verbatim from <c>baseToken</c> rather than exposed as an
     /// <c>Optional&lt;T&gt;</c> override field (e.g. parent-tier <c>AliasToken</c> or <c>[DesignTokenIgnore]</c>).
     /// </summary>
-    public bool IsExcludedFromPatch { get; }
+    public bool IsExcludedFromPatch { get; } = isExcludedFromPatch;
 
     public bool Equals(DesignTokenMemberSpec? other)
     {
@@ -64,10 +55,10 @@ public sealed class DesignTokenMemberSpec : IEquatable<DesignTokenMemberSpec>
         unchecked
         {
             var hash = 17;
-            hash = hash * 31 + StringComparer.Ordinal.GetHashCode(Name);
-            hash = hash * 31 + StringComparer.Ordinal.GetHashCode(ParameterName);
-            hash = hash * 31 + StringComparer.Ordinal.GetHashCode(TypeFullName);
-            hash = hash * 31 + (IsExcludedFromPatch ? 1 : 0);
+            hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(Name);
+            hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(ParameterName);
+            hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(TypeFullName);
+            hash = (hash * 31) + (IsExcludedFromPatch ? 1 : 0);
             return hash;
         }
     }
@@ -101,7 +92,7 @@ public sealed class DesignTokenSpec : IEquatable<DesignTokenSpec>
 
         if (members is null || members.Count == 0)
         {
-            _members = Array.Empty<DesignTokenMemberSpec>();
+            _members = [];
         }
         else
         {
@@ -157,16 +148,16 @@ public sealed class DesignTokenSpec : IEquatable<DesignTokenSpec>
         unchecked
         {
             var hash = 17;
-            hash = hash * 31 + StringComparer.Ordinal.GetHashCode(Namespace);
-            hash = hash * 31 + StringComparer.Ordinal.GetHashCode(Accessibility);
-            hash = hash * 31 + StringComparer.Ordinal.GetHashCode(TypeName);
-            hash = hash * 31 + StringComparer.Ordinal.GetHashCode(TypeFullName);
-            hash = hash * 31 + StringComparer.Ordinal.GetHashCode(PatchTypeName);
-            hash = hash * 31 + (IsValueType ? 1 : 0);
-            hash = hash * 31 + (int)ConstructionKind;
+            hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(Namespace);
+            hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(Accessibility);
+            hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(TypeName);
+            hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(TypeFullName);
+            hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(PatchTypeName);
+            hash = (hash * 31) + (IsValueType ? 1 : 0);
+            hash = (hash * 31) + (int)ConstructionKind;
             for (var i = 0; i < _members.Length; i++)
             {
-                hash = hash * 31 + _members[i].GetHashCode();
+                hash = (hash * 31) + _members[i].GetHashCode();
             }
             return hash;
         }

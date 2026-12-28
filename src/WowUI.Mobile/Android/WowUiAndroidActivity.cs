@@ -50,20 +50,10 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     private readonly Action<long> _vsyncCallback;
     private Handler? _mainHandler;
     private global::Java.Lang.Runnable? _caretBlinkRunnable;
-    private WowUiAndroidSurfaceView? _surfaceView;
-    private AndroidSurfaceHost? _androidHost;
-    private MobilePlatformHost? _platformHost;
-    private WowUIMobileApplication? _mobileApplication;
-    private WowUIMobileSession? _session;
-    private AndroidMobilePermissionService? _permissionService;
     private DeferredNotificationCenter? _deferredNotifications;
     private IMobileDeviceFeatureService? _ownedDeviceService;
     private PredictiveBackCallback? _backInvokedCallback;
     private bool _backCallbackRegistered;
-    private float _density = 1f;
-    private int _surfaceCreatedCount;
-    private int _surfaceDestroyedCount;
-    private bool _surfaceAttached;
     private SafeAreaInsets _lastReportedInsets;
     private bool _hasReportedInsets;
     private bool _isRendering;
@@ -84,37 +74,37 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     }
 
     /// <summary>IME-enabled <see cref="WowUiAndroidSurfaceView"/> hosted as this activity's content view.</summary>
-    protected WowUiAndroidSurfaceView? SurfaceView => _surfaceView;
+    protected WowUiAndroidSurfaceView? SurfaceView { get; private set; }
 
     /// <summary>Underlying Android surface host managing Vulkan/OpenGL ES attachment, IME, clipboard, notifications, and permissions.</summary>
-    protected AndroidSurfaceHost? AndroidHost => _androidHost;
+    protected AndroidSurfaceHost? AndroidHost { get; private set; }
 
     /// <summary>Platform-neutral mobile host facade wrapping <see cref="AndroidHost"/>.</summary>
-    protected MobilePlatformHost? PlatformHost => _platformHost;
+    protected MobilePlatformHost? PlatformHost { get; private set; }
 
     /// <summary>Unified <see cref="WowUIMobileApplication"/> built by the default <see cref="CreateCustomSession"/> pipeline, if used.</summary>
-    protected WowUIMobileApplication? MobileApplication => _mobileApplication;
+    protected WowUIMobileApplication? MobileApplication { get; private set; }
 
     /// <summary>Active WowUI mobile rendering and input session hosted by this activity.</summary>
-    protected WowUIMobileSession? Session => _session;
+    protected WowUIMobileSession? Session { get; private set; }
 
     /// <summary>Live Android runtime permission service wired into <see cref="AndroidHost"/> and <see cref="OnRequestPermissionsResult"/>.</summary>
-    protected AndroidMobilePermissionService? PermissionService => _permissionService;
+    protected AndroidMobilePermissionService? PermissionService { get; private set; }
 
     /// <summary>Active mobile device feature service wired into <see cref="AndroidHost"/> and <see cref="OnActivityResult"/>.</summary>
-    protected IMobileDeviceFeatureService? DeviceService => _androidHost?.DeviceFeatures ?? _ownedDeviceService;
+    protected IMobileDeviceFeatureService? DeviceService => AndroidHost?.DeviceFeatures ?? _ownedDeviceService;
 
     /// <summary>Current Android display density scale factor (clamped to at least <c>1.0</c>).</summary>
-    protected float DisplayDensity => _density;
+    protected float DisplayDensity { get; private set; } = 1f;
 
     /// <summary>True while a native <c>ANativeWindow</c> surface is attached and ready for GPU presentation.</summary>
-    protected bool IsSurfaceAttached => _surfaceAttached;
+    protected bool IsSurfaceAttached { get; private set; }
 
     /// <summary>Total number of times a native Android surface has been attached (values &gt; 1 indicate recreation after backgrounding).</summary>
-    protected int SurfaceCreatedCount => _surfaceCreatedCount;
+    protected int SurfaceCreatedCount { get; private set; }
 
     /// <summary>Total number of times the native Android surface has been destroyed.</summary>
-    protected int SurfaceDestroyedCount => _surfaceDestroyedCount;
+    protected int SurfaceDestroyedCount { get; private set; }
 
     /// <summary>
     /// Controls whether <see cref="OnDestroy"/> disposes <see cref="Session"/> and <see cref="MobileApplication"/>.
@@ -161,7 +151,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
     /// <summary>Creates the live Android runtime permission service injected into <see cref="AndroidSurfaceHost"/>.</summary>
     protected virtual AndroidMobilePermissionService CreatePermissionService()
-        => new AndroidMobilePermissionService(this);
+        => new(this);
 
     /// <summary>Creates optional configuration for <see cref="AndroidMobileDeviceService"/> (such as foreground service hooks or launcher icon aliases).</summary>
     protected virtual AndroidMobileDeviceServiceOptions? CreateDeviceServiceOptions() => null;
@@ -217,14 +207,14 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         ConfigureApplication(builder);
 
         var app = builder.Build();
-        _mobileApplication = app;
+        MobileApplication = app;
         try
         {
             return CreateSession(app);
         }
         catch
         {
-            _mobileApplication = null;
+            MobileApplication = null;
             app.Dispose();
             throw;
         }
@@ -265,7 +255,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
     private void RenderAndFlushWithDelta(string reason, bool forceRender, double deltaMs, bool waitForGpuFlush = true)
     {
-        if (_destroying || _isRendering || !_surfaceAttached || _session is null)
+        if (_destroying || _isRendering || !IsSurfaceAttached || Session is null)
         {
             return;
         }
@@ -274,16 +264,16 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         try
         {
             var frame = deltaMs < 0.0
-                ? _session.RenderCaretBlinkFrame()
-                : _session.RenderFrame(forceRender, deltaMs);
+                ? Session.RenderCaretBlinkFrame()
+                : Session.RenderFrame(forceRender, deltaMs);
             if (!frame.Skipped && frame.FrameNumber > 0)
             {
                 if (waitForGpuFlush)
                 {
-                    _session.Backend.Flush();
+                    Session.Backend.Flush();
                 }
 
-                if (_androidHost is { AccessibilityBridge.IsClientActive: true } activeA11yHost)
+                if (AndroidHost is { AccessibilityBridge.IsClientActive: true } activeA11yHost)
                 {
                     activeA11yHost.AccessibilityBridge.NotifyTreeChanged();
                 }
@@ -296,7 +286,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             _isRendering = false;
         }
 
-        if (!_destroying && _surfaceAttached && _session.Scheduler.HasPendingFrameActions)
+        if (!_destroying && IsSurfaceAttached && Session.Scheduler.HasPendingFrameActions)
         {
             ScheduleCoalescedRender("PendingFrameActions", forceRender: false);
         }
@@ -329,7 +319,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
         ConfigureEdgeToEdgeWindow();
 
-        _density = MathF.Max(1f, Resources?.DisplayMetrics?.Density ?? 1f);
+        DisplayDensity = MathF.Max(1f, Resources?.DisplayMetrics?.Density ?? 1f);
         var preferGles = ResolvePreferOpenGles();
         var initialTopDp = ReadStatusBarHeightDp();
 
@@ -338,7 +328,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         var initialSafeArea = new SafeAreaInsets(Top: initialTopDp, Right: 0f, Bottom: 0f, Left: 0f);
         _lastReportedInsets = initialSafeArea;
 
-        _permissionService = CreatePermissionService();
+        PermissionService = CreatePermissionService();
         var notificationAdapter = CreateNotificationAdapter();
         var clipboardAdapter = CreateClipboardAdapter();
         var hapticsService = CreateHapticsService();
@@ -346,80 +336,81 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         var shareService = CreateShareService();
         var deferredNotifications = new DeferredNotificationCenter();
         _deferredNotifications = deferredNotifications;
-        _ownedDeviceService = CreateDeviceService(deferredNotifications, _permissionService);
+        _ownedDeviceService = CreateDeviceService(deferredNotifications, PermissionService);
 
-        _androidHost = new AndroidSurfaceHost(new AndroidSurfaceHostOptions
+        AndroidHost = new AndroidSurfaceHost(new AndroidSurfaceHostOptions
         {
-            InitialDensity = _density,
+            InitialDensity = DisplayDensity,
             PreferOpenGles = preferGles,
             InitialSafeArea = initialSafeArea,
             NotificationAdapter = notificationAdapter,
             ClipboardAdapter = clipboardAdapter,
-            PermissionService = _permissionService,
+            PermissionService = PermissionService,
             DeviceService = _ownedDeviceService,
             HapticsService = hapticsService,
             FileDialogService = fileDialogService,
             ShareService = shareService
         });
-        deferredNotifications.Attach(_androidHost.Notifications);
+        deferredNotifications.Attach(AndroidHost.Notifications);
 
-        _platformHost = new MobilePlatformHost(_androidHost);
-        _session = CreateCustomSession(_platformHost, _permissionService)
+        PlatformHost = new MobilePlatformHost(AndroidHost);
+        Session = CreateCustomSession(PlatformHost, PermissionService)
             ?? throw new InvalidOperationException($"{nameof(CreateCustomSession)} returned null.");
 
-        _session.DarkThemeChanged += OnSessionDarkThemeChanged;
-        _session.BackStateChanged += OnSessionBackStateChanged;
-        _session.RenderRequested += OnSessionRenderRequested;
-        OnSessionCreated(_session);
+        Session.DarkThemeChanged += OnSessionDarkThemeChanged;
+        Session.SystemBarsAppearanceChanged += OnSessionSystemBarsAppearanceChanged;
+        Session.BackStateChanged += OnSessionBackStateChanged;
+        Session.RenderRequested += OnSessionRenderRequested;
+        OnSessionCreated(Session);
 
         // Dispatch incoming deep link URI (highest priority), otherwise restore route saved across process death.
         var launchDeepLink = Intent?.DataString;
         if (!string.IsNullOrWhiteSpace(launchDeepLink))
         {
-            _ = _session.HandleDeepLink(launchDeepLink);
+            _ = Session.HandleDeepLink(launchDeepLink);
         }
         else if (savedInstanceState is not null)
         {
             var restoredRoute = savedInstanceState.GetString(SavedRouteStateKey);
             if (!string.IsNullOrWhiteSpace(restoredRoute))
             {
-                _ = _session.HandleDeepLink(restoredRoute);
+                _ = Session.HandleDeepLink(restoredRoute);
             }
 
             OnRestoreCustomInstanceState(savedInstanceState);
         }
 
-        _surfaceView = new WowUiAndroidSurfaceView(
+        SurfaceView = new WowUiAndroidSurfaceView(
             this,
-            _androidHost.ImeBridge,
+            AndroidHost.ImeBridge,
             onInputDelivered: OnImeInputDelivered,
-            density: _density,
-            accessibilityBridge: _androidHost.AccessibilityBridge);
-        _surfaceView.Holder?.AddCallback(this);
-        _surfaceView.SetOnApplyWindowInsetsListener(this);
-        SetContentView(_surfaceView);
+            density: DisplayDensity,
+            accessibilityBridge: AndroidHost.AccessibilityBridge);
+        SurfaceView.Holder?.AddCallback(this);
+        SurfaceView.SetOnApplyWindowInsetsListener(this);
+        SetContentView(SurfaceView);
 
         // Apply system-bar icon contrast after SetContentView so Window.DecorView is guaranteed to exist.
-        SyncSystemBarsAppearance(_session.IsDarkTheme);
+        SyncSystemBarsAppearance(Session.ResolvedSystemBars);
         SyncOrientationFromConfig(Resources?.Configuration);
-        SyncBackCallbackRegistration(_session.CanHandleBack);
+        SyncBackCallbackRegistration(Session.CanHandleBack);
         Window?.DecorView?.RequestApplyInsets();
 
-        _platformHost.OnAppLifecycleChanged(MobileAppLifecycleState.Created);
+        PlatformHost.OnAppLifecycleChanged(MobileAppLifecycleState.Created);
     }
 
     /// <inheritdoc />
     protected override void OnStart()
     {
         base.OnStart();
-        _platformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Started);
+        PlatformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Started);
     }
 
     /// <inheritdoc />
     protected override void OnResume()
     {
         base.OnResume();
-        _platformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Resumed);
+        PlatformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Resumed);
         if (Window?.DecorView?.RootWindowInsets is { } rootInsets)
         {
             _ = ApplyWindowInsetsCore(rootInsets);
@@ -429,7 +420,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             Window?.DecorView?.RequestApplyInsets();
         }
 
-        if (_surfaceAttached)
+        if (IsSurfaceAttached)
         {
             RenderAndFlush("OnResume", forceRender: true);
         }
@@ -441,15 +432,15 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         CancelCaretBlink();
         _lastVsyncNanos = 0;
         Volatile.Write(ref _touchMoveVsyncPending, 0);
-        _session?.Backend.Flush();
-        _platformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Paused);
+        Session?.Backend.Flush();
+        PlatformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Paused);
         base.OnPause();
     }
 
     /// <inheritdoc />
     protected override void OnStop()
     {
-        _platformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Stopped);
+        PlatformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Stopped);
         base.OnStop();
     }
 
@@ -466,43 +457,44 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         _backInvokedCallback?.Dispose();
         _backInvokedCallback = null;
 
-        if (_session is { } session)
+        if (Session is { } session)
         {
             session.DarkThemeChanged -= OnSessionDarkThemeChanged;
+            session.SystemBarsAppearanceChanged -= OnSessionSystemBarsAppearanceChanged;
             session.BackStateChanged -= OnSessionBackStateChanged;
             session.RenderRequested -= OnSessionRenderRequested;
         }
 
-        _platformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Destroyed);
+        PlatformHost?.OnAppLifecycleChanged(MobileAppLifecycleState.Destroyed);
 
         if (OwnsSession)
         {
-            _session?.Dispose();
-            _mobileApplication?.Dispose();
+            Session?.Dispose();
+            MobileApplication?.Dispose();
         }
 
-        _session = null;
-        _mobileApplication = null;
+        Session = null;
+        MobileApplication = null;
 
-        if (_surfaceView is { } surfaceView)
+        if (SurfaceView is { } surfaceView)
         {
             surfaceView.Holder?.RemoveCallback(this);
             surfaceView.SetOnApplyWindowInsetsListener(null);
             surfaceView.Dispose();
-            _surfaceView = null;
+            SurfaceView = null;
         }
 
-        _surfaceAttached = false;
+        IsSurfaceAttached = false;
         _lastVsyncNanos = 0;
         Volatile.Write(ref _vsyncFrameScheduled, 0);
         Volatile.Write(ref _touchMoveVsyncPending, 0);
-        _platformHost = null;
-        _androidHost = null;
+        PlatformHost = null;
+        AndroidHost = null;
         _ownedDeviceService?.Dispose();
         _ownedDeviceService = null;
         _deferredNotifications?.Dispose();
         _deferredNotifications = null;
-        _permissionService = null;
+        PermissionService = null;
         base.OnDestroy();
     }
 
@@ -510,17 +502,17 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     public override void OnConfigurationChanged(Configuration newConfig)
     {
         base.OnConfigurationChanged(newConfig);
-        _density = MathF.Max(1f, Resources?.DisplayMetrics?.Density ?? _density);
-        _surfaceView?.UpdateDensity(_density);
+        DisplayDensity = MathF.Max(1f, Resources?.DisplayMetrics?.Density ?? DisplayDensity);
+        SurfaceView?.UpdateDensity(DisplayDensity);
         SyncOrientationFromConfig(newConfig);
-        if (_session is not null)
+        if (Session is not null)
         {
-            SyncSystemBarsAppearance(_session.IsDarkTheme);
+            SyncSystemBarsAppearance(Session.ResolvedSystemBars);
         }
 
         _hasReportedInsets = false;
         Window?.DecorView?.RequestApplyInsets();
-        if (_surfaceAttached)
+        if (IsSurfaceAttached)
         {
             RenderAndFlush("ConfigChanged", forceRender: true);
         }
@@ -529,23 +521,23 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     /// <inheritdoc />
     public override void OnBackPressed()
     {
-        if (_session is not null && !_destroying)
+        if (Session is not null && !_destroying)
         {
             bool handled;
             _suppressCoalescedSchedule = true;
             try
             {
-                handled = _session.HandleBackNavigation();
+                handled = Session.HandleBackNavigation();
             }
             finally
             {
                 _suppressCoalescedSchedule = false;
             }
 
-            SyncBackCallbackRegistration(_session.CanHandleBack);
+            SyncBackCallbackRegistration(Session.CanHandleBack);
             if (handled)
             {
-                if (_surfaceAttached)
+                if (IsSurfaceAttached)
                 {
                     RenderAndFlush("BackPressed", forceRender: true);
                 }
@@ -560,7 +552,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     /// <inheritdoc />
     public WindowInsets OnApplyWindowInsets(View v, WindowInsets insets)
     {
-        if (ApplyWindowInsetsCore(insets) && _surfaceAttached)
+        if (ApplyWindowInsetsCore(insets) && IsSurfaceAttached)
         {
             RenderAndFlush("WindowInsets", forceRender: true);
         }
@@ -575,7 +567,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         _suppressCoalescedSchedule = true;
         try
         {
-            _permissionService?.HandleRequestResult(requestCode, permissions, grantResults);
+            PermissionService?.HandleRequestResult(requestCode, permissions, grantResults);
             OnPermissionsResultHandled(requestCode, permissions, grantResults);
         }
         finally
@@ -583,7 +575,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             _suppressCoalescedSchedule = false;
         }
 
-        if (_surfaceAttached)
+        if (IsSurfaceAttached)
         {
             RenderAndFlush("PermissionResult", forceRender: true);
         }
@@ -595,7 +587,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         base.OnNewIntent(intent);
         Intent = intent;
         var deepLink = intent?.DataString;
-        if (_destroying || _session is null || string.IsNullOrWhiteSpace(deepLink))
+        if (_destroying || Session is null || string.IsNullOrWhiteSpace(deepLink))
         {
             return;
         }
@@ -604,15 +596,15 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         _suppressCoalescedSchedule = true;
         try
         {
-            handled = _session.HandleDeepLink(deepLink);
+            handled = Session.HandleDeepLink(deepLink);
         }
         finally
         {
             _suppressCoalescedSchedule = false;
         }
 
-        SyncBackCallbackRegistration(_session.CanHandleBack);
-        if (handled && _surfaceAttached)
+        SyncBackCallbackRegistration(Session.CanHandleBack);
+        if (handled && IsSurfaceAttached)
         {
             RenderAndFlush("DeepLink", forceRender: true);
         }
@@ -622,9 +614,9 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     protected override void OnSaveInstanceState(Bundle outState)
     {
         base.OnSaveInstanceState(outState);
-        if (_session is not null && !_destroying)
+        if (Session is not null && !_destroying)
         {
-            var route = _session.CaptureRestorationRoutePath();
+            var route = Session.CaptureRestorationRoutePath();
             if (!string.IsNullOrWhiteSpace(route))
             {
                 outState.PutString(SavedRouteStateKey, route);
@@ -647,12 +639,12 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         _suppressCoalescedSchedule = true;
         try
         {
-            if (_androidHost?.DeviceFeatures is AndroidMobileDeviceService deviceService
+            if (AndroidHost?.DeviceFeatures is AndroidMobileDeviceService deviceService
                 && deviceService.HandleActivityResult(requestCode, resultCode, data))
             {
                 handled = true;
             }
-            else if (_androidHost?.FileDialogs is AndroidFileDialogService fileDialogService
+            else if (AndroidHost?.FileDialogs is AndroidFileDialogService fileDialogService
                 && fileDialogService.HandleActivityResult(requestCode, resultCode, data))
             {
                 handled = true;
@@ -663,7 +655,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             _suppressCoalescedSchedule = false;
         }
 
-        if (handled && _surfaceAttached)
+        if (handled && IsSurfaceAttached)
         {
             RenderAndFlush("ActivityResult", forceRender: true);
         }
@@ -678,12 +670,12 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     /// <inheritdoc />
     public void SurfaceChanged(ISurfaceHolder holder, [GeneratedEnum] Format format, int width, int height)
     {
-        if (_destroying || _platformHost is null || width <= 0 || height <= 0)
+        if (_destroying || PlatformHost is null || width <= 0 || height <= 0)
         {
             return;
         }
 
-        if (!_surfaceAttached)
+        if (!IsSurfaceAttached)
         {
             var surface = holder.Surface;
             if (surface is null)
@@ -701,9 +693,9 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             _suppressCoalescedSchedule = true;
             try
             {
-                _surfaceCreatedCount++;
-                _surfaceAttached = true;
-                _platformHost.OnSurfaceCreated(nativeWindow, width, height, _density);
+                SurfaceCreatedCount++;
+                IsSurfaceAttached = true;
+                PlatformHost.OnSurfaceCreated(nativeWindow, width, height, DisplayDensity);
                 if (Window?.DecorView?.RootWindowInsets is { } rootInsets)
                 {
                     _ = ApplyWindowInsetsCore(rootInsets);
@@ -711,7 +703,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             }
             catch
             {
-                _surfaceAttached = false;
+                IsSurfaceAttached = false;
                 throw;
             }
             finally
@@ -720,14 +712,14 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
                 AndroidNativeWindowInterop.Release(nativeWindow);
             }
 
-            RenderAndFlush(_surfaceCreatedCount > 1 ? "SurfaceRecreated" : "SurfaceCreated", forceRender: true);
+            RenderAndFlush(SurfaceCreatedCount > 1 ? "SurfaceRecreated" : "SurfaceCreated", forceRender: true);
             return;
         }
 
         _suppressCoalescedSchedule = true;
         try
         {
-            _platformHost.OnSurfaceChanged(width, height, _density);
+            PlatformHost.OnSurfaceChanged(width, height, DisplayDensity);
             if (Window?.DecorView?.RootWindowInsets is { } updatedInsets)
             {
                 _ = ApplyWindowInsetsCore(updatedInsets);
@@ -744,18 +736,18 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     /// <inheritdoc />
     public void SurfaceDestroyed(ISurfaceHolder holder)
     {
-        _surfaceAttached = false;
+        IsSurfaceAttached = false;
         CancelCaretBlink();
         _lastVsyncNanos = 0;
         Volatile.Write(ref _touchMoveVsyncPending, 0);
-        _surfaceDestroyedCount++;
-        _platformHost?.OnSurfaceDestroyed();
+        SurfaceDestroyedCount++;
+        PlatformHost?.OnSurfaceDestroyed();
     }
 
     /// <inheritdoc />
     public override bool OnTouchEvent(MotionEvent? e)
     {
-        if (e is null || _session is null || _destroying)
+        if (e is null || Session is null || _destroying)
         {
             return base.OnTouchEvent(e);
         }
@@ -773,25 +765,25 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             var phase = MapTouchPhase(action, i == e.ActionIndex);
             batch[i] = new TouchPoint(
                 PointerId: e.GetPointerId(i),
-                LogicalX: e.GetX(i) / _density,
-                LogicalY: e.GetY(i) / _density,
+                LogicalX: e.GetX(i) / DisplayDensity,
+                LogicalY: e.GetY(i) / DisplayDensity,
                 Pressure: e.GetPressure(i),
                 Phase: phase,
-                RadiusX: e.GetTouchMajor(i) * 0.5f / _density,
-                RadiusY: e.GetTouchMinor(i) * 0.5f / _density);
+                RadiusX: e.GetTouchMajor(i) * 0.5f / DisplayDensity,
+                RadiusY: e.GetTouchMinor(i) * 0.5f / DisplayDensity);
         }
 
         _suppressCoalescedSchedule = true;
         try
         {
-            _session.DispatchTouches(batch, e.EventTime);
+            Session.DispatchTouches(batch, e.EventTime);
         }
         finally
         {
             _suppressCoalescedSchedule = false;
         }
 
-        SyncBackCallbackRegistration(_session.CanHandleBack);
+        SyncBackCallbackRegistration(Session.CanHandleBack);
         if (action == MotionEventActions.Move)
         {
             // Coalesce high-frequency MotionEvent.Move batches onto AChoreographer VSync so every
@@ -803,7 +795,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
                 ScheduleCoalescedRender("TouchMove", forceRender: false);
             }
         }
-        else if (action == MotionEventActions.Up && _session.IsFlingActive && ScheduleVsyncFrameIfAvailable())
+        else if (action == MotionEventActions.Up && Session.IsFlingActive && ScheduleVsyncFrameIfAvailable())
         {
             // Fling momentum just engaged on lift: keep VSync cadence unbroken with zero synchronous Flush stall.
             Interlocked.Exchange(ref _touchMoveVsyncPending, 0);
@@ -820,9 +812,30 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
     private void OnSessionDarkThemeChanged(bool isDark)
     {
+        if (!_destroying && Session is not null)
+        {
+            SyncSystemBarsAppearance(Session.ResolvedSystemBars);
+        }
+    }
+
+    private void OnSessionSystemBarsAppearanceChanged(ResolvedMobileSystemBars bars)
+    {
         if (!_destroying)
         {
-            SyncSystemBarsAppearance(isDark);
+            if (Looper.MyLooper() == Looper.MainLooper)
+            {
+                SyncSystemBarsAppearance(bars);
+            }
+            else
+            {
+                RunOnUiThread(() =>
+                {
+                    if (!_destroying)
+                    {
+                        SyncSystemBarsAppearance(bars);
+                    }
+                });
+            }
         }
     }
 
@@ -842,7 +855,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
     private void ScheduleCoalescedRender(string reason, bool forceRender)
     {
-        if (_destroying || !_surfaceAttached || _isRendering || _suppressCoalescedSchedule)
+        if (_destroying || !IsSurfaceAttached || _isRendering || _suppressCoalescedSchedule)
         {
             return;
         }
@@ -864,7 +877,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         Interlocked.Exchange(ref _coalescedRenderPending, 0);
         var force = Interlocked.Exchange(ref _coalescedRenderForce, 0) != 0;
         var reason = Interlocked.Exchange(ref _coalescedRenderReason, null) ?? "RenderRequested";
-        if (_destroying || !_surfaceAttached)
+        if (_destroying || !IsSurfaceAttached)
         {
             return;
         }
@@ -874,7 +887,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
     private void EnsureContinuousVsyncIfNeeded()
     {
-        if (_session is { NeedsContinuousFrames: true }
+        if (Session is { NeedsContinuousFrames: true }
             || Volatile.Read(ref _touchMoveVsyncPending) != 0)
         {
             _ = ScheduleVsyncFrameIfAvailable();
@@ -892,15 +905,15 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
         handler.RemoveCallbacks(runnable);
         if (_destroying
-            || !_surfaceAttached
-            || _session is null
-            || _session.NeedsContinuousFrames
+            || !IsSurfaceAttached
+            || Session is null
+            || Session.NeedsContinuousFrames
             || Volatile.Read(ref _touchMoveVsyncPending) != 0)
         {
             return;
         }
 
-        var delayMs = _session.NextCaretBlinkDelayMs;
+        var delayMs = Session.NextCaretBlinkDelayMs;
         if (delayMs is null)
         {
             return;
@@ -920,7 +933,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
     private void ExecuteCaretBlink()
     {
-        if (_destroying || !_surfaceAttached || _isRendering || _session is null)
+        if (_destroying || !IsSurfaceAttached || _isRendering || Session is null)
         {
             return;
         }
@@ -931,8 +944,8 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     private bool ScheduleVsyncFrameIfAvailable()
     {
         if (_destroying
-            || !_surfaceAttached
-            || _androidHost is not { Choreographer.IsPaused: false } androidHost)
+            || !IsSurfaceAttached
+            || AndroidHost is not { Choreographer.IsPaused: false } androidHost)
         {
             return false;
         }
@@ -957,7 +970,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     private void OnChoreographerVsync(long frameTimeNanos)
     {
         Volatile.Write(ref _vsyncFrameScheduled, 0);
-        if (_destroying || !_surfaceAttached || _session is null)
+        if (_destroying || !IsSurfaceAttached || Session is null)
         {
             _lastVsyncNanos = 0;
             Volatile.Write(ref _touchMoveVsyncPending, 0);
@@ -979,7 +992,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             deltaMs,
             waitForGpuFlush: false);
 
-        if (_session is { NeedsContinuousFrames: true }
+        if (Session is { NeedsContinuousFrames: true }
             || Volatile.Read(ref _touchMoveVsyncPending) != 0)
         {
             EnsureContinuousVsyncIfNeeded();
@@ -1016,6 +1029,14 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             window.SetNavigationBarColor(Color.Transparent);
         }
 
+        // Disable Android 10+ forced translucent contrast scrim behind transparent system/gesture bars
+        // so app edge backdrops and full-bleed immersive scroll content render without a washed-out white/gray strip.
+        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+        {
+            window.NavigationBarContrastEnforced = false;
+            window.StatusBarContrastEnforced = false;
+        }
+
         if (OperatingSystem.IsAndroidVersionAtLeast(28) && window.Attributes is { } attrs)
         {
             attrs.LayoutInDisplayCutoutMode = OperatingSystem.IsAndroidVersionAtLeast(30)
@@ -1025,7 +1046,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         }
     }
 
-    private void SyncSystemBarsAppearance(bool isDark)
+    private void SyncSystemBarsAppearance(ResolvedMobileSystemBars bars)
     {
         var window = Window;
         if (window is null || window.DecorView is null)
@@ -1040,26 +1061,38 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             {
                 const int mask = (int)WindowInsetsControllerAppearance.LightStatusBars
                     | (int)WindowInsetsControllerAppearance.LightNavigationBars;
-                var appearance = isDark ? 0 : mask;
+                var appearance = 0;
+                if (!bars.UseLightStatusBarIcons)
+                {
+                    appearance |= (int)WindowInsetsControllerAppearance.LightStatusBars;
+                }
+                if (!bars.UseLightNavigationBarIcons)
+                {
+                    appearance |= (int)WindowInsetsControllerAppearance.LightNavigationBars;
+                }
                 controller.SetSystemBarsAppearance(appearance, mask);
             }
         }
         else if (window.DecorView is { } decor)
         {
             var flags = decor.SystemUiFlags;
-            var lightMask = SystemUiFlags.LightStatusBar;
+            flags = bars.UseLightStatusBarIcons
+                ? (flags & ~SystemUiFlags.LightStatusBar)
+                : (flags | SystemUiFlags.LightStatusBar);
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
             {
-                lightMask |= SystemUiFlags.LightNavigationBar;
+                flags = bars.UseLightNavigationBarIcons
+                    ? (flags & ~SystemUiFlags.LightNavigationBar)
+                    : (flags | SystemUiFlags.LightNavigationBar);
             }
 
-            decor.SystemUiFlags = isDark ? (flags & ~lightMask) : (flags | lightMask);
+            decor.SystemUiFlags = flags;
         }
     }
 
     private bool ApplyWindowInsetsCore(WindowInsets insets)
     {
-        if (_destroying || _platformHost is null)
+        if (_destroying || PlatformHost is null)
         {
             return false;
         }
@@ -1074,12 +1107,12 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         {
             var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
             var ime = insets.GetInsets(WindowInsets.Type.Ime());
-            topDp = bars.Top / _density;
-            rightDp = bars.Right / _density;
-            bottomDp = bars.Bottom / _density;
-            leftDp = bars.Left / _density;
+            topDp = bars.Top / DisplayDensity;
+            rightDp = bars.Right / DisplayDensity;
+            bottomDp = bars.Bottom / DisplayDensity;
+            leftDp = bars.Left / DisplayDensity;
             var imeExtraPx = Math.Max(0, ime.Bottom - bars.Bottom);
-            keyboardDp = imeExtraPx / _density;
+            keyboardDp = imeExtraPx / DisplayDensity;
         }
         else
         {
@@ -1095,10 +1128,10 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
                 leftPx = Math.Max(leftPx, cutout.SafeInsetLeft);
             }
 
-            topDp = topPx / _density;
-            rightDp = rightPx / _density;
-            bottomDp = bottomPx / _density;
-            leftDp = leftPx / _density;
+            topDp = topPx / DisplayDensity;
+            rightDp = rightPx / DisplayDensity;
+            bottomDp = bottomPx / DisplayDensity;
+            leftDp = leftPx / DisplayDensity;
         }
 
         var next = new SafeAreaInsets(
@@ -1120,8 +1153,8 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         _suppressCoalescedSchedule = true;
         try
         {
-            _androidHost?.ImeBridge.OnWindowInsetsKeyboardHeightChanged(next.KeyboardHeight);
-            _platformHost.OnSafeAreaChanged(next);
+            AndroidHost?.ImeBridge.OnWindowInsetsKeyboardHeightChanged(next.KeyboardHeight);
+            PlatformHost.OnSafeAreaChanged(next);
         }
         finally
         {
@@ -1141,7 +1174,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
                 var px = Resources!.GetDimensionPixelSize(resId);
                 if (px > 0)
                 {
-                    return px / _density;
+                    return px / DisplayDensity;
                 }
             }
         }
@@ -1155,7 +1188,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
     private void SyncOrientationFromConfig(Configuration? config)
     {
-        if (config is null || _androidHost is null)
+        if (config is null || AndroidHost is null)
         {
             return;
         }
@@ -1172,7 +1205,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
                 ? MobileOrientation.LandscapeLeft
                 : MobileOrientation.Portrait
         };
-        _androidHost.SetOrientation(orientation);
+        AndroidHost.SetOrientation(orientation);
     }
 
     private void SyncBackCallbackRegistration(bool canHandleBack)
@@ -1219,7 +1252,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     {
         public void OnBackInvoked()
         {
-            if (activity._destroying || activity._session is not { } session)
+            if (activity._destroying || activity.Session is not { } session)
             {
                 return;
             }
@@ -1236,7 +1269,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             }
 
             activity.SyncBackCallbackRegistration(session.CanHandleBack);
-            if (handled && activity._surfaceAttached)
+            if (handled && activity.IsSurfaceAttached)
             {
                 activity.RenderAndFlush("BackInvoked", forceRender: true);
             }

@@ -14,7 +14,7 @@
   Action<bool>? OnOpenChange = null
 ) {
   return (
-    <div ref={_regionNode}
+    <div ref={RegionNode}
          class="arc-context-menu-region"
          onPointerDown={HandlePointerDown}>
       <slot />

@@ -22,28 +22,21 @@ public enum AndroidChoreographerCallbackApi : byte
 /// <see cref="MobileAppLifecycleState.Destroyed"/>, or the surface is not <see cref="SurfaceState.Active"/>,
 /// all VSync ticks are suppressed so zero CPU/GPU frames are wasted in the background.
 /// </summary>
-public sealed unsafe class AndroidChoreographerPacer : IDisposable
+public sealed unsafe class AndroidChoreographerPacer(float refreshRateHz = 60f, TimeProvider? timeProvider = null) : IDisposable
 {
     private static readonly ConcurrentDictionary<nint, WeakReference<AndroidChoreographerPacer>> s_livePacers = new();
     private static readonly Lazy<(AndroidChoreographerCallbackApi Api, nint PostFnPtr)> s_resolvedNativeApi = new(ResolveNativeChoreographerApi);
     private static long s_nextToken;
 
-    private readonly TimeProvider _timeProvider;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private readonly Queue<Action<long>> _pendingCallbacks = new();
     private nint _callbackToken;
     private MobileAppLifecycleState _lifecycleState = MobileAppLifecycleState.Created;
     private SurfaceState _surfaceState = SurfaceState.None;
     private bool _manualPause;
-    private bool _frameScheduled;
     private bool _nativeScheduled;
     private bool _isDispatching;
     private bool _disposed;
-
-    public AndroidChoreographerPacer(float refreshRateHz = 60f, TimeProvider? timeProvider = null)
-    {
-        RefreshRateHz = MathF.Max(1f, refreshRateHz);
-        _timeProvider = timeProvider ?? TimeProvider.System;
-    }
 
     /// <summary>Selects the highest available <c>AChoreographer</c> callback export (API 29 64-bit preferred over API 24 legacy).</summary>
     public static AndroidChoreographerCallbackApi SelectCallbackApi(bool hasPostFrameCallback64, bool hasLegacyPostFrameCallback)
@@ -62,7 +55,7 @@ public sealed unsafe class AndroidChoreographerPacer : IDisposable
     public static AndroidChoreographerCallbackApi ResolvedNativeCallbackApi => s_resolvedNativeApi.Value.Api;
 
     /// <summary>Target display refresh rate in Hertz (typically 60, 90, or 120).</summary>
-    public float RefreshRateHz { get; private set; }
+    public float RefreshRateHz { get; private set; } = MathF.Max(1f, refreshRateHz);
 
     /// <summary>Target frame interval in milliseconds derived from <see cref="RefreshRateHz"/>.</summary>
     public double FrameIntervalMs => 1000.0 / RefreshRateHz;
@@ -71,7 +64,7 @@ public sealed unsafe class AndroidChoreographerPacer : IDisposable
     public bool IsPaused => _disposed || _manualPause || !IsLifecycleForeground(_lifecycleState) || _surfaceState != SurfaceState.Active;
 
     /// <summary>True while a VSync callback has been queued and is awaiting the next tick.</summary>
-    public bool IsFrameScheduled => _frameScheduled && !IsPaused;
+    public bool IsFrameScheduled { get => field && !IsPaused; private set; }
 
     /// <summary>Number of frame callbacks queued via <see cref="RequestNextFrame(Action{long})"/>.</summary>
     public int ScheduledCallbackCount { get; private set; }
@@ -109,7 +102,7 @@ public sealed unsafe class AndroidChoreographerPacer : IDisposable
         _lifecycleState = state;
         if (IsPaused)
         {
-            _frameScheduled = false;
+            IsFrameScheduled = false;
         }
         else if (_pendingCallbacks.Count > 0)
         {
@@ -128,7 +121,7 @@ public sealed unsafe class AndroidChoreographerPacer : IDisposable
         _surfaceState = state;
         if (IsPaused)
         {
-            _frameScheduled = false;
+            IsFrameScheduled = false;
         }
         else if (_pendingCallbacks.Count > 0)
         {
@@ -140,7 +133,7 @@ public sealed unsafe class AndroidChoreographerPacer : IDisposable
     public void Pause()
     {
         _manualPause = true;
-        _frameScheduled = false;
+        IsFrameScheduled = false;
     }
 
     /// <summary>Clears an explicit manual pause; delivery resumes if lifecycle and surface are active.</summary>
@@ -192,7 +185,7 @@ public sealed unsafe class AndroidChoreographerPacer : IDisposable
 
         // The scheduled native callback has now fired; clear pending flags before checking pause or dispatching.
         _nativeScheduled = false;
-        _frameScheduled = false;
+        IsFrameScheduled = false;
 
         if (IsPaused)
         {
@@ -250,7 +243,7 @@ public sealed unsafe class AndroidChoreographerPacer : IDisposable
             return;
         }
 
-        _frameScheduled = true;
+        IsFrameScheduled = true;
         _nativeScheduled = true;
         NativeCallbackPostCount++;
         if (OperatingSystem.IsAndroid() && !PostNativeChoreographerCallbackIfAndroid())
@@ -378,7 +371,7 @@ public sealed unsafe class AndroidChoreographerPacer : IDisposable
         }
 
         _disposed = true;
-        _frameScheduled = false;
+        IsFrameScheduled = false;
         _nativeScheduled = false;
         _pendingCallbacks.Clear();
         if (_callbackToken != 0)

@@ -212,7 +212,7 @@ public sealed class NodeArena
         {
             if (Overflow is not null) return Overflow;
             var n = InlineCount;
-            if (n == 0) return Array.Empty<ushort>();
+            if (n == 0) return [];
             var arr = new ushort[n];
             var packed = PackedAtoms;
             for (var i = 0; i < n; i++)
@@ -451,7 +451,6 @@ public sealed class NodeArena
 
     private readonly Stack<int> _freeSlots = new();
     private int _nextSlot = 1; // slot 0 reserved for NodeId.None
-    private int _activeCount;
 
     public NodeArena(int initialCapacity = 256)
     {
@@ -474,7 +473,7 @@ public sealed class NodeArena
         _routedListeners = new SmallRoutedListenerSlot[cap];
     }
 
-    public int ActiveCount => _activeCount;
+    public int ActiveCount { get; private set; }
     public int Capacity => _alive.Length;
     public int FreeSlotCount => _freeSlots.Count;
 
@@ -512,7 +511,7 @@ public sealed class NodeArena
         _tabIndices[slot] = null;
         _eventHandlers[slot] = default;
         _routedListeners[slot] = default;
-        _activeCount++;
+        ActiveCount++;
 
         return new NodeId(slot, gen);
     }
@@ -786,7 +785,7 @@ public sealed class NodeArena
         _eventHandlers[root.Index] = default;
         _routedListeners[root.Index] = default;
         _freeSlots.Push(root.Index);
-        _activeCount--;
+        ActiveCount--;
         NodeDestroyed?.Invoke(root);
     }
 
@@ -1106,7 +1105,7 @@ public sealed class NodeArena
     public void SetPointerCapture(NodeId id, int pointerId = 0)
     {
         EnsureAlive(id);
-        _pointerCaptures ??= new Dictionary<int, NodeId>();
+        _pointerCaptures ??= [];
 
         if (_pointerCaptures.TryGetValue(pointerId, out var previous))
         {
@@ -1254,7 +1253,7 @@ public sealed class NodeArena
             }
             else
             {
-                _hoveredNodes ??= new Dictionary<int, NodeId>();
+                _hoveredNodes ??= [];
                 _hoveredNodes[pointerId] = lca;
             }
 
@@ -1300,7 +1299,7 @@ public sealed class NodeArena
             }
             else
             {
-                _hoveredNodes ??= new Dictionary<int, NodeId>();
+                _hoveredNodes ??= [];
                 _hoveredNodes[pointerId] = effectiveNext;
             }
 
@@ -1654,7 +1653,7 @@ public sealed class NodeArena
 
     internal void NotifyComponentMounted(WowComponent component)
     {
-        _mountedComponents ??= new List<WowComponent>(16);
+        _mountedComponents ??= [with(16)];
         _mountedComponents.Add(component);
         ComponentMounted?.Invoke(this, component);
     }
@@ -1689,7 +1688,7 @@ public sealed class NodeArena
             {
                 if (kv.Value == destroyed)
                 {
-                    toRemove ??= new List<int>(2);
+                    toRemove ??= [with(2)];
                     toRemove.Add(kv.Key);
                 }
             }
@@ -1709,7 +1708,7 @@ public sealed class NodeArena
             {
                 if (kv.Value == destroyed)
                 {
-                    toUpdate ??= new List<int>(2);
+                    toUpdate ??= [with(2)];
                     toUpdate.Add(kv.Key);
                 }
             }

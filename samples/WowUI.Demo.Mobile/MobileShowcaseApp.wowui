@@ -5,11 +5,13 @@
 @component MobileShowcaseApp() {
   return (
     <div class="mobile-shell">
-      <AdmNavBar
-        Title={NavBarTitle()}
-        BackIcon={IsDetailRoute.Value}
-        OnBack={HandleNavBack}
-      />
+      @if (!IsImmersiveRoute.Value) {
+        <AdmNavBar
+          Title={NavBarTitle()}
+          BackIcon={IsDetailRoute.Value}
+          OnBack={HandleNavBack}
+        />
+      }
 
       <div class="mobile-scroll" ref={_scrollContainerNode}>
         <RouterOutlet
@@ -18,7 +20,7 @@
         />
       </div>
 
-      @if (!IsDetailRoute.Value) {
+      @if (!IsDetailRoute.Value && !IsImmersiveRoute.Value) {
         <AdmTabBar
           ActiveKey={ActiveTab.Value}
           Items={TabItems}

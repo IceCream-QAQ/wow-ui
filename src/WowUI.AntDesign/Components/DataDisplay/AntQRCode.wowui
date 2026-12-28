@@ -19,7 +19,7 @@
     <div ref={_qrContainer}
          class="ant-qrcode"
          class:ant-qrcode-borderless={!Bordered}>
-      <path ref={_qrPathNode} class="ant-qrcode-canvas" style:width={InnerSize} style:height={InnerSize} />
+      <path ref={QrPathNode} class="ant-qrcode-canvas" style:width={InnerSize} style:height={InnerSize} />
       @if (Icon != AntIconName.None && Status == AntQrCodeStatus.Active) {
         <div class="ant-qrcode-icon-wrap" style:width={IconSize} style:height={IconSize}>
           <AntIcon Name={Icon} Size={IconSize * 0.7f} />

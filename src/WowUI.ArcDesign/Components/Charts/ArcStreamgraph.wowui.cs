@@ -14,11 +14,10 @@ public partial class ArcStreamgraph
     private readonly ArcScopedState<int> _hoveredSeries = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently hovered stream series index, or <c>-1</c>.</summary>
     public int HoveredSeriesIndex => _hoveredSeries.Value;
@@ -35,7 +34,7 @@ public partial class ArcStreamgraph
         {
             _ = _themeRevision.Value;
             var list = Series;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var items = new ArcChartLegendItem[list.Count];
@@ -62,7 +61,7 @@ public partial class ArcStreamgraph
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -144,7 +143,7 @@ public partial class ArcStreamgraph
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -154,8 +153,8 @@ public partial class ArcStreamgraph
         const float padY = 10f;
         var w = ResolvedWidth;
         var h = ResolvedHeight;
-        var plotW = MathF.Max(12f, w - padX * 2f);
-        var plotH = MathF.Max(12f, h - padY * 2f);
+        var plotW = MathF.Max(12f, w - (padX * 2f));
+        var plotH = MathF.Max(12f, h - (padY * 2f));
         if (lx < padX || lx > padX + plotW || ly < padY || ly > padY + plotH)
         {
             HandleCanvasPointerLeave();
@@ -196,17 +195,17 @@ public partial class ArcStreamgraph
         {
             var v0 = SampleSeries(list[s].Values, j0);
             var v1 = SampleSeries(list[s].Values, j1);
-            seriesVals[s] = v0 + (v1 - v0) * frac;
+            seriesVals[s] = v0 + ((v1 - v0) * frac);
             totalAtX += seriesVals[s];
         }
 
-        var midY = padY + plotH * 0.5f;
+        var midY = padY + (plotH * 0.5f);
         var yScale = (plotH * 0.90f) / (float)maxTotal;
-        var cursorY = midY - (float)totalAtX * yScale * 0.5f;
+        var cursorY = midY - ((float)totalAtX * yScale * 0.5f);
         var hitSeries = -1;
         for (var s = 0; s < list.Count; s++)
         {
-            var yNext = cursorY + (float)seriesVals[s] * yScale;
+            var yNext = cursorY + ((float)seriesVals[s] * yScale);
             if (ly >= cursorY && ly <= yNext)
             {
                 hitSeries = s;
@@ -250,16 +249,16 @@ public partial class ArcStreamgraph
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
         var token = ResolveCurrentChartToken();
         const float padX = 8f;
         const float padY = 10f;
-        var plotW = MathF.Max(12f, w - padX * 2f);
-        var plotH = MathF.Max(12f, h - padY * 2f);
-        var midY = padY + plotH * 0.5f;
+        var plotW = MathF.Max(12f, w - (padX * 2f));
+        var plotH = MathF.Max(12f, h - (padY * 2f));
+        var midY = padY + (plotH * 0.5f);
 
         var list = Series;
         if (list is null || list.Count == 0)
@@ -267,7 +266,7 @@ public partial class ArcStreamgraph
             var centerLine = new VectorPathBuilder(4);
             centerLine.MoveTo(padX, midY).LineTo(padX + plotW, midY);
             var emptyLayer = ArcChartVectorHelper.CreateStrokeLayer(centerLine.Build(), w, h, token.GridLine, 1f);
-            VectorPathTable.For(arena).SetLayer(arena, _canvasNode, in emptyLayer);
+            VectorPathTable.For(arena).SetLayer(arena, CanvasNode, in emptyLayer);
             return;
         }
 
@@ -283,7 +282,7 @@ public partial class ArcStreamgraph
             var centerLine = new VectorPathBuilder(4);
             centerLine.MoveTo(padX, midY).LineTo(padX + plotW, midY);
             var emptyLayer = ArcChartVectorHelper.CreateStrokeLayer(centerLine.Build(), w, h, token.GridLine, 1f);
-            VectorPathTable.For(arena).SetLayer(arena, _canvasNode, in emptyLayer);
+            VectorPathTable.For(arena).SetLayer(arena, CanvasNode, in emptyLayer);
             return;
         }
 
@@ -308,7 +307,7 @@ public partial class ArcStreamgraph
         var runningY = new float[sampleCount];
         for (var j = 0; j < sampleCount; j++)
         {
-            runningY[j] = midY - (float)totals[j] * yScale * 0.5f;
+            runningY[j] = midY - ((float)totals[j] * yScale * 0.5f);
         }
 
         var layers = new List<VectorPathLayer>(list.Count + 1);
@@ -328,7 +327,7 @@ public partial class ArcStreamgraph
         {
             for (var j = 0; j < sampleCount; j++)
             {
-                var x = padX + (j / (float)(sampleCount - 1)) * plotW;
+                var x = padX + ((j / (float)(sampleCount - 1)) * plotW);
                 var y0 = runningY[j];
                 var thickness = (float)SampleSeries(list[s].Values, j) * yScale;
                 var y1 = y0 + thickness;
@@ -339,7 +338,7 @@ public partial class ArcStreamgraph
             }
 
             var color = ArcChartVectorHelper.ResolveSeriesColor(list[s], s, in token);
-            var builder = new VectorPathBuilder(sampleCount * 2 + 6);
+            var builder = new VectorPathBuilder((sampleCount * 2) + 6);
             ArcChartVectorHelper.AppendSmoothSpline(builder, upper, moveToFirst: true, tension: 0.18f);
             builder.LineTo(lowerRev[0].X, lowerRev[0].Y);
             ArcChartVectorHelper.AppendSmoothSpline(builder, lowerRev, moveToFirst: false, tension: 0.18f);
@@ -356,7 +355,7 @@ public partial class ArcStreamgraph
                 opacity: isEmphasized ? 0.94f : 0.36f));
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static double SampleSeries(IReadOnlyList<double>? values, int index)

@@ -105,19 +105,12 @@ public static class LucideIconDefaults
 /// <c>ConfigProvider.Theme</c> (<see cref="IReadOnlySignal{T}"/> of <see cref="ResolvedTheme"/>)
 /// or any standalone reactive theme signal.
 /// </summary>
-public sealed class LucideIconConfig
+/// <remarks>Creates a new Lucide icon configuration with optional reactive theme signal and token patch.</remarks>
+public sealed class LucideIconConfig(
+    IReadOnlySignal<ResolvedTheme>? theme = null,
+    LucideIconTokenPatch patch = default,
+    ReactiveScheduler? scheduler = null)
 {
-    private readonly Signal<LucideIconTokenPatch> _patch;
-
-    /// <summary>Creates a new Lucide icon configuration with optional reactive theme signal and token patch.</summary>
-    public LucideIconConfig(
-        IReadOnlySignal<ResolvedTheme>? theme = null,
-        LucideIconTokenPatch patch = default,
-        ReactiveScheduler? scheduler = null)
-    {
-        Theme = theme;
-        _patch = new Signal<LucideIconTokenPatch>(patch, scheduler);
-    }
 
     /// <summary>Creates a configuration bound to <paramref name="theme"/> with an optional <see cref="LucideIconTokenPatch"/>.</summary>
     public static LucideIconConfig ForTheme(
@@ -130,16 +123,16 @@ public sealed class LucideIconConfig
     }
 
     /// <summary>Optional reactive resolved theme signal (for example <c>configProvider.Theme</c>).</summary>
-    public IReadOnlySignal<ResolvedTheme>? Theme { get; }
+    public IReadOnlySignal<ResolvedTheme>? Theme { get; } = theme;
 
     /// <summary>Reactive <see cref="LucideIconTokenPatch"/> signal observed by subscribed Lucide icon components.</summary>
-    public Signal<LucideIconTokenPatch> Patch => _patch;
+    public Signal<LucideIconTokenPatch> Patch { get; } = new Signal<LucideIconTokenPatch>(patch, scheduler);
 
     /// <summary>Returns <see langword="true"/> when motion is enabled by <see cref="Theme"/> (defaults to <see langword="true"/> when unset).</summary>
     public bool IsMotionEnabled => Theme is null || Theme.Value.Alias.Map.Seed.Motion;
 
     /// <summary>Replaces the active <see cref="LucideIconTokenPatch"/> and notifies subscribed icon components.</summary>
-    public void UpdatePatch(LucideIconTokenPatch patch) => _patch.Value = patch;
+    public void UpdatePatch(LucideIconTokenPatch patch) => Patch.Value = patch;
 
     /// <summary>Resolves the effective <see cref="LucideIconToken"/> for the current <see cref="Theme"/> and <see cref="Patch"/>.</summary>
     public LucideIconToken ResolveToken()
@@ -147,7 +140,7 @@ public sealed class LucideIconConfig
         var alias = Theme is not null
             ? Theme.Value.Alias
             : ThemeEngine.Resolve().Alias;
-        var patch = _patch.Value;
+        var patch = Patch.Value;
         return LucideIconToken.FromAlias(in alias, in patch);
     }
 }

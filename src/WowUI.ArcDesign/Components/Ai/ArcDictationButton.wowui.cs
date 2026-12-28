@@ -143,7 +143,7 @@ public partial class ArcDictationButton
         for (var i = 0; i < WaveLevels.Length; i++)
         {
             var barH = MathF.Max(4f, WaveHeight * WaveLevels[i]);
-            var x = i * (barWidth + gap) + 1f;
+            var x = (i * (barWidth + gap)) + 1f;
             var y = (WaveHeight - barH) * 0.5f;
             ArcAiHelper.AppendRoundedRect(builder, x, y, barWidth, barH, 1.5f);
         }

@@ -37,8 +37,8 @@ public readonly record struct ImpellerIosFrameworkVerificationResult(
 /// </summary>
 public static class ImpellerIosFrameworkContract
 {
-    public const string NuGetPackageId = "Avalonia.NImpeller.Native.ios";
-    public const string DefaultPackageVersion = "3.50.0.7";
+    public const string NuGetPackageId = "NImpeller.Native.ios";
+    public const string DefaultPackageVersion = "3.50.0.5";
     public const string ExpectedBundleIdentifier = "com.avaloniaui.impeller";
     public const string ExpectedMinimumOsVersion = "15.0";
 

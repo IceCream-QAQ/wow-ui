@@ -23,25 +23,23 @@ public sealed record AntTourStep(
 public partial class AntTour
 {
     private readonly ScopedState<int> _uncontrolledCurrent = new(0);
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private OverlayEntry? _maskEntry;
     private OverlayEntry? _cardEntry;
-    private NodeId _spotlightPathNode = NodeId.None;
     private int _renderedStepIndex = -1;
 
     /// <summary>Ordered tour steps.</summary>
-    public IReadOnlyList<AntTourStep> Steps { get; set; } = Array.Empty<AntTourStep>();
+    public IReadOnlyList<AntTourStep> Steps { get; set; } = [];
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/>.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlaysCore();
@@ -62,7 +60,7 @@ public partial class AntTour
     public int ActiveCurrent => Steps.Count == 0 ? 0 : Math.Clamp(Current ?? _uncontrolledCurrent.Value, 0, Steps.Count - 1);
 
     /// <summary>Mounted spotlight cutout <see cref="ElementTag.Path"/> node while open with <see cref="Mask"/>.</summary>
-    public NodeId SpotlightPathNode => _spotlightPathNode;
+    public NodeId SpotlightPathNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the tour overlay is mounted and visible.</summary>
     public bool IsActive => _cardEntry is not null;
@@ -172,7 +170,7 @@ public partial class AntTour
         var hasTarget = !step.TargetNode.IsNone && arena.IsAlive(step.TargetNode);
         var targetRect = hasTarget
             ? OverlayPositioner.ComputeNodeViewportRect(arena, step.TargetNode)
-            : new LayoutRect(vp.Width * 0.5f - 100f, vp.Height * 0.5f - 40f, 200f, 80f);
+            : new LayoutRect((vp.Width * 0.5f) - 100f, (vp.Height * 0.5f) - 40f, 200f, 80f);
 
         if (Mask)
         {
@@ -199,8 +197,8 @@ public partial class AntTour
                 OnClosed = (_, reason) =>
                 {
                     _maskEntry = null;
-                    _spotlightPathNode = NodeId.None;
-                    if (reason != OverlayDismissReason.Programmatic && reason != OverlayDismissReason.OverlayLayerDisposed) CloseTour();
+                    SpotlightPathNode = NodeId.None;
+                    if (reason is not OverlayDismissReason.Programmatic and not OverlayDismissReason.OverlayLayerDisposed) CloseTour();
                 }
             }, (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>
             {
@@ -212,7 +210,7 @@ public partial class AntTour
                 pl.HasExplicitHeight = true;
                 c.AttachChild(host, pNode, before);
                 VectorPathTable.For(arena).SetLayer(arena, pNode, in layer);
-                _spotlightPathNode = pNode;
+                SpotlightPathNode = pNode;
             });
         }
 
@@ -334,7 +332,7 @@ public partial class AntTour
                 onClosed: (_, reason) =>
                 {
                     _cardEntry = null;
-                    if (reason != OverlayDismissReason.Programmatic && reason != OverlayDismissReason.OverlayLayerDisposed) CloseTour();
+                    if (reason is not OverlayDismissReason.Programmatic and not OverlayDismissReason.OverlayLayerDisposed) CloseTour();
                 });
         }
         else
@@ -351,7 +349,7 @@ public partial class AntTour
                 OnClosed = (_, reason) =>
                 {
                     _cardEntry = null;
-                    if (reason != OverlayDismissReason.Programmatic && reason != OverlayDismissReason.OverlayLayerDisposed) CloseTour();
+                    if (reason is not OverlayDismissReason.Programmatic and not OverlayDismissReason.OverlayLayerDisposed) CloseTour();
                 }
             }, renderCard);
         }
@@ -370,7 +368,7 @@ public partial class AntTour
         {
             var m = _maskEntry;
             _maskEntry = null;
-            _spotlightPathNode = NodeId.None;
+            SpotlightPathNode = NodeId.None;
             _activeOverlays.Close(m, OverlayDismissReason.Programmatic);
         }
     }

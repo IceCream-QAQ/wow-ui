@@ -165,7 +165,7 @@ public sealed class EstimatedTextMeasurer : ITextMeasurer
                 i += emojiLen > 0 ? emojiLen : GetNextCodePointLength(span, i);
                 clusters++;
             }
-            if (clusters > 1) w = MathF.Max(0f, w + (clusters - 1) * letterSpacing);
+            if (clusters > 1) w = MathF.Max(0f, w + ((clusters - 1) * letterSpacing));
         }
         return w;
     }
@@ -419,11 +419,11 @@ public sealed class EstimatedTextMeasurer : ITextMeasurer
     {
         var cp = char.ConvertToUtf32(span[index], span[index + 1]);
         // Supplementary CJK Ideographs Ext B..I (U+20000..U+3FFFF) are 1.0em wide; other supplementary glyphs ~0.6em.
-        return cp >= 0x20000 && cp <= 0x3FFFF ? fontSize : fontSize * 0.6f;
+        return cp is >= 0x20000 and <= 0x3FFFF ? fontSize : fontSize * 0.6f;
     }
 
     private static bool IsWideCharacter(char ch)
-        => ch >= '\u2E80' && ch <= '\uFFEF';
+        => ch is >= '\u2E80' and <= '\uFFEF';
 
     private static int GetNextCodePointLength(ReadOnlySpan<char> span, int index)
         => char.IsHighSurrogate(span[index]) && index + 1 < span.Length && char.IsLowSurrogate(span[index + 1]) ? 2 : 1;
@@ -470,16 +470,15 @@ public sealed class EstimatedTextMeasurer : ITextMeasurer
         if ((uint)(codepoint - 0x2600) <= (0x27BF - 0x2600)) return true;
         if ((uint)(codepoint - 0x231A) <= (0x23FA - 0x231A))
         {
-            return codepoint <= 0x231B
-                || codepoint == 0x2328
-                || codepoint == 0x23CF
-                || (codepoint >= 0x23E9 && codepoint <= 0x23F3)
-                || codepoint >= 0x23F8;
+            return codepoint is <= 0x231B
+                or 0x2328
+                or 0x23CF
+                or >= 0x23E9 and <= 0x23F3 or >= 0x23F8;
         }
         return codepoint is 0x2B50 or 0x2B55 or 0x2B1B or 0x2B1C or 0x25FD or 0x25FE;
     }
 
-    private static bool IsKeycapBase(int cp) => (cp >= '0' && cp <= '9') || cp == '#' || cp == '*';
+    private static bool IsKeycapBase(int cp) => cp is >= '0' and <= '9' or '#' or '*';
 
     private static bool IsRegionalIndicator(int cp) => (uint)(cp - 0x1F1E6) <= (0x1F1FF - 0x1F1E6);
 
@@ -489,9 +488,8 @@ public sealed class EstimatedTextMeasurer : ITextMeasurer
         => cp is 0x00A9 or 0x00AE or 0x203C or 0x2049 or 0x2122 or 0x2139 or 0x24C2
             or 0x25AA or 0x25AB or 0x25B6 or 0x25C0 or 0x25FB or 0x25FC
             or 0x2934 or 0x2935 or 0x3030 or 0x303D or 0x3297 or 0x3299
-            || (cp >= 0x2194 && cp <= 0x2199)
-            || cp is 0x21A9 or 0x21AA
-            || (cp >= 0x2B05 && cp <= 0x2B07);
+            or >= 0x2194 and <= 0x2199 or 0x21A9 or 0x21AA
+            or >= 0x2B05 and <= 0x2B07;
 
     private static void ConsumeEmojiExtenders(ReadOnlySpan<char> span, ref int pos)
     {

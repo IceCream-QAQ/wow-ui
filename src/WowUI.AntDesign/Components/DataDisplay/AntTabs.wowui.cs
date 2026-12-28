@@ -189,7 +189,7 @@ public sealed partial class AntTabs : IAntdThemedComponent
 
     private AntTabType _tabType = AntTabType.Line;
     private string? _activeKey;
-    private IReadOnlyList<AntTabItem> _items = Array.Empty<AntTabItem>();
+    private IReadOnlyList<AntTabItem> _items = [];
     private bool _destroyInactiveTabPane;
 
     private Signal<AntTabType>? _tabTypeSignal;
@@ -197,10 +197,10 @@ public sealed partial class AntTabs : IAntdThemedComponent
     private Signal<IReadOnlyList<AntTabItem>>? _itemsSignal;
     private Signal<bool>? _destroyInactiveSignal;
 
-    private readonly Dictionary<string, NodeId> _headerNodes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, NodeId> _inkBarNodes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, NodeId> _paneNodes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Signal<AntTabItem>> _tabItemSignals = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, NodeId> _headerNodes = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, NodeId> _inkBarNodes = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, NodeId> _paneNodes = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, Signal<AntTabItem>> _tabItemSignals = [with(StringComparer.Ordinal)];
 
     /// <summary>Position of the tab bar (<c>Top</c>, <c>Bottom</c>, <c>Left</c>, <c>Right</c>).</summary>
     public AntTabPosition TabPosition { get; set; } = AntTabPosition.Top;
@@ -829,7 +829,7 @@ public sealed partial class AntTabs : IAntdThemedComponent
 
         for (var step = 1; step <= list.Count; step++)
         {
-            var nextIdx = (startIdx + delta * step) % list.Count;
+            var nextIdx = (startIdx + (delta * step)) % list.Count;
             if (nextIdx < 0)
             {
                 nextIdx += list.Count;

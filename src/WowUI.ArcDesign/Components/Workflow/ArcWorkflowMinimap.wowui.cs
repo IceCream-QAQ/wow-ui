@@ -18,7 +18,6 @@ public partial class ArcWorkflowMinimap
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcScopedState<string?> _selectedNodeId = new(null);
     private NodeId _hostNode = NodeId.None;
-    private NodeId _minimapPathNode = NodeId.None;
     private uint _lastThemeHash;
     private bool _isDragging;
 
@@ -30,7 +29,7 @@ public partial class ArcWorkflowMinimap
     }
 
     /// <summary>Mounted GPU <see cref="VectorPathTable"/> node rendering minimap geometry.</summary>
-    public NodeId MinimapPathNode => _minimapPathNode;
+    public NodeId MinimapPathNode { get; private set; } = NodeId.None;
 
     private float ResolvedWidth => ArcWorkflowVectorHelper.SanitizeDimension(WidthPx, 180f, 64f);
     private float ResolvedHeight => ArcWorkflowVectorHelper.SanitizeDimension(HeightPx, 110f, 48f);
@@ -45,12 +44,12 @@ public partial class ArcWorkflowMinimap
     public (float PanX, float PanY) NavigateToLocalPoint(float localX, float localY)
     {
         var map = ComputeTransform();
-        var worldX = map.MinX + (localX - map.OffsetX) / map.Scale;
-        var worldY = map.MinY + (localY - map.OffsetY) / map.Scale;
+        var worldX = map.MinX + ((localX - map.OffsetX) / map.Scale);
+        var worldY = map.MinY + ((localY - map.OffsetY) / map.Scale);
 
         var zoom = ResolvedZoom;
-        var nextPanX = ResolvedCanvasWidth * 0.5f - worldX * zoom;
-        var nextPanY = ResolvedCanvasHeight * 0.5f - worldY * zoom;
+        var nextPanX = (ResolvedCanvasWidth * 0.5f) - (worldX * zoom);
+        var nextPanY = (ResolvedCanvasHeight * 0.5f) - (worldY * zoom);
 
         OnNavigate?.Invoke(nextPanX, nextPanY);
         return (nextPanX, nextPanY);
@@ -66,7 +65,7 @@ public partial class ArcWorkflowMinimap
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _minimapPathNode;
+        var pathNode = MinimapPathNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -125,7 +124,7 @@ public partial class ArcWorkflowMinimap
 
     private void SyncVector(NodeArena arena)
     {
-        if (_minimapPathNode.IsNone || !arena.IsAlive(_minimapPathNode)) return;
+        if (MinimapPathNode.IsNone || !arena.IsAlive(MinimapPathNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -143,8 +142,8 @@ public partial class ArcWorkflowMinimap
             for (var i = 0; i < nodes.Count; i++)
             {
                 var n = nodes[i];
-                var rx = map.OffsetX + (ArcWorkflowVectorHelper.SanitizeCoordinate(n.X) - map.MinX) * map.Scale;
-                var ry = map.OffsetY + (ArcWorkflowVectorHelper.SanitizeCoordinate(n.Y) - map.MinY) * map.Scale;
+                var rx = map.OffsetX + ((ArcWorkflowVectorHelper.SanitizeCoordinate(n.X) - map.MinX) * map.Scale);
+                var ry = map.OffsetY + ((ArcWorkflowVectorHelper.SanitizeCoordinate(n.Y) - map.MinY) * map.Scale);
                 var rw = MathF.Max(4f, ArcWorkflowVectorHelper.ResolveNodeWidth(n) * map.Scale);
                 var rh = MathF.Max(3f, ArcWorkflowVectorHelper.ResolveNodeHeight(n) * map.Scale);
 
@@ -180,8 +179,8 @@ public partial class ArcWorkflowMinimap
         var vpWorldW = ResolvedCanvasWidth / zoom;
         var vpWorldH = ResolvedCanvasHeight / zoom;
 
-        var vx = map.OffsetX + (vpWorldX - map.MinX) * map.Scale;
-        var vy = map.OffsetY + (vpWorldY - map.MinY) * map.Scale;
+        var vx = map.OffsetX + ((vpWorldX - map.MinX) * map.Scale);
+        var vy = map.OffsetY + ((vpWorldY - map.MinY) * map.Scale);
         var vw = MathF.Max(8f, vpWorldW * map.Scale);
         var vh = MathF.Max(6f, vpWorldH * map.Scale);
 
@@ -195,7 +194,7 @@ public partial class ArcWorkflowMinimap
             strokeColor: token.MinimapViewportStroke,
             strokeWidth: 1.5f));
 
-        VectorPathTable.For(arena).Set(arena, _minimapPathNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, MinimapPathNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private (float MinX, float MinY, float Scale, float OffsetX, float OffsetY) ComputeTransform()
@@ -211,11 +210,11 @@ public partial class ArcWorkflowMinimap
         var (minX, minY, maxX, maxY) = ArcWorkflowVectorHelper.ComputeWorldBounds(Nodes, cw, ch, panX, panY, zoom);
         var worldW = MathF.Max(1f, maxX - minX);
         var worldH = MathF.Max(1f, maxY - minY);
-        var availW = MathF.Max(1f, w - InnerPadding * 2f);
-        var availH = MathF.Max(1f, h - InnerPadding * 2f);
+        var availW = MathF.Max(1f, w - (InnerPadding * 2f));
+        var availH = MathF.Max(1f, h - (InnerPadding * 2f));
         var scale = MathF.Min(availW / worldW, availH / worldH);
-        var offsetX = InnerPadding + (availW - worldW * scale) * 0.5f;
-        var offsetY = InnerPadding + (availH - worldH * scale) * 0.5f;
+        var offsetX = InnerPadding + ((availW - (worldW * scale)) * 0.5f);
+        var offsetY = InnerPadding + ((availH - (worldH * scale)) * 0.5f);
 
         return (minX, minY, scale, offsetX, offsetY);
     }

@@ -16,7 +16,7 @@
 ) {
   return (
     <div class="ant-image" style:width={Width} style:height={Height} onClick={HandleOpenPreview}>
-      <img ref={_imageNode} class="ant-image-img" style:width={Width} style:height={Height} />
+      <img ref={ImageNode} class="ant-image-img" style:width={Width} style:height={Height} />
       @if (!IsLoaded) {
         <div class="ant-image-placeholder">
           <AntIcon Name={AntIconName.Picture} Size={28f} />

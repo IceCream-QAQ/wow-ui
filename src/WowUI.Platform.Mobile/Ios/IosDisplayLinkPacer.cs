@@ -11,26 +11,17 @@ namespace WowUI.Platform.Mobile.Ios;
 /// (<see cref="IosCaFrameRateRange"/>), with automatic background pause so zero frames or Metal drawables
 /// are requested while the iOS app is inactive or backgrounded.
 /// </summary>
-public sealed class IosDisplayLinkPacer : IDisposable
+public sealed class IosDisplayLinkPacer(bool enableProMotion = true, TimeProvider? timeProvider = null) : IDisposable
 {
-    private readonly TimeProvider _timeProvider;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private readonly Queue<Action<double>> _pendingCallbacks = new();
     private MobileAppLifecycleState _lifecycleState = MobileAppLifecycleState.Created;
     private SurfaceState _surfaceState = SurfaceState.None;
     private bool _manualPause;
     private bool _disposed;
-#if IOS
-    private CADisplayLink? _nativeDisplayLink;
-#endif
-
-    public IosDisplayLinkPacer(bool enableProMotion = true, TimeProvider? timeProvider = null)
-    {
-        _timeProvider = timeProvider ?? TimeProvider.System;
-        FrameRateRange = enableProMotion ? IosCaFrameRateRange.ProMotion120Hz : IosCaFrameRateRange.Standard60Hz;
-    }
 
     /// <summary>Active QuartzCore <c>preferredFrameRateRange</c> (60Hz or 120Hz ProMotion).</summary>
-    public IosCaFrameRateRange FrameRateRange { get; private set; }
+    public IosCaFrameRateRange FrameRateRange { get; private set; } = enableProMotion ? IosCaFrameRateRange.ProMotion120Hz : IosCaFrameRateRange.Standard60Hz;
 
     /// <summary>Preferred refresh rate in Hz.</summary>
     public float PreferredFrameRateHz => FrameRateRange.Preferred;

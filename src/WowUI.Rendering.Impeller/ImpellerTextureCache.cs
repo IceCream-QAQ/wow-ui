@@ -25,7 +25,7 @@ internal sealed class ImpellerTextureCache(long maxBytes = ImpellerTextureCache.
         public Entry? Next;
     }
 
-    private readonly Dictionary<ImageKey, Entry> _map = new();
+    private readonly Dictionary<ImageKey, Entry> _map = [];
     private Entry? _head; // Most recently used
     private Entry? _tail; // Least recently used
 

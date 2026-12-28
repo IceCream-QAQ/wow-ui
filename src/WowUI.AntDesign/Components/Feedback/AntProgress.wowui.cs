@@ -31,7 +31,6 @@ public partial class AntProgress
 {
     internal readonly record struct ProgressStep(int Index, bool Filled);
 
-    private NodeId _arcPathNode = NodeId.None;
     private NodeId _innerTrackNode = NodeId.None;
     private NodeId _fillBarNode = NodeId.None;
 
@@ -44,7 +43,7 @@ public partial class AntProgress
         : Status;
 
     /// <summary>Mounted native vector arc node for Circle/Dashboard modes.</summary>
-    public NodeId ArcPathNode => _arcPathNode;
+    public NodeId ArcPathNode { get; private set; } = NodeId.None;
 
     private float EffectiveLineStrokeWidth => StrokeWidth ?? 8f;
     private float CircleFontSize => Math.Clamp(Size * 0.22f, 11f, 20f);
@@ -75,7 +74,7 @@ public partial class AntProgress
         get
         {
             var count = Math.Max(0, Steps);
-            if (count == 0) return Array.Empty<ProgressStep>();
+            if (count == 0) return [];
             var filledCount = (int)MathF.Round(count * (ClampedPercent / 100f));
             var arr = new ProgressStep[count];
             for (var i = 0; i < count; i++)
@@ -98,9 +97,9 @@ public partial class AntProgress
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (!_arcPathNode.IsNone)
+            if (!ArcPathNode.IsNone)
             {
-                VectorPathTable.TryGetFor(arena)?.Clear(arena, _arcPathNode);
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, ArcPathNode);
             }
         }));
 
@@ -170,17 +169,17 @@ public partial class AntProgress
 
     private void SyncArcVectorPath(NodeArena arena)
     {
-        if (Type == AntProgressType.Line || _arcPathNode.IsNone || !arena.IsAlive(_arcPathNode))
+        if (Type == AntProgressType.Line || ArcPathNode.IsNone || !arena.IsAlive(ArcPathNode))
         {
             return;
         }
 
         var strokeW = StrokeWidth ?? 6f;
-        var radius = MathF.Max(4f, 50f - strokeW * 0.5f);
+        var radius = MathF.Max(4f, 50f - (strokeW * 0.5f));
         var isDashboard = Type == AntProgressType.Dashboard;
         var gap = isDashboard ? Math.Clamp(GapDegree, 0f, 295f) : 0f;
         var maxSweep = 360f - gap;
-        var startDeg = isDashboard ? 90f + gap * 0.5f : -90f;
+        var startDeg = isDashboard ? 90f + (gap * 0.5f) : -90f;
         var activeSweep = maxSweep * (ClampedPercent / 100f);
 
         var trackPath = VectorPath.CreateCircleArc(50f, 50f, radius, startDeg, maxSweep);
@@ -200,11 +199,11 @@ public partial class AntProgress
                 strokeRgba: ResolvedStrokeColor.Packed,
                 strokeWidth: strokeW,
                 strokeCap: VectorStrokeCap.Round);
-            VectorPathTable.For(arena).Set(arena, _arcPathNode, new NodeVectorPathSpec(trackLayer, valueLayer));
+            VectorPathTable.For(arena).Set(arena, ArcPathNode, new NodeVectorPathSpec(trackLayer, valueLayer));
         }
         else
         {
-            VectorPathTable.For(arena).SetLayer(arena, _arcPathNode, in trackLayer);
+            VectorPathTable.For(arena).SetLayer(arena, ArcPathNode, in trackLayer);
         }
     }
 }

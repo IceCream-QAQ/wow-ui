@@ -79,7 +79,6 @@ public readonly struct UiThreadAwaiter(IUiDispatcher dispatcher) : ICriticalNoti
 /// </summary>
 public sealed class UiDispatcher : IUiDispatcher
 {
-    private readonly int _uiThreadId;
     private readonly Action<Action>? _externalPost;
     private readonly Action? _wakeUiLoop;
     private readonly Queue<Action>? _localQueue;
@@ -87,7 +86,7 @@ public sealed class UiDispatcher : IUiDispatcher
 
     public UiDispatcher(Action<Action>? externalPost = null, Action? wakeUiLoop = null, int? uiThreadId = null)
     {
-        _uiThreadId = uiThreadId ?? Environment.CurrentManagedThreadId;
+        UiThreadId = uiThreadId ?? Environment.CurrentManagedThreadId;
         _externalPost = externalPost;
         _wakeUiLoop = wakeUiLoop;
         if (_externalPost is null)
@@ -97,7 +96,7 @@ public sealed class UiDispatcher : IUiDispatcher
         }
     }
 
-    public int UiThreadId => _uiThreadId;
+    public int UiThreadId { get; }
 
     public bool HasPendingActions
     {
@@ -111,14 +110,14 @@ public sealed class UiDispatcher : IUiDispatcher
         }
     }
 
-    public bool CheckAccess() => Environment.CurrentManagedThreadId == _uiThreadId;
+    public bool CheckAccess() => Environment.CurrentManagedThreadId == UiThreadId;
 
     public void VerifyAccess()
     {
         if (!CheckAccess())
         {
             throw new InvalidOperationException(
-                $"UI operation must run on UI thread #{_uiThreadId}, but was invoked on thread #{Environment.CurrentManagedThreadId}. Use IUiDispatcher.InvokeAsync or SwitchToUiThreadAsync().");
+                $"UI operation must run on UI thread #{UiThreadId}, but was invoked on thread #{Environment.CurrentManagedThreadId}. Use IUiDispatcher.InvokeAsync or SwitchToUiThreadAsync().");
         }
     }
 
@@ -330,20 +329,18 @@ public sealed class UiDispatcher : IUiDispatcher
 /// </summary>
 public sealed class UiSynchronizationContext(IUiDispatcher dispatcher) : SynchronizationContext
 {
-    private readonly IUiDispatcher _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
-
-    public IUiDispatcher Dispatcher => _dispatcher;
+    public IUiDispatcher Dispatcher { get; } = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
 
     public override void Post(SendOrPostCallback d, object? state)
     {
         ArgumentNullException.ThrowIfNull(d);
-        _dispatcher.Post(() => d(state));
+        Dispatcher.Post(() => d(state));
     }
 
     public override void Send(SendOrPostCallback d, object? state)
     {
         ArgumentNullException.ThrowIfNull(d);
-        if (_dispatcher.CheckAccess())
+        if (Dispatcher.CheckAccess())
         {
             d(state);
             return;
@@ -351,7 +348,7 @@ public sealed class UiSynchronizationContext(IUiDispatcher dispatcher) : Synchro
 
         Exception? captured = null;
         using var gate = new ManualResetEventSlim(false);
-        _dispatcher.Post(() =>
+        Dispatcher.Post(() =>
         {
             try
             {
@@ -380,19 +377,18 @@ public sealed class UiSynchronizationContext(IUiDispatcher dispatcher) : Synchro
 public readonly struct UiSynchronizationContextScope : IDisposable
 {
     private readonly SynchronizationContext? _previous;
-    private readonly UiSynchronizationContext _installed;
 
     internal UiSynchronizationContextScope(UiSynchronizationContext installed, SynchronizationContext? previous)
     {
-        _installed = installed;
+        Context = installed;
         _previous = previous;
     }
 
-    public UiSynchronizationContext Context => _installed;
+    public UiSynchronizationContext Context { get; }
 
     public void Dispose()
     {
-        if (ReferenceEquals(SynchronizationContext.Current, _installed))
+        if (ReferenceEquals(SynchronizationContext.Current, Context))
         {
             SynchronizationContext.SetSynchronizationContext(_previous);
         }

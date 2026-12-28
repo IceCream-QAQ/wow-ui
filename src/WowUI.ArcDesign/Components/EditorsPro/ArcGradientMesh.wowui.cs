@@ -12,10 +12,8 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcGradientMesh
 {
-    private NodeId _canvasNode = NodeId.None;
-
     /// <summary>Mounted GPU vector canvas node holding the gradient mesh layers.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Number of vector mesh layers emitted in the latest render pass.</summary>
     public int LayerCount { get; private set; }
@@ -31,7 +29,7 @@ public partial class ArcGradientMesh
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -88,7 +86,7 @@ public partial class ArcGradientMesh
 
     private void SyncMeshVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode))
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode))
         {
             return;
         }
@@ -137,8 +135,8 @@ public partial class ArcGradientMesh
             var jitterY = (NextUnit(ref rng) - 0.5f) * 0.26f;
             var cx = Math.Clamp(anchorX[b] + jitterX, 0.08f, 0.92f) * w;
             var cy = Math.Clamp(anchorY[b] + jitterY, 0.08f, 0.92f) * h;
-            var baseRx = (0.30f + NextUnit(ref rng) * 0.18f) * w;
-            var baseRy = (0.32f + NextUnit(ref rng) * 0.20f) * h;
+            var baseRx = (0.30f + (NextUnit(ref rng) * 0.18f)) * w;
+            var baseRy = (0.32f + (NextUnit(ref rng) * 0.20f)) * h;
             var phase = NextUnit(ref rng) * MathF.Tau;
             var blobColor = stops[b];
 
@@ -174,26 +172,26 @@ public partial class ArcGradientMesh
         }
 
         // 3. Sweeping OKLCH silk mesh wave ribbons
-        var wave1Y = (0.35f + NextUnit(ref rng) * 0.22f) * h;
+        var wave1Y = (0.35f + (NextUnit(ref rng) * 0.22f)) * h;
         var wave1 = new VectorPathBuilder(10);
         wave1.MoveTo(-w * 0.08f, wave1Y)
-            .CubicTo(w * 0.28f, wave1Y - h * 0.30f, w * 0.68f, wave1Y + h * 0.32f, w * 1.08f, wave1Y - h * 0.08f)
+            .CubicTo(w * 0.28f, wave1Y - (h * 0.30f), w * 0.68f, wave1Y + (h * 0.32f), w * 1.08f, wave1Y - (h * 0.08f))
             .LineTo(w * 1.08f, h * 1.08f)
             .LineTo(-w * 0.08f, h * 1.08f)
             .Close();
         layers.Add(ArcEditorsProShared.CreateFillLayer(wave1.Build(), w, h, blend12, opacity: masterOpacity * 0.18f));
 
-        var wave2Y = (0.52f + NextUnit(ref rng) * 0.20f) * h;
+        var wave2Y = (0.52f + (NextUnit(ref rng) * 0.20f)) * h;
         var wave2 = new VectorPathBuilder(10);
-        wave2.MoveTo(-w * 0.08f, wave2Y + h * 0.10f)
-            .CubicTo(w * 0.34f, wave2Y + h * 0.28f, w * 0.66f, wave2Y - h * 0.28f, w * 1.08f, wave2Y + h * 0.04f)
+        wave2.MoveTo(-w * 0.08f, wave2Y + (h * 0.10f))
+            .CubicTo(w * 0.34f, wave2Y + (h * 0.28f), w * 0.66f, wave2Y - (h * 0.28f), w * 1.08f, wave2Y + (h * 0.04f))
             .LineTo(w * 1.08f, h * 1.08f)
             .LineTo(-w * 0.08f, h * 1.08f)
             .Close();
         layers.Add(ArcEditorsProShared.CreateFillLayer(wave2.Build(), w, h, blend34, opacity: masterOpacity * 0.16f));
 
         LayerCount = layers.Count;
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static float NextUnit(ref uint state)
@@ -217,9 +215,9 @@ public partial class ArcGradientMesh
         Span<(float X, float Y)> pts = stackalloc (float, float)[segments];
         for (var i = 0; i < segments; i++)
         {
-            var angle = phase + (i / (float)segments) * MathF.Tau;
-            var mod = 1f + MathF.Sin(angle * 2f + phase) * wobble;
-            pts[i] = (cx + MathF.Cos(angle) * rx * mod, cy + MathF.Sin(angle) * ry * mod);
+            var angle = phase + ((i / (float)segments) * MathF.Tau);
+            var mod = 1f + (MathF.Sin((angle * 2f) + phase) * wobble);
+            pts[i] = (cx + (MathF.Cos(angle) * rx * mod), cy + (MathF.Sin(angle) * ry * mod));
         }
 
         const float tension = 0.28f;
@@ -231,10 +229,10 @@ public partial class ArcGradientMesh
             var p2 = pts[(i + 1) % segments];
             var p3 = pts[(i + 2) % segments];
 
-            var c1x = p1.X + (p2.X - p0.X) * tension;
-            var c1y = p1.Y + (p2.Y - p0.Y) * tension;
-            var c2x = p2.X - (p3.X - p1.X) * tension;
-            var c2y = p2.Y - (p3.Y - p1.Y) * tension;
+            var c1x = p1.X + ((p2.X - p0.X) * tension);
+            var c1y = p1.Y + ((p2.Y - p0.Y) * tension);
+            var c2x = p2.X - ((p3.X - p1.X) * tension);
+            var c2y = p2.Y - ((p3.Y - p1.Y) * tension);
             builder.CubicTo(c1x, c1y, c2x, c2y, p2.X, p2.Y);
         }
         builder.Close();

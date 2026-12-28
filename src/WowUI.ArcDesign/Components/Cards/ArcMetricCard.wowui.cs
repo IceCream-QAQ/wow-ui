@@ -19,7 +19,6 @@ public enum ArcMetricTrend : byte
 public partial class ArcMetricCard
 {
     private readonly ArcScopedState<IReadOnlyList<float>?> _sparklineValues = new(null);
-    private NodeId _sparklineNode = NodeId.None;
 
     /// <summary>Optional numeric data points rendered as a GPU vector sparkline below the value.</summary>
     public IReadOnlyList<float>? SparklineValues
@@ -29,7 +28,7 @@ public partial class ArcMetricCard
     }
 
     /// <summary>Underlying GPU vector path node rendering the optional sparkline, or <see cref="NodeId.None"/>.</summary>
-    public NodeId SparklineNode => _sparklineNode;
+    public NodeId SparklineNode { get; private set; } = NodeId.None;
 
     private bool HasSparkline => _sparklineValues.Value is { Count: >= 2 };
 
@@ -71,11 +70,11 @@ public partial class ArcMetricCard
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (!_sparklineNode.IsNone && arena.IsAlive(_sparklineNode))
+            if (!SparklineNode.IsNone && arena.IsAlive(SparklineNode))
             {
-                VectorPathTable.TryGetFor(arena)?.Clear(arena, _sparklineNode);
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, SparklineNode);
             }
-            _sparklineNode = NodeId.None;
+            SparklineNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -107,12 +106,12 @@ public partial class ArcMetricCard
 
     private void SyncSparkline(NodeArena arena)
     {
-        if (_sparklineNode.IsNone || !arena.IsAlive(_sparklineNode)) return;
+        if (SparklineNode.IsNone || !arena.IsAlive(SparklineNode)) return;
 
         var pts = _sparklineValues.Peek();
         if (pts is null || pts.Count < 2)
         {
-            VectorPathTable.TryGetFor(arena)?.Clear(arena, _sparklineNode);
+            VectorPathTable.TryGetFor(arena)?.Clear(arena, SparklineNode);
             return;
         }
 
@@ -132,7 +131,7 @@ public partial class ArcMetricCard
 
         if (!float.IsFinite(min) || !float.IsFinite(max))
         {
-            VectorPathTable.TryGetFor(arena)?.Clear(arena, _sparklineNode);
+            VectorPathTable.TryGetFor(arena)?.Clear(arena, SparklineNode);
             return;
         }
 
@@ -144,7 +143,7 @@ public partial class ArcMetricCard
             var v = float.IsFinite(pts[i]) ? pts[i] : min;
             var norm = span > 1e-6f ? (v - min) / span : 0.5f;
             var x = i * stepX;
-            var y = vbH - padY - norm * (vbH - padY * 2f);
+            var y = vbH - padY - (norm * (vbH - (padY * 2f)));
             if (i == 0) builder.MoveTo(x, y);
             else builder.LineTo(x, y);
         }
@@ -169,6 +168,6 @@ public partial class ArcMetricCard
             StrokeCap: VectorStrokeCap.Round,
             StrokeJoin: VectorStrokeJoin.Round);
 
-        VectorPathTable.For(arena).SetLayer(arena, _sparklineNode, in layer);
+        VectorPathTable.For(arena).SetLayer(arena, SparklineNode, in layer);
     }
 }

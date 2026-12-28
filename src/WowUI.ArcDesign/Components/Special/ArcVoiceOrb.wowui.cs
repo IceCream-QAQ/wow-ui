@@ -13,10 +13,9 @@ namespace WowUI.ArcDesign;
 public partial class ArcVoiceOrb
 {
     private readonly ArcScopedState<float> _pulsePhase = new(0f);
-    private NodeId _orbNode = NodeId.None;
 
     /// <summary>Mounted GPU voice orb vector canvas node.</summary>
-    public NodeId OrbCanvasNode => _orbNode;
+    public NodeId OrbCanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Normalized audio amplitude clamped to <c>[0, 1]</c>.</summary>
     public float ClampedLevel => ArcSpecialVectorHelper.Clamp01(Level);
@@ -61,7 +60,7 @@ public partial class ArcVoiceOrb
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var orb = _orbNode;
+        var orb = OrbCanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -86,7 +85,7 @@ public partial class ArcVoiceOrb
             {
                 VectorPathTable.TryGetFor(arena)?.Clear(arena, orb);
             }
-            _orbNode = NodeId.None;
+            OrbCanvasNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -121,7 +120,7 @@ public partial class ArcVoiceOrb
     private void HandleKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             OnClick?.Invoke();
@@ -130,7 +129,7 @@ public partial class ArcVoiceOrb
 
     private void SyncOrbVector(NodeArena arena)
     {
-        if (_orbNode.IsNone || !arena.IsAlive(_orbNode)) return;
+        if (OrbCanvasNode.IsNone || !arena.IsAlive(OrbCanvasNode)) return;
 
         var size = ResolvedSize;
         var theme = CurrentTheme;
@@ -161,27 +160,27 @@ public partial class ArcVoiceOrb
         var layers = new List<VectorPathLayer>(6);
 
         // Outer ambient pulse halo
-        var outerR = size * (0.34f + level * 0.13f);
+        var outerR = size * (0.34f + (level * 0.13f));
         var outerHalo = new VectorPathBuilder(8);
         ArcSpecialVectorHelper.AppendCircle(outerHalo, cx, cy, outerR);
         layers.Add(ArcSpecialVectorHelper.CreateFillLayer(
             outerHalo.Build(),
             size,
             size,
-            ArcOklch.WithAlpha(primary, state == ArcVoiceOrbState.Idle ? 0.10 : 0.18 + level * 0.14)));
+            ArcOklch.WithAlpha(primary, state == ArcVoiceOrbState.Idle ? 0.10 : 0.18 + (level * 0.14))));
 
         // Organic harmonic multi-lobe wave ring
         const int wavePoints = 32;
-        var waveBaseR = size * (0.28f + level * 0.10f);
-        var waveAmp = size * (state == ArcVoiceOrbState.Idle ? 0.012f : 0.025f + level * 0.055f);
+        var waveBaseR = size * (0.28f + (level * 0.10f));
+        var waveAmp = size * (state == ArcVoiceOrbState.Idle ? 0.012f : 0.025f + (level * 0.055f));
         var wave = new VectorPathBuilder(wavePoints + 2);
         for (var i = 0; i < wavePoints; i++)
         {
             var t = (i / (float)wavePoints) * MathF.PI * 2f;
-            var wobble = MathF.Sin(t * 3f + phase) * 0.6f + MathF.Cos(t * 5f - phase * 1.4f) * 0.4f;
-            var r = waveBaseR + wobble * waveAmp;
-            var px = cx + MathF.Cos(t) * r;
-            var py = cy + MathF.Sin(t) * r;
+            var wobble = (MathF.Sin((t * 3f) + phase) * 0.6f) + (MathF.Cos((t * 5f) - (phase * 1.4f)) * 0.4f);
+            var r = waveBaseR + (wobble * waveAmp);
+            var px = cx + (MathF.Cos(t) * r);
+            var py = cy + (MathF.Sin(t) * r);
             if (i == 0) wave.MoveTo(px, py);
             else wave.LineTo(px, py);
         }
@@ -203,16 +202,16 @@ public partial class ArcVoiceOrb
         }
 
         // Luminous solid core sphere
-        var coreR = size * (0.22f + level * 0.045f);
+        var coreR = size * (0.22f + (level * 0.045f));
         var core = new VectorPathBuilder(8);
         ArcSpecialVectorHelper.AppendCircle(core, cx, cy, coreR);
         layers.Add(ArcSpecialVectorHelper.CreateFillLayer(core.Build(), size, size, primary));
 
         // Specular top-left highlight dot on orb core
         var spec = new VectorPathBuilder(8);
-        ArcSpecialVectorHelper.AppendCircle(spec, cx - coreR * 0.28f, cy - coreR * 0.28f, coreR * 0.26f);
+        ArcSpecialVectorHelper.AppendCircle(spec, cx - (coreR * 0.28f), cy - (coreR * 0.28f), coreR * 0.26f);
         layers.Add(ArcSpecialVectorHelper.CreateFillLayer(spec.Build(), size, size, token.GlassSheen, opacity: 0.45f));
 
-        VectorPathTable.For(arena).Set(arena, _orbNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, OrbCanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

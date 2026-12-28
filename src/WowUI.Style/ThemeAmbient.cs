@@ -11,7 +11,7 @@ namespace WowUI.Style;
 /// </summary>
 public static class ThemeAmbient
 {
-    private static readonly ConditionalWeakTable<NodeArena, ArenaThemeState> ArenaStates = new();
+    private static readonly ConditionalWeakTable<NodeArena, ArenaThemeState> ArenaStates = [];
 
     /// <summary>
     /// Publishes <paramref name="theme"/> and <paramref name="cache"/> as the ambient theme for <paramref name="arena"/>
@@ -87,7 +87,7 @@ public static class ThemeAmbient
         var isRootCascade = visited is null;
         if (isRootCascade)
         {
-            visited = new List<WowComponent>(8);
+            visited = [with(8)];
             t_cascadeVisited = visited;
         }
 
@@ -113,7 +113,7 @@ public static class ThemeAmbient
                             && arena.IsAlive(candidate.RootNode)
                             && IsDescendantOrSameRoot(arena, candidate.RootNode, parentRoot))
                         {
-                            pending ??= new List<WowComponent>(4);
+                            pending ??= [with(4)];
                             pending.Add(candidate);
                         }
                     }
@@ -210,7 +210,7 @@ public static class ThemeAmbient
     private sealed class ArenaThemeState
     {
         private readonly NodeArena _arena;
-        private readonly List<WowComponent> _publishScratch = new(16);
+        private readonly List<WowComponent> _publishScratch = [with(16)];
         private object?[] _trackedKeys = new object?[16];
         private long[] _trackedVersions = new long[16];
         private int _trackedCount;

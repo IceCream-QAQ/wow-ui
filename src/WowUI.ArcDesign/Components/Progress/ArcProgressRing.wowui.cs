@@ -12,10 +12,8 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcProgressRing
 {
-    private NodeId _ringPathNode = NodeId.None;
-
     /// <summary>Mounted GPU vector path node rendering the track and active arc.</summary>
-    public NodeId RingPathNode => _ringPathNode;
+    public NodeId RingPathNode { get; private set; } = NodeId.None;
 
     /// <summary>Normalized completion ratio in <c>[0, 1]</c>.</summary>
     public float NormalizedRatio => Max > 0f && float.IsFinite(Value) && float.IsFinite(Max)
@@ -63,11 +61,11 @@ public partial class ArcProgressRing
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (!_ringPathNode.IsNone && arena.IsAlive(_ringPathNode))
+            if (!RingPathNode.IsNone && arena.IsAlive(RingPathNode))
             {
-                VectorPathTable.TryGetFor(arena)?.Clear(arena, _ringPathNode);
+                VectorPathTable.TryGetFor(arena)?.Clear(arena, RingPathNode);
             }
-            _ringPathNode = NodeId.None;
+            RingPathNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -97,12 +95,12 @@ public partial class ArcProgressRing
 
     private void SyncRingVectorPath(NodeArena arena)
     {
-        if (_ringPathNode.IsNone || !arena.IsAlive(_ringPathNode)) return;
+        if (RingPathNode.IsNone || !arena.IsAlive(RingPathNode)) return;
 
         var size = SafeSizePx;
         var rawStroke = float.IsFinite(StrokeWidth) && StrokeWidth > 0f ? StrokeWidth : 6f;
         var vbStroke = Math.Clamp(rawStroke * (100f / size), 2f, 24f);
-        var radius = MathF.Max(4f, 50f - vbStroke * 0.5f);
+        var radius = MathF.Max(4f, 50f - (vbStroke * 0.5f));
 
         var arcToken = CurrentArcToken;
         var progressToken = ArcProgressToken.FromGlobal(in arcToken);
@@ -133,11 +131,11 @@ public partial class ArcProgressRing
                 strokeRgba: activeColor.Packed,
                 strokeWidth: vbStroke,
                 strokeCap: VectorStrokeCap.Round);
-            VectorPathTable.For(arena).Set(arena, _ringPathNode, new NodeVectorPathSpec(trackLayer, valueLayer));
+            VectorPathTable.For(arena).Set(arena, RingPathNode, new NodeVectorPathSpec(trackLayer, valueLayer));
         }
         else
         {
-            VectorPathTable.For(arena).SetLayer(arena, _ringPathNode, in trackLayer);
+            VectorPathTable.For(arena).SetLayer(arena, RingPathNode, in trackLayer);
         }
     }
 }

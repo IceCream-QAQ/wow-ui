@@ -30,10 +30,10 @@ public partial class ArcTreeView
         bool IsHalfChecked,
         EdgeInsets IndentPadding);
 
-    private readonly ArcScopedState<string[]> _localExpanded = new(Array.Empty<string>());
+    private readonly ArcScopedState<string[]> _localExpanded = new([]);
     private readonly ArcScopedState<string?> _localSelected = new(null);
-    private readonly ArcScopedState<string[]> _localChecked = new(Array.Empty<string>());
-    private readonly ArcScopedState<string[]> _localHalfChecked = new(Array.Empty<string>());
+    private readonly ArcScopedState<string[]> _localChecked = new([]);
+    private readonly ArcScopedState<string[]> _localHalfChecked = new([]);
 
     private IReadOnlyList<string>? _lastSyncedExpanded;
     private string? _lastSyncedSelected;
@@ -55,7 +55,7 @@ public partial class ArcTreeView
     {
         get
         {
-            var src = Nodes ?? Array.Empty<ArcTreeNode>();
+            var src = Nodes ?? [];
             var expanded = new HashSet<string>(_localExpanded.Value, StringComparer.Ordinal);
             var selected = _localSelected.Value;
             var checkedSet = new HashSet<string>(_localChecked.Value, StringComparer.Ordinal);
@@ -89,20 +89,20 @@ public partial class ArcTreeView
     public void ExpandAll()
     {
         var keys = new List<string>();
-        CollectBranchKeys(Nodes ?? Array.Empty<ArcTreeNode>(), keys);
+        CollectBranchKeys(Nodes ?? [], keys);
         _localExpanded.Value = keys.ToArray();
     }
 
     /// <summary>Collapses all branch nodes.</summary>
     public void CollapseAll()
     {
-        _localExpanded.Value = Array.Empty<string>();
+        _localExpanded.Value = [];
     }
 
     /// <summary>Selects the node matching <paramref name="key"/>.</summary>
     public void SelectNode(string key)
     {
-        var found = FindNode(Nodes ?? Array.Empty<ArcTreeNode>(), key);
+        var found = FindNode(Nodes ?? [], key);
         if (found is null || found.Disabled) return;
         _localSelected.Value = key;
         OnSelect?.Invoke(found);
@@ -111,7 +111,7 @@ public partial class ArcTreeView
     /// <summary>Toggles check state for <paramref name="key"/> with full parent/child cascading reconciliation.</summary>
     public void ToggleCheck(string key)
     {
-        var roots = Nodes ?? Array.Empty<ArcTreeNode>();
+        var roots = Nodes ?? [];
         var node = FindNode(roots, key);
         if (node is null || node.Disabled || node.DisableCheckbox) return;
 
@@ -132,7 +132,7 @@ public partial class ArcTreeView
     {
         AttachArena(ctx.Arena);
         _lastSyncedExpanded = ExpandedKeys;
-        _localExpanded.Value = ExpandedKeys is not null ? [.. ExpandedKeys] : Array.Empty<string>();
+        _localExpanded.Value = ExpandedKeys is not null ? [.. ExpandedKeys] : [];
         _lastSyncedSelected = SelectedKey;
         _localSelected.Value = SelectedKey;
         _lastSyncedChecked = CheckedKeys;
@@ -154,7 +154,7 @@ public partial class ArcTreeView
             if (!ReferenceEquals(next, _lastSyncedExpanded))
             {
                 _lastSyncedExpanded = next;
-                _localExpanded.Value = next is not null ? [.. next] : Array.Empty<string>();
+                _localExpanded.Value = next is not null ? [.. next] : [];
             }
         }, scheduler));
 
@@ -195,11 +195,11 @@ public partial class ArcTreeView
 
     private void SyncCheckedFromProp(IReadOnlyList<string>? keys)
     {
-        var roots = Nodes ?? Array.Empty<ArcTreeNode>();
+        var roots = Nodes ?? [];
         if (keys is null || keys.Count == 0)
         {
-            _localChecked.Value = Array.Empty<string>();
-            _localHalfChecked.Value = Array.Empty<string>();
+            _localChecked.Value = [];
+            _localHalfChecked.Value = [];
             return;
         }
 
@@ -360,7 +360,7 @@ public partial class ArcTreeView
                 string.Equals(selectedKey, n.Key, StringComparison.Ordinal),
                 checkedSet.Contains(n.Key),
                 halfSet.Contains(n.Key),
-                new EdgeInsets(0f, 4f, 0f, 4f + depth * indent)));
+                new EdgeInsets(0f, 4f, 0f, 4f + (depth * indent))));
 
             if (isExp && n.Children is not null)
             {

@@ -12,7 +12,7 @@ public partial class AntImagePreviewGroup
 {
     internal sealed record IndexedImageItem(string Key, int Index, string Src, string Alt);
 
-    private readonly ScopedState<IReadOnlyList<string>> _items = new(Array.Empty<string>());
+    private readonly ScopedState<IReadOnlyList<string>> _items = new([]);
     private readonly ScopedState<int> _current = new(0);
     private OverlayEntry? _previewEntry;
     private NodeId _previewTitleNode = NodeId.None;
@@ -30,7 +30,7 @@ public partial class AntImagePreviewGroup
     public IReadOnlyList<string> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<string>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Current zero-based active image index.</summary>

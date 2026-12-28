@@ -77,14 +77,13 @@ public static class AntDesignMobileHostingExtensions
 /// <summary><see cref="IWowUIDesignSystem"/> integration for Ant Design Mobile v5.</summary>
 public sealed class AntDesignMobileDesignSystem : IWowUIDesignSystem
 {
-    private readonly AdmConfigContext _config;
     private readonly AntDesignMobileOptions? _options;
 
     /// <summary>Creates a new <see cref="AntDesignMobileDesignSystem"/> backed by <paramref name="config"/>.</summary>
     public AntDesignMobileDesignSystem(AdmConfigContext config, AntDesignMobileOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        _config = config;
+        Context = config;
         _options = options;
     }
 
@@ -92,33 +91,33 @@ public sealed class AntDesignMobileDesignSystem : IWowUIDesignSystem
     public string Name => "Ant Design Mobile";
 
     /// <summary>Shared reactive <see cref="AdmConfigContext"/> for the application.</summary>
-    public AdmConfigContext Context => _config;
+    public AdmConfigContext Context { get; }
 
     /// <inheritdoc />
     public IDisposable? Attach(WowUIContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var assignedOverlayManager = false;
-        if (_config.PortalManagerSignal.Peek() is null)
+        if (Context.PortalManagerSignal.Peek() is null)
         {
-            _config.PortalManager = context.Overlays;
+            Context.PortalManager = context.Overlays;
             assignedOverlayManager = true;
         }
 
-        AdmConfigContext.SetForArena(context.Arena, _config);
-        AdmConfigContext.RegisterProviderNode(context.Arena, context.Root, _config);
-        var mountScope = _config.EnterScope();
+        AdmConfigContext.SetForArena(context.Arena, Context);
+        AdmConfigContext.RegisterProviderNode(context.Arena, context.Root, Context);
+        var mountScope = Context.EnterScope();
         Func<ushort, ResolvedStyleSheet?> lazyResolver = ResolveLazyScopedSheet;
         StyleResolver.RegisterLazyScopedSheetResolver(context.Arena, lazyResolver);
 
         void SyncSafeArea(SafeAreaInsets sa)
         {
-            _config.SafeAreaTop = MathF.Max(0f, sa.Top);
-            _config.SafeAreaRight = MathF.Max(0f, sa.Right);
+            Context.SafeAreaTop = MathF.Max(0f, sa.Top);
+            Context.SafeAreaRight = MathF.Max(0f, sa.Right);
             // Hardware bottom inset only; keep KeyboardHeight separate to avoid double-padding bottom SafeArea spacers.
-            _config.SafeAreaBottom = MathF.Max(0f, sa.Bottom);
-            _config.SafeAreaLeft = MathF.Max(0f, sa.Left);
-            _config.KeyboardHeight = MathF.Max(0f, sa.KeyboardHeight);
+            Context.SafeAreaBottom = MathF.Max(0f, sa.Bottom);
+            Context.SafeAreaLeft = MathF.Max(0f, sa.Left);
+            Context.KeyboardHeight = MathF.Max(0f, sa.KeyboardHeight);
         }
 
         if (context.HasSafeArea)
@@ -128,12 +127,12 @@ public sealed class AntDesignMobileDesignSystem : IWowUIDesignSystem
 
         context.SafeAreaChanged += SyncSafeArea;
 
-        var themeScheduler = _config.ThemeSignal.Scheduler;
+        var themeScheduler = Context.ThemeSignal.Scheduler;
         var initialized = false;
         var themeEffect = new ReactiveEffect(() =>
         {
-            _ = _config.ThemeSignal.Value;
-            _ = _config.TokenPatchSignal.Value;
+            _ = Context.ThemeSignal.Value;
+            _ = Context.TokenPatchSignal.Value;
             if (initialized)
             {
                 context.InvalidateTheme();
@@ -148,9 +147,9 @@ public sealed class AntDesignMobileDesignSystem : IWowUIDesignSystem
             themeEffect.Dispose();
             mountScope.Dispose();
             AdmConfigContext.UnregisterProviderNode(context.Arena, context.Root);
-            if (assignedOverlayManager && ReferenceEquals(_config.PortalManagerSignal.Peek(), context.Overlays))
+            if (assignedOverlayManager && ReferenceEquals(Context.PortalManagerSignal.Peek(), context.Overlays))
             {
-                _config.PortalManager = null;
+                Context.PortalManager = null;
             }
         });
     }
@@ -159,13 +158,13 @@ public sealed class AntDesignMobileDesignSystem : IWowUIDesignSystem
     public void ApplyTheme(WowUIContext context, WowComponent? rootComponent)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var theme = _config.ThemeSignal.Peek();
-        var patch = _config.TokenPatchSignal.Peek();
+        var theme = Context.ThemeSignal.Peek();
+        var patch = Context.TokenPatchSignal.Peek();
         var alias = theme.Alias;
         var admToken = AdmThemeToken.FromAlias(in alias, in patch);
 
         context.ActiveTheme = theme;
-        context.ActiveStyleCache = _config.StyleCache;
+        context.ActiveStyleCache = Context.StyleCache;
         context.Animations.ApplyThemeMotion(in theme);
         context.ClearColorRgba = admToken.ColorBox.Packed;
         context.Background = admToken.ColorBackground;
@@ -173,7 +172,7 @@ public sealed class AntDesignMobileDesignSystem : IWowUIDesignSystem
 
         if (_options?.EagerRegisterAllStyleSheets == true)
         {
-            AdmThemeRegistry.RegisterAllWowUiSheets(context.Arena, in theme, _config.StyleCache, in patch);
+            AdmThemeRegistry.RegisterAllWowUiSheets(context.Arena, in theme, Context.StyleCache, in patch);
         }
         else
         {
@@ -187,16 +186,16 @@ public sealed class AntDesignMobileDesignSystem : IWowUIDesignSystem
                     && !comp.RootNode.IsNone
                     && context.Arena.IsAlive(comp.RootNode))
                 {
-                    adm.ApplyTheme(context.Arena, in theme, _config.StyleCache);
+                    adm.ApplyTheme(context.Arena, in theme, Context.StyleCache);
                 }
             }
         }
 
         if (rootComponent is not null)
         {
-            AdmThemeRegistry.ApplyThemeTree(rootComponent, context.Arena, in theme, _config.StyleCache);
+            AdmThemeRegistry.ApplyThemeTree(rootComponent, context.Arena, in theme, Context.StyleCache);
         }
-        ThemeAmbient.Publish(context.Arena, in theme, _config.StyleCache);
+        ThemeAmbient.Publish(context.Arena, in theme, Context.StyleCache);
     }
 
     private ResolvedStyleSheet? ResolveLazyScopedSheet(ushort scopeId)
@@ -206,12 +205,12 @@ public sealed class AntDesignMobileDesignSystem : IWowUIDesignSystem
             return null;
         }
 
-        var theme = _config.ThemeSignal.Peek();
-        var patch = _config.TokenPatchSignal.Peek();
+        var theme = Context.ThemeSignal.Peek();
+        var patch = Context.TokenPatchSignal.Peek();
         var alias = theme.Alias;
         var token = AdmThemeToken.FromAlias(in alias, in patch);
-        var handle = _config.StyleCache.GetOrCreate(in theme, key, in token, patch.GetHash(), factory);
-        return _config.StyleCache.TryGetSheet(handle, out var sheet) ? sheet : null;
+        var handle = Context.StyleCache.GetOrCreate(in theme, key, in token, patch.GetHash(), factory);
+        return Context.StyleCache.TryGetSheet(handle, out var sheet) ? sheet : null;
     }
 
     private static bool TryGetWowUiFactory(

@@ -12,7 +12,7 @@
 ) {
   return (
     <div class="arc-celebrate-wrap">
-      <path ref={_burstNode} class="arc-celebrate-canvas" />
+      <path ref={BurstCanvasNode} class="arc-celebrate-canvas" />
       <button class="arc-celebrate-btn"
               class:arc-celebrate-btn-active={TriggerCount > 0}
               tabindex="0"

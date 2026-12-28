@@ -42,7 +42,7 @@
           <text class="arc-token-plain">{seg.Segment.Value}</text>
         }
       }
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-token-input"
              class:arc-token-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

@@ -80,7 +80,7 @@ public partial class ArcTabs
         get
         {
             var src = Items;
-            if (src is null || src.Count == 0) return Array.Empty<IndexedTab>();
+            if (src is null || src.Count == 0) return [];
             var active = EffectiveActiveKey;
             var arr = new IndexedTab[src.Count];
             for (var i = 0; i < src.Count; i++)
@@ -270,10 +270,10 @@ public partial class ArcTabs
         }
 
         var count = items.Count;
-        var start = curIdx < 0 ? (delta >= 0 ? 0 : count - 1) : ((curIdx + delta) % count + count) % count;
+        var start = curIdx < 0 ? (delta >= 0 ? 0 : count - 1) : (((curIdx + delta) % count) + count) % count;
         for (var step = 0; step < count; step++)
         {
-            var idx = ((start + step * (delta >= 0 ? 1 : -1)) % count + count) % count;
+            var idx = (((start + (step * (delta >= 0 ? 1 : -1))) % count) + count) % count;
             if (!items[idx].Disabled)
             {
                 SelectTab(items[idx].Key);

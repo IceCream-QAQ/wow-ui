@@ -18,7 +18,7 @@
          class:x-think-blink={Blink && Loading}
          data-expanded={IsExpanded ? "true" : "false"}
          data-loading={Loading ? "true" : "false"}>
-      <button ref={_toggleBtnNode}
+      <button ref={ToggleButtonNode}
               class="x-think-pill"
               tabindex="0"
               onClick={Toggle}>

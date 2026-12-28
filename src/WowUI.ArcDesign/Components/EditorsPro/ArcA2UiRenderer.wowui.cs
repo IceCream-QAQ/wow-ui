@@ -58,11 +58,10 @@ public partial class ArcA2UiRenderer
         int NodeCount,
         string? Error);
 
-    private NodeId _hostNode = NodeId.None;
     private ParseResult? _cachedParse;
 
     /// <summary>Mounted host container node containing materialized A2UI child nodes.</summary>
-    public NodeId HostNode => _hostNode;
+    public NodeId HostNode { get; private set; } = NodeId.None;
 
     /// <summary>Parse error message when <see cref="ProtocolJson"/> is malformed, or <see langword="null"/> when valid.</summary>
     public string? ParseError => EnsureParsed(ProtocolJson).Error;
@@ -88,7 +87,7 @@ public partial class ArcA2UiRenderer
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var host = _hostNode;
+        var host = HostNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -119,9 +118,9 @@ public partial class ArcA2UiRenderer
     {
         var token = ResolveArcToken(in theme, config, out var patchHash);
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
-        if (!_hostNode.IsNone && arena.IsAlive(_hostNode))
+        if (!HostNode.IsNone && arena.IsAlive(HostNode))
         {
-            StyleResolver.ResolveTree(arena, _hostNode);
+            StyleResolver.ResolveTree(arena, HostNode);
         }
     }
 
@@ -144,7 +143,7 @@ public partial class ArcA2UiRenderer
 
         if (string.IsNullOrWhiteSpace(raw))
         {
-            _cachedParse = new ParseResult(raw, Array.Empty<ParsedA2UiNode>(), 0, "Empty A2UI protocol JSON.");
+            _cachedParse = new ParseResult(raw, [], 0, "Empty A2UI protocol JSON.");
             return _cachedParse;
         }
 
@@ -164,7 +163,7 @@ public partial class ArcA2UiRenderer
                         var parsed = ParseNode(item, 0, ref budget, out var err);
                         if (err is not null)
                         {
-                            _cachedParse = new ParseResult(raw, Array.Empty<ParsedA2UiNode>(), 0, err);
+                            _cachedParse = new ParseResult(raw, [], 0, err);
                             return _cachedParse;
                         }
                         if (parsed is not null) roots.Add(parsed);
@@ -177,7 +176,7 @@ public partial class ArcA2UiRenderer
                 {
                     if (err is not null)
                     {
-                        _cachedParse = new ParseResult(raw, Array.Empty<ParsedA2UiNode>(), 0, err);
+                        _cachedParse = new ParseResult(raw, [], 0, err);
                         return _cachedParse;
                     }
                 }
@@ -195,7 +194,7 @@ public partial class ArcA2UiRenderer
                         var parsed = ParseNode(rootEl, 0, ref budget, out var nodeErr);
                         if (nodeErr is not null)
                         {
-                            _cachedParse = new ParseResult(raw, Array.Empty<ParsedA2UiNode>(), 0, nodeErr);
+                            _cachedParse = new ParseResult(raw, [], 0, nodeErr);
                             return _cachedParse;
                         }
                         if (parsed is not null) roots.Add(parsed);
@@ -204,7 +203,7 @@ public partial class ArcA2UiRenderer
             }
             else
             {
-                _cachedParse = new ParseResult(raw, Array.Empty<ParsedA2UiNode>(), 0, "A2UI root JSON must be an object or array.");
+                _cachedParse = new ParseResult(raw, [], 0, "A2UI root JSON must be an object or array.");
                 return _cachedParse;
             }
 
@@ -214,7 +213,7 @@ public partial class ArcA2UiRenderer
         }
         catch (JsonException ex)
         {
-            _cachedParse = new ParseResult(raw, Array.Empty<ParsedA2UiNode>(), 0, $"Invalid A2UI JSON: {ex.Message}");
+            _cachedParse = new ParseResult(raw, [], 0, $"Invalid A2UI JSON: {ex.Message}");
             return _cachedParse;
         }
     }
@@ -320,7 +319,7 @@ public partial class ArcA2UiRenderer
         List<ParsedA2UiNode>? children = null;
         if (el.TryGetProperty("children", out var childrenEl) && childrenEl.ValueKind == JsonValueKind.Array)
         {
-            children = new List<ParsedA2UiNode>(4);
+            children = [with(4)];
             foreach (var childEl in childrenEl.EnumerateArray())
             {
                 if (childEl.ValueKind != JsonValueKind.Object) continue;
@@ -647,7 +646,7 @@ public partial class ArcA2UiRenderer
         {
             return Math.Clamp(value / max * 100f, 0f, 100f);
         }
-        if (value > 0f && value < 1f)
+        if (value is > 0f and < 1f)
         {
             return Math.Clamp(value * 100f, 0f, 100f);
         }

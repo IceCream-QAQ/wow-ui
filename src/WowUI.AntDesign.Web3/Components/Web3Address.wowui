@@ -20,9 +20,9 @@
     <div class="ant-web3-address"
          data-tooltip={TooltipText}
          data-copied={HasCopied ? "true" : "false"}>
-      <text ref={_textNode} class="ant-web3-address-text">{DisplayText}</text>
+      <text ref={TextNode} class="ant-web3-address-text">{DisplayText}</text>
       @if (Copyable) {
-        <button ref={_copyButtonNode}
+        <button ref={CopyButtonNode}
                 class="ant-web3-address-copy-btn"
                 class:ant-web3-address-copied={HasCopied}
                 onClick={HandleCopyClick}>

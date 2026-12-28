@@ -21,41 +21,26 @@ public sealed class WowUiLanguageService
         Svg = 3
     }
 
-    private sealed class OpenDocumentState
+    private sealed class OpenDocumentState(string uri, IncrementalTextBuffer buffer, WowUiDocument ast, IndexedWowDocument indexed)
     {
-        public string Uri { get; }
-        public IncrementalTextBuffer Buffer { get; }
-        public WowUiDocument Ast { get; set; }
-        public IndexedWowDocument Indexed { get; set; }
+        public string Uri { get; } = uri;
+        public IncrementalTextBuffer Buffer { get; } = buffer;
+        public WowUiDocument Ast { get; set; } = ast;
+        public IndexedWowDocument Indexed { get; set; } = indexed;
         public WowUiProjectedDocument? CachedProjection { get; set; }
         public bool LastEditChangedPublicSurface { get; set; } = true;
         public bool LastEditChangedStyleLinks { get; set; } = true;
-
-        public OpenDocumentState(string uri, IncrementalTextBuffer buffer, WowUiDocument ast, IndexedWowDocument indexed)
-        {
-            Uri = uri;
-            Buffer = buffer;
-            Ast = ast;
-            Indexed = indexed;
-        }
     }
 
-    private sealed class OpenOtherDocumentState
+    private sealed class OpenOtherDocumentState(string uri, WowUiLanguageService.DocumentKind kind, IncrementalTextBuffer buffer)
     {
-        public string Uri { get; }
-        public DocumentKind Kind { get; }
-        public IncrementalTextBuffer Buffer { get; }
-
-        public OpenOtherDocumentState(string uri, DocumentKind kind, IncrementalTextBuffer buffer)
-        {
-            Uri = uri;
-            Kind = kind;
-            Buffer = buffer;
-        }
+        public string Uri { get; } = uri;
+        public DocumentKind Kind { get; } = kind;
+        public IncrementalTextBuffer Buffer { get; } = buffer;
     }
 
-    private readonly Dictionary<string, OpenDocumentState> _documents = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, OpenOtherDocumentState> _otherDocuments = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, OpenDocumentState> _documents = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, OpenOtherDocumentState> _otherDocuments = [with(StringComparer.Ordinal)];
     private readonly WorkspaceSymbolIndex _workspace = new();
 
     private static readonly LspCompletionItem[] TopLevelDirectiveCompletions =
@@ -559,7 +544,7 @@ public sealed class WowUiLanguageService
 
             if (targetProj is null && uri.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase))
             {
-                var baseUri = uri.Substring(0, uri.Length - ".g.cs".Length);
+                var baseUri = uri[..^".g.cs".Length];
                 targetProj = GetProjectedDocument(baseUri);
             }
 
@@ -644,7 +629,7 @@ public sealed class WowUiLanguageService
         var offset = buffer.GetOffset(position);
         var lineText = buffer.GetLineText(position.Line);
         var col = Math.Clamp(position.Character, 0, lineText.Length);
-        var prefix = lineText.Substring(0, col);
+        var prefix = lineText[..col];
 
         // 0. Relative path completion inside quoted `@import "./..."`
         if (TryGetImportPathCompletions(indexed, lineText, col, out var pathItems))
@@ -836,7 +821,7 @@ public sealed class WowUiLanguageService
         var offset = buffer.GetOffset(position);
         var lineText = buffer.GetLineText(position.Line);
         var col = Math.Clamp(position.Character, 0, lineText.Length);
-        var prefix = lineText.Substring(0, col);
+        var prefix = lineText[..col];
 
         if (IsInsideScriptSection(buffer.Text, ast, offset) ||
             (IsInsideTemplateSection(buffer.Text, ast, offset) && IsInsideTemplateExpression(prefix)))
@@ -1002,7 +987,7 @@ public sealed class WowUiLanguageService
         while (start > 0 && WorkspaceSymbolIndex.IsIdentPart(lineText[start - 1])) start--;
         var end = pos + 1;
         while (end < lineText.Length && WorkspaceSymbolIndex.IsIdentPart(lineText[end])) end++;
-        return lineText.Substring(start, end - start);
+        return lineText[start..end];
     }
 
     /// <summary>
@@ -2344,11 +2329,11 @@ public sealed class WowUiLanguageService
             }
 
             // Skip method invocations like {token.ColorPrimary.WithAlpha(128)}
-            var memberPath = styleText.Substring(memberStart, scan - memberStart).TrimEnd('.');
+            var memberPath = styleText[memberStart..scan].TrimEnd('.');
             if (scan < len && styleText[scan] == '(')
             {
                 var lastDot = memberPath.LastIndexOf('.');
-                memberPath = lastDot > 0 ? memberPath.Substring(0, lastDot) : string.Empty;
+                memberPath = lastDot > 0 ? memberPath[..lastDot] : string.Empty;
             }
 
             if (memberPath.Length > 0 &&
@@ -2472,7 +2457,7 @@ public sealed class WowUiLanguageService
         var offset = buffer.GetOffset(position);
         var lineText = buffer.GetLineText(position.Line);
         var col = Math.Clamp(position.Character, 0, lineText.Length);
-        var prefix = lineText.Substring(0, col);
+        var prefix = lineText[..col];
         return CSharpCompletionEngine.GetCSharpFileCompletions(_workspace, csFile, buffer.Text, offset, prefix);
     }
 
@@ -2586,7 +2571,7 @@ public sealed class WowUiLanguageService
         var offset = buffer.GetOffset(position);
         var lineText = buffer.GetLineText(position.Line);
         var col = Math.Clamp(position.Character, 0, lineText.Length);
-        var prefix = lineText.Substring(0, col);
+        var prefix = lineText[..col];
         var tokenType = ResolveEffectiveTokenTypeForStyle(uri);
         var isLess = string.Equals(styleFile.Lang, "less", StringComparison.OrdinalIgnoreCase);
 
@@ -3342,7 +3327,7 @@ public sealed class WowUiLanguageService
         var trimmed = lineText.TrimStart();
         if (!trimmed.StartsWith("@import", StringComparison.Ordinal)) return false;
 
-        var prefix = lineText.Substring(0, col);
+        var prefix = lineText[..col];
         var openQuote = prefix.LastIndexOf('"');
         if (openQuote < 0) return false;
         // Must have an odd number of quotes before cursor (inside string literal)
@@ -3355,7 +3340,7 @@ public sealed class WowUiLanguageService
 
         var importerNorm = WowUiPathResolver.NormalizePath(indexed.FilePath);
         var lastSlash = importerNorm.LastIndexOf('/');
-        var importerDir = lastSlash >= 0 ? importerNorm.Substring(0, lastSlash) : string.Empty;
+        var importerDir = lastSlash >= 0 ? importerNorm[..lastSlash] : string.Empty;
 
         var known = _workspace.GetKnownImportableFiles();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -3429,7 +3414,7 @@ public sealed class WowUiLanguageService
         var closeBracket = lineText.IndexOf('>', openIdx);
         if (closeBracket >= 0 && col > closeBracket) return false;
 
-        var before = lineText.Substring(openIdx, col - openIdx);
+        var before = lineText[openIdx..col];
         if (IsInsideAttributeQuotes(before, "token"))
         {
             items = StyleTokenTypeCompletions;
@@ -3588,21 +3573,21 @@ public sealed class WowUiLanguageService
         if (!trimmed.StartsWith("@using", StringComparison.Ordinal)) return false;
         if (trimmed.Length <= "@using".Length || !char.IsWhiteSpace(trimmed["@using".Length])) return false;
 
-        var afterUsing = trimmed.Substring("@using".Length).TrimStart();
+        var afterUsing = trimmed["@using".Length..].TrimStart();
         if (afterUsing.Contains(';', StringComparison.Ordinal)) return false;
 
         // If typing `@using Alias = |`, skip namespace completion and let type completion handle if needed
         var eqIdx = afterUsing.IndexOf('=');
-        var typedNs = eqIdx >= 0 ? afterUsing.Substring(eqIdx + 1).TrimStart() : afterUsing;
+        var typedNs = eqIdx >= 0 ? afterUsing[(eqIdx + 1)..].TrimStart() : afterUsing;
         if (typedNs.StartsWith("static ", StringComparison.Ordinal))
         {
-            typedNs = typedNs.Substring("static ".Length).TrimStart();
+            typedNs = typedNs["static ".Length..].TrimStart();
         }
 
         var allNamespaces = _workspace.GetAllKnownNamespaces();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var lastDot = typedNs.LastIndexOf('.');
-        var qualifier = lastDot >= 0 ? typedNs.Substring(0, lastDot + 1) : string.Empty;
+        var qualifier = lastDot >= 0 ? typedNs[..(lastDot + 1)] : string.Empty;
 
         for (var i = 0; i < allNamespaces.Count; i++)
         {
@@ -3610,9 +3595,9 @@ public sealed class WowUiLanguageService
             if (qualifier.Length > 0)
             {
                 if (!ns.StartsWith(qualifier, StringComparison.OrdinalIgnoreCase) || ns.Length <= qualifier.Length) continue;
-                var remainder = ns.Substring(qualifier.Length);
+                var remainder = ns[qualifier.Length..];
                 var nextDot = remainder.IndexOf('.');
-                var segment = nextDot >= 0 ? remainder.Substring(0, nextDot) : remainder;
+                var segment = nextDot >= 0 ? remainder[..nextDot] : remainder;
                 if (seen.Add(segment))
                 {
                     var isFull = nextDot < 0;
@@ -3688,7 +3673,7 @@ public sealed class WowUiLanguageService
             IsInAttributePosition(prefix, tagName))
         {
             var tagHeaderBeforeCursor = offset > tagStartOffset && tagStartOffset >= 0
-                ? state.Buffer.Text.Substring(tagStartOffset, offset - tagStartOffset)
+                ? state.Buffer.Text[tagStartOffset..offset]
                 : prefix;
 
             // 1a. `class="|"` -> CSS classes declared in this component's <style> & imported stylesheets
@@ -3926,7 +3911,7 @@ public sealed class WowUiLanguageService
         }
 
         if (nameStart >= nameEnd) return false;
-        attrName = tagHeaderBeforeCursor.Substring(nameStart, nameEnd - nameStart);
+        attrName = tagHeaderBeforeCursor[nameStart..nameEnd];
         return true;
     }
 
@@ -4073,7 +4058,7 @@ public sealed class WowUiLanguageService
             start--;
         }
         if (start >= end) return false;
-        var token = prefix.Substring(start, end - start);
+        var token = prefix[start..end];
 
         if (token.StartsWith("style:", StringComparison.Ordinal))
         {
@@ -4116,7 +4101,7 @@ public sealed class WowUiLanguageService
                 while (end < sel.Length && (WorkspaceSymbolIndex.IsIdentPart(sel[end]) || sel[end] == '-')) end++;
                 if (end > start)
                 {
-                    var cls = sel.Substring(start, end - start);
+                    var cls = sel[start..end];
                     if (seen.Add(cls))
                     {
                         items.Add(new LspCompletionItem(
@@ -4154,7 +4139,7 @@ public sealed class WowUiLanguageService
             if (c == '{') { braceDepth++; pos++; continue; }
             if (c == '}' && braceDepth > 0) { braceDepth--; pos++; continue; }
             if (braceDepth > 0) { pos++; continue; }
-            if (c == '"' || c == '\'') { inQuote = c; pos++; continue; }
+            if (c is '"' or '\'') { inQuote = c; pos++; continue; }
 
             if (WorkspaceSymbolIndex.IsIdentStart(c))
             {
@@ -4166,7 +4151,7 @@ public sealed class WowUiLanguageService
                 // Ignore the partial attribute currently being typed at the very end
                 if (pos < tagHeaderBeforeCursor.Length)
                 {
-                    used.Add(tagHeaderBeforeCursor.Substring(start, pos - start));
+                    used.Add(tagHeaderBeforeCursor[start..pos]);
                 }
                 continue;
             }
@@ -4557,10 +4542,7 @@ public sealed class WowUiLanguageService
                     best = v;
                 }
             }
-            else if (best is null)
-            {
-                best = v;
-            }
+            else best ??= v;
         }
         return best;
     }
@@ -4582,10 +4564,7 @@ public sealed class WowUiLanguageService
                     best = m;
                 }
             }
-            else if (best is null)
-            {
-                best = m;
-            }
+            else best ??= m;
         }
         return best;
     }
@@ -5330,7 +5309,7 @@ public sealed class WowUiLanguageService
                 }
                 continue;
             }
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 var q = c;
                 pos++;
@@ -5427,7 +5406,7 @@ public sealed class WowUiLanguageService
         if (beforeColon >= 0 && prefix[beforeColon] == ':') beforeColon--;
         if (beforeColon < 0) return false;
         var ch = prefix[beforeColon];
-        if (ch == '&' || ch == ']') return true;
+        if (ch is '&' or ']') return true;
         if (!(WorkspaceSymbolIndex.IsIdentPart(ch) || ch == '-')) return false;
 
         var tokStart = beforeColon;
@@ -5452,7 +5431,7 @@ public sealed class WowUiLanguageService
         while (pos < tagHeaderBeforeCursor.Length && char.IsWhiteSpace(tagHeaderBeforeCursor[pos])) pos++;
         if (pos >= tagHeaderBeforeCursor.Length) return false;
         var quote = tagHeaderBeforeCursor[pos];
-        if (quote != '"' && quote != '\'') return false;
+        if (quote is not '"' and not '\'') return false;
         return tagHeaderBeforeCursor.IndexOf(quote, pos + 1) < 0;
     }
 
@@ -5474,18 +5453,18 @@ public sealed class WowUiLanguageService
         }
 
         if (start == end) return false;
-        var chain = prefix.Substring(start, end - start);
+        var chain = prefix[start..end];
         if (start > 0 && WorkspaceSymbolIndex.IsIdentPart(prefix[start - 1])) return false;
         if (!chain.StartsWith("token.", StringComparison.Ordinal)) return false;
 
         afterDot = true;
         insideBraces = IsInsideUnclosedBrace(prefix, start);
 
-        var afterToken = chain.Substring("token.".Length);
+        var afterToken = chain["token.".Length..];
         var lastDot = afterToken.LastIndexOf('.');
         if (lastDot >= 0)
         {
-            parentPath = afterToken.Substring(0, lastDot);
+            parentPath = afterToken[..lastDot];
         }
         return true;
     }
@@ -5513,7 +5492,7 @@ public sealed class WowUiLanguageService
                 if (c == '\\' && i + 1 < limit) { i++; continue; }
                 if (c == inQuote) inQuote = '\0';
             }
-            else if (c == '"' || c == '\'')
+            else if (c is '"' or '\'')
             {
                 inQuote = c;
             }
@@ -5534,11 +5513,11 @@ public sealed class WowUiLanguageService
     {
         propName = string.Empty;
         var segmentStart = Math.Max(prefix.LastIndexOf('{'), prefix.LastIndexOf(';'));
-        var segment = segmentStart >= 0 ? prefix.Substring(segmentStart + 1) : prefix;
+        var segment = segmentStart >= 0 ? prefix[(segmentStart + 1)..] : prefix;
         var colon = segment.IndexOf(':');
         if (colon < 0) return false;
 
-        var candidate = segment.Substring(0, colon).Trim();
+        var candidate = segment[..colon].Trim();
         if (candidate.Length == 0 || candidate[0] == '@' || candidate[0] == '&' || candidate[0] == '.')
         {
             return false;
@@ -5547,7 +5526,7 @@ public sealed class WowUiLanguageService
         for (var i = 0; i < candidate.Length; i++)
         {
             var c = candidate[i];
-            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-'))
+            if (c is not (>= 'a' and <= 'z' or >= 'A' and <= 'Z' or '-'))
             {
                 return false;
             }
@@ -5583,7 +5562,7 @@ public sealed class WowUiLanguageService
     {
         var lastLt = prefix.LastIndexOf('<');
         if (lastLt < 0) return true;
-        var afterLt = prefix.Substring(lastLt + 1);
+        var afterLt = prefix[(lastLt + 1)..];
         if (afterLt.Contains('>')) return false;
         if (afterLt.StartsWith('/')) return false;
         return afterLt.Length > tagName.Length && char.IsWhiteSpace(afterLt[tagName.Length]);
@@ -5620,7 +5599,7 @@ public sealed class WowUiLanguageService
                     }
                     if (nameEnd > nameStart)
                     {
-                        tagName = source.Substring(nameStart, nameEnd - nameStart);
+                        tagName = source[nameStart..nameEnd];
                         tagStartOffset = pos;
                         return true;
                     }
@@ -5657,7 +5636,7 @@ public sealed class WowUiLanguageService
         var isClose = start >= 2 && lineText[start - 1] == '/' && lineText[start - 2] == '<';
         if (!isOpen && !isClose) return false;
 
-        tagName = lineText.Substring(start, end - start);
+        tagName = lineText[start..end];
         return tagName.Length > 0;
     }
 
@@ -5683,7 +5662,7 @@ public sealed class WowUiLanguageService
         while (end < lineText.Length && WorkspaceSymbolIndex.IsIdentPart(lineText[end])) end++;
 
         if (!WorkspaceSymbolIndex.IsIdentStart(lineText[start])) return false;
-        ident = lineText.Substring(start, end - start);
+        ident = lineText[start..end];
         return ident.Length > 0;
     }
 
@@ -5701,7 +5680,7 @@ public sealed class WowUiLanguageService
 
         start = open + 1;
         end = close;
-        value = lineText.Substring(start, end - start);
+        value = lineText[start..end];
         return true;
     }
 
@@ -5723,7 +5702,7 @@ public sealed class WowUiLanguageService
         end = probe + 1;
         while (end < lineText.Length && WorkspaceSymbolIndex.IsLessIdentPart(lineText[end])) end++;
 
-        word = lineText.Substring(start, end - start);
+        word = lineText[start..end];
         return word.Length > 0;
     }
 
@@ -5746,10 +5725,10 @@ public sealed class WowUiLanguageService
         end = probe + 1;
         while (end < lineText.Length && (WorkspaceSymbolIndex.IsIdentPart(lineText[end]) || lineText[end] == '.')) end++;
 
-        var full = lineText.Substring(start, end - start).TrimEnd('.');
+        var full = lineText[start..end].TrimEnd('.');
         if (!full.StartsWith("token.", StringComparison.Ordinal)) return false;
 
-        memberPath = full.Substring("token.".Length);
+        memberPath = full["token.".Length..];
         return memberPath.Length > 0;
     }
 
@@ -5792,7 +5771,7 @@ public sealed class WowUiLanguageService
         {
             start = s - 1;
             end = e;
-            varName = lineText.Substring(start, end - start);
+            varName = lineText[start..end];
             return true;
         }
         if (s >= 2 && lineText[s - 1] == '{' && lineText[s - 2] == '@')
@@ -5843,7 +5822,7 @@ public sealed class WowUiLanguageService
         if (e - s <= 1) return false;
         start = s;
         end = e;
-        mixinName = lineText.Substring(start, end - start);
+        mixinName = lineText[start..end];
         return true;
     }
 
@@ -5866,7 +5845,7 @@ public sealed class WowUiLanguageService
             while (end < lineText.Length && char.IsLetter(lineText[end])) end++;
             if (end > start + 1)
             {
-                dirName = lineText.Substring(start, end - start);
+                dirName = lineText[start..end];
                 return true;
             }
             return false;
@@ -5880,7 +5859,7 @@ public sealed class WowUiLanguageService
         while (e < lineText.Length && char.IsLetter(lineText[e])) e++;
         start = s - 1;
         end = e;
-        dirName = lineText.Substring(start, end - start);
+        dirName = lineText[start..end];
         return true;
     }
 
@@ -5914,14 +5893,14 @@ public sealed class WowUiLanguageService
             while (pos < lineText.Length && char.IsWhiteSpace(lineText[pos])) pos++;
             if (pos >= lineText.Length) continue;
             var q = lineText[pos];
-            if (q != '"' && q != '\'') continue;
+            if (q is not '"' and not '\'') continue;
             var valStart = pos + 1;
             var valEnd = lineText.IndexOf(q, valStart);
             if (valEnd < 0) continue;
             if (col < valStart || col > valEnd) continue;
             start = valStart;
             end = valEnd;
-            value = lineText.Substring(valStart, valEnd - valStart);
+            value = lineText[valStart..valEnd];
             return true;
         }
         return false;

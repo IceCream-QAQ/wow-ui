@@ -17,8 +17,9 @@ namespace WowUI.PreviewHost;
 /// </summary>
 internal static partial class PreviewPropsInspector
 {
-    private static readonly HashSet<string> ExcludedPropertyNames = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> ExcludedPropertyNames =
+    [
+        with(StringComparer.Ordinal),
         nameof(WowComponent.RootNode),
         nameof(WowComponent.MountedChildren),
         nameof(WowComponent.DefaultSlot),
@@ -37,7 +38,7 @@ internal static partial class PreviewPropsInspector
         "DevToolsComponentName",
         "DevToolsSourceFile",
         "DevToolsSourceLine"
-    };
+    ];
 
     [GeneratedRegex(@"(?:public|private|protected|internal)?\s*(?:readonly\s+)?Signal<([^>]+)>\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\{\s*get;\s*\}\s*=\s*|=>\s*|=\s*)new(?:\s*<[^>]+>)?\s*\(\s*(""(?:[^""\\]|\\.)*""|[^)\r\n;]+)\s*\)", RegexOptions.CultureInvariant)]
     private static partial Regex ScriptSignalRegex();
@@ -58,7 +59,7 @@ internal static partial class PreviewPropsInspector
             return CollectStaticAstProps(doc, resolver, userOverrides);
         }
 
-        return Array.Empty<PreviewPropDescriptor>();
+        return [];
     }
 
     private static List<PreviewPropDescriptor> CollectLiveProps(

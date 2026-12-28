@@ -150,30 +150,23 @@ internal struct NodeCacheHeader
 /// an on-demand SoA pool of 9-slot <see cref="MeasureSlotArray"/> buckets (allocated only for nodes that
 /// actually require intrinsic measurement, avoiding LOH pressure on large fixed-size trees).
 /// </summary>
-internal sealed class ArenaLayoutCache
+internal sealed class ArenaLayoutCache(int initialCapacity)
 {
-    private NodeCacheHeader[] _headers;
-    private MeasureSlotArray[] _measureBuckets;
+    private NodeCacheHeader[] _headers = new NodeCacheHeader[Math.Max(16, initialCapacity)];
+    private MeasureSlotArray[] _measureBuckets = new MeasureSlotArray[16];
     private int _measureBucketCount;
     private float _lastViewportWidth = float.NaN;
     private float _lastViewportHeight = float.NaN;
     private float _lastRootFontSize = float.NaN;
-    private bool _rootFontSizeChangedThisPass;
 
-    public ArenaLayoutCache(int initialCapacity)
-    {
-        _headers = new NodeCacheHeader[Math.Max(16, initialCapacity)];
-        _measureBuckets = new MeasureSlotArray[16];
-    }
-
-    public bool RootFontSizeChangedThisPass => _rootFontSizeChangedThisPass;
+    public bool RootFontSizeChangedThisPass { get; private set; }
 
     public void UpdatePassContext(float viewportWidth, float viewportHeight, float rootFontSize)
     {
         var vpChanged = !float.IsNaN(_lastViewportWidth)
             && (_lastViewportWidth != viewportWidth || _lastViewportHeight != viewportHeight);
         var rootFsChanged = !float.IsNaN(_lastRootFontSize) && _lastRootFontSize != rootFontSize;
-        _rootFontSizeChangedThisPass = rootFsChanged;
+        RootFontSizeChangedThisPass = rootFsChanged;
         if (vpChanged || rootFsChanged)
         {
             for (var i = 0; i < _measureBucketCount; i++)
@@ -194,7 +187,7 @@ internal sealed class ArenaLayoutCache
         _lastViewportWidth = float.NaN;
         _lastViewportHeight = float.NaN;
         _lastRootFontSize = float.NaN;
-        _rootFontSizeChangedThisPass = false;
+        RootFontSizeChangedThisPass = false;
     }
 
     /// <summary>

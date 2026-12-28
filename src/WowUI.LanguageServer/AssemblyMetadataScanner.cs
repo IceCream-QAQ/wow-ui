@@ -234,7 +234,7 @@ internal static class AssemblyMetadataScanner
         try
         {
             using var fs = new FileStream(dllPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            if (fs.Length <= 0 || fs.Length > MaxAssemblyBytes) return null;
+            if (fs.Length is <= 0 or > MaxAssemblyBytes) return null;
 
             using var peReader = new PEReader(fs);
             if (!peReader.HasMetadata) return null;
@@ -542,7 +542,7 @@ internal static class AssemblyMetadataScanner
                 if (def) hasDefaultSlot = true;
                 if (dyn) hasDynamicSlots = true;
 
-                if (count != uint.MaxValue && count <= 256)
+                if (count is not uint.MaxValue and <= 256)
                 {
                     for (uint i = 0; i < count; i++)
                     {
@@ -721,7 +721,7 @@ internal static class AssemblyMetadataScanner
         var tick = name.IndexOf('`');
         if (tick < 0) return name;
         _ = int.TryParse(name.AsSpan(tick + 1), out arity);
-        return name.Substring(0, tick);
+        return name[..tick];
     }
 
     private sealed class MetadataTypeNameProvider : ISignatureTypeProvider<string, object?>

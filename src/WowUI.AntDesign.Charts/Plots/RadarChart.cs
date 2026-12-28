@@ -157,7 +157,7 @@ public sealed class RadarChart : ChartCanvasBase
                     var ringPts = new (float X, float Y)[catCount];
                     for (var c = 0; c < catCount; c++)
                     {
-                        ringPts[c] = polar.ToCartesianDegrees(-90f + c * angleStep, r);
+                        ringPts[c] = polar.ToCartesianDegrees(-90f + (c * angleStep), r);
                     }
 
                     context.AddLayer(ChartPathBuilder.CreatePolygonLayer(
@@ -173,7 +173,7 @@ public sealed class RadarChart : ChartCanvasBase
             var spokes = new VectorPathBuilder(catCount * 2);
             for (var c = 0; c < catCount; c++)
             {
-                var (ex, ey) = polar.ToCartesianDegrees(-90f + c * angleStep, outerR);
+                var (ex, ey) = polar.ToCartesianDegrees(-90f + (c * angleStep), outerR);
                 spokes.MoveTo(polar.CenterX, polar.CenterY);
                 spokes.LineTo(ex, ey);
             }
@@ -189,7 +189,7 @@ public sealed class RadarChart : ChartCanvasBase
             for (var c = 0; c < catCount; c++)
             {
                 var r = outerR * (float)(matrix[c, s] / maxVal);
-                polyPts[c] = polar.ToCartesianDegrees(-90f + c * angleStep, r);
+                polyPts[c] = polar.ToCartesianDegrees(-90f + (c * angleStep), r);
             }
 
             context.AddLayer(ChartPathBuilder.CreatePolygonLayer(

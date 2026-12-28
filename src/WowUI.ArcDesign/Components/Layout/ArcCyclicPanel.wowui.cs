@@ -29,7 +29,7 @@ public partial class ArcCyclicPanel
             var src = Items;
             if (src is null || src.Count == 0)
             {
-                return Array.Empty<ArcCyclicSlotItem>();
+                return [];
             }
 
             var count = src.Count;

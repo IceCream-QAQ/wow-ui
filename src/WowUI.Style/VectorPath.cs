@@ -111,28 +111,28 @@ public sealed class VectorPath
 
         var builder = new VectorPathBuilder(segments + 2);
         var a0 = startAngleDeg * (MathF.PI / 180f);
-        var x0 = cx + radius * MathF.Cos(a0);
-        var y0 = cy + radius * MathF.Sin(a0);
+        var x0 = cx + (radius * MathF.Cos(a0));
+        var y0 = cy + (radius * MathF.Sin(a0));
         builder.MoveTo(x0, y0);
 
         for (var i = 0; i < segments; i++)
         {
-            var theta1 = a0 + i * delta;
+            var theta1 = a0 + (i * delta);
             var theta2 = theta1 + delta;
             var cos1 = MathF.Cos(theta1);
             var sin1 = MathF.Sin(theta1);
             var cos2 = MathF.Cos(theta2);
             var sin2 = MathF.Sin(theta2);
 
-            var p1x = cx + radius * cos1;
-            var p1y = cy + radius * sin1;
-            var p2x = cx + radius * cos2;
-            var p2y = cy + radius * sin2;
+            var p1x = cx + (radius * cos1);
+            var p1y = cy + (radius * sin1);
+            var p2x = cx + (radius * cos2);
+            var p2y = cy + (radius * sin2);
 
-            var c1x = p1x - k * radius * sin1;
-            var c1y = p1y + k * radius * cos1;
-            var c2x = p2x + k * radius * sin2;
-            var c2y = p2y - k * radius * cos2;
+            var c1x = p1x - (k * radius * sin1);
+            var c1y = p1y + (k * radius * cos1);
+            var c2x = p2x + (k * radius * sin2);
+            var c2y = p2y - (k * radius * cos2);
 
             builder.CubicTo(c1x, c1y, c2x, c2y, p2x, p2y);
         }
@@ -187,8 +187,8 @@ public sealed class VectorPathBuilder
     public VectorPathBuilder(int initialVerbCapacity = 16)
     {
         var cap = Math.Max(4, initialVerbCapacity);
-        _verbs = new List<VectorPathVerb>(cap);
-        _points = new List<float>(cap * 3);
+        _verbs = [with(cap)];
+        _points = [with(cap * 3)];
     }
 
     public VectorPathBuilder MoveTo(float x, float y)
@@ -394,8 +394,8 @@ public static class SvgPathParser
                     {
                         return builder.Build();
                     }
-                    var x1 = lastCmd is 'C' or 'c' or 'S' or 's' ? 2f * curX - lastCtrlX : curX;
-                    var y1 = lastCmd is 'C' or 'c' or 'S' or 's' ? 2f * curY - lastCtrlY : curY;
+                    var x1 = lastCmd is 'C' or 'c' or 'S' or 's' ? (2f * curX) - lastCtrlX : curX;
+                    var y1 = lastCmd is 'C' or 'c' or 'S' or 's' ? (2f * curY) - lastCtrlY : curY;
                     if (cmd == 's')
                     {
                         x2 += curX; y2 += curY;
@@ -439,8 +439,8 @@ public static class SvgPathParser
                     {
                         return builder.Build();
                     }
-                    var x1 = lastCmd is 'Q' or 'q' or 'T' or 't' ? 2f * curX - lastCtrlX : curX;
-                    var y1 = lastCmd is 'Q' or 'q' or 'T' or 't' ? 2f * curY - lastCtrlY : curY;
+                    var x1 = lastCmd is 'Q' or 'q' or 'T' or 't' ? (2f * curX) - lastCtrlX : curX;
+                    var y1 = lastCmd is 'Q' or 'q' or 'T' or 't' ? (2f * curY) - lastCtrlY : curY;
                     if (cmd == 't')
                     {
                         x += curX; y += curY;
@@ -505,7 +505,7 @@ public static class SvgPathParser
         while (pos < span.Length)
         {
             var c = span[pos];
-            if (c == ',' || c == ' ' || c == '\t' || c == '\r' || c == '\n')
+            if (c is ',' or ' ' or '\t' or '\r' or '\n')
             {
                 pos++;
             }
@@ -578,7 +578,7 @@ public static class SvgPathParser
             }
         }
 
-        return float.TryParse(span.Slice(start, pos - start), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+        return float.TryParse(span[start..pos], NumberStyles.Float, CultureInfo.InvariantCulture, out value)
             && float.IsFinite(value);
     }
 
@@ -613,11 +613,11 @@ public static class SvgPathParser
 
         var dx2 = (x1 - x2) * 0.5;
         var dy2 = (y1 - y2) * 0.5;
-        var x1p = cosPhi * dx2 + sinPhi * dy2;
-        var y1p = -sinPhi * dx2 + cosPhi * dy2;
+        var x1p = (cosPhi * dx2) + (sinPhi * dy2);
+        var y1p = (-sinPhi * dx2) + (cosPhi * dy2);
 
         // Scale radii up if too small
-        var lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+        var lambda = ((x1p * x1p) / (rx * rx)) + ((y1p * y1p) / (ry * ry));
         if (lambda > 1.0)
         {
             var scale = Math.Sqrt(lambda);
@@ -630,24 +630,24 @@ public static class SvgPathParser
         var x1p2 = x1p * x1p;
         var y1p2 = y1p * y1p;
 
-        var num = Math.Max(0.0, rx2 * ry2 - rx2 * y1p2 - ry2 * x1p2);
-        var den = rx2 * y1p2 + ry2 * x1p2;
+        var num = Math.Max(0.0, (rx2 * ry2) - (rx2 * y1p2) - (ry2 * x1p2));
+        var den = (rx2 * y1p2) + (ry2 * x1p2);
         var factor = den > 1e-12 ? Math.Sqrt(num / den) : 0.0;
         if (largeArc == sweep) factor = -factor;
 
         var cxp = factor * ((rx * y1p) / ry);
         var cyp = factor * (-(ry * x1p) / rx);
 
-        var cx = cosPhi * cxp - sinPhi * cyp + (x1 + x2) * 0.5;
-        var cy = sinPhi * cxp + cosPhi * cyp + (y1 + y2) * 0.5;
+        var cx = (cosPhi * cxp) - (sinPhi * cyp) + ((x1 + x2) * 0.5);
+        var cy = (sinPhi * cxp) + (cosPhi * cyp) + ((y1 + y2) * 0.5);
 
         static double VecAngle(double ux, double uy, double vx, double vy)
         {
-            var dot = ux * vx + uy * vy;
-            var mag = Math.Sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy));
+            var dot = (ux * vx) + (uy * vy);
+            var mag = Math.Sqrt(((ux * ux) + (uy * uy)) * ((vx * vx) + (vy * vy)));
             var cos = mag > 1e-12 ? Math.Clamp(dot / mag, -1.0, 1.0) : 1.0;
             var ang = Math.Acos(cos);
-            return ux * vy - uy * vx < 0.0 ? -ang : ang;
+            return (ux * vy) - (uy * vx) < 0.0 ? -ang : ang;
         }
 
         var vx1 = (x1p - cxp) / rx;
@@ -666,7 +666,7 @@ public static class SvgPathParser
 
         for (var i = 0; i < segments; i++)
         {
-            var t1 = theta1 + i * delta;
+            var t1 = theta1 + (i * delta);
             var t2 = t1 + delta;
             var cos1 = Math.Cos(t1);
             var sin1 = Math.Sin(t1);
@@ -678,17 +678,17 @@ public static class SvgPathParser
             var e2x = cos2;
             var e2y = sin2;
 
-            var c1x = e1x - alpha * sin1;
-            var c1y = e1y + alpha * cos1;
-            var c2x = e2x + alpha * sin2;
-            var c2y = e2y - alpha * cos2;
+            var c1x = e1x - (alpha * sin1);
+            var c1y = e1y + (alpha * cos1);
+            var c2x = e2x + (alpha * sin2);
+            var c2y = e2y - (alpha * cos2);
 
-            var ac1x = cosPhi * (rx * c1x) - sinPhi * (ry * c1y) + cx;
-            var ac1y = sinPhi * (rx * c1x) + cosPhi * (ry * c1y) + cy;
-            var ac2x = cosPhi * (rx * c2x) - sinPhi * (ry * c2y) + cx;
-            var ac2y = sinPhi * (rx * c2x) + cosPhi * (ry * c2y) + cy;
-            var ax = cosPhi * (rx * e2x) - sinPhi * (ry * e2y) + cx;
-            var ay = sinPhi * (rx * e2x) + cosPhi * (ry * e2y) + cy;
+            var ac1x = (cosPhi * (rx * c1x)) - (sinPhi * (ry * c1y)) + cx;
+            var ac1y = (sinPhi * (rx * c1x)) + (cosPhi * (ry * c1y)) + cy;
+            var ac2x = (cosPhi * (rx * c2x)) - (sinPhi * (ry * c2y)) + cx;
+            var ac2y = (sinPhi * (rx * c2x)) + (cosPhi * (ry * c2y)) + cy;
+            var ax = (cosPhi * (rx * e2x)) - (sinPhi * (ry * e2y)) + cx;
+            var ay = (sinPhi * (rx * e2x)) + (cosPhi * (ry * e2y)) + cy;
 
             builder.CubicTo((float)ac1x, (float)ac1y, (float)ac2x, (float)ac2y, (float)ax, (float)ay);
         }
@@ -778,9 +778,9 @@ public sealed class NodeVectorPathSpec
 /// </summary>
 public sealed class VectorPathTable
 {
-    private static readonly ConditionalWeakTable<NodeArena, VectorPathTable> Tables = new();
+    private static readonly ConditionalWeakTable<NodeArena, VectorPathTable> Tables = [];
 
-    private readonly Dictionary<int, (byte Generation, NodeVectorPathSpec Spec)> _entries = new();
+    private readonly Dictionary<int, (byte Generation, NodeVectorPathSpec Spec)> _entries = [];
 
     /// <summary>Gets or creates the <see cref="VectorPathTable"/> associated with <paramref name="arena"/>.</summary>
     public static VectorPathTable For(NodeArena arena)

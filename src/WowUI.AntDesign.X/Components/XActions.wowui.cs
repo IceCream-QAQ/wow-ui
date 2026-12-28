@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;

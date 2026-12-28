@@ -12,7 +12,7 @@ public static class ArcOklch
     public static (double L, double C, double H) FromColor(ColorRgba color)
     {
         var (l, a, b) = LinearSrgbToOklab(Decode(color.R / 255.0), Decode(color.G / 255.0), Decode(color.B / 255.0));
-        var c = Math.Sqrt(a * a + b * b);
+        var c = Math.Sqrt((a * a) + (b * b));
         var h = Math.Atan2(b, a) * 180.0 / Math.PI;
         if (h < 0.0)
         {
@@ -39,10 +39,10 @@ public static class ArcOklch
         var (l1, a1, b1) = LinearSrgbToOklab(Decode(a.R / 255.0), Decode(a.G / 255.0), Decode(a.B / 255.0));
         var (l2, a2, b2) = LinearSrgbToOklab(Decode(b.R / 255.0), Decode(b.G / 255.0), Decode(b.B / 255.0));
         var (r, g, bl) = OklabToLinearSrgb(
-            l1 + (l2 - l1) * clamped,
-            a1 + (a2 - a1) * clamped,
-            b1 + (b2 - b1) * clamped);
-        var alpha = a.A / 255.0 + (b.A / 255.0 - a.A / 255.0) * clamped;
+            l1 + ((l2 - l1) * clamped),
+            a1 + ((a2 - a1) * clamped),
+            b1 + ((b2 - b1) * clamped));
+        var alpha = (a.A / 255.0) + (((b.A / 255.0) - (a.A / 255.0)) * clamped);
         return new ColorRgba(
             ToByte(Encode(Clamp01(r))),
             ToByte(Encode(Clamp01(g))),
@@ -62,7 +62,7 @@ public static class ArcOklch
 
     /// <summary>Computes WCAG 2.x relative luminance in <c>0..1</c>.</summary>
     public static double RelativeLuminance(ColorRgba c)
-        => 0.2126 * Decode(c.R / 255.0) + 0.7152 * Decode(c.G / 255.0) + 0.0722 * Decode(c.B / 255.0);
+        => (0.2126 * Decode(c.R / 255.0)) + (0.7152 * Decode(c.G / 255.0)) + (0.0722 * Decode(c.B / 255.0));
 
     private static (double R, double G, double B) GamutMap(double l, double c, double h)
     {
@@ -131,27 +131,27 @@ public static class ArcOklch
 
     private static (double R, double G, double B) OklabToLinearSrgb(double l, double a, double b)
     {
-        var l_ = l + 0.3963377774 * a + 0.2158037573 * b;
-        var m_ = l - 0.1055613458 * a - 0.0638541728 * b;
-        var s_ = l - 0.0894841775 * a - 1.2914855480 * b;
+        var l_ = l + (0.3963377774 * a) + (0.2158037573 * b);
+        var m_ = l - (0.1055613458 * a) - (0.0638541728 * b);
+        var s_ = l - (0.0894841775 * a) - (1.2914855480 * b);
         var ll = l_ * l_ * l_;
         var mm = m_ * m_ * m_;
         var ss = s_ * s_ * s_;
         return (
-            +4.0767416621 * ll - 3.3077115913 * mm + 0.2309699292 * ss,
-            -1.2684380046 * ll + 2.6097574011 * mm - 0.3413193965 * ss,
-            -0.0041960863 * ll - 0.7034186147 * mm + 1.7076147010 * ss);
+            (+4.0767416621 * ll) - (3.3077115913 * mm) + (0.2309699292 * ss),
+            (-1.2684380046 * ll) + (2.6097574011 * mm) - (0.3413193965 * ss),
+            (-0.0041960863 * ll) - (0.7034186147 * mm) + (1.7076147010 * ss));
     }
 
     private static (double L, double A, double B) LinearSrgbToOklab(double r, double g, double b)
     {
-        var l = Math.Cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-        var m = Math.Cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-        var s = Math.Cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+        var l = Math.Cbrt((0.4122214708 * r) + (0.5363325363 * g) + (0.0514459929 * b));
+        var m = Math.Cbrt((0.2119034982 * r) + (0.6806995451 * g) + (0.1073969566 * b));
+        var s = Math.Cbrt((0.0883024619 * r) + (0.2817188376 * g) + (0.6299787005 * b));
         return (
-            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
+            (0.2104542553 * l) + (0.7936177850 * m) - (0.0040720468 * s),
+            (1.9779984951 * l) - (2.4285922050 * m) + (0.4505937099 * s),
+            (0.0259040371 * l) + (0.7827717662 * m) - (0.8086757660 * s));
     }
 
     private static bool InGamut((double R, double G, double B) rgb)
@@ -165,7 +165,7 @@ public static class ArcOklch
     private static double Encode(double x)
     {
         x = Clamp01(x);
-        return x <= 0.0031308 ? 12.92 * x : 1.055 * Math.Pow(x, 1.0 / 2.4) - 0.055;
+        return x <= 0.0031308 ? 12.92 * x : (1.055 * Math.Pow(x, 1.0 / 2.4)) - 0.055;
     }
 
     private static double Decode(double x)

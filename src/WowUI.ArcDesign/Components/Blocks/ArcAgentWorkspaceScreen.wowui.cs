@@ -13,7 +13,7 @@ public partial class ArcAgentWorkspaceScreen
 {
     internal sealed record IndexedTask(ArcWorkspaceTask Task, bool IsSelected);
 
-    private IReadOnlyList<ArcWorkspaceTask> SafeTasks => Tasks ?? Array.Empty<ArcWorkspaceTask>();
+    private IReadOnlyList<ArcWorkspaceTask> SafeTasks => Tasks ?? [];
 
     /// <summary>Currently active task matching <see cref="SelectedTaskId"/> or defaulting to the first task.</summary>
     public ArcWorkspaceTask? ActiveTask
@@ -54,7 +54,7 @@ public partial class ArcAgentWorkspaceScreen
     }
 
     private IReadOnlyList<ArcWorkspaceTraceStep> ActiveTraceSteps
-        => ActiveTask?.Trace ?? Array.Empty<ArcWorkspaceTraceStep>();
+        => ActiveTask?.Trace ?? [];
 
     private string ActiveTaskId => ActiveTask?.Id ?? string.Empty;
     private string ActiveTaskTitle => ActiveTask?.Title ?? string.Empty;

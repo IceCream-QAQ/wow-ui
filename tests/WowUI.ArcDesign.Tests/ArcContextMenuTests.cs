@@ -330,8 +330,8 @@ public sealed class ArcContextMenuTests
             // Real desktop click on the very last item hits and selects it.
             var lastRowNode = children[^1];
             var lastRowVp = OverlayPositioner.ComputeNodeViewportRect(arena, lastRowNode);
-            var clickX = lastRowVp.X + lastRowVp.Width * 0.5f;
-            var clickY = lastRowVp.Y + lastRowVp.Height * 0.5f;
+            var clickX = lastRowVp.X + (lastRowVp.Width * 0.5f);
+            var clickY = lastRowVp.Y + (lastRowVp.Height * 0.5f);
             var hit = session.Context.Layout.HitTest(arena, root, clickX, clickY);
             Assert.True(IsSelfOrDescendant(arena, hit, lastRowNode), $"HitTest at ({clickX},{clickY}) missed last row.");
 
@@ -422,8 +422,8 @@ public sealed class ArcContextMenuTests
             }
 
             // Scroll all the way down via real desktop mouse wheel events over the panel.
-            var wheelX = panelBox.X + panelBox.Width * 0.5f;
-            var wheelY = panelBox.Y + panelBox.Height * 0.5f;
+            var wheelX = panelBox.X + (panelBox.Width * 0.5f);
+            var wheelY = panelBox.Y + (panelBox.Height * 0.5f);
             for (var step = 0; step < 20; step++)
             {
                 window.SimulateWheel(new MouseWheelEvent(wheelX, wheelY, 0f, -1f, -120, false));
@@ -438,8 +438,8 @@ public sealed class ArcContextMenuTests
             Assert.True(scrolledLastVp.Y >= panelBox.Y - 0.5f && scrolledLastVp.Bottom <= panelBox.Bottom + 0.5f,
                 $"Scrolled last item {scrolledLastVp} must be visible inside panel {panelBox}.");
 
-            var clickX = scrolledLastVp.X + scrolledLastVp.Width * 0.5f;
-            var clickY = scrolledLastVp.Y + scrolledLastVp.Height * 0.5f;
+            var clickX = scrolledLastVp.X + (scrolledLastVp.Width * 0.5f);
+            var clickY = scrolledLastVp.Y + (scrolledLastVp.Height * 0.5f);
             var hit = session.Context.Layout.HitTest(arena, root, clickX, clickY);
             Assert.True(IsSelfOrDescendant(arena, hit, lastRowNode),
                 $"HitTest at ({clickX},{clickY}) after wheel scroll did not hit last menu item.");
@@ -588,13 +588,13 @@ public sealed class ArcContextMenuTests
             // Hovering disabled submenu parent does not open any submenu.
             var rootRows = CollectPanelChildren(arena, menu.PanelNode);
             var disabledSubVp = OverlayPositioner.ComputeNodeViewportRect(arena, rootRows[4]);
-            window.SimulatePointerMove(disabledSubVp.X + 40f, disabledSubVp.Y + disabledSubVp.Height * 0.5f);
+            window.SimulatePointerMove(disabledSubVp.X + 40f, disabledSubVp.Y + (disabledSubVp.Height * 0.5f));
             _ = session.RenderFrame(16.0);
             Assert.Equal(0, menu.OpenSubmenuDepth);
 
             // Clicking parent item opens submenu without firing parent OnSelect or OnItemSelect or closing menu.
             var syncRowVp = OverlayPositioner.ComputeNodeViewportRect(arena, rootRows[1]);
-            window.SimulateClick(syncRowVp.X + 40f, syncRowVp.Y + syncRowVp.Height * 0.5f);
+            window.SimulateClick(syncRowVp.X + 40f, syncRowVp.Y + (syncRowVp.Height * 0.5f));
             _ = session.RenderFrame(16.0);
 
             Assert.True(menu.IsOpen);
@@ -623,13 +623,13 @@ public sealed class ArcContextMenuTests
 
             // Mouse crossing the 2px gap between root panel and submenu panel keeps submenu open.
             var gapX = (rootPanelBox.Right + subPanelBox.X) * 0.5f;
-            window.SimulatePointerMove(gapX, syncRowVp.Y + syncRowVp.Height * 0.5f);
+            window.SimulatePointerMove(gapX, syncRowVp.Y + (syncRowVp.Height * 0.5f));
             _ = session.RenderFrame(16.0);
             Assert.Equal(1, menu.OpenSubmenuDepth);
 
             // Switch by hover to sibling submenu "标签位置" -> verifies checked leading checkmark + semantics.
             var tabPosRowVp = OverlayPositioner.ComputeNodeViewportRect(arena, rootRows[2]);
-            window.SimulatePointerMove(tabPosRowVp.X + 40f, tabPosRowVp.Y + tabPosRowVp.Height * 0.5f);
+            window.SimulatePointerMove(tabPosRowVp.X + 40f, tabPosRowVp.Y + (tabPosRowVp.Height * 0.5f));
             _ = session.RenderFrame(16.0);
             Assert.Equal(1, menu.OpenSubmenuDepth);
             var tabPosPanel = menu.GetPanelNode(1);
@@ -640,14 +640,14 @@ public sealed class ArcContextMenuTests
             Assert.True(SemanticsTree.TryGetOverride(arena, tabPosRows[0], out var topSem) && topSem.IsChecked == true);
 
             // Hover back to "同步输入", cross into "频道 C", and click it -> invokes leaf callback & closes entire chain.
-            window.SimulatePointerMove(syncRowVp.X + 40f, syncRowVp.Y + syncRowVp.Height * 0.5f);
+            window.SimulatePointerMove(syncRowVp.X + 40f, syncRowVp.Y + (syncRowVp.Height * 0.5f));
             _ = session.RenderFrame(16.0);
             subPanel = menu.GetPanelNode(1);
             subRows = CollectPanelChildren(arena, subPanel);
             var chCVp = OverlayPositioner.ComputeNodeViewportRect(arena, subRows[2]);
-            window.SimulatePointerMove(chCVp.X + 40f, chCVp.Y + chCVp.Height * 0.5f);
+            window.SimulatePointerMove(chCVp.X + 40f, chCVp.Y + (chCVp.Height * 0.5f));
             _ = session.RenderFrame(16.0);
-            window.SimulateClick(chCVp.X + 40f, chCVp.Y + chCVp.Height * 0.5f);
+            window.SimulateClick(chCVp.X + 40f, chCVp.Y + (chCVp.Height * 0.5f));
             _ = session.RenderFrame(16.0);
 
             Assert.False(menu.IsOpen);
@@ -855,7 +855,7 @@ public sealed class ArcContextMenuTests
                 var lastSubVp = OverlayPositioner.ComputeNodeViewportRect(arena, subRows[^1]);
                 Assert.True(lastSubVp.Y >= subBox.Y - 0.5f && lastSubVp.Bottom <= subBox.Bottom + 0.5f);
 
-                window.SimulateClick(lastSubVp.X + lastSubVp.Width * 0.5f, lastSubVp.Y + lastSubVp.Height * 0.5f);
+                window.SimulateClick(lastSubVp.X + (lastSubVp.Width * 0.5f), lastSubVp.Y + (lastSubVp.Height * 0.5f));
                 _ = session.RenderFrame(16.0);
                 Assert.Equal(longSubItems[^1].Key, picked?.Key);
                 Assert.False(menu.IsOpen);
@@ -918,7 +918,7 @@ public sealed class ArcContextMenuTests
             var swatchBox = OverlayPositioner.ComputeNodeViewportRect(arena, swatchNode);
             Assert.True(swatchBox.X > 240f, $"Expected submenu swatch outside root bounds (X > 240), got {swatchBox}.");
 
-            var px = backend.SamplePixelRgba((int)(swatchBox.X + swatchBox.Width * 0.5f), (int)(swatchBox.Y + swatchBox.Height * 0.5f));
+            var px = backend.SamplePixelRgba((int)(swatchBox.X + (swatchBox.Width * 0.5f)), (int)(swatchBox.Y + (swatchBox.Height * 0.5f)));
             Assert.True(px.R > 200 && px.G < 100 && px.B < 100,
                 $"Expected rendered bright red swatch pixel inside unclipped submenu, got RGB({px.R},{px.G},{px.B}).");
 
@@ -1000,7 +1000,7 @@ public sealed class ArcContextMenuTests
 
             // Clicking directly over the plain row's leading spacer area still clicks the plain item cleanly.
             var spacerVp = OverlayPositioner.ComputeNodeViewportRect(arena, plainSpacer);
-            window.SimulateClick(spacerVp.X + spacerVp.Width * 0.5f, spacerVp.Y + spacerVp.Height * 0.5f);
+            window.SimulateClick(spacerVp.X + (spacerVp.Width * 0.5f), spacerVp.Y + (spacerVp.Height * 0.5f));
             _ = session.RenderFrame(16.0);
             Assert.Equal("plain", picked?.Key);
             Assert.False(mixedMenu.IsOpen);

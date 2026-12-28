@@ -26,18 +26,13 @@ public sealed class DevToolsRemoteServer : IDisposable
     /// Refcounted WebSocket session wrapper ensuring <see cref="Socket"/> and <see cref="_sendLock"/>
     /// are never disposed while a concurrent broadcast send is in flight.
     /// </summary>
-    private sealed class WsClientSession : IDisposable
+    private sealed class WsClientSession(WebSocket socket) : IDisposable
     {
         private readonly SemaphoreSlim _sendLock = new(1, 1);
         private int _refCount = 1;
         private int _ownerDisposed;
 
-        public WsClientSession(WebSocket socket)
-        {
-            Socket = socket;
-        }
-
-        public WebSocket Socket { get; }
+        public WebSocket Socket { get; } = socket;
 
         public void Dispose()
         {

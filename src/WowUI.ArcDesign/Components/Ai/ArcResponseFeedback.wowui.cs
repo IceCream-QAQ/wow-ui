@@ -22,16 +22,15 @@ public partial class ArcResponseFeedback
     private readonly ArcScopedState<bool> _submitted = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
     private NodeId _commentInputNode = NodeId.None;
     private bool _suppressModelSync;
 
     /// <summary>Clipboard integration used by the optional feedback input.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+        get;
+        set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard;
+    } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>True immediately after <see cref="TriggerCopy"/> is invoked.</summary>
     public bool IsCopied => _copied.Value;
@@ -56,7 +55,7 @@ public partial class ArcResponseFeedback
         get
         {
             var src = FeedbackTags;
-            if (src is null || src.Count == 0) return Array.Empty<FeedbackTagRow>();
+            if (src is null || src.Count == 0) return [];
             var sel = SelectedTag;
             var rows = new FeedbackTagRow[src.Count];
             for (var i = 0; i < src.Count; i++)
@@ -231,7 +230,7 @@ public partial class ArcResponseFeedback
             SubmitComment();
             return;
         }
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }

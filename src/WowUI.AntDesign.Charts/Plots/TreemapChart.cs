@@ -208,8 +208,8 @@ public sealed class TreemapChart : ChartCanvasBase
                 var inset = MathF.Min(gap * 0.5f, MathF.Min(tw, th) * 0.2f);
                 var ix = tx + inset;
                 var iy = ty + inset;
-                var iw = MathF.Max(1f, tw - inset * 2f);
-                var ih = MathF.Max(1f, th - inset * 2f);
+                var iw = MathF.Max(1f, tw - (inset * 2f));
+                var ih = MathF.Max(1f, th - (inset * 2f));
 
                 if (item.Node.Children is { Count: > 0 })
                 {
@@ -276,8 +276,8 @@ public sealed class TreemapChart : ChartCanvasBase
         {
             var labelText = h >= 34f && w >= 66f ? $"{node.Label} ({LinearScale.FormatValue(value)})" : node.Label;
             context.AddTextAnnotation(
-                x + w * 0.5f,
-                y + h * 0.5f,
+                x + (w * 0.5f),
+                y + (h * 0.5f),
                 labelText,
                 10.5f,
                 new ColorRgba(255, 255, 255, 255),
@@ -287,7 +287,7 @@ public sealed class TreemapChart : ChartCanvasBase
                 boxHeight: MathF.Max(14f, h - 4f));
         }
 
-        var tip = new ChartTooltipInfo(node.Label, node.Tag ?? seriesKey, LinearScale.FormatValue(value), x + w * 0.5f, y + h * 0.5f);
+        var tip = new ChartTooltipInfo(node.Label, node.Tag ?? seriesKey, LinearScale.FormatValue(value), x + (w * 0.5f), y + (h * 0.5f));
         context.AddHitRegion(new ChartHitRegion(x, y, w, h, tip, seriesKey));
     }
 

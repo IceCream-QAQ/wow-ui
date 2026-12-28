@@ -19,7 +19,7 @@
          style:translateY={ParallaxY}
          onPointerMove={HandlePointerMove}
          onPointerLeave={HandlePointerLeave}>
-      <path ref={_sheenNode} class="arc-holo-sheen-canvas" />
+      <path ref={SheenNode} class="arc-holo-sheen-canvas" />
       <div class="arc-holo-content">
         @if (HasHeader) {
           <div class="arc-holo-header">

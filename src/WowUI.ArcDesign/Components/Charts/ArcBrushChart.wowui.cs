@@ -27,7 +27,6 @@ public partial class ArcBrushChart
     private readonly ArcScopedState<(double Start, double End)> _selection = new((0.2, 0.8));
     private readonly ArcScopedState<int> _hoveredIndex = new(-1);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private double _lastExternalStart = 0.2;
     private double _lastExternalEnd = 0.8;
     private BrushDragMode _dragMode;
@@ -37,7 +36,7 @@ public partial class ArcBrushChart
     private int _capturedPointerId = -1;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Active normalized brush selection window in <c>[0, 1]</c>.</summary>
     public (double Start, double End) ActiveSelection => _selection.Value;
@@ -89,7 +88,7 @@ public partial class ArcBrushChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         if (!pathNode.IsNone && arena.IsAlive(pathNode))
@@ -190,14 +189,14 @@ public partial class ArcBrushChart
 
     private double PointerToRatio(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || _canvasNode.IsNone || !arena.IsAlive(_canvasNode))
+        if (MountedArena is not { } arena || CanvasNode.IsNone || !arena.IsAlive(CanvasNode))
         {
             return 0.0;
         }
 
-        var box = OverlayPositioner.ComputeNodeViewportRect(arena, _canvasNode);
+        var box = OverlayPositioner.ComputeNodeViewportRect(arena, CanvasNode);
         var width = box.Width > 1f ? box.Width : ResolvedWidth;
-        var plotW = MathF.Max(8f, width - PadX * 2f);
+        var plotW = MathF.Max(8f, width - (PadX * 2f));
         var localX = evt.PointerX - box.X - PadX;
         return Math.Clamp(localX / plotW, 0.0, 1.0);
     }
@@ -228,7 +227,7 @@ public partial class ArcBrushChart
         else
         {
             var span = Math.Max(MinWindowSpan, e - s);
-            var nextStart = Math.Clamp(ratio - span * 0.5, 0.0, 1.0 - span);
+            var nextStart = Math.Clamp(ratio - (span * 0.5), 0.0, 1.0 - span);
             SetSelection(nextStart, nextStart + span);
             _dragMode = BrushDragMode.PanWindow;
             _panAnchorRatio = ratio;
@@ -236,10 +235,10 @@ public partial class ArcBrushChart
             _panSpan = span;
         }
 
-        if (MountedArena is { } arena && !_canvasNode.IsNone && arena.IsAlive(_canvasNode))
+        if (MountedArena is { } arena && !CanvasNode.IsNone && arena.IsAlive(CanvasNode))
         {
             _capturedPointerId = evt.PointerId;
-            arena.SetPointerCapture(_canvasNode, evt.PointerId);
+            arena.SetPointerCapture(CanvasNode, evt.PointerId);
         }
     }
 
@@ -304,9 +303,9 @@ public partial class ArcBrushChart
 
     private void HandlePointerUp(RoutedEvent evt)
     {
-        if (_capturedPointerId >= 0 && evt.PointerId == _capturedPointerId && MountedArena is { } arena && !_canvasNode.IsNone && arena.IsAlive(_canvasNode))
+        if (_capturedPointerId >= 0 && evt.PointerId == _capturedPointerId && MountedArena is { } arena && !CanvasNode.IsNone && arena.IsAlive(CanvasNode))
         {
-            arena.ReleasePointerCapture(_canvasNode, _capturedPointerId);
+            arena.ReleasePointerCapture(CanvasNode, _capturedPointerId);
             _capturedPointerId = -1;
         }
         _dragMode = BrushDragMode.None;
@@ -314,15 +313,15 @@ public partial class ArcBrushChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
         var token = ResolveCurrentChartToken();
         var plotX = PadX;
         var plotY = PadY;
-        var plotW = MathF.Max(12f, w - PadX * 2f);
-        var plotH = MathF.Max(12f, h - PadY * 2f);
+        var plotW = MathF.Max(12f, w - (PadX * 2f));
+        var plotH = MathF.Max(12f, h - (PadY * 2f));
         var bottomY = plotY + plotH;
 
         var layers = new List<VectorPathLayer>(8);
@@ -356,7 +355,7 @@ public partial class ArcBrushChart
             {
                 var tx = vals.Count == 1 ? 0.5f : i / (float)(vals.Count - 1);
                 var ty = (float)((ArcChartVectorHelper.Sanitize(vals[i]) - minVal) / span);
-                pts[i] = (plotX + tx * plotW, bottomY - 4f - ty * (plotH - 10f));
+                pts[i] = (plotX + (tx * plotW), bottomY - 4f - (ty * (plotH - 10f)));
             }
 
             if (pts.Length == 1)
@@ -394,8 +393,8 @@ public partial class ArcBrushChart
 
         // Brush selection window + dimmed exterior masks + handles
         var (selStart, selEnd) = _selection.Peek();
-        var winLeft = plotX + (float)selStart * plotW;
-        var winRight = plotX + (float)selEnd * plotW;
+        var winLeft = plotX + ((float)selStart * plotW);
+        var winRight = plotX + ((float)selEnd * plotW);
         var winW = MathF.Max(4f, winRight - winLeft);
 
         var scrimColor = ArcOklch.WithAlpha(token.Background, token.IsDark ? 0.55 : 0.52);
@@ -427,10 +426,10 @@ public partial class ArcBrushChart
         // Left & right brush handles
         const float handleW = 6f;
         var handleH = MathF.Min(24f, plotH * 0.58f);
-        var handleY = plotY + (plotH - handleH) * 0.5f;
+        var handleY = plotY + ((plotH - handleH) * 0.5f);
         var handlesBuilder = new VectorPathBuilder(24);
-        ArcChartVectorHelper.AppendRoundedRect(handlesBuilder, winLeft - handleW * 0.5f, handleY, handleW, handleH, 2.5f);
-        ArcChartVectorHelper.AppendRoundedRect(handlesBuilder, winRight - handleW * 0.5f, handleY, handleW, handleH, 2.5f);
+        ArcChartVectorHelper.AppendRoundedRect(handlesBuilder, winLeft - (handleW * 0.5f), handleY, handleW, handleH, 2.5f);
+        ArcChartVectorHelper.AppendRoundedRect(handlesBuilder, winRight - (handleW * 0.5f), handleY, handleW, handleH, 2.5f);
         layers.Add(ArcChartVectorHelper.CreateFillLayer(
             handlesBuilder.Build(),
             w,
@@ -439,6 +438,6 @@ public partial class ArcBrushChart
             strokeColor: token.Accent,
             strokeWidth: 1.5f));
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

@@ -1,4 +1,3 @@
-using WowUI.ArcDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Desktop;

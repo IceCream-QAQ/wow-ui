@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Reactive;
@@ -14,13 +13,12 @@ namespace WowUI.AntDesign.Web3;
 /// </summary>
 public abstract class Web3DeclarativeComponentBase : DeclarativeComponent, IAntdThemedComponent
 {
-    private readonly List<IScopedStateSlot> _stateSlots = new(8);
+    private readonly List<IScopedStateSlot> _stateSlots = [with(8)];
     private readonly Web3State<Web3Context?> _explicitContext;
     private readonly Web3State<string?> _ariaLabel;
     private readonly Web3State<string?> _ariaHelpText;
     private readonly Web3State<SemanticsRole?> _ariaRole;
     private readonly Web3State<bool> _ariaHidden;
-    private NodeArena? _arena;
     private Web3Context? _capturedContext;
     private ResolvedTheme _lastTheme;
     private StyleSheetCache? _lastCache;
@@ -78,17 +76,17 @@ public abstract class Web3DeclarativeComponentBase : DeclarativeComponent, IAntd
     }
 
     /// <summary>Active <see cref="NodeArena"/> while mounted, or <see langword="null"/> when unmounted.</summary>
-    protected NodeArena? MountedArena => _arena;
+    protected NodeArena? MountedArena { get; private set; }
 
     /// <summary>True when this component is mounted and its <see cref="WowComponent.RootNode"/> is alive.</summary>
-    protected bool IsMountedAlive => _arena is not null && !RootNode.IsNone && _arena.IsAlive(RootNode);
+    protected bool IsMountedAlive => MountedArena is not null && !RootNode.IsNone && MountedArena.IsAlive(RootNode);
 
     /// <summary>Last resolved theme applied to this component (or ambient <see cref="AntConfigContext"/> / default theme).</summary>
     protected ResolvedTheme CurrentTheme => _hasTheme
         ? _lastTheme
         : (Config is not null
             ? PeekTheme(Config)
-            : (_arena is not null && AntConfigContext.TryGetForNode(_arena, RootNode) is { } ambient
+            : (MountedArena is not null && AntConfigContext.TryGetForNode(MountedArena, RootNode) is { } ambient
                 ? PeekTheme(ambient.Provider)
                 : DefaultThemeCache.Value));
 
@@ -99,9 +97,9 @@ public abstract class Web3DeclarativeComponentBase : DeclarativeComponent, IAntd
         {
             return ExplicitWeb3Context;
         }
-        if (_arena is not null && !RootNode.IsNone && _arena.IsAlive(RootNode))
+        if (MountedArena is not null && !RootNode.IsNone && MountedArena.IsAlive(RootNode))
         {
-            return Web3Context.TryGetForNode(_arena, RootNode) ?? _capturedContext;
+            return Web3Context.TryGetForNode(MountedArena, RootNode) ?? _capturedContext;
         }
         return _capturedContext;
     }
@@ -173,7 +171,7 @@ public abstract class Web3DeclarativeComponentBase : DeclarativeComponent, IAntd
     /// <summary>Applies the most recently resolved theme (if any) to a dynamically mounted child component.</summary>
     protected void ApplyLatestThemeToChild(WowComponent? child)
     {
-        if (child is null || !_hasTheme || _arena is not { } arena || _lastCache is not { } cache)
+        if (child is null || !_hasTheme || MountedArena is not { } arena || _lastCache is not { } cache)
         {
             return;
         }
@@ -302,7 +300,7 @@ public abstract class Web3DeclarativeComponentBase : DeclarativeComponent, IAntd
     protected override void OnMounted()
     {
         base.OnMounted();
-        if (_arena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
+        if (MountedArena is { } arena && !RootNode.IsNone && arena.IsAlive(RootNode))
         {
             var scoped = Web3Context.TryGetForNode(arena, RootNode);
             if (scoped is not null)
@@ -333,7 +331,7 @@ public abstract class Web3DeclarativeComponentBase : DeclarativeComponent, IAntd
         _lastCache = null;
         _lastConfig = null;
         _hasTheme = false;
-        _arena = null;
+        MountedArena = null;
         base.OnUnmounting();
     }
 
@@ -378,7 +376,7 @@ public abstract class Web3DeclarativeComponentBase : DeclarativeComponent, IAntd
 
     private void OnArenaCaptured(NodeArena arena)
     {
-        _arena = arena;
+        MountedArena = arena;
         _capturedContext ??= Web3Context.TryGetCurrent(arena);
     }
 

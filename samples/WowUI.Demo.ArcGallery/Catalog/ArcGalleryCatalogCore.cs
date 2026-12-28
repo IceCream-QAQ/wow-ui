@@ -63,31 +63,21 @@ public sealed record ArcCatalogEntry(
 /// Lightweight host component that mounts a trigger button alongside an overlay/modal/drawer/sheet component
 /// so users can click to open and interact with full-screen or floating components without blocking initial page view.
 /// </summary>
-public sealed class ArcOverlayDemoHost : ArcComponentBase
+public sealed class ArcOverlayDemoHost(
+    string triggerText,
+    string hintText,
+    WowComponent overlayComponent,
+    Action onOpen,
+    string? extraButtonText = null,
+    Action? onToggleExtra = null) : ArcComponentBase
 {
-    private readonly string _triggerText;
-    private readonly string _hintText;
-    private readonly WowComponent _overlayComponent;
-    private readonly Action _onOpen;
-    private readonly Action? _onToggleExtra;
-    private readonly string? _extraButtonText;
+    private readonly string _triggerText = triggerText;
+    private readonly string _hintText = hintText;
+    private readonly WowComponent _overlayComponent = overlayComponent;
+    private readonly Action _onOpen = onOpen;
+    private readonly Action? _onToggleExtra = onToggleExtra;
+    private readonly string? _extraButtonText = extraButtonText;
     private readonly ArcScopedState<string> _statusText = new("Ready — click to preview");
-
-    public ArcOverlayDemoHost(
-        string triggerText,
-        string hintText,
-        WowComponent overlayComponent,
-        Action onOpen,
-        string? extraButtonText = null,
-        Action? onToggleExtra = null)
-    {
-        _triggerText = triggerText;
-        _hintText = hintText;
-        _overlayComponent = overlayComponent;
-        _onOpen = onOpen;
-        _extraButtonText = extraButtonText;
-        _onToggleExtra = onToggleExtra;
-    }
 
     public void SetStatus(string status) => _statusText.Value = status;
 
@@ -178,18 +168,11 @@ public sealed class ArcOverlayDemoHost : ArcComponentBase
 /// <summary>
 /// Simple horizontal or vertical flex wrapper for composing multiple demo components inside one catalog card.
 /// </summary>
-public sealed class ArcDemoGroup : ArcComponentBase
+public sealed class ArcDemoGroup(IReadOnlyList<WowComponent> children, bool horizontal = false, float gap = 8f) : ArcComponentBase
 {
-    private readonly IReadOnlyList<WowComponent> _children;
-    private readonly bool _horizontal;
-    private readonly float _gap;
-
-    public ArcDemoGroup(IReadOnlyList<WowComponent> children, bool horizontal = false, float gap = 8f)
-    {
-        _children = children;
-        _horizontal = horizontal;
-        _gap = gap;
-    }
+    private readonly IReadOnlyList<WowComponent> _children = children;
+    private readonly bool _horizontal = horizontal;
+    private readonly float _gap = gap;
 
     protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
@@ -228,14 +211,11 @@ public sealed class ArcDemoGroup : ArcComponentBase
 /// </summary>
 public static partial class ArcComponentCatalog
 {
-    private static IReadOnlyList<ArcCatalogEntry>? s_allEntries;
-    private static IReadOnlyList<ArcGalleryCategoryInfo>? s_categories;
-
     /// <summary>All 276 ArcDesign catalog entries.</summary>
-    public static IReadOnlyList<ArcCatalogEntry> AllEntries => s_allEntries ??= BuildAllEntries();
+    public static IReadOnlyList<ArcCatalogEntry> AllEntries => field ??= BuildAllEntries();
 
     /// <summary>Sidebar category metadata (Overview + 17 category groups summing to 276 components).</summary>
-    public static IReadOnlyList<ArcGalleryCategoryInfo> Categories => s_categories ??= BuildCategories();
+    public static IReadOnlyList<ArcGalleryCategoryInfo> Categories => field ??= BuildCategories();
 
     /// <summary>Returns all catalog entries belonging to <paramref name="page"/>.</summary>
     public static IReadOnlyList<ArcCatalogEntry> GetEntriesForPage(ArcGalleryPage page)
@@ -256,7 +236,7 @@ public static partial class ArcComponentCatalog
     public static IReadOnlyList<ArcCatalogEntry> Search(string? query)
     {
         var q = query?.Trim();
-        if (string.IsNullOrEmpty(q)) return Array.Empty<ArcCatalogEntry>();
+        if (string.IsNullOrEmpty(q)) return [];
         var all = AllEntries;
         var list = new List<ArcCatalogEntry>(24);
         for (var i = 0; i < all.Count; i++)

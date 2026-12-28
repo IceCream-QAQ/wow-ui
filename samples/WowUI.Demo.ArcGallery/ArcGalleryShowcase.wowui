@@ -163,7 +163,7 @@
 
                 <ArcCard Title="Interactive GPU Charts (Hover for Tooltips)" Subtitle="Move pointer over any bar or slice for floating data overlay">
                   <div class="arc-row">
-                    <ArcBarChart ref={_overviewBarChart} Title="Velocity" Points={BarPoints} WidthPx={250f} HeightPx={140f} ShowLegend={false} OnPointSelect={(_, p) => RecordInteraction($"BarChart picked {p.Label}={p.Value}")} />
+                    <ArcBarChart ref={OverviewBarChart} Title="Velocity" Points={BarPoints} WidthPx={250f} HeightPx={140f} ShowLegend={false} OnPointSelect={(_, p) => RecordInteraction($"BarChart picked {p.Label}={p.Value}")} />
                     <ArcDonutChart Title="Mix" Slices={DonutSlices} SizePx={140f} CenterValue="276" CenterLabel="Total" ShowLegend={false} />
                   </div>
                 </ArcCard>

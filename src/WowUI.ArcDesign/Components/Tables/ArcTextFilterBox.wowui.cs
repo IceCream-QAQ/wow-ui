@@ -29,19 +29,17 @@ public partial class ArcTextFilterBox
     private readonly ArcScopedState<int> _editVersion = new(0);
     private ArcTextFilterOperator _lastSyncedOp;
     private string _lastSyncedValue = string.Empty;
-    private NodeId _inputNode = NodeId.None;
-    private IClipboard _clipboard = ArcTablesContentShared.DefaultClipboard;
     private bool _suppressModelSync;
 
     /// <summary>Clipboard integration for keyboard editing shortcuts.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTablesContentShared.DefaultClipboard;
-    }
+        get;
+        set => field = value ?? ArcTablesContentShared.DefaultClipboard;
+    } = ArcTablesContentShared.DefaultClipboard;
 
     /// <summary>Underlying <see cref="ElementTag.Input"/> node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently active text filter operator.</summary>
     public ArcTextFilterOperator CurrentOperator => _localOperator.Value;
@@ -168,9 +166,9 @@ public partial class ArcTextFilterBox
             }
         }, scheduler));
 
-        if (!_inputNode.IsNone)
+        if (!InputNode.IsNone)
         {
-            var inputNode = _inputNode;
+            var inputNode = InputNode;
 
             void OnModelTextChanged()
             {
@@ -289,7 +287,7 @@ public partial class ArcTextFilterBox
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }

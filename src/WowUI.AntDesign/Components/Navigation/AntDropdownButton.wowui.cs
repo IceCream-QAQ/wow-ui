@@ -7,56 +7,51 @@ namespace WowUI.AntDesign;
 /// <summary>Ant Design v5 Dropdown.Button split button (<c>AntDropdownButton.wowui</c> + <c>AntDropdownButton.wowui.cs</c>).</summary>
 public partial class AntDropdownButton
 {
-    private AntDropdown? _dropdownRef;
-    private LayoutRect _viewportRect;
-    private IReadOnlyList<AntMenuItem> _menuItems = Array.Empty<AntMenuItem>();
-    private PortalOverlayManager? _overlayManager;
-
     /// <summary>Menu items displayed when clicking the dropdown arrow button.</summary>
     public IReadOnlyList<AntMenuItem> MenuItems
     {
-        get => _menuItems;
+        get;
         set
         {
-            _menuItems = value ?? Array.Empty<AntMenuItem>();
-            if (_dropdownRef is not null) _dropdownRef.MenuItems = _menuItems;
+            field = value ?? [];
+            if (DropdownRef is not null) DropdownRef.MenuItems = field;
         }
-    }
+    } = [];
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/> forwarded to the inner <see cref="AntDropdown"/>.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            _overlayManager = value;
-            if (_dropdownRef is not null) _dropdownRef.OverlayManager = value;
+            field = value;
+            if (DropdownRef is not null) DropdownRef.OverlayManager = value;
         }
     }
 
     /// <summary>Optional viewport rectangle forwarded to the inner <see cref="AntDropdown"/>.</summary>
     public LayoutRect ViewportRect
     {
-        get => _viewportRect;
+        get;
         set
         {
-            _viewportRect = value;
-            if (_dropdownRef is not null) _dropdownRef.ViewportRect = value;
+            field = value;
+            if (DropdownRef is not null) DropdownRef.ViewportRect = value;
         }
     }
 
     /// <summary>Inner dropdown component reference.</summary>
-    public AntDropdown? DropdownRef => _dropdownRef;
+    public AntDropdown? DropdownRef { get; private set; }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables) => AttachArena(ctx.Arena);
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
-        if (_dropdownRef is not null)
+        if (DropdownRef is not null)
         {
-            _dropdownRef.MenuItems = MenuItems;
-            _dropdownRef.OverlayManager = OverlayManager;
-            _dropdownRef.ViewportRect = _viewportRect;
+            DropdownRef.MenuItems = MenuItems;
+            DropdownRef.OverlayManager = OverlayManager;
+            DropdownRef.ViewportRect = ViewportRect;
         }
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
     }

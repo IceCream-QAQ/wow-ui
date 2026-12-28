@@ -16,7 +16,7 @@ public sealed class LayoutCacheTests(ITestOutputHelper output)
     private sealed class CountingFixedTextMeasurer(float charWidth) : ITextMeasurer
     {
         public int MeasureCalls { get; private set; }
-        public Dictionary<string, int> CallsByText { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, int> CallsByText { get; } = [with(StringComparer.Ordinal)];
         public bool IsNativeBacked => false;
 
         public int GetCallsFor(string text) => CallsByText.TryGetValue(text, out var count) ? count : 0;
@@ -45,8 +45,8 @@ public sealed class LayoutCacheTests(ITestOutputHelper output)
     /// </summary>
     private static (NodeArena Arena, NodeId Root, NodeId Leaf, List<NodeId> AllNodes) BuildDeepNestedFlexTree(int depth)
     {
-        var arena = new NodeArena(depth * 2 + 16);
-        var allNodes = new List<NodeId>(depth * 2 + 2);
+        var arena = new NodeArena((depth * 2) + 16);
+        var allNodes = new List<NodeId>((depth * 2) + 2);
 
         var root = arena.CreateNode(ElementTag.Root, "Root");
         arena.GetLayoutSpec(root) = new NodeLayoutSpec

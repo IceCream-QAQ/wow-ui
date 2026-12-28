@@ -11,10 +11,8 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcMultiRegionFailover
 {
-    private NodeId _canvasNode = NodeId.None;
-
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     private float ResolvedWidth => ArcChartVectorHelper.SanitizeDimension(WidthPx, 360f, 140f);
     private float ResolvedHeight => ArcChartVectorHelper.SanitizeDimension(HeightPx, 170f, 84f);
@@ -39,7 +37,7 @@ public partial class ArcMultiRegionFailover
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -102,7 +100,7 @@ public partial class ArcMultiRegionFailover
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -123,14 +121,14 @@ public partial class ArcMultiRegionFailover
 
         var cardW = Math.Clamp(w * 0.30f, 84f, 122f);
         var cardH = Math.Clamp(h * 0.34f, 44f, 62f);
-        var cardY = h - cardH - h * 0.12f;
+        var cardY = h - cardH - (h * 0.12f);
         var priX = w * 0.09f;
-        var secX = w - w * 0.09f - cardW;
-        var priCx = priX + cardW * 0.5f;
-        var secCx = secX + cardW * 0.5f;
+        var secX = w - (w * 0.09f) - cardW;
+        var priCx = priX + (cardW * 0.5f);
+        var secCx = secX + (cardW * 0.5f);
 
         // Replication dashed link between Primary and Secondary
-        var replY = cardY + cardH * 0.5f;
+        var replY = cardY + (cardH * 0.5f);
         var replBuilder = new VectorPathBuilder(20);
         ArcChartVectorHelper.AppendDashedLine(replBuilder, priX + cardW + 6f, replY, secX - 6f, replY, 4f, 3.5f);
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(
@@ -142,15 +140,15 @@ public partial class ArcMultiRegionFailover
             opacity: failed ? 0.55f : 0.85f));
 
         // Edge -> Primary route
-        var priRouteStartX = edgeCx - edgeR * 0.72f;
-        var priRouteStartY = edgeCy + edgeR * 0.65f;
+        var priRouteStartX = edgeCx - (edgeR * 0.72f);
+        var priRouteStartY = edgeCy + (edgeR * 0.65f);
         var priRouteEndY = cardY - 3f;
 
         if (!failed)
         {
             var activeRoute = new VectorPathBuilder(8);
             activeRoute.MoveTo(priRouteStartX, priRouteStartY)
-                .QuadTo(priCx, edgeCy + (cardY - edgeCy) * 0.42f, priCx, priRouteEndY);
+                .QuadTo(priCx, edgeCy + ((cardY - edgeCy) * 0.42f), priCx, priRouteEndY);
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(activeRoute.Build(), w, h, token.Success, 2.5f));
 
             var arrow = new VectorPathBuilder(6);
@@ -159,7 +157,7 @@ public partial class ArcMultiRegionFailover
 
             // Standby route Edge -> Secondary
             var secRoute = new VectorPathBuilder(16);
-            ArcChartVectorHelper.AppendDashedLine(secRoute, edgeCx + edgeR * 0.72f, priRouteStartY, secCx, priRouteEndY, 4f, 4f);
+            ArcChartVectorHelper.AppendDashedLine(secRoute, edgeCx + (edgeR * 0.72f), priRouteStartY, secCx, priRouteEndY, 4f, 4f);
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(secRoute.Build(), w, h, token.BorderStrong, 1.5f, opacity: 0.7f));
         }
         else
@@ -178,8 +176,8 @@ public partial class ArcMultiRegionFailover
 
             // Promoted Edge -> Secondary route
             var failoverRoute = new VectorPathBuilder(8);
-            failoverRoute.MoveTo(edgeCx + edgeR * 0.72f, priRouteStartY)
-                .QuadTo(secCx, edgeCy + (cardY - edgeCy) * 0.42f, secCx, priRouteEndY);
+            failoverRoute.MoveTo(edgeCx + (edgeR * 0.72f), priRouteStartY)
+                .QuadTo(secCx, edgeCy + ((cardY - edgeCy) * 0.42f), secCx, priRouteEndY);
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(failoverRoute.Build(), w, h, token.Success, 2.75f));
 
             var arrow = new VectorPathBuilder(6);
@@ -212,7 +210,7 @@ public partial class ArcMultiRegionFailover
         layers.Add(ArcChartVectorHelper.CreateFillLayer(secCard.Build(), w, h, secBg, secColor, failed ? 2f : 1.25f));
         AppendRegionRackDetail(layers, secX, cardY, cardW, cardH, w, h, secColor, token.TextMuted);
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static void AppendRegionRackDetail(
@@ -227,7 +225,7 @@ public partial class ArcMultiRegionFailover
         ColorRgba barColor)
     {
         var dot = new VectorPathBuilder(8);
-        ArcChartVectorHelper.AppendCircle(dot, x + 13f, y + cardH * 0.5f, 4.5f);
+        ArcChartVectorHelper.AppendCircle(dot, x + 13f, y + (cardH * 0.5f), 4.5f);
         layers.Add(ArcChartVectorHelper.CreateFillLayer(dot.Build(), vbW, vbH, statusColor));
 
         var bars = new VectorPathBuilder(12);
@@ -235,9 +233,9 @@ public partial class ArcMultiRegionFailover
         var bx2 = x + cardW - 12f;
         if (bx2 > bx1 + 4f)
         {
-            bars.MoveTo(bx1, y + cardH * 0.32f).LineTo(bx2, y + cardH * 0.32f)
-                .MoveTo(bx1, y + cardH * 0.50f).LineTo(bx2 - 8f, y + cardH * 0.50f)
-                .MoveTo(bx1, y + cardH * 0.68f).LineTo(bx2 - 4f, y + cardH * 0.68f);
+            bars.MoveTo(bx1, y + (cardH * 0.32f)).LineTo(bx2, y + (cardH * 0.32f))
+                .MoveTo(bx1, y + (cardH * 0.50f)).LineTo(bx2 - 8f, y + (cardH * 0.50f))
+                .MoveTo(bx1, y + (cardH * 0.68f)).LineTo(bx2 - 4f, y + (cardH * 0.68f));
             layers.Add(ArcChartVectorHelper.CreateStrokeLayer(bars.Build(), vbW, vbH, barColor, 2f));
         }
     }

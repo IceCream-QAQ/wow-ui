@@ -25,12 +25,10 @@ public partial class ArcDockPaneSwitcher
     private static readonly ushort ClsItemSub = CssAtomRegistry.Intern("arc-dock-switcher-item-sub");
     private static readonly ushort ClsFooter = CssAtomRegistry.Intern("arc-dock-switcher-footer");
     private static readonly ushort ClsEmpty = CssAtomRegistry.Intern("arc-dock-switcher-empty");
-
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private OverlayEntry? _openEntry;
-    private readonly List<NodeId> _rowNodes = new(8);
+    private readonly List<NodeId> _rowNodes = [with(8)];
     private NodeId _footerTextNode = NodeId.None;
     private ColorRgba _scrimBg = ArcNeutralColors.Light.Scrim;
     private bool _closingInternally;
@@ -38,11 +36,11 @@ public partial class ArcDockPaneSwitcher
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; falls back to an owned portal host.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -144,9 +142,9 @@ public partial class ArcDockPaneSwitcher
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (_overlayManager is not null)
+        if (OverlayManager is not null)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = OverlayManager;
         }
         else if (PortalOverlayManager.TryGetForArena(arena) is { } ambientOverlays)
         {

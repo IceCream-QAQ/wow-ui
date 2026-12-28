@@ -22,13 +22,13 @@ public partial class ArcTimeline
 {
     internal readonly record struct TimelineRow(ArcTimelineItem Item, bool IsLast);
 
-    private readonly ArcScopedState<IReadOnlyList<ArcTimelineItem>> _items = new(Array.Empty<ArcTimelineItem>());
+    private readonly ArcScopedState<IReadOnlyList<ArcTimelineItem>> _items = new([]);
 
     /// <summary>Chronological timeline entries.</summary>
     public IReadOnlyList<ArcTimelineItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<ArcTimelineItem>();
+        set => _items.Value = value ?? [];
     }
 
     internal IReadOnlyList<TimelineRow> OrderedItems
@@ -36,7 +36,7 @@ public partial class ArcTimeline
         get
         {
             var src = _items.Value;
-            if (src.Count == 0) return Array.Empty<TimelineRow>();
+            if (src.Count == 0) return [];
 
             var res = new TimelineRow[src.Count];
             if (Reverse)

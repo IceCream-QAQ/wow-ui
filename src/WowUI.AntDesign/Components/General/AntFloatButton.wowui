@@ -23,7 +23,7 @@
             onClick={HandleClick}
             onKeyDown={HandleKeyDown}>
       @if (Icon != AntIconName.None) {
-        <AntIcon ref={_iconRef} Name={Icon} Size={18f} />
+        <AntIcon ref={IconRef} Name={Icon} Size={18f} />
       }
       @if (!string.IsNullOrEmpty(Description)) {
         <text class="ant-float-btn-description">{Description}</text>

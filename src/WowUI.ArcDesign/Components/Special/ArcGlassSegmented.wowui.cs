@@ -39,7 +39,7 @@ public partial class ArcGlassSegmented
         get
         {
             var opts = Options;
-            if (opts is null || opts.Count == 0) return Array.Empty<GlassSegmentView>();
+            if (opts is null || opts.Count == 0) return [];
 
             var active = EffectiveSelectedIndex;
             var views = new GlassSegmentView[opts.Count];

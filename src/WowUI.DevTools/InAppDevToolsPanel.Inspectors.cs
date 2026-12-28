@@ -60,8 +60,8 @@ public sealed partial class InAppDevToolsPanel
         public required NodeId ResetButton;
         public required NodeId DeclsHost;
         public required NodeId DisabledHost;
-        public readonly List<PooledRuleDeclRow> DeclPool = new(8);
-        public readonly List<PooledRuleDisabledRow> DisPool = new(4);
+        public readonly List<PooledRuleDeclRow> DeclPool = [with(8)];
+        public readonly List<PooledRuleDisabledRow> DisPool = [with(4)];
         public ushort ScopeId;
         public int SheetIndex;
         public int RuleIndex;
@@ -77,11 +77,11 @@ public sealed partial class InAppDevToolsPanel
         public string KeyOrClass = string.Empty;
     }
 
-    private readonly List<DevToolsInlineInput> _inlineRuleInputs = new(32);
-    private readonly List<PooledInlineDeclRow> _inlineDeclPool = new(12);
-    private readonly List<PooledRuleBlock> _matchedRuleBlockPool = new(8);
-    private readonly List<PooledRemovableChip> _classChipPool = new(8);
-    private readonly List<PooledRemovableChip> _attrChipPool = new(8);
+    private readonly List<DevToolsInlineInput> _inlineRuleInputs = [with(32)];
+    private readonly List<PooledInlineDeclRow> _inlineDeclPool = [with(12)];
+    private readonly List<PooledRuleBlock> _matchedRuleBlockPool = [with(8)];
+    private readonly List<PooledRemovableChip> _classChipPool = [with(8)];
+    private readonly List<PooledRemovableChip> _attrChipPool = [with(8)];
     private readonly (ElementStateFlags Flag, string Name, NodeId Button)[] _pseudoStateButtons = new (ElementStateFlags, string, NodeId)[4];
 
     // Retained Styles pane handles
@@ -180,10 +180,10 @@ public sealed partial class InAppDevToolsPanel
         });
         SetDisplayVisible(arena, _stylesExitRuleEditBtn, false);
 
-        _resetStyleButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsResetStyle", ClassMiniBtn);
-        arena.ToggleClass(_resetStyleButton, ClassActionBtnWarn, true);
-        arena.SetText(_resetStyleButton, "Reset");
-        arena.BindEvent(_resetStyleButton, EventKind.Click, () =>
+        ResetStyleButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsResetStyle", ClassMiniBtn);
+        arena.ToggleClass(ResetStyleButtonNode, ClassActionBtnWarn, true);
+        arena.SetText(ResetStyleButtonNode, "Reset");
+        arena.BindEvent(ResetStyleButtonNode, EventKind.Click, () =>
         {
             var sel = _agent.Overlay.SelectedNode;
             if (_activeRuleEditTarget is { } rt)
@@ -195,7 +195,7 @@ public sealed partial class InAppDevToolsPanel
                 ExecuteAndReport(new DevToolsCommandDto("clearInlineStyle", NodeId: sel.RawValue));
             }
         });
-        arena.AppendChild(targetHdr, _resetStyleButton);
+        arena.AppendChild(targetHdr, ResetStyleButtonNode);
 
         var kvRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsCssInputRow", ClassRow);
         arena.AppendChild(editorCard, kvRow);
@@ -269,8 +269,8 @@ public sealed partial class InAppDevToolsPanel
                 }
             });
 
-        _cssApplyButton = AddMiniActionButton(arena, kvRow, "DevToolsCssApplyBtn", "Apply", CommitCurrentFreeformCssDraft);
-        arena.ToggleClass(_cssApplyButton, ClassToolBtnActive, true);
+        CssApplyButtonNode = AddMiniActionButton(arena, kvRow, "DevToolsCssApplyBtn", "Apply", CommitCurrentFreeformCssDraft);
+        arena.ToggleClass(CssApplyButtonNode, ClassToolBtnActive, true);
 
         _cssAutocompleteBar = CreateScopedNode(arena, ElementTag.Div, "DevToolsCssAutocomplete", ClassRow);
         LayoutStyleTable.Edit(arena, _cssAutocompleteBar).FlexWrap = FlexWrap.Wrap;
@@ -280,15 +280,15 @@ public sealed partial class InAppDevToolsPanel
         var quickRow1 = CreateScopedNode(arena, ElementTag.Div, "DevToolsStyleRow1", ClassRow);
         arena.AppendChild(editorCard, quickRow1);
 
-        _opacityDownButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsOpacityDown", ClassActionBtn);
-        arena.SetText(_opacityDownButton, "-Op");
-        arena.BindEvent(_opacityDownButton, EventKind.Click, () => AdjustSelectedOpacity(-0.2f));
-        arena.AppendChild(quickRow1, _opacityDownButton);
+        OpacityDownButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsOpacityDown", ClassActionBtn);
+        arena.SetText(OpacityDownButtonNode, "-Op");
+        arena.BindEvent(OpacityDownButtonNode, EventKind.Click, () => AdjustSelectedOpacity(-0.2f));
+        arena.AppendChild(quickRow1, OpacityDownButtonNode);
 
-        _opacityUpButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsOpacityUp", ClassActionBtn);
-        arena.SetText(_opacityUpButton, "+Op");
-        arena.BindEvent(_opacityUpButton, EventKind.Click, () => AdjustSelectedOpacity(+0.2f));
-        arena.AppendChild(quickRow1, _opacityUpButton);
+        OpacityUpButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsOpacityUp", ClassActionBtn);
+        arena.SetText(OpacityUpButtonNode, "+Op");
+        arena.BindEvent(OpacityUpButtonNode, EventKind.Click, () => AdjustSelectedOpacity(+0.2f));
+        arena.AppendChild(quickRow1, OpacityUpButtonNode);
 
         AddStyleStepButton(arena, quickRow1, "-Rad", () => AdjustSelectedNumericStyle("borderRadius", -4f, 0f, 32f, v => v.BorderRadius));
         AddStyleStepButton(arena, quickRow1, "+Rad", () => AdjustSelectedNumericStyle("borderRadius", +4f, 0f, 32f, v => v.BorderRadius));
@@ -461,9 +461,9 @@ public sealed partial class InAppDevToolsPanel
             ? Truncate($"Rule: {rt.Selector} {{ ... }}", 36)
             : "element.style { ... }");
         SetDisplayVisible(_arena, _stylesExitRuleEditBtn, _activeRuleEditTarget is not null);
-        if (!_resetStyleButton.IsNone && _arena.IsAlive(_resetStyleButton))
+        if (!ResetStyleButtonNode.IsNone && _arena.IsAlive(ResetStyleButtonNode))
         {
-            _arena.SetText(_resetStyleButton, _activeRuleEditTarget is not null ? "Reset Rule" : "Reset");
+            _arena.SetText(ResetStyleButtonNode, _activeRuleEditTarget is not null ? "Reset Rule" : "Reset");
         }
 
         var hasSel = selectedDto is not null;
@@ -981,7 +981,7 @@ public sealed partial class InAppDevToolsPanel
             },
             onCancel: () => { _agent.CancelActivePreview(); RequestPanelFrame(); });
 
-        _textApplyButton = AddMiniActionButton(arena, textRow, "DevToolsSetTextBtn", "Set", () =>
+        TextApplyButtonNode = AddMiniActionButton(arena, textRow, "DevToolsSetTextBtn", "Set", () =>
         {
             var sel = _agent.Overlay.SelectedNode;
             if (!sel.IsNone)
@@ -989,7 +989,7 @@ public sealed partial class InAppDevToolsPanel
                 ExecuteAndReport(new DevToolsCommandDto("setText", NodeId: sel.RawValue, Text: _textContentInput?.Text ?? string.Empty));
             }
         });
-        arena.ToggleClass(_textApplyButton, ClassToolBtnActive, true);
+        arena.ToggleClass(TextApplyButtonNode, ClassToolBtnActive, true);
 
         var nameRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsNameEditRow", ClassRow);
         arena.AppendChild(textCard, nameRow);
@@ -1228,7 +1228,7 @@ public sealed partial class InAppDevToolsPanel
 
     private void BuildChangesTab(NodeArena arena, NodeId parent, DevToolsFullSnapshotDto snapshot)
     {
-        var changes = snapshot.Changes ?? Array.Empty<DevToolsChangeEntryDto>();
+        var changes = snapshot.Changes ?? [];
 
         var barCard = CreateScopedNode(arena, ElementTag.Div, "DevToolsChangesToolbar", ClassCard);
         arena.AppendChild(parent, barCard);
@@ -1250,7 +1250,7 @@ public sealed partial class InAppDevToolsPanel
                 var md = _agent.ExportChangesMarkdown();
                 if (!string.IsNullOrWhiteSpace(md))
                 {
-                    _clipboard.SetText(md);
+                    Clipboard.SetText(md);
                     SetStatus($"Copied {changes.Length} live change(s) as AI Markdown summary!");
                 }
                 RequestPanelFrame();
@@ -1582,7 +1582,7 @@ public sealed partial class InAppDevToolsPanel
             {
                 if (recent[i].TotalFrameMs > maxMs) maxMs = recent[i].TotalFrameMs;
             }
-            var barW = MathF.Max(6f, (BarTrackWidth - 16f - (count - 1) * 2f) / Math.Max(count, 1));
+            var barW = MathF.Max(6f, (BarTrackWidth - 16f - ((count - 1) * 2f)) / Math.Max(count, 1));
             for (var i = start; i < recent.Length; i++)
             {
                 var ms = recent[i].TotalFrameMs;
@@ -1673,31 +1673,31 @@ public sealed partial class InAppDevToolsPanel
         var btnRow = CreateScopedNode(arena, ElementTag.Div, "DevToolsMemBtnRow", ClassRow);
         arena.AppendChild(actionCard, btnRow);
 
-        _forceGcButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsForceGcBtn", ClassActionBtn);
-        arena.SetText(_forceGcButton, "Force GC");
-        arena.BindEvent(_forceGcButton, EventKind.Click, () => ExecuteAndReport(new DevToolsCommandDto("forceGc")));
-        arena.AppendChild(btnRow, _forceGcButton);
+        ForceGcButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsForceGcBtn", ClassActionBtn);
+        arena.SetText(ForceGcButtonNode, "Force GC");
+        arena.BindEvent(ForceGcButtonNode, EventKind.Click, () => ExecuteAndReport(new DevToolsCommandDto("forceGc")));
+        arena.AppendChild(btnRow, ForceGcButtonNode);
 
-        _takeMemorySnapshotButton = CreateScopedNode(arena, ElementTag.Button, "DevToolsSnapMemBtn", ClassActionBtn);
-        if (_baselineMemorySnapshot is not null) arena.ToggleClass(_takeMemorySnapshotButton, ClassActionBtnActive, true);
-        arena.SetText(_takeMemorySnapshotButton, "Take Snapshot");
-        arena.BindEvent(_takeMemorySnapshotButton, EventKind.Click, () =>
+        TakeMemorySnapshotButtonNode = CreateScopedNode(arena, ElementTag.Button, "DevToolsSnapMemBtn", ClassActionBtn);
+        if (BaselineMemorySnapshot is not null) arena.ToggleClass(TakeMemorySnapshotButtonNode, ClassActionBtnActive, true);
+        arena.SetText(TakeMemorySnapshotButtonNode, "Take Snapshot");
+        arena.BindEvent(TakeMemorySnapshotButtonNode, EventKind.Click, () =>
         {
-            _baselineMemorySnapshot = m;
+            BaselineMemorySnapshot = m;
             Refresh(ignorePause: true);
         });
-        arena.AppendChild(btnRow, _takeMemorySnapshotButton);
+        arena.AppendChild(btnRow, TakeMemorySnapshotButtonNode);
 
         var clearSnapBtn = CreateScopedNode(arena, ElementTag.Button, "DevToolsClearSnapBtn", ClassActionBtn);
         arena.SetText(clearSnapBtn, "Clear Diff");
         arena.BindEvent(clearSnapBtn, EventKind.Click, () =>
         {
-            _baselineMemorySnapshot = null;
+            BaselineMemorySnapshot = null;
             Refresh(ignorePause: true);
         });
         arena.AppendChild(btnRow, clearSnapBtn);
 
-        if (_baselineMemorySnapshot is { } b)
+        if (BaselineMemorySnapshot is { } b)
         {
             var dHeapKb = (m.ManagedHeapBytes - b.ManagedHeapBytes) / 1024.0;
             var dNodes = m.ArenaActiveNodes - b.ArenaActiveNodes;
@@ -1750,7 +1750,7 @@ public sealed partial class InAppDevToolsPanel
             {
                 if (trend[i].ManagedHeapBytes > maxHeap) maxHeap = trend[i].ManagedHeapBytes;
             }
-            var barWidth = MathF.Max(6f, (BarTrackWidth - 16f - (count - 1) * 2f) / Math.Max(count, 1));
+            var barWidth = MathF.Max(6f, (BarTrackWidth - 16f - ((count - 1) * 2f)) / Math.Max(count, 1));
             for (var i = start; i < trend.Length; i++)
             {
                 var h = Math.Clamp((float)((double)trend[i].ManagedHeapBytes / maxHeap * 30.0), 4f, 30f);

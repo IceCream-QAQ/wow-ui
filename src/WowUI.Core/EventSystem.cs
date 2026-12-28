@@ -4,25 +4,18 @@ namespace WowUI.Core;
 /// Mutable event payload flowing through the 3-phase (Capture -&gt; Target -&gt; Bubble) event dispatch pipeline.
 /// Can be reused across dispatches via <see cref="Reset"/> to avoid per-event heap allocations on hot paths.
 /// </summary>
-public sealed class RoutedEvent
+public sealed class RoutedEvent(
+    EventKind kind,
+    NodeId target,
+    bool? bubbles = null,
+    bool cancelable = true)
 {
-    public RoutedEvent(
-        EventKind kind,
-        NodeId target,
-        bool? bubbles = null,
-        bool cancelable = true)
-    {
-        Kind = kind;
-        Target = target;
-        Bubbles = bubbles ?? DefaultBubbles(kind);
-        Cancelable = cancelable;
-    }
 
     /// <summary>Event type being dispatched.</summary>
-    public EventKind Kind { get; private set; }
+    public EventKind Kind { get; private set; } = kind;
 
     /// <summary>Original (or pointer-capture retargeted) destination node for this event.</summary>
-    public NodeId Target { get; internal set; }
+    public NodeId Target { get; internal set; } = target;
 
     /// <summary>Node whose listeners are currently being invoked.</summary>
     public NodeId CurrentTarget { get; internal set; }
@@ -34,10 +27,10 @@ public sealed class RoutedEvent
     public EventPhase Phase { get; internal set; }
 
     /// <summary>Whether the event ascends from target to root during the Bubble phase.</summary>
-    public bool Bubbles { get; private set; }
+    public bool Bubbles { get; private set; } = bubbles ?? DefaultBubbles(kind);
 
     /// <summary>Whether <see cref="PreventDefault"/> can cancel default host behavior.</summary>
-    public bool Cancelable { get; private set; }
+    public bool Cancelable { get; private set; } = cancelable;
 
     /// <summary>True once <see cref="StopPropagation"/> or <see cref="StopImmediatePropagation"/> is called.</summary>
     public bool IsPropagationStopped { get; private set; }

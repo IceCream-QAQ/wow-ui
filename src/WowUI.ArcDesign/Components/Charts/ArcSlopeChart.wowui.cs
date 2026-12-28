@@ -16,12 +16,11 @@ public partial class ArcSlopeChart
     private readonly ArcScopedState<int> _hoveredIndex = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private readonly List<SlopeSegment> _segments = new(8);
-    private NodeId _canvasNode = NodeId.None;
+    private readonly List<SlopeSegment> _segments = [with(8)];
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently hovered slope item index, or <c>-1</c>.</summary>
     public int HoveredIndex => _hoveredIndex.Value;
@@ -38,7 +37,7 @@ public partial class ArcSlopeChart
         {
             _ = _themeRevision.Value;
             var list = Items;
-            if (list is null || list.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (list is null || list.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var entries = new ArcChartLegendItem[list.Count];
@@ -70,7 +69,7 @@ public partial class ArcSlopeChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -153,7 +152,7 @@ public partial class ArcSlopeChart
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -214,7 +213,7 @@ public partial class ArcSlopeChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -229,7 +228,7 @@ public partial class ArcSlopeChart
         var plotH = MathF.Max(12f, bottomY - topY);
 
         var list = Items;
-        var layers = new List<VectorPathLayer>((list?.Count ?? 0) * 2 + 2);
+        var layers = new List<VectorPathLayer>(((list?.Count ?? 0) * 2) + 2);
         _segments.Clear();
 
         // Left & right vertical rails
@@ -239,7 +238,7 @@ public partial class ArcSlopeChart
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(railsBuilder.Build(), w, h, token.AxisLine, 1.25f));
 
         // Subtle horizontal midpoint guide
-        var midY = topY + plotH * 0.5f;
+        var midY = topY + (plotH * 0.5f);
         var guideBuilder = new VectorPathBuilder(16);
         ArcChartVectorHelper.AppendDashedLine(guideBuilder, leftX, midY, rightX, midY, 4f, 4f);
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(guideBuilder.Build(), w, h, token.GridLine, 1f));
@@ -273,8 +272,8 @@ public partial class ArcSlopeChart
                 var item = list[i];
                 var a = ArcChartVectorHelper.Sanitize(item.StartValue);
                 var b = ArcChartVectorHelper.Sanitize(item.EndValue);
-                var y1 = bottomY - (float)((a - minVal) / span) * plotH;
-                var y2 = bottomY - (float)((b - minVal) / span) * plotH;
+                var y1 = bottomY - ((float)((a - minVal) / span) * plotH);
+                var y2 = bottomY - ((float)((b - minVal) / span) * plotH);
                 _segments.Add(new SlopeSegment(i, leftX, y1, rightX, y2));
                 var color = ArcChartVectorHelper.ResolveSlopeColor(item, i, in token);
                 var isEmphasized = !hasHover || i == hoveredIdx;
@@ -305,6 +304,6 @@ public partial class ArcSlopeChart
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

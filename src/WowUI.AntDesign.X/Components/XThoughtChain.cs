@@ -42,10 +42,10 @@ public sealed class XThoughtChain : XDeclarativeComponentBase
     public XThoughtChain(ReactiveScheduler? scheduler = null)
     {
         var sched = scheduler ?? ReactiveScheduler.Current;
-        _items = new Signal<IReadOnlyList<XThoughtChainItem>>(Array.Empty<XThoughtChainItem>(), sched);
+        _items = new Signal<IReadOnlyList<XThoughtChainItem>>([], sched);
         _collapsible = new Signal<bool>(true, sched);
         _controlledExpandedKeys = new Signal<IReadOnlyCollection<string>?>(null, sched);
-        _uncontrolledExpandedKeys = new Signal<string[]>(Array.Empty<string>(), sched);
+        _uncontrolledExpandedKeys = new Signal<string[]>([], sched);
         _size = new Signal<XThoughtChainSize>(XThoughtChainSize.Middle, sched);
     }
 
@@ -56,7 +56,7 @@ public sealed class XThoughtChain : XDeclarativeComponentBase
     public IReadOnlyList<XThoughtChainItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<XThoughtChainItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>When <see langword="true"/> (default), step <see cref="XThoughtChainItem.Content"/> panels collapse/expand on header click.</summary>

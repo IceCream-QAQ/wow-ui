@@ -19,7 +19,7 @@
         <text class="arc-slope-axis-title">{RightTitle}</text>
       </div>
       <div class="arc-slope-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-slope-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight}

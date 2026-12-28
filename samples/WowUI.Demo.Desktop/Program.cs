@@ -1694,8 +1694,8 @@ static int RunNativeWin32ImpellerDemo(
             {
                 for (var step = 0; step < 30 && !window.IsClosing; step++)
                 {
-                    var w = 1040 + step * 10;
-                    var h = 660 + step * 5;
+                    var w = 1040 + (step * 10);
+                    var h = 660 + (step * 5);
                     _ = window.SetClientSize(w, h);
                     _ = window.PollEvents();
                     _ = StepLiveFrame(fromModalLoop: true);
@@ -2121,11 +2121,11 @@ static double MeasureNonBlackPixelPercent(string bmpPath)
     long nonBlack = 0;
     for (var y = 0; y < height; y++)
     {
-        var rowStart = pixelOffset + y * stride;
-        if (rowStart + width * 3 > bytes.Length) break;
+        var rowStart = pixelOffset + (y * stride);
+        if (rowStart + (width * 3) > bytes.Length) break;
         for (var x = 0; x < width; x++)
         {
-            var idx = rowStart + x * 3;
+            var idx = rowStart + (x * 3);
             var b = bytes[idx];
             var g = bytes[idx + 1];
             var r = bytes[idx + 2];
@@ -2817,7 +2817,7 @@ static int RunScriptedDualThreadTest(
         if (!window.PollEvents()) return 1;
         testArena.SetText(stageLine, $"Stage 1 (DualThreadPipelined): Frame {i}/15 — 双线程并行录制与光栅化");
         testArena.SetText(threadLine, $"UI Thread #{uiThreadId} -> Raster Thread #{backend.RasterThreadId} | QueueMax={backend.MaxObservedQueueDepth}");
-        testArena.GetLayoutSpec(progressBar).Width = 60f + i * 24f;
+        testArena.GetLayoutSpec(progressBar).Width = 60f + (i * 24f);
         testArena.MarkDirty(progressBar, DirtyFlags.Layout | DirtyFlags.Paint);
         var m = testPipeline.TickFrame(root, window.LogicalWidth, window.LogicalHeight, window.ScaleFactor);
         if (m.Skipped)
@@ -3281,7 +3281,7 @@ static int RunScriptedImageTest(
             if (col <= 3 && row >= 5) continue;
             if (((row + col) & 1) == 0)
             {
-                dl.DrawRect(new LayoutRect(pngBox.X + col * 20f, pngBox.Y + row * 20f, 20f, 20f), ColorRgba.FromHex("#2A2A2A").Packed);
+                dl.DrawRect(new LayoutRect(pngBox.X + (col * 20f), pngBox.Y + (row * 20f), 20f, 20f), ColorRgba.FromHex("#2A2A2A").Packed);
             }
         }
     }
@@ -3787,7 +3787,7 @@ static int RunScriptedAnimationTest(
 
         for (var i = 0; i < curves.Length; i++)
         {
-            var y = q3.Y + 48f + i * 36f;
+            var y = q3.Y + 48f + (i * 36f);
             var val = curves[i].Curve.Evaluate(0.55f);
             dl.DrawText(new LayoutRect(q3.X + 14, y + 4, 152, 20), curves[i].Name, 12f, white);
             dl.DrawRRect(new LayoutRect(barLeft, y + 3, barMax100, 20f), 4f, ColorRgba.FromHex("#141414").Packed);
@@ -4104,8 +4104,8 @@ static int RunScriptedDevToolsTest(
             return false;
         }
         var box = arena.GetBoxModel(expectedNode).BorderBox;
-        var cx = box.X + box.Width * 0.5f;
-        var cy = box.Y + box.Height * 0.5f;
+        var cx = box.X + (box.Width * 0.5f);
+        var cy = box.Y + (box.Height * 0.5f);
         var hit = layout.HitTest(arena, root, cx, cy);
         if (hit != expectedNode)
         {
@@ -4337,7 +4337,7 @@ static (byte R, byte G, byte B) SampleBmpPixelRgb(string bmpPath, int x, int y)
 
     var stride = ((width * 3) + 3) & ~3;
     var row = rawHeight < 0 ? y : (height - 1 - y);
-    var idx = pixelOffset + row * stride + x * 3;
+    var idx = pixelOffset + (row * stride) + (x * 3);
     if (idx + 2 >= bytes.Length) return (0, 0, 0);
     return (bytes[idx + 2], bytes[idx + 1], bytes[idx]);
 }
@@ -4431,7 +4431,7 @@ static int RunNativeLinuxImpellerDemo(
     {
         window.PollEvents();
 
-        if (i == 5 || i == 10 || i == 15)
+        if (i is 5 or 10 or 15)
         {
             app.HandleIncrement();
         }
@@ -4547,7 +4547,7 @@ static int RunNativeMacOsImpellerDemo(
     {
         window.PollEvents();
 
-        if (i == 5 || i == 10 || i == 15)
+        if (i is 5 or 10 or 15)
         {
             app.HandleIncrement();
         }

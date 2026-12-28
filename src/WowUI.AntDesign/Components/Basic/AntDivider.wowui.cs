@@ -102,41 +102,31 @@ public static class AntDividerStyles
 /// </summary>
 public sealed partial class AntDivider
 {
-    private AntDividerType _type = AntDividerType.Horizontal;
-    private bool _dashed;
-    private string? _text;
-    private AntDividerOrientation _orientation = AntDividerOrientation.Center;
-    private bool _plain;
-    private float? _orientationMargin;
     private DividerToken _activeToken;
     private bool _hasToken;
-
-    private NodeId _beforeLineNode = NodeId.None;
-    private NodeId _textNode = NodeId.None;
-    private NodeId _afterLineNode = NodeId.None;
 
     /// <summary>Horizontal or vertical divider orientation.</summary>
     public AntDividerType Type
     {
-        get => _type;
-        set { if (_type == value) return; _type = value; SyncAll(); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncAll(); }
+    } = AntDividerType.Horizontal;
 
     /// <summary>Marks the divider line as dashed.</summary>
     public bool Dashed
     {
-        get => _dashed;
-        set { if (_dashed == value) return; _dashed = value; SyncAll(); }
+        get;
+        set { if (field == value) return; field = value; SyncAll(); }
     }
 
     /// <summary>Optional embedded heading/label text (rendered on horizontal dividers).</summary>
     public string? Text
     {
-        get => _text;
+        get;
         set
         {
-            if (string.Equals(_text, value, StringComparison.Ordinal)) return;
-            _text = value;
+            if (string.Equals(field, value, StringComparison.Ordinal)) return;
+            field = value;
             SyncAll();
         }
     }
@@ -144,34 +134,34 @@ public sealed partial class AntDivider
     /// <summary>Text placement (<c>Center</c>, <c>Left</c>, or <c>Right</c>) when <see cref="Text"/> is set.</summary>
     public AntDividerOrientation Orientation
     {
-        get => _orientation;
-        set { if (_orientation == value) return; _orientation = value; SyncAll(); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncAll(); }
+    } = AntDividerOrientation.Center;
 
     /// <summary>Uses regular body typography instead of heading style for embedded <see cref="Text"/>.</summary>
     public bool Plain
     {
-        get => _plain;
-        set { if (_plain == value) return; _plain = value; SyncAll(); }
+        get;
+        set { if (field == value) return; field = value; SyncAll(); }
     }
 
     /// <summary>Optional fixed pixel margin for <c>Left</c>/<c>Right</c> text orientation (defaults to 5%).</summary>
     public float? OrientationMargin
     {
-        get => _orientationMargin;
-        set { if (_orientationMargin == value) return; _orientationMargin = value; SyncAll(); }
+        get;
+        set { if (field == value) return; field = value; SyncAll(); }
     }
 
     /// <summary>Leading line node when rendering a horizontal divider with <see cref="Text"/>.</summary>
-    public NodeId BeforeLineNode => _beforeLineNode;
+    public NodeId BeforeLineNode { get; private set; } = NodeId.None;
 
     /// <summary>Inner label node when rendering a horizontal divider with <see cref="Text"/>.</summary>
-    public NodeId TextNode => _textNode;
+    public NodeId TextNode { get; private set; } = NodeId.None;
 
     /// <summary>Trailing line node when rendering a horizontal divider with <see cref="Text"/>.</summary>
-    public NodeId AfterLineNode => _afterLineNode;
+    public NodeId AfterLineNode { get; private set; } = NodeId.None;
 
-    private bool HasHorizontalText => _type == AntDividerType.Horizontal && !string.IsNullOrEmpty(_text);
+    private bool HasHorizontalText => Type == AntDividerType.Horizontal && !string.IsNullOrEmpty(Text);
 
     /// <summary>Applies an explicit <see cref="DividerToken"/> (e.g. from <see cref="DividerTokenPatch"/>).</summary>
     public void ApplyTheme(
@@ -238,9 +228,9 @@ public sealed partial class AntDivider
 
     protected override void OnUnmounting()
     {
-        _beforeLineNode = NodeId.None;
-        _textNode = NodeId.None;
-        _afterLineNode = NodeId.None;
+        BeforeLineNode = NodeId.None;
+        TextNode = NodeId.None;
+        AfterLineNode = NodeId.None;
         base.OnUnmounting();
     }
 
@@ -258,23 +248,23 @@ public sealed partial class AntDivider
     private void SyncStructureAndLayout(NodeArena arena, NodeId root, in DividerToken token)
     {
         var withText = HasHorizontalText;
-        var borderStyle = _dashed ? "dashed" : "solid";
+        var borderStyle = Dashed ? "dashed" : "solid";
 
-        arena.ToggleClass(root, AntDividerStyles.ClassHorizontal, _type == AntDividerType.Horizontal);
-        arena.ToggleClass(root, AntDividerStyles.ClassVertical, _type == AntDividerType.Vertical);
-        arena.ToggleClass(root, AntDividerStyles.ClassDashed, _dashed);
+        arena.ToggleClass(root, AntDividerStyles.ClassHorizontal, Type == AntDividerType.Horizontal);
+        arena.ToggleClass(root, AntDividerStyles.ClassVertical, Type == AntDividerType.Vertical);
+        arena.ToggleClass(root, AntDividerStyles.ClassDashed, Dashed);
         arena.ToggleClass(root, AntDividerStyles.ClassWithText, withText);
-        arena.ToggleClass(root, AntDividerStyles.ClassWithTextLeft, withText && _orientation == AntDividerOrientation.Left);
-        arena.ToggleClass(root, AntDividerStyles.ClassWithTextCenter, withText && _orientation == AntDividerOrientation.Center);
-        arena.ToggleClass(root, AntDividerStyles.ClassWithTextRight, withText && _orientation == AntDividerOrientation.Right);
-        arena.ToggleClass(root, AntDividerStyles.ClassPlain, withText && _plain);
+        arena.ToggleClass(root, AntDividerStyles.ClassWithTextLeft, withText && Orientation == AntDividerOrientation.Left);
+        arena.ToggleClass(root, AntDividerStyles.ClassWithTextCenter, withText && Orientation == AntDividerOrientation.Center);
+        arena.ToggleClass(root, AntDividerStyles.ClassWithTextRight, withText && Orientation == AntDividerOrientation.Right);
+        arena.ToggleClass(root, AntDividerStyles.ClassPlain, withText && Plain);
 
         StyleResolver.SetDataAttribute(arena, root, "data-border-style", borderStyle);
-        StyleResolver.SetDataAttribute(arena, root, "data-dashed", _dashed ? "true" : null);
+        StyleResolver.SetDataAttribute(arena, root, "data-dashed", Dashed ? "true" : null);
 
         var table = LayoutStyleTable.For(arena);
         ref var rootExt = ref table.GetMut(arena, root);
-        if (_type == AntDividerType.Horizontal)
+        if (Type == AntDividerType.Horizontal)
         {
             rootExt.Width = LayoutLength.Percent(100f);
             rootExt.AlignSelf = AlignSelf.Auto;
@@ -306,26 +296,26 @@ public sealed partial class AntDivider
         }
 
         EnsureTextChildren(arena, root);
-        arena.SetText(_textNode, _text);
-        arena.ToggleClass(_textNode, AntDividerStyles.ClassInnerTextPlain, _plain);
+        arena.SetText(TextNode, Text);
+        arena.ToggleClass(TextNode, AntDividerStyles.ClassInnerTextPlain, Plain);
 
-        arena.ToggleClass(_beforeLineNode, AntDividerStyles.ClassDashed, _dashed);
-        arena.ToggleClass(_afterLineNode, AntDividerStyles.ClassDashed, _dashed);
-        StyleResolver.SetDataAttribute(arena, _beforeLineNode, "data-border-style", borderStyle);
-        StyleResolver.SetDataAttribute(arena, _afterLineNode, "data-border-style", borderStyle);
+        arena.ToggleClass(BeforeLineNode, AntDividerStyles.ClassDashed, Dashed);
+        arena.ToggleClass(AfterLineNode, AntDividerStyles.ClassDashed, Dashed);
+        StyleResolver.SetDataAttribute(arena, BeforeLineNode, "data-border-style", borderStyle);
+        StyleResolver.SetDataAttribute(arena, AfterLineNode, "data-border-style", borderStyle);
 
-        var fixedLength = _orientationMargin.HasValue
-            ? LayoutLength.Px(MathF.Max(0f, _orientationMargin.Value))
+        var fixedLength = OrientationMargin.HasValue
+            ? LayoutLength.Px(MathF.Max(0f, OrientationMargin.Value))
             : LayoutLength.Percent(token.OrientationMarginPercent * 100f);
 
-        ref var beforeExt = ref table.GetMut(arena, _beforeLineNode);
-        ref var afterExt = ref table.GetMut(arena, _afterLineNode);
+        ref var beforeExt = ref table.GetMut(arena, BeforeLineNode);
+        ref var afterExt = ref table.GetMut(arena, AfterLineNode);
 
-        switch (_orientation)
+        switch (Orientation)
         {
             case AntDividerOrientation.Left:
-                arena.ToggleClass(_beforeLineNode, AntDividerStyles.ClassLineGrow, false);
-                arena.ToggleClass(_afterLineNode, AntDividerStyles.ClassLineGrow, true);
+                arena.ToggleClass(BeforeLineNode, AntDividerStyles.ClassLineGrow, false);
+                arena.ToggleClass(AfterLineNode, AntDividerStyles.ClassLineGrow, true);
                 beforeExt.Width = fixedLength;
                 beforeExt.HasFlexShrink = true;
                 beforeExt.FlexShrink = 0f;
@@ -334,8 +324,8 @@ public sealed partial class AntDivider
                 break;
 
             case AntDividerOrientation.Right:
-                arena.ToggleClass(_beforeLineNode, AntDividerStyles.ClassLineGrow, true);
-                arena.ToggleClass(_afterLineNode, AntDividerStyles.ClassLineGrow, false);
+                arena.ToggleClass(BeforeLineNode, AntDividerStyles.ClassLineGrow, true);
+                arena.ToggleClass(AfterLineNode, AntDividerStyles.ClassLineGrow, false);
                 beforeExt.Width = LayoutLength.Auto;
                 beforeExt.HasFlexShrink = false;
                 afterExt.Width = fixedLength;
@@ -344,8 +334,8 @@ public sealed partial class AntDivider
                 break;
 
             default:
-                arena.ToggleClass(_beforeLineNode, AntDividerStyles.ClassLineGrow, true);
-                arena.ToggleClass(_afterLineNode, AntDividerStyles.ClassLineGrow, true);
+                arena.ToggleClass(BeforeLineNode, AntDividerStyles.ClassLineGrow, true);
+                arena.ToggleClass(AfterLineNode, AntDividerStyles.ClassLineGrow, true);
                 beforeExt.Width = LayoutLength.Auto;
                 beforeExt.HasFlexShrink = false;
                 afterExt.Width = LayoutLength.Auto;
@@ -356,38 +346,38 @@ public sealed partial class AntDivider
 
     private void EnsureTextChildren(NodeArena arena, NodeId root)
     {
-        if (!_beforeLineNode.IsNone && arena.IsAlive(_beforeLineNode)
-            && !_textNode.IsNone && arena.IsAlive(_textNode)
-            && !_afterLineNode.IsNone && arena.IsAlive(_afterLineNode))
+        if (!BeforeLineNode.IsNone && arena.IsAlive(BeforeLineNode)
+            && !TextNode.IsNone && arena.IsAlive(TextNode)
+            && !AfterLineNode.IsNone && arena.IsAlive(AfterLineNode))
         {
             return;
         }
 
         DestroyTextChildren(arena);
 
-        _beforeLineNode = arena.CreateNode(ElementTag.Div, "ant-divider-line-before");
-        StyleResolver.SetNodeScope(arena, _beforeLineNode, AntDividerStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_beforeLineNode, AntDividerStyles.ClassLine, true);
-        arena.AppendChild(root, _beforeLineNode);
+        BeforeLineNode = arena.CreateNode(ElementTag.Div, "ant-divider-line-before");
+        StyleResolver.SetNodeScope(arena, BeforeLineNode, AntDividerStyles.StyleKey.ScopeId);
+        arena.ToggleClass(BeforeLineNode, AntDividerStyles.ClassLine, true);
+        arena.AppendChild(root, BeforeLineNode);
 
-        _textNode = arena.CreateNode(ElementTag.Text, "ant-divider-inner-text");
-        StyleResolver.SetNodeScope(arena, _textNode, AntDividerStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_textNode, AntDividerStyles.ClassInnerText, true);
-        arena.AppendChild(root, _textNode);
+        TextNode = arena.CreateNode(ElementTag.Text, "ant-divider-inner-text");
+        StyleResolver.SetNodeScope(arena, TextNode, AntDividerStyles.StyleKey.ScopeId);
+        arena.ToggleClass(TextNode, AntDividerStyles.ClassInnerText, true);
+        arena.AppendChild(root, TextNode);
 
-        _afterLineNode = arena.CreateNode(ElementTag.Div, "ant-divider-line-after");
-        StyleResolver.SetNodeScope(arena, _afterLineNode, AntDividerStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_afterLineNode, AntDividerStyles.ClassLine, true);
-        arena.AppendChild(root, _afterLineNode);
+        AfterLineNode = arena.CreateNode(ElementTag.Div, "ant-divider-line-after");
+        StyleResolver.SetNodeScope(arena, AfterLineNode, AntDividerStyles.StyleKey.ScopeId);
+        arena.ToggleClass(AfterLineNode, AntDividerStyles.ClassLine, true);
+        arena.AppendChild(root, AfterLineNode);
     }
 
     private void DestroyTextChildren(NodeArena arena)
     {
-        if (!_beforeLineNode.IsNone && arena.IsAlive(_beforeLineNode)) arena.DestroySubtree(_beforeLineNode);
-        if (!_textNode.IsNone && arena.IsAlive(_textNode)) arena.DestroySubtree(_textNode);
-        if (!_afterLineNode.IsNone && arena.IsAlive(_afterLineNode)) arena.DestroySubtree(_afterLineNode);
-        _beforeLineNode = NodeId.None;
-        _textNode = NodeId.None;
-        _afterLineNode = NodeId.None;
+        if (!BeforeLineNode.IsNone && arena.IsAlive(BeforeLineNode)) arena.DestroySubtree(BeforeLineNode);
+        if (!TextNode.IsNone && arena.IsAlive(TextNode)) arena.DestroySubtree(TextNode);
+        if (!AfterLineNode.IsNone && arena.IsAlive(AfterLineNode)) arena.DestroySubtree(AfterLineNode);
+        BeforeLineNode = NodeId.None;
+        TextNode = NodeId.None;
+        AfterLineNode = NodeId.None;
     }
 }

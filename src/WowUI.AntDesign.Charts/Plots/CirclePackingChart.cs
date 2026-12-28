@@ -109,7 +109,7 @@ public sealed class CirclePackingChart : ChartCanvasBase
 
         var opacity = isLeaf
             ? Math.Clamp(baseOpacity + 0.42f, 0.55f, 0.92f)
-            : Math.Clamp(baseOpacity - depth * 0.04f, 0.12f, 0.5f);
+            : Math.Clamp(baseOpacity - (depth * 0.04f), 0.12f, 0.5f);
 
         context.AddLayer(ChartPathBuilder.CreateCircleLayer(
             cx,
@@ -193,14 +193,14 @@ public sealed class CirclePackingChart : ChartCanvasBase
                 for (var s = 0; s < stepCount; s++)
                 {
                     var ang = s * (2f * MathF.PI / stepCount);
-                    var candX = placed[a].X + orbitR * MathF.Cos(ang);
-                    var candY = placed[a].Y + orbitR * MathF.Sin(ang);
+                    var candX = placed[a].X + (orbitR * MathF.Cos(ang));
+                    var candY = placed[a].Y + (orbitR * MathF.Sin(ang));
                     if (OverlapsPlaced(placed, i, candX, candY, r))
                     {
                         continue;
                     }
 
-                    var dSq = candX * candX + candY * candY;
+                    var dSq = (candX * candX) + (candY * candY);
                     if (dSq < bestDistSq)
                     {
                         bestDistSq = dSq;
@@ -213,7 +213,7 @@ public sealed class CirclePackingChart : ChartCanvasBase
             if (!float.IsFinite(bestDistSq))
             {
                 var ang = i * 2.3999632f; // Golden angle fallback
-                var dist = unitRadii[0] + r * 2f;
+                var dist = unitRadii[0] + (r * 2f);
                 bestX = dist * MathF.Cos(ang);
                 bestY = dist * MathF.Sin(ang);
             }
@@ -243,7 +243,7 @@ public sealed class CirclePackingChart : ChartCanvasBase
             var p = placed[i];
             var dx = p.X - localCx;
             var dy = p.Y - localCy;
-            var dist = MathF.Sqrt(dx * dx + dy * dy) + p.R;
+            var dist = MathF.Sqrt((dx * dx) + (dy * dy)) + p.R;
             if (dist > enclosingR) enclosingR = dist;
         }
 
@@ -251,9 +251,9 @@ public sealed class CirclePackingChart : ChartCanvasBase
         for (var i = 0; i < count; i++)
         {
             var p = placed[i];
-            var childCx = cx + (p.X - localCx) * scale;
-            var childCy = cy + (p.Y - localCy) * scale;
-            var childR = MathF.Max(1.5f, p.R * scale - padding * 0.35f);
+            var childCx = cx + ((p.X - localCx) * scale);
+            var childCy = cy + ((p.Y - localCy) * scale);
+            var childR = MathF.Max(1.5f, (p.R * scale) - (padding * 0.35f));
             PackAndEmit(context, visibleChildren[i].Node, childCx, childCy, childR, depth + 1, visibleChildren[i].ColorIdx, padding * 0.7f, baseOpacity);
         }
     }
@@ -265,7 +265,7 @@ public sealed class CirclePackingChart : ChartCanvasBase
             var dx = x - placed[i].X;
             var dy = y - placed[i].Y;
             var minDist = r + placed[i].R - 0.01f;
-            if (dx * dx + dy * dy < minDist * minDist)
+            if ((dx * dx) + (dy * dy) < minDist * minDist)
             {
                 return true;
             }

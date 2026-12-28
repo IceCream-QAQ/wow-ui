@@ -35,7 +35,6 @@ public partial class AntColorPicker
     private readonly ScopedState<ColorRgba> _uncontrolledColor = new(ColorRgba.FromHex("#1677FF"));
     private readonly ScopedState<AntColorFormat> _activeFormat = new(AntColorFormat.Hex);
     private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private OverlayEntry? _openEntry;
@@ -64,7 +63,7 @@ public partial class AntColorPicker
         for (var i = 0; i < hSteps; i++)
         {
             var x0 = i * bandW;
-            var x1 = MathF.Min(SbPadWidth, (i + 1) * bandW + 0.6f);
+            var x1 = MathF.Min(SbPadWidth, ((i + 1) * bandW) + 0.6f);
             var t = (i + 0.5f) / hSteps;
             var alpha = (byte)Math.Clamp((int)MathF.Round((1f - t) * 255f), 0, 255);
             var builder = new VectorPathBuilder(5);
@@ -76,7 +75,7 @@ public partial class AntColorPicker
         for (var j = 0; j < vSteps; j++)
         {
             var y0 = j * bandH;
-            var y1 = MathF.Min(SbPadHeight, (j + 1) * bandH + 0.6f);
+            var y1 = MathF.Min(SbPadHeight, ((j + 1) * bandH) + 0.6f);
             var t = (j + 0.5f) / vSteps;
             var alpha = (byte)Math.Clamp((int)MathF.Round(t * 255f), 0, 255);
             var builder = new VectorPathBuilder(5);
@@ -96,7 +95,7 @@ public partial class AntColorPicker
         for (var i = 0; i < steps; i++)
         {
             var x0 = i * bandW;
-            var x1 = MathF.Min(SliderTrackLength, (i + 1) * bandW + 0.6f);
+            var x1 = MathF.Min(SliderTrackLength, ((i + 1) * bandW) + 0.6f);
             var hue = (i + 0.5f) / steps * 360f;
             var color = HsbToRgba(hue, 1f, 1f, 1f);
             var builder = new VectorPathBuilder(5);
@@ -113,11 +112,11 @@ public partial class AntColorPicker
     /// <summary>Optional external <see cref="PortalOverlayManager"/>.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 ClosePanel();
@@ -224,8 +223,8 @@ public partial class AntColorPicker
         if (!_sbThumbNode.IsNone && arena.IsAlive(_sbThumbNode))
         {
             var half = SbThumbDiameter * 0.5f;
-            var left = Math.Clamp(_saturation * SbPadWidth - half, 0f, SbPadWidth - SbThumbDiameter);
-            var top = Math.Clamp((1f - _brightness) * SbPadHeight - half, 0f, SbPadHeight - SbThumbDiameter);
+            var left = Math.Clamp((_saturation * SbPadWidth) - half, 0f, SbPadWidth - SbThumbDiameter);
+            var top = Math.Clamp(((1f - _brightness) * SbPadHeight) - half, 0f, SbPadHeight - SbThumbDiameter);
             ref var thumbExt = ref LayoutStyleTable.Edit(arena, _sbThumbNode);
             thumbExt.Position = PositionType.Absolute;
             thumbExt.InsetLeft = LayoutLength.Px(left);

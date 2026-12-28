@@ -115,7 +115,6 @@ public partial class ArcEmojiPicker
     private readonly ArcScopedState<bool> _searchFocused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
     private NodeId _searchNode = NodeId.None;
     private bool _suppressModelSync;
 
@@ -128,9 +127,9 @@ public partial class ArcEmojiPicker
     /// <summary>Clipboard integration used by search input shortcuts.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+        get;
+        set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard;
+    } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Filtered emoji catalog entries matching <see cref="SearchQuery"/> and <see cref="SelectedCategory"/>.</summary>
     public IReadOnlyList<ArcEmojiEntry> FilteredEmojis => ComputeFilteredEntries();
@@ -189,7 +188,7 @@ public partial class ArcEmojiPicker
         get
         {
             var entries = ComputeFilteredEntries();
-            if (entries.Length == 0) return Array.Empty<EmojiCellView>();
+            if (entries.Length == 0) return [];
 
             var sel = SelectedEmoji;
             var cells = new EmojiCellView[entries.Length];
@@ -457,7 +456,7 @@ public partial class ArcEmojiPicker
             ClearSearch();
             return;
         }
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }

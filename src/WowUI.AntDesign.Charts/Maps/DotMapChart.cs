@@ -250,10 +250,10 @@ public sealed class DotMapChart : ChartCanvasBase
             var (sx, sy) = proj.Project(pt.Longitude, pt.Latitude);
             var val = double.IsFinite(pt.Value) ? Math.Max(0.0, pt.Value) : 1.0;
             var norm = varyValue ? (val - minVal) / span : 0.5;
-            var r = minR + (float)norm * (maxR - minR);
+            var r = minR + ((float)norm * (maxR - minR));
             var color = catIndex.Count > 1
                 ? context.Token.GetSeriesColor(catIndex[cat])
-                : context.Token.SampleSequential(0.35 + norm * 0.65);
+                : context.Token.SampleSequential(0.35 + (norm * 0.65));
 
             // Translucent pulsing halo ring + crisp core dot
             context.AddLayer(ChartPathBuilder.CreateCircleLayer(sx, sy, r * 1.45f, vw, vh, color.WithAlpha(0.24f)));

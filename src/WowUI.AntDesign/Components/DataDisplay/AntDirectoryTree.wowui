@@ -11,7 +11,7 @@
   Action<IReadOnlyList<string>>? OnExpand
 ) {
   return (
-    <AntTree ref={_innerTree}
+    <AntTree ref={InnerTree}
              DirectoryStyle
              ShowIcon
              Multiple={Multiple}

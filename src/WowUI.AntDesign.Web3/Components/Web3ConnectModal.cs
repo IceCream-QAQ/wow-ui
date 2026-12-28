@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
@@ -52,7 +51,6 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
     private readonly NodeRef _closeButtonRef = new();
     private readonly NodeRef _connectButtonRef = new();
     private readonly NodeRef _errorBannerRef = new();
-    private AntQRCode? _activeQrCode;
 
     /// <summary>Creates a new <see cref="Web3ConnectModal"/> instance.</summary>
     public Web3ConnectModal()
@@ -84,7 +82,7 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
             }
             else
             {
-                _activeQrCode = null;
+                ActiveQrCode = null;
             }
         }
     }
@@ -185,7 +183,7 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
     public Action? OnClose { get; set; }
 
     /// <summary>Mounted <see cref="AntQRCode"/> child rendering the WalletConnect pairing matrix, when visible.</summary>
-    public AntQRCode? ActiveQrCode => _activeQrCode;
+    public AntQRCode? ActiveQrCode { get; private set; }
 
     /// <summary>Close button node while the modal is open.</summary>
     public NodeId CloseButtonNode => _closeButtonRef.Current;
@@ -227,7 +225,7 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
         var wallets = EffectiveWallets;
         if (wallets.Count == 0)
         {
-            return Array.Empty<(string, IReadOnlyList<Web3WalletMetadata>)>();
+            return [];
         }
 
         var buckets = new Dictionary<string, List<Web3WalletMetadata>>(StringComparer.OrdinalIgnoreCase);
@@ -237,7 +235,7 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
             var groupName = string.IsNullOrWhiteSpace(wallet.Group) ? "More" : wallet.Group;
             if (!buckets.TryGetValue(groupName, out var list))
             {
-                list = new List<Web3WalletMetadata>(4);
+                list = [with(4)];
                 buckets[groupName] = list;
             }
             list.Add(wallet);
@@ -401,7 +399,7 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
             return;
         }
         _open.Value = false;
-        _activeQrCode = null;
+        ActiveQrCode = null;
         OnClose?.Invoke();
     }
 
@@ -415,7 +413,7 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
             {
                 if (!_open.Value)
                 {
-                    _activeQrCode = null;
+                    ActiveQrCode = null;
                     return Ui.Empty;
                 }
 
@@ -508,13 +506,13 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
                                     })
                                     .Ref(qr =>
                                     {
-                                        _activeQrCode = qr;
+                                        ActiveQrCode = qr;
                                         ApplyLatestThemeToChild(qr);
                                     }));
                                 }
                                 else
                                 {
-                                    _activeQrCode = null;
+                                    ActiveQrCode = null;
                                 }
 
                                 detail.Div("ant-web3-modal-guide", guide =>
@@ -535,7 +533,7 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
                         }
                         else
                         {
-                            _activeQrCode = null;
+                            ActiveQrCode = null;
                             if (selected is not null)
                             {
                                 var activeWallet = selected;
@@ -578,7 +576,7 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnCascadeChildThemes(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache, ConfigProvider? config)
     {
-        ApplyChildTheme(_activeQrCode, arena, in theme, cache, config);
+        ApplyChildTheme(ActiveQrCode, arena, in theme, cache, config);
     }
 
     /// <inheritdoc />
@@ -746,7 +744,7 @@ public sealed class Web3ConnectModal : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnUnmounting()
     {
-        _activeQrCode = null;
+        ActiveQrCode = null;
         base.OnUnmounting();
     }
 

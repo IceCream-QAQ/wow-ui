@@ -23,7 +23,7 @@
     <div class="arc-select"
          class:arc-select-open={Open}
          class:arc-select-disabled={Disabled}>
-      <button ref={_triggerNode}
+      <button ref={TriggerNode}
               class="arc-select-trigger"
               class:arc-select-sm={Size == ArcControlSize.Small}
               class:arc-select-lg={Size == ArcControlSize.Large}

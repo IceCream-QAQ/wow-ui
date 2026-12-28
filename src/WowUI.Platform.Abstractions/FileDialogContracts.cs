@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using WowUI.Core;
 
 namespace WowUI.Platform.Abstractions;
@@ -14,13 +13,13 @@ public sealed record FileDialogFilter(string Name, IReadOnlyList<string> Extensi
     {
         if (string.IsNullOrWhiteSpace(accept))
         {
-            return Array.Empty<FileDialogFilter>();
+            return [];
         }
 
         var parts = accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0)
         {
-            return Array.Empty<FileDialogFilter>();
+            return [];
         }
 
         var exts = new List<string>(parts.Length * 2);
@@ -93,7 +92,7 @@ public sealed record FileDialogFilter(string Name, IReadOnlyList<string> Extensi
 
         if (exts.Count == 0)
         {
-            return Array.Empty<FileDialogFilter>();
+            return [];
         }
 
         return [new FileDialogFilter("Accepted Files", exts)];
@@ -113,7 +112,7 @@ public sealed class OpenFileDialogOptions
     public bool AllowMultiple { get; set; }
 
     /// <summary>Optional list of file extension filters.</summary>
-    public IReadOnlyList<FileDialogFilter> Filters { get; set; } = Array.Empty<FileDialogFilter>();
+    public IReadOnlyList<FileDialogFilter> Filters { get; set; } = [];
 
     /// <summary>Optional native owner window handle (<c>HWND</c> on Windows, <c>NSWindow*</c> on macOS).</summary>
     public nint OwnerWindowHandle { get; set; }
@@ -135,7 +134,7 @@ public sealed class SaveFileDialogOptions
     public string? DefaultExtension { get; set; }
 
     /// <summary>Optional list of file extension filters.</summary>
-    public IReadOnlyList<FileDialogFilter> Filters { get; set; } = Array.Empty<FileDialogFilter>();
+    public IReadOnlyList<FileDialogFilter> Filters { get; set; } = [];
 
     /// <summary>When <see langword="true"/> (default), prompts before overwriting an existing file.</summary>
     public bool OverwritePrompt { get; set; } = true;
@@ -231,7 +230,7 @@ public sealed class UnsupportedFileDialogService : IFileDialogService
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>(Array.Empty<SelectedFileInfo>());
+        return ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>([]);
     }
 
     /// <inheritdoc />
@@ -249,7 +248,7 @@ public sealed class UnsupportedFileDialogService : IFileDialogService
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+        return ValueTask.FromResult<IReadOnlyList<string>>([]);
     }
 }
 
@@ -273,13 +272,13 @@ public sealed class InMemoryFileDialogService : IFileDialogService
     public bool IsSupported { get; set; } = true;
 
     /// <summary>Enqueues the files returned by the next <see cref="ShowOpenFileDialogAsync"/> call.</summary>
-    public void EnqueueOpenFiles(params SelectedFileInfo[] files) => _openQueue.Enqueue(files ?? Array.Empty<SelectedFileInfo>());
+    public void EnqueueOpenFiles(params SelectedFileInfo[] files) => _openQueue.Enqueue(files ?? []);
 
     /// <summary>Enqueues the result returned by the next <see cref="ShowSaveFileDialogAsync"/> call (<see langword="null"/> simulates cancel).</summary>
     public void EnqueueSaveFile(SelectedFileInfo? file) => _saveQueue.Enqueue(file);
 
     /// <summary>Enqueues the folder paths returned by the next <see cref="ShowOpenFolderDialogAsync"/> call.</summary>
-    public void EnqueueFolders(params string[] folders) => _folderQueue.Enqueue(folders ?? Array.Empty<string>());
+    public void EnqueueFolders(params string[] folders) => _folderQueue.Enqueue(folders ?? []);
 
     /// <inheritdoc />
     public ValueTask<IReadOnlyList<SelectedFileInfo>> ShowOpenFileDialogAsync(
@@ -288,7 +287,7 @@ public sealed class InMemoryFileDialogService : IFileDialogService
     {
         cancellationToken.ThrowIfCancellationRequested();
         OpenFileRequests.Add(options ?? new OpenFileDialogOptions());
-        var result = _openQueue.Count > 0 ? _openQueue.Dequeue() : Array.Empty<SelectedFileInfo>();
+        var result = _openQueue.Count > 0 ? _openQueue.Dequeue() : [];
         return ValueTask.FromResult(result);
     }
 
@@ -310,7 +309,7 @@ public sealed class InMemoryFileDialogService : IFileDialogService
     {
         cancellationToken.ThrowIfCancellationRequested();
         OpenFolderRequests.Add(options ?? new OpenFolderDialogOptions());
-        var result = _folderQueue.Count > 0 ? _folderQueue.Dequeue() : Array.Empty<string>();
+        var result = _folderQueue.Count > 0 ? _folderQueue.Dequeue() : [];
         return ValueTask.FromResult(result);
     }
 }

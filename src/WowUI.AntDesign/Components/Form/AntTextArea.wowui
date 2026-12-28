@@ -24,7 +24,7 @@
            class:ant-textarea-warning={Status == AntFormStatus.Warning}
            state:disabled={Disabled}
            style:height={EffectiveHeight}>
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="ant-textarea-input"
                class:ant-textarea-placeholder={IsShowingPlaceholder}
                state:disabled={Disabled}

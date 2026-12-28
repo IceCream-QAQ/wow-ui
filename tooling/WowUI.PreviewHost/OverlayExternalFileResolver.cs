@@ -12,8 +12,6 @@ internal sealed class OverlayExternalFileResolver : IWowUiExternalFileResolver
 {
     private readonly ConcurrentDictionary<string, string> _buffers = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _indexGate = new();
-
-    private string? _projectRoot;
     private string? _indexedRoot;
     private Dictionary<string, string>? _wowUiByStem;
     private List<string>? _tokenCsFiles;
@@ -21,13 +19,13 @@ internal sealed class OverlayExternalFileResolver : IWowUiExternalFileResolver
 
     public string? ProjectRoot
     {
-        get => _projectRoot;
+        get;
         set
         {
             var normalized = string.IsNullOrWhiteSpace(value) ? null : NormalizeKey(value);
-            if (!string.Equals(_projectRoot, normalized, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(field, normalized, StringComparison.OrdinalIgnoreCase))
             {
-                _projectRoot = normalized;
+                field = normalized;
             }
         }
     }
@@ -142,7 +140,7 @@ internal sealed class OverlayExternalFileResolver : IWowUiExternalFileResolver
 
     private void EnsureWorkspaceIndexed(string? fallbackRoot)
     {
-        var effectiveRoot = _projectRoot;
+        var effectiveRoot = ProjectRoot;
         if (string.IsNullOrWhiteSpace(effectiveRoot) && !string.IsNullOrWhiteSpace(fallbackRoot))
         {
             effectiveRoot = NormalizeKey(fallbackRoot);

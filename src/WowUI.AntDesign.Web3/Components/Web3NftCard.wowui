@@ -29,10 +29,10 @@
       </div>
       <div class="ant-web3-nft-card-body">
         @if (!string.IsNullOrEmpty(EffectiveCollectionName)) {
-          <text ref={_collectionNode} class="ant-web3-nft-card-collection">{EffectiveCollectionName}</text>
+          <text ref={CollectionNode} class="ant-web3-nft-card-collection">{EffectiveCollectionName}</text>
         }
         <div class="ant-web3-nft-card-title-row">
-          <text ref={_titleNode} class="ant-web3-nft-card-title">{EffectiveName}</text>
+          <text ref={TitleNode} class="ant-web3-nft-card-title">{EffectiveName}</text>
           @if (!string.IsNullOrEmpty(EffectiveTokenId)) {
             <text class="ant-web3-nft-card-token-id">{FormattedTokenId}</text>
           }
@@ -49,7 +49,7 @@
       <div class="ant-web3-nft-card-footer">
         <slot name="footer" />
         @if (ShowAction) {
-          <button ref={_actionButtonNode}
+          <button ref={ActionButtonNode}
                   class="ant-web3-nft-card-action-btn"
                   onClick={HandleActionClick}>
             <text class="ant-web3-nft-card-action-text">{ActionText}</text>

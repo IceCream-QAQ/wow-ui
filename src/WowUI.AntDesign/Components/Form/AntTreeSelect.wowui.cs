@@ -12,28 +12,26 @@ namespace WowUI.AntDesign;
 /// </summary>
 public partial class AntTreeSelect : IAntFormStatusTarget
 {
-    private readonly ScopedState<string[]> _selectedKeys = new(Array.Empty<string>());
+    private readonly ScopedState<string[]> _selectedKeys = new([]);
     private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private OverlayEntry? _openEntry;
-    private AntTree? _popupTree;
 
     /// <summary>Validation status highlight (<c>Default</c>, <c>Warning</c>, or <c>Error</c>).</summary>
     public AntFormStatus Status { get; set; } = AntFormStatus.Default;
 
     /// <summary>Tree data rendered inside the dropdown.</summary>
-    public IReadOnlyList<AntTreeNode> TreeData { get; set; } = Array.Empty<AntTreeNode>();
+    public IReadOnlyList<AntTreeNode> TreeData { get; set; } = [];
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/>.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseDropdown();
@@ -54,14 +52,14 @@ public partial class AntTreeSelect : IAntFormStatusTarget
     public IReadOnlyList<string> SelectedKeys
     {
         get => _selectedKeys.Value;
-        set => _selectedKeys.Value = value is null ? Array.Empty<string>() : [.. value];
+        set => _selectedKeys.Value = value is null ? [] : [.. value];
     }
 
     /// <summary>True while the tree dropdown is open.</summary>
     public bool IsDropdownOpen => _openEntry is not null;
 
     /// <summary>Inner mounted <see cref="AntTree"/> while open.</summary>
-    public AntTree? PopupTree => _popupTree;
+    public AntTree? PopupTree { get; private set; }
 
     private bool HasSelection => _selectedKeys.Value.Length > 0;
 
@@ -90,7 +88,7 @@ public partial class AntTreeSelect : IAntFormStatusTarget
 
     public void Clear()
     {
-        SelectKeys(Array.Empty<string>());
+        SelectKeys([]);
         CloseDropdown();
     }
 
@@ -100,7 +98,7 @@ public partial class AntTreeSelect : IAntFormStatusTarget
 
         var clsDrop = CssAtomRegistry.Intern("ant-tree-select-dropdown");
         var rowEstimate = Math.Max(2, CountTreeNodes(TreeData));
-        var popupHeight = MathF.Min(240f, rowEstimate * 30f + 16f);
+        var popupHeight = MathF.Min(240f, (rowEstimate * 30f) + 16f);
 
         _openEntry = _activeOverlays.OpenAnchored(
             kind: OverlayKind.Dropdown,
@@ -152,7 +150,7 @@ public partial class AntTreeSelect : IAntFormStatusTarget
                     Multiple = Multiple || TreeCheckable,
                     DefaultExpandAll = TreeDefaultExpandAll,
                     SelectedKeys = _selectedKeys.Peek(),
-                    CheckedKeys = TreeCheckable ? _selectedKeys.Peek() : Array.Empty<string>(),
+                    CheckedKeys = TreeCheckable ? _selectedKeys.Peek() : [],
                     OnSelect = keys =>
                     {
                         if (!TreeCheckable)
@@ -170,12 +168,12 @@ public partial class AntTreeSelect : IAntFormStatusTarget
                 {
                     searchInput.ValueChanged += query => tree.SearchValue = query;
                 }
-                _popupTree = tree;
+                PopupTree = tree;
                 c.MountChild(tree, box, ref d);
                 tree.ApplyTheme(arena, in theme, cache);
                 StyleResolver.ResolveTree(arena, box);
             },
-            onClosed: (_, _) => { _openEntry = null; _popupTree = null; });
+            onClosed: (_, _) => { _openEntry = null; PopupTree = null; });
     }
 
     public void CloseDropdown()
@@ -184,7 +182,7 @@ public partial class AntTreeSelect : IAntFormStatusTarget
         {
             var e = _openEntry;
             _openEntry = null;
-            _popupTree = null;
+            PopupTree = null;
             _activeOverlays.Close(e, OverlayDismissReason.Programmatic);
         }
     }

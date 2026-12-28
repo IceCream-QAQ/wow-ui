@@ -15,7 +15,6 @@ public partial class AntTimePicker : IAntFormStatusTarget
 {
     private readonly ScopedState<TimeOnly?> _uncontrolledTime = new(null);
     private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private OverlayEntry? _openEntry;
@@ -23,11 +22,11 @@ public partial class AntTimePicker : IAntFormStatusTarget
     /// <summary>Optional external <see cref="PortalOverlayManager"/>.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 ClosePanel();
@@ -133,7 +132,7 @@ public partial class AntTimePicker : IAntFormStatusTarget
                     arena.AddEventListener(col, EventKind.Scroll, OnColWheel);
                     bagRef.Add(new ActionDisposable(() => { if (arena.IsAlive(col)) arena.RemoveEventListener(col, EventKind.Scroll, OnColWheel); }));
                     var inc = Math.Max(1, step);
-                    var colCells = new List<(int Val, NodeId Node)>(maxExclusive / inc + 1);
+                    var colCells = new List<(int Val, NodeId Node)>((maxExclusive / inc) + 1);
                     for (var v = 0; v < maxExclusive; v += inc)
                     {
                         var val = v;
@@ -165,7 +164,7 @@ public partial class AntTimePicker : IAntFormStatusTarget
                     {
                         var stride = DatePickerToken.FromAlias(CurrentTheme.Alias).CellHeight + 2f;
                         var selectedIdx = selectedVal / inc;
-                        scroller.ScrollTo(0f, MathF.Max(0f, selectedIdx * stride - stride * 2f), animated: false);
+                        scroller.ScrollTo(0f, MathF.Max(0f, (selectedIdx * stride) - (stride * 2f)), animated: false);
                     }
                 }
 
@@ -229,7 +228,7 @@ public partial class AntTimePicker : IAntFormStatusTarget
                         if (selIdx12 > 0)
                         {
                             var stride = DatePickerToken.FromAlias(CurrentTheme.Alias).CellHeight + 2f;
-                            scroller.ScrollTo(0f, MathF.Max(0f, selIdx12 * stride - stride * 2f), animated: false);
+                            scroller.ScrollTo(0f, MathF.Max(0f, (selIdx12 * stride) - (stride * 2f)), animated: false);
                         }
                     }
 

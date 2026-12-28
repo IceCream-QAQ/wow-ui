@@ -22,8 +22,6 @@ public sealed class AdmImageViewer : AdmComponentBase
 
     private bool _visible;
     private Signal<bool>? _visibleSig;
-
-    private int _defaultIndex;
     private int _currentIndex;
     private Signal<int>? _currentIndexSig;
     private float _zoomScale = 1f;
@@ -63,11 +61,11 @@ public sealed class AdmImageViewer : AdmComponentBase
     /// <summary>Initial 0-based image index selected when first opened.</summary>
     public int DefaultIndex
     {
-        get => _defaultIndex;
+        get;
         set
         {
-            _defaultIndex = Math.Max(0, value);
-            CurrentIndex = _defaultIndex;
+            field = Math.Max(0, value);
+            CurrentIndex = field;
         }
     }
 

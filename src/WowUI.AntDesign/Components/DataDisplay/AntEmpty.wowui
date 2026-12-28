@@ -10,7 +10,7 @@
 ) {
   return (
     <div class="ant-empty">
-      <path ref={_imageNode} class="ant-empty-image" style:width={ImageWidth} style:height={ImageHeight} />
+      <path ref={ImageNode} class="ant-empty-image" style:width={ImageWidth} style:height={ImageHeight} />
       @if (ShowDescription) {
         <text class="ant-empty-description">{EffectiveDescription}</text>
       }

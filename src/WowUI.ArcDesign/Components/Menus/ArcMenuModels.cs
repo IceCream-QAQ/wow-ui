@@ -57,11 +57,11 @@ internal static class ArcMenuNavigationHelper
         var count = items.Count;
         var start = currentIndex < 0
             ? (delta >= 0 ? 0 : count - 1)
-            : ((currentIndex + delta) % count + count) % count;
+            : (((currentIndex + delta) % count) + count) % count;
 
         for (var step = 0; step < count; step++)
         {
-            var idx = ((start + step * (delta >= 0 ? 1 : -1)) % count + count) % count;
+            var idx = (((start + (step * (delta >= 0 ? 1 : -1))) % count) + count) % count;
             if (!items[idx].IsSeparator && !items[idx].Disabled)
             {
                 return idx;
@@ -94,7 +94,7 @@ internal static class ArcMenuNavigationHelper
     {
         var leading = token.Global.LeadingBody > 0f ? token.Global.LeadingBody : 1.45f;
         var textLineHeight = MathF.Ceiling(token.FontSize * leading);
-        return MathF.Max(token.ItemHeight, token.ItemPaddingY * 2f + textLineHeight);
+        return MathF.Max(token.ItemHeight, (token.ItemPaddingY * 2f) + textLineHeight);
     }
 
     public static float EstimateMenuHeight(IReadOnlyList<ArcMenuItem>? items, float itemHeight, float extraHeaderHeight = 0f)
@@ -118,7 +118,7 @@ internal static class ArcMenuNavigationHelper
         float extraHeaderHeight = 0f,
         int extraChildCount = 0)
     {
-        var chrome = token.Global.Space1 * 2f + token.BorderWidth * 2f;
+        var chrome = (token.Global.Space1 * 2f) + (token.BorderWidth * 2f);
         var itemCount = items?.Count ?? 0;
         if (itemCount == 0)
         {
@@ -127,7 +127,7 @@ internal static class ArcMenuNavigationHelper
         }
 
         var itemHeight = EstimateMenuItemHeight(in token);
-        var separatorHeight = token.BorderWidth + token.Global.Space1 * 2f;
+        var separatorHeight = token.BorderWidth + (token.Global.Space1 * 2f);
         var height = chrome + extraHeaderHeight;
         for (var i = 0; i < itemCount; i++)
         {

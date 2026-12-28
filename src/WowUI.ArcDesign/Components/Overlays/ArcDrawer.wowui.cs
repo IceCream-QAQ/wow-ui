@@ -29,22 +29,19 @@ public partial class ArcDrawer
     private static readonly ushort ClsDivider = CssAtomRegistry.Intern("arc-drawer-divider");
     private static readonly ushort ClsBody = CssAtomRegistry.Intern("arc-drawer-body");
     private static readonly ushort ClsFooter = CssAtomRegistry.Intern("arc-drawer-footer");
-
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
-    private OverlayEntry? _openEntry;
     private ColorRgba _scrimBg = ArcNeutralColors.Light.Scrim;
     private bool _closingInternally;
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; creates an isolated fallback host when unset.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -75,7 +72,7 @@ public partial class ArcDrawer
     }
 
     /// <summary>Active portal overlay entry while open, or <see langword="null"/>.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Mounted drawer surface node while open, or <see cref="NodeId.None"/>.</summary>
     public NodeId DrawerNode { get; private set; } = NodeId.None;
@@ -118,9 +115,9 @@ public partial class ArcDrawer
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (_overlayManager is not null)
+        if (OverlayManager is not null)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = OverlayManager;
         }
         else if (PortalOverlayManager.TryGetForArena(arena) is { } ambientOverlays)
         {
@@ -167,7 +164,7 @@ public partial class ArcDrawer
         _scrimBg = token.ScrimBg;
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
 
-        if (_openEntry is { IsOpen: true } entry)
+        if (ActiveOverlay is { IsOpen: true } entry)
         {
             if (!entry.BackdropNode.IsNone && arena.IsAlive(entry.BackdropNode))
             {
@@ -187,7 +184,7 @@ public partial class ArcDrawer
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null)
+        if (ActiveOverlay is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null)
         {
             return;
         }
@@ -214,9 +211,9 @@ public partial class ArcDrawer
             AutoFocusFirstTabbable = true,
             OnClosed = (entry, reason) =>
             {
-                if (ReferenceEquals(_openEntry, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
-                    _openEntry = null;
+                    ActiveOverlay = null;
                     ClearHandles();
                 }
 
@@ -229,7 +226,7 @@ public partial class ArcDrawer
             }
         };
 
-        _openEntry = _activeOverlays.Open(options, (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>
+        ActiveOverlay = _activeOverlays.Open(options, (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>
         {
             ref var hostExt = ref LayoutStyleTable.Edit(arena, host);
             hostExt.Position = PositionType.Fixed;
@@ -366,7 +363,7 @@ public partial class ArcDrawer
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } entry && _activeOverlays is not null)
+        if (ActiveOverlay is { IsOpen: true } entry && _activeOverlays is not null)
         {
             _closingInternally = true;
             try
@@ -378,7 +375,7 @@ public partial class ArcDrawer
                 _closingInternally = false;
             }
         }
-        _openEntry = null;
+        ActiveOverlay = null;
         ClearHandles();
     }
 

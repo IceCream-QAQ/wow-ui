@@ -115,7 +115,6 @@ public sealed unsafe partial class Win32DropTarget : IDisposable
     private readonly Win32NativeWindow _window;
     private readonly nint _hwnd;
     private readonly bool _oleInitialized;
-    private readonly bool _usesWmDropFilesFallback;
     private NativeDropTargetObject* _nativeObj;
     private DragDataTransfer? _activeData;
     private bool _revoked;
@@ -140,14 +139,14 @@ public sealed unsafe partial class Win32DropTarget : IDisposable
         _hwnd = hwnd;
         _oleInitialized = oleInitialized;
         _nativeObj = nativeObj;
-        _usesWmDropFilesFallback = usesWmDropFilesFallback;
+        UsesWmDropFilesFallback = usesWmDropFilesFallback;
     }
 
     /// <summary>True when COM <c>IDropTarget</c> was successfully registered via <c>ole32!RegisterDragDrop</c>.</summary>
     public bool IsOleDropTargetActive => _nativeObj != null && !_revoked;
 
     /// <summary>True when the window fell back to <c>shell32!DragAcceptFiles</c> (<c>WM_DROPFILES</c>).</summary>
-    public bool UsesWmDropFilesFallback => _usesWmDropFilesFallback;
+    public bool UsesWmDropFilesFallback { get; }
 
     /// <summary>Raw unmanaged <c>IDropTarget*</c> pointer (for diagnostics and Windows COM verification tests).</summary>
     public nint NativeComPointer => (nint)_nativeObj;
@@ -229,7 +228,7 @@ public sealed unsafe partial class Win32DropTarget : IDisposable
 
         if (!OperatingSystem.IsWindows()) return;
 
-        if (_usesWmDropFilesFallback)
+        if (UsesWmDropFilesFallback)
         {
             if (_hwnd != 0)
             {
@@ -359,7 +358,7 @@ public sealed unsafe partial class Win32DropTarget : IDisposable
             return new DragDataTransfer(DragDropOrigin.ExternalOs, NodeId.None, allowed);
         }
 
-        IReadOnlyList<DroppedFile> files = Array.Empty<DroppedFile>();
+        IReadOnlyList<DroppedFile> files = [];
         string? unicodeText = null;
 
         var vtable = *(nint**)pDataObj;
@@ -433,17 +432,17 @@ public sealed unsafe partial class Win32DropTarget : IDisposable
         return dt;
     }
 
-    private static IReadOnlyList<DroppedFile> ReadHDropFiles(nint hDrop)
+    private static List<DroppedFile> ReadHDropFiles(nint hDrop)
     {
         if (hDrop == 0 || !OperatingSystem.IsWindows())
         {
-            return Array.Empty<DroppedFile>();
+            return [];
         }
 
         var count = DragQueryFileW(hDrop, 0xFFFF_FFFFu, null, 0);
         if (count == 0)
         {
-            return Array.Empty<DroppedFile>();
+            return [];
         }
 
         var files = new List<DroppedFile>((int)Math.Min(count, 256u));

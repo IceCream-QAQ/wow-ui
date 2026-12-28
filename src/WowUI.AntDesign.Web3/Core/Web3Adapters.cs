@@ -214,7 +214,7 @@ public abstract class Web3AdapterBase : IWeb3Adapter
         for (var i = 0; i < span.Length; i++)
         {
             var c = span[i];
-            var isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            var isHex = c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F';
             if (!isHex)
             {
                 return false;
@@ -228,11 +228,11 @@ public abstract class Web3AdapterBase : IWeb3Adapter
         for (var i = 0; i < span.Length; i++)
         {
             var c = span[i];
-            if (c == '0' || c == 'O' || c == 'I' || c == 'l')
+            if (c is '0' or 'O' or 'I' or 'l')
             {
                 return false;
             }
-            var valid = (c >= '1' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+            var valid = c is >= '1' and <= '9' or >= 'A' and <= 'Z' or >= 'a' and <= 'z';
             if (!valid)
             {
                 return false;
@@ -242,18 +242,18 @@ public abstract class Web3AdapterBase : IWeb3Adapter
     }
 
     private static bool IsBech32Char(char c)
-        => (c >= '0' && c <= '9' && c != '1') ||
-           (c >= 'a' && c <= 'z' && c != 'b' && c != 'i' && c != 'o');
+        => c is >= '0' and <= '9' and not '1' or
+           >= 'a' and <= 'z' and not 'b' and not 'i' and not 'o';
 
     private static bool IsBase64UrlSpan(ReadOnlySpan<char> span)
     {
         for (var i = 0; i < span.Length; i++)
         {
             var c = span[i];
-            var valid = (c >= '0' && c <= '9') ||
-                        (c >= 'A' && c <= 'Z') ||
-                        (c >= 'a' && c <= 'z') ||
-                        c == '-' || c == '_' || c == '+' || c == '/';
+            var valid = c is >= '0' and <= '9' or
+                        >= 'A' and <= 'Z' or
+                        >= 'a' and <= 'z' or
+                        '-' or '_' or '+' or '/';
             if (!valid)
             {
                 return false;
@@ -332,8 +332,8 @@ public sealed class Web3MockAdapter : Web3AdapterBase
     private readonly Web3ChainFamily _family;
     private readonly IReadOnlyList<Web3Chain> _supportedChains;
     private readonly IReadOnlyList<Web3WalletMetadata> _availableWallets;
-    private readonly Dictionary<long, Web3Balance> _customBalances = new();
-    private readonly Dictionary<string, Web3NftMetadata> _customNfts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<long, Web3Balance> _customBalances = [];
+    private readonly Dictionary<string, Web3NftMetadata> _customNfts = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
     /// Creates a deterministic mock adapter scoped to <paramref name="family"/> (or custom chains/wallets).

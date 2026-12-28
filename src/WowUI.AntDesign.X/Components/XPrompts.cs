@@ -36,7 +36,7 @@ public sealed class XPrompts : XDeclarativeComponentBase
     {
         var sched = scheduler ?? ReactiveScheduler.Current;
         _title = new Signal<string?>(null, sched);
-        _items = new Signal<IReadOnlyList<XPromptItem>>(Array.Empty<XPromptItem>(), sched);
+        _items = new Signal<IReadOnlyList<XPromptItem>>([], sched);
         _vertical = new Signal<bool>(false, sched);
         _wrap = new Signal<bool>(true, sched);
     }
@@ -55,7 +55,7 @@ public sealed class XPrompts : XDeclarativeComponentBase
     public IReadOnlyList<XPromptItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<XPromptItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>When <see langword="true"/>, stacks prompt cards vertically instead of horizontally.</summary>

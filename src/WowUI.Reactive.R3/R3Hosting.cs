@@ -36,8 +36,8 @@ public sealed class R3Options
 /// </summary>
 public static class R3Ambient
 {
-    private static readonly ConditionalWeakTable<NodeArena, WowUiR3FrameProvider> s_arenaProviders = new();
-    private static readonly ConditionalWeakTable<ReactiveScheduler, WowUiR3FrameProvider> s_schedulerProviders = new();
+    private static readonly ConditionalWeakTable<NodeArena, WowUiR3FrameProvider> s_arenaProviders = [];
+    private static readonly ConditionalWeakTable<ReactiveScheduler, WowUiR3FrameProvider> s_schedulerProviders = [];
 
     /// <summary>Associates <paramref name="provider"/> with <paramref name="arena"/> and its owning scheduler.</summary>
     public static IDisposable Register(NodeArena arena, WowUiR3FrameProvider provider)
@@ -116,19 +116,14 @@ public static class R3HostingExtensions
 /// <see cref="IWowUIDesignSystem"/> integration wiring per-window <see cref="WowUiR3FrameProvider"/> instances
 /// into Desktop, Mobile, and Browser host frame loops without coupling hosts to R3.
 /// </summary>
-public sealed class R3DesignSystem : IWowUIDesignSystem
+/// <remarks>Creates a new <see cref="R3DesignSystem"/> using <paramref name="options"/>.</remarks>
+public sealed class R3DesignSystem(R3Options? options = null) : IWowUIDesignSystem
 {
     private static readonly Lock s_unhandledGate = new();
     private static int s_unhandledBridgeRefCount;
     private static Action<Exception>? s_previousUnhandledHandler;
 
-    private readonly R3Options _options;
-
-    /// <summary>Creates a new <see cref="R3DesignSystem"/> using <paramref name="options"/>.</summary>
-    public R3DesignSystem(R3Options? options = null)
-    {
-        _options = options ?? new R3Options();
-    }
+    private readonly R3Options _options = options ?? new R3Options();
 
     /// <inheritdoc />
     public string Name => "WowUI R3 Reactive";

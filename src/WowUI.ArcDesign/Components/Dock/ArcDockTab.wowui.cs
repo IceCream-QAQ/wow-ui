@@ -95,7 +95,7 @@ public partial class ArcDockTab
     private void HandleKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             Select();
             evt.PreventDefault();
@@ -151,7 +151,7 @@ public partial class ArcDockTab
             var box = OverlayPositioner.ComputeNodeViewportRect(arena, RootNode);
             if (box.Width > 1f)
             {
-                insertAfter = evt.PointerX >= box.X + box.Width * 0.5f;
+                insertAfter = evt.PointerX >= box.X + (box.Width * 0.5f);
             }
         }
 

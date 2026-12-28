@@ -16,7 +16,7 @@
   Action<bool>? OnOpenChange = null
 ) {
   return (
-    <div ref={_triggerNode} class="arc-dropdown-host">
+    <div ref={TriggerNode} class="arc-dropdown-host">
       @if (HasSlot()) {
         <div class="arc-dropdown-custom-trigger" onClick={HandleTriggerClick} onKeyDown={HandleTriggerKeyDown}>
           <slot />

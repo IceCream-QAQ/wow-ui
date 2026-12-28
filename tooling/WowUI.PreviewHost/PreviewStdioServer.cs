@@ -112,7 +112,7 @@ public static class PreviewStdioServer
 
                     try
                     {
-                        if (method == "preview/initialize" || method == "initialize")
+                        if (method is "preview/initialize" or "initialize")
                         {
                             if (hasId)
                             {
@@ -318,15 +318,13 @@ public static class PreviewStdioServer
         }
     }
 
-    private sealed class FramedStreamReader
+    private sealed class FramedStreamReader(Stream stream)
     {
-        private readonly Stream _stream;
+        private readonly Stream _stream = stream;
         private readonly byte[] _buf = new byte[8192];
-        private readonly List<byte> _headerBytes = new(128);
+        private readonly List<byte> _headerBytes = [with(128)];
         private int _pos;
         private int _len;
-
-        public FramedStreamReader(Stream stream) => _stream = stream;
 
         private async ValueTask<int> ReadByteBufferedAsync()
         {
@@ -426,7 +424,7 @@ public static class PreviewStdioServer
                 }
             }
 
-            if (contentLength < 0 || contentLength > MaxMessageBytes) return null;
+            if (contentLength is < 0 or > MaxMessageBytes) return null;
 
             var body = new byte[contentLength];
             if (!await ReadExactAsync(body).ConfigureAwait(false)) return null;

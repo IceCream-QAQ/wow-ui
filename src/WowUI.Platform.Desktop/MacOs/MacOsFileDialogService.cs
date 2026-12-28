@@ -22,11 +22,11 @@ public sealed class MacOsFileDialogService : IFileDialogService
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsMacOS())
         {
-            return ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>(Array.Empty<SelectedFileInfo>());
+            return ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>([]);
         }
 
         var opts = options ?? new OpenFileDialogOptions();
-        return ValueTask.FromResult(ShowOpenPanel(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: false, opts.Filters));
+        return ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>(ShowOpenPanel(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: false, opts.Filters));
     }
 
     /// <inheritdoc />
@@ -52,14 +52,14 @@ public sealed class MacOsFileDialogService : IFileDialogService
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsMacOS())
         {
-            return ValueTask.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+            return ValueTask.FromResult<IReadOnlyList<string>>([]);
         }
 
         var opts = options ?? new OpenFolderDialogOptions();
-        var selected = ShowOpenPanel(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: true, Array.Empty<FileDialogFilter>());
+        var selected = ShowOpenPanel(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: true, []);
         if (selected.Count == 0)
         {
-            return ValueTask.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+            return ValueTask.FromResult<IReadOnlyList<string>>([]);
         }
 
         var paths = new string[selected.Count];
@@ -68,7 +68,7 @@ public sealed class MacOsFileDialogService : IFileDialogService
     }
 
     [SupportedOSPlatform("macos")]
-    private static IReadOnlyList<SelectedFileInfo> ShowOpenPanel(
+    private static List<SelectedFileInfo> ShowOpenPanel(
         string? title,
         string? initialDir,
         bool allowMultiple,
@@ -79,10 +79,10 @@ public sealed class MacOsFileDialogService : IFileDialogService
         try
         {
             var clsOpenPanel = ObjCRuntime.GetClass("NSOpenPanel");
-            if (clsOpenPanel == 0) return Array.Empty<SelectedFileInfo>();
+            if (clsOpenPanel == 0) return [];
 
             var panel = ObjCRuntime.SendIntPtr(clsOpenPanel, ObjCRuntime.Sel("openPanel"));
-            if (panel == 0) return Array.Empty<SelectedFileInfo>();
+            if (panel == 0) return [];
 
             ObjCRuntime.SendVoid(panel, ObjCRuntime.Sel("setCanChooseFiles:"), (byte)(pickFolders ? 0 : 1));
             ObjCRuntime.SendVoid(panel, ObjCRuntime.Sel("setCanChooseDirectories:"), (byte)(pickFolders ? 1 : 0));
@@ -93,14 +93,14 @@ public sealed class MacOsFileDialogService : IFileDialogService
             var response = (long)ObjCRuntime.SendNInt(panel, ObjCRuntime.Sel("runModal"));
             if (response != NsModalResponseOk)
             {
-                return Array.Empty<SelectedFileInfo>();
+                return [];
             }
 
             var urls = ObjCRuntime.SendIntPtr(panel, ObjCRuntime.Sel("URLs"));
-            if (urls == 0) return Array.Empty<SelectedFileInfo>();
+            if (urls == 0) return [];
 
             var count = (int)ObjCRuntime.SendNUInt(urls, ObjCRuntime.Sel("count"));
-            if (count <= 0) return Array.Empty<SelectedFileInfo>();
+            if (count <= 0) return [];
 
             var list = new List<SelectedFileInfo>(count);
             var selObjectAtIndex = ObjCRuntime.Sel("objectAtIndex:");

@@ -13,7 +13,7 @@ public sealed class M12AntdComponentsTests
     private sealed class FakeClock : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
-        private readonly List<FakeTimer> _timers = new();
+        private readonly List<FakeTimer> _timers = [];
 
         public int ActiveTimers => _timers.Count(t => !t.Disposed);
 
@@ -165,11 +165,11 @@ public sealed class M12AntdComponentsTests
         var railVp = OverlayPositioner.ComputeNodeViewportRect(arena, rail);
         var railW = railVp.Width > 1f ? railVp.Width : 200f;
 
-        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, range.SliderNode) { PointerId = 1, PointerX = railVp.X + railW * 0.2f });
-        arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, range.SliderNode) { PointerId = 1, PointerX = railVp.X + railW * 0.8f });
+        arena.DispatchEvent(new RoutedEvent(EventKind.PointerDown, range.SliderNode) { PointerId = 1, PointerX = railVp.X + (railW * 0.2f) });
+        arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, range.SliderNode) { PointerId = 1, PointerX = railVp.X + (railW * 0.8f) });
         Assert.Equal((50f, 80f), range.CurrentRange);
         // Continuing further right to 90% must move the 80 handle to 90 (NOT jump 50 -> 90 leaving 80 behind!)
-        arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, range.SliderNode) { PointerId = 1, PointerX = railVp.X + railW * 0.9f });
+        arena.DispatchEvent(new RoutedEvent(EventKind.PointerMove, range.SliderNode) { PointerId = 1, PointerX = railVp.X + (railW * 0.9f) });
         Assert.Equal((50f, 90f), range.CurrentRange);
         arena.DispatchEvent(new RoutedEvent(EventKind.PointerUp, range.SliderNode) { PointerId = 1 });
     }
@@ -582,7 +582,7 @@ public sealed class M12AntdComponentsTests
         Assert.False(minCol.IsNone);
         var minScrollY = LayoutStyleTable.GetScrollBounds(arena, minCol).ScrollOffsetY;
         var expectedStride = DatePickerToken.FromAlias(theme.Alias).CellHeight + 2f;
-        Assert.Equal(30f * expectedStride - expectedStride * 2f, minScrollY, precision: 1);
+        Assert.Equal((30f * expectedStride) - (expectedStride * 2f), minScrollY, precision: 1);
         tp.ClosePanel();
 
         // 4. AntInputSearch places clear button inside bordered .ant-input-search-affix wrapper alongside <input>

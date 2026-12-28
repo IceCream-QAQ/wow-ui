@@ -82,7 +82,7 @@ public sealed class AdmCollapse : AdmComponentBase
     private IReadOnlyList<AdmCollapsePanel> _panels = EmptyPanels;
     private Signal<IReadOnlyList<AdmCollapsePanel>>? _panelsSig;
 
-    private IReadOnlyList<string> _activeKeys = Array.Empty<string>();
+    private IReadOnlyList<string> _activeKeys = [];
     private Signal<IReadOnlyList<string>>? _activeKeysSig;
 
     /// <inheritdoc />
@@ -117,7 +117,7 @@ public sealed class AdmCollapse : AdmComponentBase
         get => _activeKeysSig is not null ? _activeKeysSig.Value : _activeKeys;
         set
         {
-            var next = value ?? Array.Empty<string>();
+            var next = value ?? [];
             if (_activeKeysSig is not null) _activeKeysSig.Value = next;
             _activeKeys = next;
         }
@@ -161,7 +161,7 @@ public sealed class AdmCollapse : AdmComponentBase
         }
         else
         {
-            next = new List<string>(current.Count + 1);
+            next = [with(current.Count + 1)];
             for (var i = 0; i < current.Count; i++)
             {
                 if (!string.Equals(current[i], key, StringComparison.Ordinal))

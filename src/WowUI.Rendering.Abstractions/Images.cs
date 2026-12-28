@@ -284,7 +284,7 @@ public sealed class DecodedImage
                         var wx = MathF.Min(sx1, ix + 1) - MathF.Max(sx0, ix);
                         if (wx <= 0f) continue;
                         var w = wx * wy;
-                        var p = srcRowOffset + ix * 4;
+                        var p = srcRowOffset + (ix * 4);
                         var a = src[p + 3];
 
                         if (isPremultiplied)
@@ -306,27 +306,27 @@ public sealed class DecodedImage
                     }
                 }
 
-                var outOffset = dstRowOffset + dx * 4;
+                var outOffset = dstRowOffset + (dx * 4);
                 if (totalWeight <= 0f)
                 {
                     continue;
                 }
 
                 var invW = 1f / totalWeight;
-                var aByte = (byte)Math.Clamp((int)(sumA * invW + 0.5f), 0, 255);
+                var aByte = (byte)Math.Clamp((int)((sumA * invW) + 0.5f), 0, 255);
                 if (isPremultiplied)
                 {
-                    dst[outOffset] = (byte)Math.Clamp((int)(sumR * invW + 0.5f), 0, aByte);
-                    dst[outOffset + 1] = (byte)Math.Clamp((int)(sumG * invW + 0.5f), 0, aByte);
-                    dst[outOffset + 2] = (byte)Math.Clamp((int)(sumB * invW + 0.5f), 0, aByte);
+                    dst[outOffset] = (byte)Math.Clamp((int)((sumR * invW) + 0.5f), 0, aByte);
+                    dst[outOffset + 1] = (byte)Math.Clamp((int)((sumG * invW) + 0.5f), 0, aByte);
+                    dst[outOffset + 2] = (byte)Math.Clamp((int)((sumB * invW) + 0.5f), 0, aByte);
                     dst[outOffset + 3] = aByte;
                 }
                 else if (sumA > 1e-5f)
                 {
                     var invA = 1f / sumA;
-                    dst[outOffset] = (byte)Math.Clamp((int)(sumR * invA + 0.5f), 0, 255);
-                    dst[outOffset + 1] = (byte)Math.Clamp((int)(sumG * invA + 0.5f), 0, 255);
-                    dst[outOffset + 2] = (byte)Math.Clamp((int)(sumB * invA + 0.5f), 0, 255);
+                    dst[outOffset] = (byte)Math.Clamp((int)((sumR * invA) + 0.5f), 0, 255);
+                    dst[outOffset + 1] = (byte)Math.Clamp((int)((sumG * invA) + 0.5f), 0, 255);
+                    dst[outOffset + 2] = (byte)Math.Clamp((int)((sumB * invA) + 0.5f), 0, 255);
                     dst[outOffset + 3] = aByte;
                 }
             }
@@ -351,7 +351,7 @@ public sealed class DecodedImage
 
         for (var dy = 0; dy < dstHeight; dy++)
         {
-            var srcY = Math.Clamp((dy + 0.5f) * scaleY - 0.5f, 0f, maxSrcY);
+            var srcY = Math.Clamp(((dy + 0.5f) * scaleY) - 0.5f, 0f, maxSrcY);
             var y0 = (int)srcY;
             var y1 = Math.Min(y0 + 1, srcHeight - 1);
             var fy = srcY - y0;
@@ -362,7 +362,7 @@ public sealed class DecodedImage
 
             for (var dx = 0; dx < dstWidth; dx++)
             {
-                var srcX = Math.Clamp((dx + 0.5f) * scaleX - 0.5f, 0f, maxSrcX);
+                var srcX = Math.Clamp(((dx + 0.5f) * scaleX) - 0.5f, 0f, maxSrcX);
                 var x0 = (int)srcX;
                 var x1 = Math.Min(x0 + 1, srcWidth - 1);
                 var fx = srcX - x0;
@@ -373,18 +373,18 @@ public sealed class DecodedImage
                 var w01 = invFx * fy;
                 var w11 = fx * fy;
 
-                var p00 = row0 + x0 * 4;
-                var p10 = row0 + x1 * 4;
-                var p01 = row1 + x0 * 4;
-                var p11 = row1 + x1 * 4;
-                var outOffset = dstRowOffset + dx * 4;
+                var p00 = row0 + (x0 * 4);
+                var p10 = row0 + (x1 * 4);
+                var p01 = row1 + (x0 * 4);
+                var p11 = row1 + (x1 * 4);
+                var outOffset = dstRowOffset + (dx * 4);
 
                 if (isPremultiplied)
                 {
-                    var a = src[p00 + 3] * w00 + src[p10 + 3] * w10 + src[p01 + 3] * w01 + src[p11 + 3] * w11;
-                    var r = src[p00] * w00 + src[p10] * w10 + src[p01] * w01 + src[p11] * w11;
-                    var g = src[p00 + 1] * w00 + src[p10 + 1] * w10 + src[p01 + 1] * w01 + src[p11 + 1] * w11;
-                    var b = src[p00 + 2] * w00 + src[p10 + 2] * w10 + src[p01 + 2] * w01 + src[p11 + 2] * w11;
+                    var a = (src[p00 + 3] * w00) + (src[p10 + 3] * w10) + (src[p01 + 3] * w01) + (src[p11 + 3] * w11);
+                    var r = (src[p00] * w00) + (src[p10] * w10) + (src[p01] * w01) + (src[p11] * w11);
+                    var g = (src[p00 + 1] * w00) + (src[p10 + 1] * w10) + (src[p01 + 1] * w01) + (src[p11 + 1] * w11);
+                    var b = (src[p00 + 2] * w00) + (src[p10 + 2] * w10) + (src[p01 + 2] * w01) + (src[p11 + 2] * w11);
 
                     var aByte = (byte)Math.Clamp((int)(a + 0.5f), 0, 255);
                     dst[outOffset] = (byte)Math.Clamp((int)(r + 0.5f), 0, aByte);
@@ -403,9 +403,9 @@ public sealed class DecodedImage
                     if (sumA > 1e-5f)
                     {
                         var invA = 1f / sumA;
-                        var r = (src[p00] * a00 + src[p10] * a10 + src[p01] * a01 + src[p11] * a11) * invA;
-                        var g = (src[p00 + 1] * a00 + src[p10 + 1] * a10 + src[p01 + 1] * a01 + src[p11 + 1] * a11) * invA;
-                        var b = (src[p00 + 2] * a00 + src[p10 + 2] * a10 + src[p01 + 2] * a01 + src[p11 + 2] * a11) * invA;
+                        var r = ((src[p00] * a00) + (src[p10] * a10) + (src[p01] * a01) + (src[p11] * a11)) * invA;
+                        var g = ((src[p00 + 1] * a00) + (src[p10 + 1] * a10) + (src[p01 + 1] * a01) + (src[p11 + 1] * a11)) * invA;
+                        var b = ((src[p00 + 2] * a00) + (src[p10 + 2] * a10) + (src[p01 + 2] * a01) + (src[p11 + 2] * a11)) * invA;
                         dst[outOffset] = (byte)Math.Clamp((int)(r + 0.5f), 0, 255);
                         dst[outOffset + 1] = (byte)Math.Clamp((int)(g + 0.5f), 0, 255);
                         dst[outOffset + 2] = (byte)Math.Clamp((int)(b + 0.5f), 0, 255);
@@ -465,9 +465,9 @@ public sealed class DecodedImage
             }
             else
             {
-                premultipliedRgba[i] = (byte)((straightRgba[i] * a + 127) / 255);
-                premultipliedRgba[i + 1] = (byte)((straightRgba[i + 1] * a + 127) / 255);
-                premultipliedRgba[i + 2] = (byte)((straightRgba[i + 2] * a + 127) / 255);
+                premultipliedRgba[i] = (byte)(((straightRgba[i] * a) + 127) / 255);
+                premultipliedRgba[i + 1] = (byte)(((straightRgba[i + 1] * a) + 127) / 255);
+                premultipliedRgba[i + 2] = (byte)(((straightRgba[i + 2] * a) + 127) / 255);
                 premultipliedRgba[i + 3] = a;
             }
         }
@@ -752,8 +752,8 @@ public static class ImageFitCalculator
                 var drawH = imageHeight * scale;
                 srcRect = new LayoutRect(0f, 0f, imageWidth, imageHeight);
                 dstRect = new LayoutRect(
-                    targetRect.X + (targetRect.Width - drawW) * 0.5f,
-                    targetRect.Y + (targetRect.Height - drawH) * 0.5f,
+                    targetRect.X + ((targetRect.Width - drawW) * 0.5f),
+                    targetRect.Y + ((targetRect.Height - drawH) * 0.5f),
                     drawW,
                     drawH);
                 break;
@@ -783,8 +783,8 @@ public static class ImageFitCalculator
                     visibleW,
                     visibleH);
                 dstRect = new LayoutRect(
-                    targetRect.X + (targetRect.Width - visibleW) * 0.5f,
-                    targetRect.Y + (targetRect.Height - visibleH) * 0.5f,
+                    targetRect.X + ((targetRect.Width - visibleW) * 0.5f),
+                    targetRect.Y + ((targetRect.Height - visibleH) * 0.5f),
                     visibleW,
                     visibleH);
                 break;
@@ -803,7 +803,8 @@ public static class ImageFitCalculator
 /// with O(1) LRU CPU memory budgeting (<see cref="MaxDecodedBytes"/>, default 64 MiB; <c>&lt;= 0</c> = unbounded)
 /// so UI recording and Raster GPU texture uploading remain decoupled, race-free, and bounded in long image feeds.
 /// </summary>
-public sealed class ImageSourceRegistry
+/// <remarks>Creates a registry with a custom CPU decoded byte budget (<c>&lt;= 0</c> disables LRU eviction).</remarks>
+public sealed class ImageSourceRegistry(long maxDecodedBytes)
 {
     /// <summary>Default CPU decoded RGBA8888 cache budget (64 MiB, aligned with <c>ImpellerTextureCache</c>).</summary>
     public const long DefaultMaxDecodedBytes = 64L * 1024L * 1024L;
@@ -818,26 +819,19 @@ public sealed class ImageSourceRegistry
     }
 
     private readonly Lock _sync = new();
-    private readonly Dictionary<ImageKey, EntryNode> _entries = new();
+    private readonly Dictionary<ImageKey, EntryNode> _entries = [];
     private EntryNode? _head; // Most recently used
     private EntryNode? _tail; // Least recently used
     private ulong _nextAutoKey = 1UL;
-    private long _maxDecodedBytes;
+    private long _maxDecodedBytes = Math.Max(0L, maxDecodedBytes);
     private long _totalDecodedBytes;
     private long _evictionCount;
     private long _mutationVersion;
-    private bool _evictCpuPixelsAfterGpuUpload;
 
     /// <summary>Creates a registry with the default 64 MiB CPU decoded byte budget.</summary>
     public ImageSourceRegistry()
         : this(DefaultMaxDecodedBytes)
     {
-    }
-
-    /// <summary>Creates a registry with a custom CPU decoded byte budget (<c>&lt;= 0</c> disables LRU eviction).</summary>
-    public ImageSourceRegistry(long maxDecodedBytes)
-    {
-        _maxDecodedBytes = Math.Max(0L, maxDecodedBytes);
     }
 
     /// <summary>Number of decoded images currently registered.</summary>
@@ -873,8 +867,8 @@ public sealed class ImageSourceRegistry
     /// </summary>
     public bool EvictCpuPixelsAfterGpuUpload
     {
-        get => Volatile.Read(ref _evictCpuPixelsAfterGpuUpload);
-        set => Volatile.Write(ref _evictCpuPixelsAfterGpuUpload, value);
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
     }
 
     /// <summary>

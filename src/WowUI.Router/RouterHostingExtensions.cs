@@ -79,42 +79,41 @@ public static class RouterHostingExtensions
 /// <summary><see cref="IWowUIDesignSystem"/> integration publishing ambient <see cref="WowRouter"/> and host context scoping.</summary>
 public sealed class RouterDesignSystem : IWowUIDesignSystem
 {
-    private readonly WowRouter _router;
 
     /// <summary>Creates a new <see cref="RouterDesignSystem"/> for <paramref name="router"/>.</summary>
     public RouterDesignSystem(WowRouter router)
     {
         ArgumentNullException.ThrowIfNull(router);
-        _router = router;
+        Router = router;
     }
 
     /// <inheritdoc />
     public string Name => "WowUI Router";
 
     /// <summary>Shared application <see cref="WowRouter"/>.</summary>
-    public WowRouter Router => _router;
+    public WowRouter Router { get; }
 
     /// <inheritdoc />
     public IDisposable? Attach(WowUIContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var hostScope = WowRouter.AttachHostContext(context.Arena, context);
-        var mountScope = WowRouter.Push(context.Arena, _router);
-        var subtreeScope = WowRouter.RegisterSubtreeScope(context.Arena, context.Root, _router);
+        var mountScope = WowRouter.Push(context.Arena, Router);
+        var subtreeScope = WowRouter.RegisterSubtreeScope(context.Arena, context.Root, Router);
         var state = new BackAttachmentState(context);
-        var afterEachScope = _router.AddAfterEach(_ => context.NotifyBackNavigationStateChanged());
-        var canGoBackSignal = _router.CanGoBack as Signal<bool>;
+        var afterEachScope = Router.AddAfterEach(_ => context.NotifyBackNavigationStateChanged());
+        var canGoBackSignal = Router.CanGoBack as Signal<bool>;
         var backHandlerScope = context.RegisterBackNavigationHandler(
             canHandleBack: canGoBackSignal is not null
                 ? () => canGoBackSignal.Peek()
-                : () => _router.History.CanGoBack,
+                : () => Router.History.CanGoBack,
             handleBack: () => HandleContextBack(state));
         var deepLinkScope = context.RegisterDeepLinkHandler(rawUri => HandleContextDeepLink(rawUri, state));
         var previousRouteProvider = context.CurrentRoutePathProvider;
-        var currentLocSignal = _router.CurrentLocation as Signal<RouteLocation>;
+        var currentLocSignal = Router.CurrentLocation as Signal<RouteLocation>;
         Func<string?> routeProvider = () => currentLocSignal is not null
             ? currentLocSignal.Peek().FullPath
-            : ReactiveScheduler.RunUntracked(() => _router.CurrentLocation.Value.FullPath);
+            : ReactiveScheduler.RunUntracked(() => Router.CurrentLocation.Value.FullPath);
         context.CurrentRoutePathProvider = routeProvider;
 
         return new ActionDisposable(() =>
@@ -150,7 +149,7 @@ public sealed class RouterDesignSystem : IWowUIDesignSystem
             return false;
         }
 
-        var backTask = _router.HandleBackPressedAsync();
+        var backTask = Router.HandleBackPressedAsync();
         if (backTask.IsCompleted)
         {
             return backTask.GetAwaiter().GetResult();
@@ -174,7 +173,7 @@ public sealed class RouterDesignSystem : IWowUIDesignSystem
             return false;
         }
 
-        var navTask = _router.NavigateAsync(normalized);
+        var navTask = Router.NavigateAsync(normalized);
         if (navTask.IsCompleted)
         {
             return navTask.GetAwaiter().GetResult().IsSuccess;

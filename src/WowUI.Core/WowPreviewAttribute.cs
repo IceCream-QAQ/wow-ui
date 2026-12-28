@@ -5,18 +5,14 @@ namespace WowUI.Core;
 /// returning a <see cref="WowComponent"/>. Consumed exclusively by the out-of-process IDE preview host
 /// (<c>WowUI.PreviewHost</c>); carries zero runtime or Native AOT overhead in production builds.
 /// </summary>
+/// <remarks>Creates a preview scenario descriptor with an optional human-readable display name.</remarks>
+/// <param name="name">Optional scenario label shown in the IDE preview toolbar.</param>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
-public sealed class WowPreviewAttribute : Attribute
+public sealed class WowPreviewAttribute(string? name = null) : Attribute
 {
-    /// <summary>Creates a preview scenario descriptor with an optional human-readable display name.</summary>
-    /// <param name="name">Optional scenario label shown in the IDE preview toolbar.</param>
-    public WowPreviewAttribute(string? name = null)
-    {
-        Name = name;
-    }
 
     /// <summary>Optional scenario display name shown in the IDE preview switcher.</summary>
-    public string? Name { get; }
+    public string? Name { get; } = name;
 
     /// <summary>Optional logical viewport width in DIPs (0 inherits the active IDE viewport).</summary>
     public int Width { get; set; }

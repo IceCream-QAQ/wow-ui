@@ -61,27 +61,24 @@ public interface IAccessibilityBridge : IDisposable
 /// </summary>
 public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
 {
-    private readonly List<NodeId> _focusHistory = new();
-    private readonly List<AccessibilityPropertyChange> _propertyChanges = new();
-    private NodeArena? _arena;
-    private NodeId _root = NodeId.None;
+    private readonly List<NodeId> _focusHistory = [];
+    private readonly List<AccessibilityPropertyChange> _propertyChanges = [];
     private Func<NodeId, LayoutRect>? _screenBoundsMapper;
     private SemanticsSnapshot? _snapshot;
     private bool _snapshotDirty = true;
-    private bool _clientActive;
     private bool _disposed;
 
     /// <summary>True while attached to a <see cref="NodeArena"/>.</summary>
-    public bool IsAttached => _arena is not null && !_root.IsNone;
+    public bool IsAttached => Arena is not null && !RootNode.IsNone;
 
     /// <inheritdoc />
-    public bool IsClientActive => _clientActive;
+    public bool IsClientActive { get; private set; }
 
     /// <summary>Currently attached <see cref="NodeArena"/>, or <see langword="null"/> when detached.</summary>
-    public NodeArena? Arena => _arena;
+    public NodeArena? Arena { get; private set; }
 
     /// <summary>Root <see cref="NodeId"/> currently attached to this bridge.</summary>
-    public NodeId RootNode => _root;
+    public NodeId RootNode { get; private set; } = NodeId.None;
 
     /// <summary>Number of times <see cref="NotifyTreeChanged"/> was received while attached.</summary>
     public int TreeChangedCount { get; private set; }
@@ -101,7 +98,7 @@ public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
     /// <summary>Toggles simulated assistive-technology client attachment for headless testing.</summary>
     public void SetClientActive(bool active)
     {
-        _clientActive = active;
+        IsClientActive = active;
         if (active)
         {
             _snapshotDirty = true;
@@ -114,8 +111,8 @@ public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
         ArgumentNullException.ThrowIfNull(arena);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        _arena = arena;
-        _root = root;
+        Arena = arena;
+        RootNode = root;
         _screenBoundsMapper = screenBoundsMapper;
         _snapshot = null;
         _snapshotDirty = true;
@@ -124,8 +121,8 @@ public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
     /// <inheritdoc />
     public void Detach()
     {
-        _arena = null;
-        _root = NodeId.None;
+        Arena = null;
+        RootNode = NodeId.None;
         _screenBoundsMapper = null;
         _snapshot = null;
         _snapshotDirty = true;
@@ -140,7 +137,7 @@ public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
         }
 
         _snapshotDirty = true;
-        if (_clientActive)
+        if (IsClientActive)
         {
             TreeChangedCount++;
         }
@@ -149,7 +146,7 @@ public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
     /// <inheritdoc />
     public void NotifyFocusChanged(NodeId focusedNode)
     {
-        if (_disposed || !IsAttached || !_clientActive)
+        if (_disposed || !IsAttached || !IsClientActive)
         {
             return;
         }
@@ -166,7 +163,7 @@ public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
         string? oldValue = null,
         string? newValue = null)
     {
-        if (_disposed || !IsAttached || !_clientActive)
+        if (_disposed || !IsAttached || !IsClientActive)
         {
             return;
         }
@@ -178,14 +175,14 @@ public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
     /// <summary>Returns the current semantic snapshot, building it lazily if dirty.</summary>
     public SemanticsSnapshot GetSnapshot(string? rootDefaultName = null)
     {
-        if (!IsAttached || _arena is null)
+        if (!IsAttached || Arena is null)
         {
             return SemanticsSnapshot.Empty;
         }
 
         if (_snapshot is null || _snapshotDirty)
         {
-            _snapshot = SemanticsTree.BuildSnapshot(_arena, _root, rootDefaultName);
+            _snapshot = SemanticsTree.BuildSnapshot(Arena, RootNode, rootDefaultName);
             _snapshotDirty = false;
             SnapshotBuildCount++;
         }
@@ -196,14 +193,14 @@ public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
     /// <summary>Returns screen bounds for <paramref name="node"/> using the configured mapper or border box.</summary>
     public LayoutRect GetScreenBounds(NodeId node)
     {
-        if (_arena is null || !_arena.IsAlive(node))
+        if (Arena is null || !Arena.IsAlive(node))
         {
             return default;
         }
 
         return _screenBoundsMapper is not null
             ? _screenBoundsMapper(node)
-            : _arena.GetBoxModel(node).BorderBox;
+            : Arena.GetBoxModel(node).BorderBox;
     }
 
     /// <summary>
@@ -212,18 +209,18 @@ public sealed class InMemoryAccessibilityBridge : IAccessibilityBridge
     /// </summary>
     public bool TryInvoke(NodeId node)
     {
-        if (_arena is null || !_arena.IsAlive(node))
+        if (Arena is null || !Arena.IsAlive(node))
         {
             return false;
         }
 
-        var data = SemanticsTree.ResolveNode(_arena, node);
+        var data = SemanticsTree.ResolveNode(Arena, node);
         if (data.Role != SemanticsRole.Button || !data.IsEnabled || data.IsHidden)
         {
             return false;
         }
 
-        _ = _arena.DispatchEvent(node, EventKind.Click);
+        _ = Arena.DispatchEvent(node, EventKind.Click);
         _snapshotDirty = true;
         return true;
     }

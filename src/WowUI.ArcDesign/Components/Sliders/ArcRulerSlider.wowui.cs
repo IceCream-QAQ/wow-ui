@@ -16,7 +16,6 @@ public partial class ArcRulerSlider
 
     private NodeId _rootNode = NodeId.None;
     private NodeId _rulerBoxNode = NodeId.None;
-    private NodeId _rulerPathNode = NodeId.None;
     private bool _dragging;
     private int _capturedPointerId = -1;
 
@@ -27,7 +26,7 @@ public partial class ArcRulerSlider
     public float RulerHeightPx { get; set; } = 32f;
 
     /// <summary>GPU tick-mark vector node.</summary>
-    public NodeId RulerPathNode => _rulerPathNode;
+    public NodeId RulerPathNode { get; private set; } = NodeId.None;
 
     private double EffectiveMin => Math.Min(Min, Max);
     private double EffectiveMax => Math.Max(Min, Max);
@@ -60,14 +59,14 @@ public partial class ArcRulerSlider
             var lo = EffectiveMin;
             var hi = EffectiveMax;
             var maxCount = (int)Math.Floor(Span / step) + 1;
-            if (maxCount <= 0) return Array.Empty<RulerLabelEntry>();
+            if (maxCount <= 0) return [];
 
             var stride = maxCount > 12 ? (int)Math.Ceiling(maxCount / 10.0) : 1;
             var labels = new List<RulerLabelEntry>(Math.Min(maxCount, 14));
             var idx = 0;
             for (var i = 0; i < maxCount; i += stride)
             {
-                var v = Math.Min(hi, lo + i * step);
+                var v = Math.Min(hi, lo + (i * step));
                 var ratio = Math.Clamp((v - lo) / Span, 0.0, 1.0);
                 labels.Add(new RulerLabelEntry(idx++, (float)(ratio * RailWidth), string.Format(CultureInfo.InvariantCulture, "{0:0.##}", v)));
             }
@@ -93,7 +92,7 @@ public partial class ArcRulerSlider
         var step = MinorStep;
         if (step > 0.0)
         {
-            clamped = lo + Math.Round((clamped - lo) / step) * step;
+            clamped = lo + (Math.Round((clamped - lo) / step) * step);
             clamped = Math.Clamp(clamped, lo, hi);
         }
         return clamped;
@@ -107,7 +106,7 @@ public partial class ArcRulerSlider
         var box = OverlayPositioner.ComputeNodeViewportRect(arena, target);
         var w = box.Width > 1f ? box.Width : RailWidth;
         var ratio = Math.Clamp((evt.PointerX - box.X) / w, 0.0, 1.0);
-        return EffectiveMin + ratio * Span;
+        return EffectiveMin + (ratio * Span);
     }
 
     private void HandlePointerDown(RoutedEvent evt)
@@ -193,7 +192,7 @@ public partial class ArcRulerSlider
         var totalTicks = totalMajor * minorDivs;
         for (var t = 0; t <= totalTicks; t++)
         {
-            var v = lo + (t / (double)minorDivs) * majorStep;
+            var v = lo + ((t / (double)minorDivs) * majorStep);
             if (v > EffectiveMax + 1e-6) break;
             var x = (float)(Math.Clamp((v - lo) / span, 0.0, 1.0) * (vw - 4f)) + 2f;
             var isMajor = t % minorDivs == 0;
@@ -267,7 +266,7 @@ public partial class ArcRulerSlider
     {
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
-        var pathNode = _rulerPathNode;
+        var pathNode = RulerPathNode;
 
         if (!_rootNode.IsNone && arena.IsAlive(_rootNode))
         {
@@ -320,9 +319,9 @@ public partial class ArcRulerSlider
         var globalToken = ResolveArcToken(in theme, config, out var patchHash);
         var token = ArcSliderToken.FromGlobal(in globalToken);
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patchHash);
-        if (!_rulerPathNode.IsNone && arena.IsAlive(_rulerPathNode))
+        if (!RulerPathNode.IsNone && arena.IsAlive(RulerPathNode))
         {
-            SyncRulerVector(arena, _rulerPathNode);
+            SyncRulerVector(arena, RulerPathNode);
         }
     }
 }

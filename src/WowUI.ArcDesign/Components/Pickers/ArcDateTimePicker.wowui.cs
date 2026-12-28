@@ -13,8 +13,6 @@ public partial class ArcDateTimePicker
 {
     internal readonly record struct DateTimeUnitItem(int Value, string Label, bool IsSelected);
 
-    private NodeId _triggerNode = NodeId.None;
-
     /// <summary>Placeholder displayed when <see cref="Value"/> is <see langword="null"/>.</summary>
     public string Placeholder { get; set; } = "Select date & time";
 
@@ -37,7 +35,7 @@ public partial class ArcDateTimePicker
     public Action<bool>? OnOpenChange { get; set; }
 
     /// <summary>Trigger node in <see cref="NodeArena"/>.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     private DateTime LocalNow => (TimeProvider ?? global::System.TimeProvider.System).GetLocalNow().DateTime;
     private DateOnly TodayDate => DateOnly.FromDateTime(LocalNow);

@@ -131,7 +131,7 @@ public partial class ArcRating
         if (MountedArena is { } arena && !evt.CurrentTarget.IsNone && arena.IsAlive(evt.CurrentTarget))
         {
             var vp = OverlayPositioner.ComputeNodeViewportRect(arena, evt.CurrentTarget);
-            if (vp.Width > 1f && evt.PointerX >= vp.X && evt.PointerX < vp.X + vp.Width * 0.5f)
+            if (vp.Width > 1f && evt.PointerX >= vp.X && evt.PointerX < vp.X + (vp.Width * 0.5f))
             {
                 return starIndex + 0.5f;
             }

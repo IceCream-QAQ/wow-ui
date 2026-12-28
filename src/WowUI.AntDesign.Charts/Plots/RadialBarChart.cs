@@ -109,7 +109,7 @@ public sealed class RadialBarChart : ChartCanvasBase
         for (var i = 0; i < visible.Count; i++)
         {
             var (cat, val, colorIdx) = visible[i];
-            var r = innerR + (i + 0.5f) * stepR;
+            var r = innerR + ((i + 0.5f) * stepR);
             var color = context.Token.GetSeriesColor(colorIdx);
 
             // Background faint guide track
@@ -141,7 +141,7 @@ public sealed class RadialBarChart : ChartCanvasBase
                     VectorStrokeCap.Round));
             }
 
-            var midAngle = startDeg + sweep * 0.5f;
+            var midAngle = startDeg + (sweep * 0.5f);
             var (hx, hy) = polar.ToCartesianDegrees(midAngle, r);
             var tip = new ChartTooltipInfo(cat, cat, LinearScale.FormatValue(val), hx, hy);
             var halfBand = MathF.Max(5f, strokeW * 0.65f);

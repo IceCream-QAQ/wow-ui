@@ -23,7 +23,6 @@ public partial class ArcRaceBarChart
     private readonly ArcScopedState<int> _hoveredRank = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _playTimer;
     private int _lastExternalFrameIndex;
@@ -31,7 +30,7 @@ public partial class ArcRaceBarChart
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Hovered rank index in current frame, or <c>-1</c>.</summary>
     public int HoveredRankIndex => _hoveredRank.Value;
@@ -71,7 +70,7 @@ public partial class ArcRaceBarChart
         {
             _ = _themeRevision.Value;
             var ranked = GetRankedEntriesForCurrentFrame();
-            if (ranked.Length == 0) return Array.Empty<ArcRaceBarLegendItem>();
+            if (ranked.Length == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var items = new ArcRaceBarLegendItem[ranked.Length];
@@ -153,7 +152,7 @@ public partial class ArcRaceBarChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
         _mountedScheduler = scheduler;
 
@@ -317,11 +316,11 @@ public partial class ArcRaceBarChart
     private ArcChartPoint[] GetRankedEntriesForCurrentFrame()
     {
         var list = Frames;
-        if (list is null || list.Count == 0) return Array.Empty<ArcChartPoint>();
+        if (list is null || list.Count == 0) return [];
 
         var idx = ClampFrameIndex(_currentFrame.Value, list.Count);
         var raw = list[idx].Entries;
-        if (raw is null || raw.Count == 0) return Array.Empty<ArcChartPoint>();
+        if (raw is null || raw.Count == 0) return [];
 
         var sorted = new ArcChartPoint[raw.Count];
         for (var i = 0; i < raw.Count; i++) sorted[i] = raw[i];
@@ -349,7 +348,7 @@ public partial class ArcRaceBarChart
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -396,7 +395,7 @@ public partial class ArcRaceBarChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -414,7 +413,7 @@ public partial class ArcRaceBarChart
         const int cols = 4;
         for (var g = 1; g <= cols; g++)
         {
-            var gx = plotX + plotW * (g / (float)cols);
+            var gx = plotX + (plotW * (g / (float)cols));
             gridBuilder.MoveTo(gx, plotY).LineTo(gx, plotY + plotH);
         }
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(gridBuilder.Build(), w, h, token.GridLine, 1f));
@@ -447,7 +446,7 @@ public partial class ArcRaceBarChart
                 var entry = ranked[i];
                 var v = Math.Max(0.0, ArcChartVectorHelper.Sanitize(entry.Value));
                 var barW = MathF.Max(3f, (float)(v / maxVal) * plotW);
-                var by = plotY + i * slotH + offsetY;
+                var by = plotY + (i * slotH) + offsetY;
                 var color = ResolveEntryColor(entry, in token);
 
                 // Subtle background track
@@ -470,7 +469,7 @@ public partial class ArcRaceBarChart
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static int ClampFrameIndex(int index, int count)

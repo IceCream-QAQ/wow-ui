@@ -41,12 +41,12 @@ public partial class ArcTreeTable
         bool IsSelected,
         IReadOnlyList<FlatTreeTableCell> Cells);
 
-    private readonly ArcScopedState<string[]> _localExpanded = new(Array.Empty<string>());
+    private readonly ArcScopedState<string[]> _localExpanded = new([]);
     private readonly ArcScopedState<string?> _localSelected = new(null);
     private IReadOnlyList<string>? _lastSyncedExpanded;
     private string? _lastSyncedSelected;
 
-    internal IReadOnlyList<ArcTreeTableColumn> SafeColumns => Columns ?? Array.Empty<ArcTreeTableColumn>();
+    internal IReadOnlyList<ArcTreeTableColumn> SafeColumns => Columns ?? [];
 
     /// <summary>Currently active expanded row keys.</summary>
     public IReadOnlyList<string> ActiveExpandedKeys => _localExpanded.Value;
@@ -59,7 +59,7 @@ public partial class ArcTreeTable
         get
         {
             var cols = SafeColumns;
-            var rows = Rows ?? Array.Empty<ArcTreeTableRow>();
+            var rows = Rows ?? [];
             var expandedSet = new HashSet<string>(_localExpanded.Value, StringComparer.Ordinal);
             var selected = _localSelected.Value;
             var list = new List<FlatTreeTableRow>(rows.Count * 2);
@@ -91,20 +91,20 @@ public partial class ArcTreeTable
     public void ExpandAll()
     {
         var keys = new List<string>();
-        CollectBranchKeys(Rows ?? Array.Empty<ArcTreeTableRow>(), keys);
+        CollectBranchKeys(Rows ?? [], keys);
         _localExpanded.Value = keys.ToArray();
     }
 
     /// <summary>Collapses all expanded rows.</summary>
     public void CollapseAll()
     {
-        _localExpanded.Value = Array.Empty<string>();
+        _localExpanded.Value = [];
     }
 
     /// <summary>Selects the row matching <paramref name="key"/> and invokes <see cref="OnRowSelect"/>.</summary>
     public void SelectRow(string key)
     {
-        var found = FindRow(Rows ?? Array.Empty<ArcTreeTableRow>(), key);
+        var found = FindRow(Rows ?? [], key);
         if (found is null || found.Disabled) return;
         _localSelected.Value = key;
         OnRowSelect?.Invoke(found);
@@ -114,7 +114,7 @@ public partial class ArcTreeTable
     {
         AttachArena(ctx.Arena);
         _lastSyncedExpanded = ExpandedKeys;
-        _localExpanded.Value = ExpandedKeys is not null ? [.. ExpandedKeys] : Array.Empty<string>();
+        _localExpanded.Value = ExpandedKeys is not null ? [.. ExpandedKeys] : [];
         _lastSyncedSelected = SelectedKey;
         _localSelected.Value = SelectedKey;
         _localExpanded.Attach(ref disposables);
@@ -130,7 +130,7 @@ public partial class ArcTreeTable
             if (!ReferenceEquals(nextExpanded, _lastSyncedExpanded))
             {
                 _lastSyncedExpanded = nextExpanded;
-                _localExpanded.Value = nextExpanded is not null ? [.. nextExpanded] : Array.Empty<string>();
+                _localExpanded.Value = nextExpanded is not null ? [.. nextExpanded] : [];
             }
         }, scheduler));
 
@@ -191,7 +191,7 @@ public partial class ArcTreeTable
                 var col = cols[c];
                 var text = r.Cells is not null && r.Cells.TryGetValue(col.Key, out var val) ? val : string.Empty;
                 var isTreeCol = c == 0;
-                var leftPad = isTreeCol ? basePad + depth * indentStep : basePad;
+                var leftPad = isTreeCol ? basePad + (depth * indentStep) : basePad;
                 cells[c] = new FlatTreeTableCell(
                     CellKey: $"{r.Key}::{col.Key}",
                     Text: text,

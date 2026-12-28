@@ -1,6 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Layout;
 using WowUI.Reactive;
 using WowUI.Style;
 
@@ -48,8 +48,6 @@ public interface IAdmComponent
 /// </summary>
 public abstract class AdmComponentBase : DeclarativeComponent, IAdmComponent
 {
-    private AdmConfigContext? _resolvedConfig;
-    private NodeArena? _mountedArena;
     private SemanticsRole? _defaultAriaRole;
     private Func<string?>? _defaultAriaNameGetter;
     private Func<string?>? _ariaValueGetter;
@@ -84,7 +82,8 @@ public abstract class AdmComponentBase : DeclarativeComponent, IAdmComponent
     public ComponentStyleKey EffectiveStyleKey => StyleKey;
 
     /// <summary>Active <see cref="AdmConfigContext"/> resolved from <see cref="Config"/>, ambient provider, or defaults.</summary>
-    protected AdmConfigContext ResolvedConfig => _resolvedConfig ?? AdmConfigContext.Resolve(Config, _mountedArena);
+    [AllowNull]
+    protected AdmConfigContext ResolvedConfig { get => field ?? AdmConfigContext.Resolve(Config, MountedArena); private set; }
 
     /// <summary>Currently active <see cref="AdmThemeToken"/> derived from <see cref="ResolvedConfig"/> and <see cref="TokenPatch"/>.</summary>
     protected AdmThemeToken CurrentToken
@@ -99,7 +98,7 @@ public abstract class AdmComponentBase : DeclarativeComponent, IAdmComponent
     }
 
     /// <summary>Most recently mounted <see cref="NodeArena"/>, or <see langword="null"/> when unmounted.</summary>
-    protected NodeArena? MountedArena => _mountedArena;
+    protected NodeArena? MountedArena { get; private set; }
 
     /// <summary>Populates Ant Design Mobile v5 CSS-in-C# rules evaluated against <paramref name="token"/>.</summary>
     protected virtual void BuildAdmStyles(StyleSheetBuilder css, in AdmThemeToken token)
@@ -155,7 +154,7 @@ public abstract class AdmComponentBase : DeclarativeComponent, IAdmComponent
         Func<bool?>? hiddenGetter = null)
     {
         ArgumentNullException.ThrowIfNull(root);
-        _resolvedConfig = AdmConfigContext.Resolve(Config);
+        ResolvedConfig = AdmConfigContext.Resolve(Config);
         _defaultAriaRole = defaultRole;
         _defaultAriaNameGetter = defaultNameGetter;
         _ariaValueGetter = valueGetter;
@@ -221,7 +220,7 @@ public abstract class AdmComponentBase : DeclarativeComponent, IAdmComponent
     protected override void OnMounted()
     {
         base.OnMounted();
-        var arena = _mountedArena;
+        var arena = MountedArena;
         var rootNode = RootNode;
         if (arena is null || rootNode.IsNone || !arena.IsAlive(rootNode))
         {
@@ -229,7 +228,7 @@ public abstract class AdmComponentBase : DeclarativeComponent, IAdmComponent
         }
 
         var cfg = AdmConfigContext.Resolve(Config, arena, rootNode);
-        _resolvedConfig = cfg;
+        ResolvedConfig = cfg;
         var scheduler = ReactiveScheduler.Current;
 
         _rootDisposables.Add(new ReactiveEffect(() =>
@@ -311,8 +310,8 @@ public abstract class AdmComponentBase : DeclarativeComponent, IAdmComponent
         }
         finally
         {
-            _mountedArena = null;
-            _resolvedConfig = null;
+            MountedArena = null;
+            ResolvedConfig = null;
             _defaultAriaNameGetter = null;
             _ariaValueGetter = null;
             _ariaCheckedGetter = null;
@@ -326,8 +325,8 @@ public abstract class AdmComponentBase : DeclarativeComponent, IAdmComponent
     {
         protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
         {
-            owner._mountedArena = ctx.Arena;
-            owner._resolvedConfig = AdmConfigContext.Resolve(owner.Config, ctx.Arena);
+            owner.MountedArena = ctx.Arena;
+            owner.ResolvedConfig = AdmConfigContext.Resolve(owner.Config, ctx.Arena);
             return NodeId.None;
         }
     }
@@ -340,9 +339,6 @@ public abstract class AdmComponentBase : DeclarativeComponent, IAdmComponent
 /// </summary>
 public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
 {
-    private AdmConfigContext? _resolvedConfig;
-    private NodeArena? _mountedArena;
-    private NodeId _liveRoot = NodeId.None;
 
     /// <inheritdoc />
     public AdmConfigContext? Config { get; set; }
@@ -372,7 +368,8 @@ public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
     public abstract ComponentStyleKey EffectiveStyleKey { get; }
 
     /// <summary>Active <see cref="AdmConfigContext"/> resolved from <see cref="Config"/>, ambient provider, or defaults.</summary>
-    protected AdmConfigContext ResolvedConfig => _resolvedConfig ?? AdmConfigContext.Resolve(Config, _mountedArena);
+    [AllowNull]
+    protected AdmConfigContext ResolvedConfig { get => field ?? AdmConfigContext.Resolve(Config, MountedArena); private set; }
 
     /// <summary>Currently active <see cref="AdmThemeToken"/> derived from <see cref="ResolvedConfig"/> and <see cref="TokenPatch"/>.</summary>
     protected AdmThemeToken CurrentToken
@@ -387,10 +384,10 @@ public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
     }
 
     /// <summary>Most recently mounted <see cref="NodeArena"/>, or <see langword="null"/> when unmounted.</summary>
-    protected NodeArena? MountedArena => _mountedArena;
+    protected NodeArena? MountedArena { get; private set; }
 
     /// <summary>Live root node handle available both during <c>OnBuilt</c> and after <see cref="WowComponent.Mount(NodeArena, NodeId)"/> completes.</summary>
-    protected NodeId ActiveRootNode => !RootNode.IsNone ? RootNode : _liveRoot;
+    protected NodeId ActiveRootNode { get => !RootNode.IsNone ? RootNode : field; private set; } = NodeId.None;
 
     /// <inheritdoc />
     public abstract void ApplyTheme(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache);
@@ -402,8 +399,8 @@ public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
     protected void CaptureBuildContext(NodeArena arena)
     {
         ArgumentNullException.ThrowIfNull(arena);
-        _mountedArena = arena;
-        _resolvedConfig = AdmConfigContext.Resolve(Config, arena);
+        MountedArena = arena;
+        ResolvedConfig = AdmConfigContext.Resolve(Config, arena);
     }
 
     /// <summary>
@@ -423,10 +420,10 @@ public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
         Func<bool?>? hiddenGetter = null)
     {
         ArgumentNullException.ThrowIfNull(arena);
-        _mountedArena = arena;
-        _liveRoot = rootNode;
+        MountedArena = arena;
+        ActiveRootNode = rootNode;
         var cfg = AdmConfigContext.Resolve(Config, arena, rootNode);
-        _resolvedConfig = cfg;
+        ResolvedConfig = cfg;
 
         if (!string.IsNullOrWhiteSpace(ClassName) && arena.IsAlive(rootNode))
         {
@@ -479,9 +476,9 @@ public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
 
         disposables.Add(new ActionDisposable(() =>
         {
-            _mountedArena = null;
-            _resolvedConfig = null;
-            _liveRoot = NodeId.None;
+            MountedArena = null;
+            ResolvedConfig = null;
+            ActiveRootNode = NodeId.None;
         }));
     }
 
@@ -536,7 +533,7 @@ public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
     protected override void OnMounted()
     {
         base.OnMounted();
-        var arena = _mountedArena;
+        var arena = MountedArena;
         var root = RootNode;
         if (arena is null || root.IsNone || !arena.IsAlive(root))
         {
@@ -546,7 +543,7 @@ public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
         // Always re-apply once RootNode is live so source-generated RegisterGeneratedStyleSheet
         // executes ApplyExtendedLayoutTree(arena, RootNode, in token) (which skips while RootNode.IsNone in OnBuilt).
         var ancestorCfg = AdmConfigContext.Resolve(Config, arena, root);
-        _resolvedConfig = ancestorCfg;
+        ResolvedConfig = ancestorCfg;
         var theme = ancestorCfg.Theme;
         ApplyTheme(arena, in theme, ancestorCfg.StyleCache);
     }
@@ -555,8 +552,8 @@ public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
     protected override void OnUnmounting()
     {
         base.OnUnmounting();
-        _mountedArena = null;
-        _resolvedConfig = null;
+        MountedArena = null;
+        ResolvedConfig = null;
     }
 
     /// <inheritdoc />
@@ -570,8 +567,8 @@ public abstract class AdmWowComponentBase : WowComponent, IAdmComponent
         {
             if (disposing)
             {
-                _mountedArena = null;
-                _resolvedConfig = null;
+                MountedArena = null;
+                ResolvedConfig = null;
             }
         }
     }

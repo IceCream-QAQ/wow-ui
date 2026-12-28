@@ -26,7 +26,7 @@ public sealed class AdmCascaderView : AdmComponentBase
     private IReadOnlyList<AdmCascaderOption> _options = EmptyOptions;
     private Signal<IReadOnlyList<AdmCascaderOption>>? _optionsSig;
 
-    private IReadOnlyList<string> _value = Array.Empty<string>();
+    private IReadOnlyList<string> _value = [];
     private Signal<IReadOnlyList<string>>? _valueSig;
 
     private int _activeLevel;
@@ -53,7 +53,7 @@ public sealed class AdmCascaderView : AdmComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            var next = value ?? Array.Empty<string>();
+            var next = value ?? [];
             if (_valueSig is not null) _valueSig.Value = next;
             _value = next;
         }
@@ -306,7 +306,7 @@ public sealed class AdmCascader : AdmComponentBase
     private IReadOnlyList<AdmCascaderOption> _options = EmptyOptions;
     private Signal<IReadOnlyList<AdmCascaderOption>>? _optionsSig;
 
-    private IReadOnlyList<string> _value = Array.Empty<string>();
+    private IReadOnlyList<string> _value = [];
     private Signal<IReadOnlyList<string>>? _valueSig;
 
     private bool _visible;
@@ -314,11 +314,8 @@ public sealed class AdmCascader : AdmComponentBase
 
     private string? _title;
     private Signal<string?>? _titleSig;
-
-    private string? _confirmText;
-    private string? _cancelText;
     private readonly NodeRef _overlayRef = new();
-    private IReadOnlyList<string> _draftValue = Array.Empty<string>();
+    private IReadOnlyList<string> _draftValue = [];
     private IReadOnlyList<AdmCascaderOption> _draftOptions = EmptyOptions;
 
     /// <inheritdoc />
@@ -342,7 +339,7 @@ public sealed class AdmCascader : AdmComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            var next = value ?? Array.Empty<string>();
+            var next = value ?? [];
             if (_valueSig is not null) _valueSig.Value = next;
             _value = next;
             _draftValue = next;
@@ -376,10 +373,10 @@ public sealed class AdmCascader : AdmComponentBase
     }
 
     /// <summary>Optional confirm button label (defaults to locale Confirm).</summary>
-    public string? ConfirmText { get => _confirmText; set => _confirmText = value; }
+    public string? ConfirmText { get; set; }
 
     /// <summary>Optional cancel button label (defaults to locale Cancel).</summary>
-    public string? CancelText { get => _cancelText; set => _cancelText = value; }
+    public string? CancelText { get; set; }
 
     /// <summary>Raised when the user confirms selection.</summary>
     public Action<IReadOnlyList<string>, IReadOnlyList<AdmCascaderOption>>? OnConfirm { get; set; }

@@ -9,7 +9,7 @@ namespace WowUI.Rendering.Gpu;
 internal sealed class HeadlessGpuDevice : IGpuDeviceBackend
 {
     private readonly Lock _lock = new();
-    private readonly Dictionary<ulong, (int Width, int Height)> _textures = new();
+    private readonly Dictionary<ulong, (int Width, int Height)> _textures = [];
     private ulong _nextTextureHandle;
     private int _physicalWidth;
     private int _physicalHeight;

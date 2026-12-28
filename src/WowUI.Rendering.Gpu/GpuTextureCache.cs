@@ -26,7 +26,7 @@ internal sealed class GpuTextureCache(long maxBytes = GpuTextureCache.DefaultMax
         public Entry? Next;
     }
 
-    private readonly Dictionary<ImageKey, Entry> _map = new();
+    private readonly Dictionary<ImageKey, Entry> _map = [];
     private Entry? _head;
     private Entry? _tail;
     private ulong _nextFrameId;

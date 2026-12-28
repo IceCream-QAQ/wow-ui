@@ -20,7 +20,7 @@ public delegate bool CustomFontBytesRegistrar(
 public sealed class BrowserFontLoader
 {
     private readonly IBrowserJsHost _jsHost;
-    private readonly HashSet<string> _loadedUrls = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _loadedUrls = [with(StringComparer.OrdinalIgnoreCase)];
     private IRenderBackend? _backend;
     private CustomFontBytesRegistrar? _customRegistrar;
     private Action? _customInvalidate;

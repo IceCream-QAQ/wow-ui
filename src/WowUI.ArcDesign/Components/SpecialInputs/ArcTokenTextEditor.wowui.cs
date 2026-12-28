@@ -48,33 +48,26 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
         public string DisplayLabel => Segment.DisplayLabel;
     }
 
-    private readonly TextEditModel _editModel = new(isMultiline: false);
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
-    private NodeId _inputNode = NodeId.None;
     private int _nextSegmentId;
     private bool _suppressSync;
 
     /// <summary>Underlying text editing model for trailing live text input.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: false);
 
     /// <summary>Clipboard integration used by editing shortcuts.</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+    public IClipboard Clipboard { get; set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard; } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the editor input holds focus.</summary>
     public bool IsFocused => _focused.Value;
 
     /// <summary>Active non-null list of structured segments.</summary>
-    public IReadOnlyList<ArcTextSegment> CurrentSegments => Segments ?? Array.Empty<ArcTextSegment>();
+    public IReadOnlyList<ArcTextSegment> CurrentSegments => Segments ?? [];
 
     /// <summary>True when placeholder hint text is shown.</summary>
     public bool IsShowingPlaceholder
@@ -82,7 +75,7 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
         get
         {
             _ = _editVersion.Value;
-            return CurrentSegments.Count == 0 && _editModel.Text.Length == 0 && !string.IsNullOrEmpty(Placeholder);
+            return CurrentSegments.Count == 0 && EditModel.Text.Length == 0 && !string.IsNullOrEmpty(Placeholder);
         }
     }
 
@@ -91,7 +84,7 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
         get
         {
             var src = CurrentSegments;
-            if (src.Count == 0) return Array.Empty<IndexedSegment>();
+            if (src.Count == 0) return [];
             var arr = new IndexedSegment[src.Count];
             for (var i = 0; i < src.Count; i++)
             {
@@ -114,14 +107,14 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
             list.Add(CurrentSegments[i]);
         }
 
-        var draft = _editModel.Text;
+        var draft = EditModel.Text;
         if (!string.IsNullOrEmpty(draft))
         {
             list.Add(new ArcTextSegment(NextId(), ArcTokenSegmentKind.Text, draft));
             _suppressSync = true;
             try
             {
-                _editModel.SetText(string.Empty);
+                EditModel.SetText(string.Empty);
             }
             finally
             {
@@ -169,13 +162,13 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
         _suppressSync = true;
         try
         {
-            _editModel.SetText(string.Empty);
+            EditModel.SetText(string.Empty);
         }
         finally
         {
             _suppressSync = false;
         }
-        CommitSegments(Array.Empty<ArcTextSegment>());
+        CommitSegments([]);
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -200,7 +193,7 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var inputNode = _inputNode;
+        var inputNode = InputNode;
         var scheduler = ReactiveScheduler.Current;
 
         if (!inputNode.IsNone)
@@ -209,7 +202,7 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
             {
                 if (_suppressSync) return;
                 TryExpandInlineTokens();
-                var serialized = Serialize(CurrentSegments, _editModel.Text);
+                var serialized = Serialize(CurrentSegments, EditModel.Text);
                 Text = serialized;
                 _editVersion.Value = _editVersion.Peek() + 1;
                 OnTextChange?.Invoke(serialized);
@@ -220,12 +213,12 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
                 _editVersion.Value = _editVersion.Peek() + 1;
                 if (arena.IsAlive(inputNode))
                 {
-                    ArcTextEditHelper.SyncCaretState(arena, inputNode, _editModel, IsShowingPlaceholder, ReadOnly, forceActivityBump: true);
+                    ArcTextEditHelper.SyncCaretState(arena, inputNode, EditModel, IsShowingPlaceholder, ReadOnly, forceActivityBump: true);
                 }
             }
 
-            _editModel.TextChanged += OnModelTextChanged;
-            _editModel.SelectionChanged += OnModelSelectionChanged;
+            EditModel.TextChanged += OnModelTextChanged;
+            EditModel.SelectionChanged += OnModelSelectionChanged;
 
             disposables.Add(new ReactiveEffect(() =>
             {
@@ -233,23 +226,23 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
                 _ = Segments;
                 _ = ReadOnly;
                 _ = Disabled;
-                _editModel.IsReadOnly = Disabled || ReadOnly;
+                EditModel.IsReadOnly = Disabled || ReadOnly;
 
-                var raw = _editModel.Text;
+                var raw = EditModel.Text;
                 var showingPlaceholder = CurrentSegments.Count == 0 && raw.Length == 0 && !string.IsNullOrEmpty(Placeholder);
                 var display = showingPlaceholder ? (Placeholder ?? string.Empty) : raw;
                 if (arena.IsAlive(inputNode))
                 {
                     arena.SetText(inputNode, display);
-                    ArcTextEditHelper.SyncCaretState(arena, inputNode, _editModel, showingPlaceholder, ReadOnly, forceActivityBump: true);
+                    ArcTextEditHelper.SyncCaretState(arena, inputNode, EditModel, showingPlaceholder, ReadOnly, forceActivityBump: true);
                     SyncInputSemantics(arena, inputNode);
                 }
             }, scheduler));
 
             disposables.Add(new ActionDisposable(() =>
             {
-                _editModel.TextChanged -= OnModelTextChanged;
-                _editModel.SelectionChanged -= OnModelSelectionChanged;
+                EditModel.TextChanged -= OnModelTextChanged;
+                EditModel.SelectionChanged -= OnModelSelectionChanged;
                 TextInputStateTable.TryGetFor(arena)?.Clear(arena, inputNode);
             }));
         }
@@ -270,9 +263,9 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
 
     protected override void SyncSemantics(NodeArena arena, NodeId rootNode)
     {
-        if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (!InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            SyncInputSemantics(arena, _inputNode);
+            SyncInputSemantics(arena, InputNode);
         }
     }
 
@@ -283,7 +276,7 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
             inputNode,
             role: AriaRole ?? SemanticsRole.TextBox,
             name: AriaLabel ?? (!string.IsNullOrEmpty(Placeholder) ? Placeholder : "Token text editor"),
-            value: Serialize(CurrentSegments, _editModel.Text),
+            value: Serialize(CurrentSegments, EditModel.Text),
             helpText: AriaHelpText,
             isEnabled: !Disabled,
             isFocusable: !Disabled,
@@ -294,7 +287,7 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
     private void CommitSegments(IReadOnlyList<ArcTextSegment> next)
     {
         Segments = next;
-        var serialized = Serialize(next, _editModel.Text);
+        var serialized = Serialize(next, EditModel.Text);
         Text = serialized;
         _editVersion.Value = _editVersion.Peek() + 1;
         OnSegmentsChange?.Invoke(next);
@@ -303,7 +296,7 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
 
     private void TryExpandInlineTokens()
     {
-        var draft = _editModel.Text;
+        var draft = EditModel.Text;
         var openIdx = draft.IndexOf("{{", StringComparison.Ordinal);
         if (openIdx < 0) return;
         var closeIdx = draft.IndexOf("}}", openIdx + 2, StringComparison.Ordinal);
@@ -329,7 +322,7 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
         _suppressSync = true;
         try
         {
-            _editModel.SetText(after);
+            EditModel.SetText(after);
         }
         finally
         {
@@ -352,13 +345,13 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
     private void HandleBlur()
     {
         _focused.Value = false;
-        _editModel.EndComposition();
+        EditModel.EndComposition();
     }
 
     private void HandleTextInput(RoutedEvent evt)
     {
         if (Disabled || ReadOnly || string.IsNullOrEmpty(evt.Text)) return;
-        if (_editModel.HandleTextInput(evt.Text))
+        if (EditModel.HandleTextInput(evt.Text))
         {
             evt.PreventDefault();
         }
@@ -368,14 +361,14 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
     {
         if (Disabled) return;
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Backspace && _editModel.CaretIndex == 0 && !_editModel.HasSelection && CurrentSegments.Count > 0 && !ReadOnly)
+        if (key == VirtualKey.Backspace && EditModel.CaretIndex == 0 && !EditModel.HasSelection && CurrentSegments.Count > 0 && !ReadOnly)
         {
             evt.PreventDefault();
             _ = RemoveSegmentAt(CurrentSegments.Count - 1);
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -383,8 +376,8 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
 
     private void HandlePointerDown(RoutedEvent evt)
     {
-        if (Disabled || MountedArena is not { } arena || _inputNode.IsNone) return;
-        ArcTextEditHelper.MoveCaretFromPointer(arena, _inputNode, _editModel, _textMeasurer, evt, IsShowingPlaceholder, ReadOnly);
+        if (Disabled || MountedArena is not { } arena || InputNode.IsNone) return;
+        ArcTextEditHelper.MoveCaretFromPointer(arena, InputNode, EditModel, _textMeasurer, evt, IsShowingPlaceholder, ReadOnly);
     }
 
     private static string Serialize(IReadOnlyList<ArcTextSegment> segments, string trailingDraft)
@@ -429,7 +422,7 @@ public partial class ArcTokenTextEditor : IArcFormStatusTarget, IArcFormDisabled
             }
             if (open > pos)
             {
-                list.Add(new ArcTextSegment(idFactory(), ArcTokenSegmentKind.Text, text.Substring(pos, open - pos)));
+                list.Add(new ArcTextSegment(idFactory(), ArcTokenSegmentKind.Text, text[pos..open]));
             }
             var tokenVal = text.Substring(open + 2, close - open - 2).Trim();
             if (tokenVal.Length > 0)

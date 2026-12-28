@@ -54,7 +54,7 @@ public partial class ArcWaterfallPanel
             var src = Items;
             if (src is null || src.Count == 0)
             {
-                return Array.Empty<int>();
+                return [];
             }
 
             var cols = EffectiveColumns;
@@ -81,7 +81,7 @@ public partial class ArcWaterfallPanel
             var cols = EffectiveColumns;
             if (src is null || src.Count == 0)
             {
-                return Array.Empty<ArcWaterfallColumnBucket>();
+                return [];
             }
 
             var gap = SafeGapPx;
@@ -89,7 +89,7 @@ public partial class ArcWaterfallPanel
             var lists = new List<ArcWaterfallColumnEntry>[cols];
             for (var c = 0; c < cols; c++)
             {
-                lists[c] = new List<ArcWaterfallColumnEntry>();
+                lists[c] = [];
             }
 
             for (var i = 0; i < src.Count; i++)

@@ -11,7 +11,6 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcSwitch
 {
-    private NodeId _thumbNode = NodeId.None;
     private ArcToggleToken _activeToken;
     private bool _hasToken;
     private bool _hasInitialThumbSync;
@@ -20,7 +19,7 @@ public partial class ArcSwitch
     public AnimationController? Animations { get; set; }
 
     /// <summary>Sliding circular thumb node.</summary>
-    public NodeId ThumbNode => _thumbNode;
+    public NodeId ThumbNode { get; private set; } = NodeId.None;
 
     /// <summary>True when either <see cref="Disabled"/> or the ambient <see cref="ArcThemeProvider"/> is disabled.</summary>
     public bool EffectiveDisabled => Disabled || AmbientDisabled;
@@ -38,7 +37,7 @@ public partial class ArcSwitch
                 ArcControlSize.Large => (token.SwitchWidthLG, token.SwitchThumbLG),
                 _ => (token.SwitchWidthMD, token.SwitchThumbMD)
             };
-            return MathF.Max(0f, trackW - thumbW - token.SwitchPadding * 2f);
+            return MathF.Max(0f, trackW - thumbW - (token.SwitchPadding * 2f));
         }
     }
 
@@ -94,10 +93,10 @@ public partial class ArcSwitch
 
         disposables.Add(new ActionDisposable(() =>
         {
-            if (!_thumbNode.IsNone && arena.IsAlive(_thumbNode))
+            if (!ThumbNode.IsNone && arena.IsAlive(ThumbNode))
             {
                 var anim = Animations ?? StyleResolver.GetAnimationController(arena);
-                anim?.CancelTransitions(_thumbNode);
+                anim?.CancelTransitions(ThumbNode);
             }
             _hasInitialThumbSync = false;
         }));
@@ -127,10 +126,10 @@ public partial class ArcSwitch
 
     private void SyncThumbPosition(bool animate)
     {
-        if (MountedArena is not { } arena || _thumbNode.IsNone || !arena.IsAlive(_thumbNode)) return;
+        if (MountedArena is not { } arena || ThumbNode.IsNone || !arena.IsAlive(ThumbNode)) return;
         var token = GetEffectiveToken();
         var targetX = TargetThumbTranslateX;
-        var currentX = arena.GetVisualStyle(_thumbNode).TranslateX;
+        var currentX = arena.GetVisualStyle(ThumbNode).TranslateX;
         var anim = Animations ?? StyleResolver.GetAnimationController(arena);
         var shouldAnimate = animate
             && CurrentTheme.Alias.Map.Seed.Motion
@@ -141,10 +140,10 @@ public partial class ArcSwitch
 
         if (shouldAnimate)
         {
-            StyleResolver.SetInlineTransform(arena, _thumbNode, targetX, 0f, 1f);
+            StyleResolver.SetInlineTransform(arena, ThumbNode, targetX, 0f, 1f);
             _ = anim!.StartTransition(
                 arena,
-                _thumbNode,
+                ThumbNode,
                 AnimatableProperty.TranslateX,
                 from: currentX,
                 to: targetX,
@@ -153,8 +152,8 @@ public partial class ArcSwitch
         }
         else
         {
-            anim?.CancelTransitions(_thumbNode, AnimatableProperty.TranslateX);
-            StyleResolver.SetInlineTransform(arena, _thumbNode, targetX, 0f, 1f);
+            anim?.CancelTransitions(ThumbNode, AnimatableProperty.TranslateX);
+            StyleResolver.SetInlineTransform(arena, ThumbNode, targetX, 0f, 1f);
         }
     }
 

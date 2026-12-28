@@ -540,14 +540,14 @@ internal static class GridLayoutEngine
                     {
                         var cw = FlexLayoutEngine.ClampMinMax(explicitW, itemMinW, itemMaxW);
                         explicitH = isCb
-                            ? MathF.Max(0f, cw - (cs.Padding.Horizontal + cs.Border.Horizontal)) / ce.AspectRatio + (cs.Padding.Vertical + cs.Border.Vertical)
+                            ? (MathF.Max(0f, cw - (cs.Padding.Horizontal + cs.Border.Horizontal)) / ce.AspectRatio) + (cs.Padding.Vertical + cs.Border.Vertical)
                             : cw / ce.AspectRatio;
                     }
                     else if (float.IsFinite(explicitH) && !float.IsFinite(explicitW))
                     {
                         var ch = FlexLayoutEngine.ClampMinMax(explicitH, itemMinH, itemMaxH);
                         explicitW = isCb
-                            ? MathF.Max(0f, ch - (cs.Padding.Vertical + cs.Border.Vertical)) * ce.AspectRatio + (cs.Padding.Horizontal + cs.Border.Horizontal)
+                            ? (MathF.Max(0f, ch - (cs.Padding.Vertical + cs.Border.Vertical)) * ce.AspectRatio) + (cs.Padding.Horizontal + cs.Border.Horizontal)
                             : ch * ce.AspectRatio;
                     }
                 }
@@ -643,7 +643,7 @@ internal static class GridLayoutEngine
                 {
                     offsetX = item.EffectiveJustify switch
                     {
-                        AlignItems.Center => mL + freeX * 0.5f,
+                        AlignItems.Center => mL + (freeX * 0.5f),
                         AlignItems.End => isRtl ? mL : (areaW - mR - childW),
                         _ => isRtl ? (areaW - mR - childW) : mL
                     };
@@ -710,7 +710,7 @@ internal static class GridLayoutEngine
                     {
                         offsetY = item.EffectiveAlign switch
                         {
-                            AlignItems.Center => mT + freeY * 0.5f,
+                            AlignItems.Center => mT + (freeY * 0.5f),
                             AlignItems.End => areaH - mB - childH,
                             _ => mT
                         };

@@ -11,7 +11,6 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcDateRangePicker
 {
-    private NodeId _triggerNode = NodeId.None;
 
     /// <summary>Date format string (default <c>"yyyy-MM-dd"</c>).</summary>
     public string Format { get; set; } = "yyyy-MM-dd";
@@ -41,7 +40,7 @@ public partial class ArcDateRangePicker
     public Action<bool>? OnOpenChange { get; set; }
 
     /// <summary>Trigger node in <see cref="NodeArena"/>.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     /// <summary>Today's date from <see cref="TimeProvider"/>.</summary>
     public DateOnly Today => DateOnly.FromDateTime((TimeProvider ?? global::System.TimeProvider.System).GetLocalNow().DateTime);

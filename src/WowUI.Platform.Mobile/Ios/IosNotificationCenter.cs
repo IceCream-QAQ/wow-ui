@@ -26,9 +26,8 @@ public sealed class IosNotificationCenter : INotificationCenter
 
     private readonly IIosNotificationAdapter? _adapter;
     private readonly InMemoryNotificationCenter _fallback = new();
-    private readonly HashSet<string> _deliveredIds = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _deliveredIds = [with(StringComparer.Ordinal)];
     private NotificationPermissionStatus _permission;
-    private int _badgeCount;
     private bool _disposed;
 
     public IosNotificationCenter(IIosNotificationAdapter? adapter = null)
@@ -45,7 +44,7 @@ public sealed class IosNotificationCenter : INotificationCenter
     public bool UsesNativeUserNotifications => _adapter is null && OperatingSystem.IsIOS();
     public bool IsSupported => true;
     public NotificationPermissionStatus PermissionStatus => _adapter is not null || OperatingSystem.IsIOS() ? _permission : _fallback.PermissionStatus;
-    public int BadgeCount => _adapter is not null || OperatingSystem.IsIOS() ? _badgeCount : _fallback.BadgeCount;
+    public int BadgeCount { get => _adapter is not null || OperatingSystem.IsIOS() ? field : _fallback.BadgeCount; private set; }
 
     public event Action<NotificationActivatedEvent>? Activated;
     public event Action<NotificationDismissedEvent>? Dismissed;
@@ -169,13 +168,13 @@ public sealed class IosNotificationCenter : INotificationCenter
 
         if (_adapter is not null)
         {
-            _badgeCount = clamped;
+            BadgeCount = clamped;
             return _adapter.SetApplicationBadgeNumber(clamped);
         }
 
         if (OperatingSystem.IsIOS())
         {
-            _badgeCount = clamped;
+            BadgeCount = clamped;
             return SetNativeBadgeNumber(clamped);
         }
 

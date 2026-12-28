@@ -41,12 +41,11 @@ public partial class ArcAvatar
 {
     private readonly ArcScopedState<bool> _imageLoaded = new(false);
     private NodeId _frameNode = NodeId.None;
-    private NodeId _imageNode = NodeId.None;
     private NodeId _boundImageNode = NodeId.None;
     private string? _boundImageUrl;
 
     /// <summary>Underlying <see cref="ElementTag.Image"/> node when <see cref="ImageUrl"/> is set, or <see cref="NodeId.None"/>.</summary>
-    public NodeId ImageNode => _imageNode;
+    public NodeId ImageNode { get; private set; } = NodeId.None;
 
     /// <summary>True when <see cref="ImageUrl"/> has finished loading into <see cref="ImageNode"/>.</summary>
     public bool IsImageLoaded => _imageLoaded.Value;
@@ -189,14 +188,14 @@ public partial class ArcAvatar
     private void SyncImageSource(NodeArena arena)
     {
         var src = ImageUrl;
-        if (string.IsNullOrWhiteSpace(src) || _imageNode.IsNone || !arena.IsAlive(_imageNode))
+        if (string.IsNullOrWhiteSpace(src) || ImageNode.IsNone || !arena.IsAlive(ImageNode))
         {
             UnbindTrackedImage(arena);
             _imageLoaded.Value = false;
             return;
         }
 
-        var imageNode = _imageNode;
+        var imageNode = ImageNode;
         if (!_boundImageNode.IsNone && _boundImageNode != imageNode)
         {
             NodeImageBinding.Unbind(arena, _boundImageNode);
@@ -259,7 +258,7 @@ public partial class ArcAvatar
     {
         if (OnClick is null) return;
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             OnClick.Invoke();

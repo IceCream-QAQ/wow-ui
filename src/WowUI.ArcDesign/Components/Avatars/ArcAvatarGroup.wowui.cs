@@ -23,13 +23,13 @@ public partial class ArcAvatarGroup
 {
     internal readonly record struct AvatarGroupEntry(ArcAvatarItem Item, EdgeInsets Margin);
 
-    private readonly ArcScopedState<IReadOnlyList<ArcAvatarItem>> _items = new(Array.Empty<ArcAvatarItem>());
+    private readonly ArcScopedState<IReadOnlyList<ArcAvatarItem>> _items = new([]);
 
     /// <summary>Full ordered list of avatars in this group.</summary>
     public IReadOnlyList<ArcAvatarItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<ArcAvatarItem>();
+        set => _items.Value = value ?? [];
     }
 
     /// <summary>Number of hidden avatars exceeding <see cref="MaxVisible"/>.</summary>
@@ -72,7 +72,7 @@ public partial class ArcAvatarGroup
         {
             var src = _items.Value;
             var count = Math.Min(src.Count, Math.Max(0, MaxVisible));
-            if (count == 0) return Array.Empty<AvatarGroupEntry>();
+            if (count == 0) return [];
 
             var overlap = OverlapPx;
             var res = new AvatarGroupEntry[count];
@@ -138,7 +138,7 @@ public partial class ArcAvatarGroup
     private void HandleOverflowKeyDown(RoutedEvent evt)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             HandleOverflowClick();

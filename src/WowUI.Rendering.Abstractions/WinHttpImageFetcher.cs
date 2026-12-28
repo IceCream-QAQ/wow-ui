@@ -98,7 +98,7 @@ internal static partial class WinHttpImageFetcher
                 throw new IOException($"WinHttpQueryHeaders(status) failed for '{uri}' (Win32 error {Marshal.GetLastPInvokeError()}).");
             }
 
-            if (statusCode < 200u || statusCode >= 300u)
+            if (statusCode is < 200u or >= 300u)
             {
                 throw new IOException($"HTTP {statusCode} while fetching image '{uri}'.");
             }

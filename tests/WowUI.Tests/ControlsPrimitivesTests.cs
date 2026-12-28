@@ -3,7 +3,6 @@ using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Reactive;
-using WowUI.Style;
 using Xunit;
 
 namespace WowUI.Tests;
@@ -176,7 +175,7 @@ public sealed class ControlsPrimitivesTests
         }
 
         // 120 + ~2500 / 3.2 = ~901 px (coasts smoothly inside [120, 1000]).
-        Assert.True(controller.ScrollOffsetY > 700f && controller.ScrollOffsetY <= 1000f);
+        Assert.True(controller.ScrollOffsetY is > 700f and <= 1000f);
         Assert.Equal(0f, controller.VelocityY);
 
         // Strong fling past MaxScrollY hard-clamps immediately with 0 overscroll.
@@ -551,7 +550,7 @@ public sealed class ControlsPrimitivesTests
         for (var i = 0; i < count; i++)
         {
             // Repeating cycle [24, 40, 56, 72, 88] -> sum per 5 items = 280 -> total = 280,000px.
-            heights[i] = 24f + (i % 5) * 16f;
+            heights[i] = 24f + ((i % 5) * 16f);
             items[i] = new ListRow(i, $"Var #{i}");
         }
 

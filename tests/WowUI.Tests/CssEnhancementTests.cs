@@ -1352,7 +1352,7 @@ public sealed class CssEnhancementTests
             {
                 for (var x = 0; x < w; x++)
                 {
-                    var idx = (y * w + x) * 4;
+                    var idx = ((y * w) + x) * 4;
                     if (px[idx] < 240 || px[idx + 1] < 240 || px[idx + 2] < 240)
                     {
                         if (x < minX) minX = x;

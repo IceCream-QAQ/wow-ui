@@ -25,7 +25,7 @@
         <ArcIcon Name={ArcIconName.Filter} Size={12f} />
         <text class="arc-text-filter-op-label">{OperatorLabel}</text>
       </button>
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-text-filter-input"
              class:arc-text-filter-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

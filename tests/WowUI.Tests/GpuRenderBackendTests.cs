@@ -3,7 +3,6 @@ using System.Numerics;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using WowUI.AntDesign.Charts;
 using WowUI.Core;
 using WowUI.Demo.Mobile;
 using WowUI.Desktop;
@@ -118,14 +117,14 @@ public sealed class GpuRenderBackendTests
         var okEvenOdd = GpuAnalyticPathRasterizer.RasterizeFill(
             ringPath, 24, 24, 1f, 1f, 0f, 0f, VectorFillRule.EvenOdd, evenOddBuf);
         Assert.True(okEvenOdd);
-        Assert.Equal((byte)255, evenOddBuf[4 * 24 + 12]);   // Outer ring band = solid
-        Assert.Equal((byte)0, evenOddBuf[12 * 24 + 12]);    // Center hole = knocked out by EvenOdd!
+        Assert.Equal((byte)255, evenOddBuf[(4 * 24) + 12]);   // Outer ring band = solid
+        Assert.Equal((byte)0, evenOddBuf[(12 * 24) + 12]);    // Center hole = knocked out by EvenOdd!
 
         var nonZeroBuf = new byte[24 * 24];
         var okNonZero = GpuAnalyticPathRasterizer.RasterizeFill(
             ringPath, 24, 24, 1f, 1f, 0f, 0f, VectorFillRule.NonZero, nonZeroBuf);
         Assert.True(okNonZero);
-        Assert.Equal((byte)255, nonZeroBuf[12 * 24 + 12]);  // Center filled under NonZero same-winding!
+        Assert.Equal((byte)255, nonZeroBuf[(12 * 24) + 12]);  // Center filled under NonZero same-winding!
 
         // Diagonal cubic curve stroke produces intermediate anti-aliased edge alpha (0 < alpha < 255)
         var curveBuilder = new VectorPathBuilder();
@@ -393,14 +392,14 @@ public sealed class GpuRenderBackendTests
         _ = showcase.RenderFrame();
         for (var step = 1; step <= 12; step++)
         {
-            showcase.DispatchTouch(new TouchPoint(0, 206f, 620f - step * 18f, 1f, TouchPhase.Moved), timestampMs: 100.0 + step * 8.33);
+            showcase.DispatchTouch(new TouchPoint(0, 206f, 620f - (step * 18f), 1f, TouchPhase.Moved), timestampMs: 100.0 + (step * 8.33));
             var scrollMetrics = showcase.RenderFrame();
             if (!scrollMetrics.Skipped && latestDl is not null)
             {
                 defaultBudgetBackend.SubmitFrame(latestDl, logicalW, logicalH, scale);
             }
         }
-        showcase.DispatchTouch(new TouchPoint(0, 206f, 620f - 12 * 18f, 0f, TouchPhase.Ended), timestampMs: 210.0);
+        showcase.DispatchTouch(new TouchPoint(0, 206f, 620f - (12 * 18f), 0f, TouchPhase.Ended), timestampMs: 210.0);
         _ = showcase.RenderFrame();
 
         // Scroll frames over visible charts must reuse cached RepaintBoundary instances & textures (0 evictions, 0 dangling textures).
@@ -576,13 +575,13 @@ public sealed class GpuRenderBackendTests
         var decos = new List<PositionedDecorationRect>();
         engine.LayoutAndRasterizeParagraph("BT", buttonBoxPhys, 15f, 0xFFFFFFFFu, 3f, middleStyle, atlas, latinGlyphs, decos);
         Assert.Equal(2, latinGlyphs.Count);
-        var latinMidY = latinGlyphs[0].PhysY + latinGlyphs[0].PhysHeight * 0.5f;
+        var latinMidY = latinGlyphs[0].PhysY + (latinGlyphs[0].PhysHeight * 0.5f);
         Assert.InRange(MathF.Abs(latinMidY - 66f), 0f, 2.2f);
 
         var cjkGlyphs = new List<PositionedGlyphQuad>();
         engine.LayoutAndRasterizeParagraph("中文", buttonBoxPhys, 17f, 0xFFFFFFFFu, 3f, middleStyle, atlas, cjkGlyphs, decos);
         Assert.Equal(2, cjkGlyphs.Count);
-        var cjkMidY = cjkGlyphs[0].PhysY + cjkGlyphs[0].PhysHeight * 0.5f;
+        var cjkMidY = cjkGlyphs[0].PhysY + (cjkGlyphs[0].PhysHeight * 0.5f);
         Assert.InRange(MathF.Abs(cjkMidY - 66f), 0f, 2.2f);
 
         // 3. Fallback path (when TryGetSystemFontVerticalMetrics returns false, e.g. WebGL2 mock) also centers via half-leading.
@@ -591,7 +590,7 @@ public sealed class GpuRenderBackendTests
         var fbGlyphs = new List<PositionedGlyphQuad>();
         fallbackEngine.LayoutAndRasterizeParagraph("BT", buttonBoxPhys, 15f, 0xFFFFFFFFu, 3f, middleStyle, atlas, fbGlyphs, decos);
         Assert.Equal(2, fbGlyphs.Count);
-        var fbMidY = fbGlyphs[0].PhysY + fbGlyphs[0].PhysHeight * 0.5f;
+        var fbMidY = fbGlyphs[0].PhysY + (fbGlyphs[0].PhysHeight * 0.5f);
         Assert.InRange(MathF.Abs(fbMidY - 66f), 0f, 2.2f);
     }
 
@@ -676,8 +675,8 @@ public sealed class GpuRenderBackendTests
         // Single-line nowrap <input> must automatically upgrade to TextBaselineAlignment.Middle
         // and vertically center both its text box and active caret around the row's 22.0dp horizontal centerline.
         Assert.Equal(TextBaselineAlignment.Middle, inputTextCmd!.Value.TextStyle?.BaselineAlignment);
-        var inputCenterY = inputTextCmd.Value.Rect.Y + inputTextCmd.Value.Rect.Height * 0.5f;
-        var caretCenterY = caretRectCmd!.Value.Rect.Y + caretRectCmd.Value.Rect.Height * 0.5f;
+        var inputCenterY = inputTextCmd.Value.Rect.Y + (inputTextCmd.Value.Rect.Height * 0.5f);
+        var caretCenterY = caretRectCmd!.Value.Rect.Y + (caretRectCmd.Value.Rect.Height * 0.5f);
         Assert.Equal(22f, inputCenterY, precision: 2);
         Assert.InRange(MathF.Abs(caretCenterY - 22f), 0f, 0.2f);
     }
@@ -700,6 +699,91 @@ public sealed class GpuRenderBackendTests
 
         Assert.False(allTofu210, "Glyph must not fall back to solid 210 tofu block.");
         Assert.True(hasZero && hasOpaque && hasPartialEdge, "Expected anti-aliased curved CFF/CFF2 glyph coverage.");
+    }
+
+    [Fact]
+    public void BrowserCanvasAndManagedFallbackTextEngine_WrapMixedCjkLatinAndTrailingPunctuation_WithoutIndexOutOfRange()
+    {
+        const string mixedParagraph =
+            "无需配置颜色时，顶部自动采样头部背景延伸至挖孔状态栏并按 WCAG 亮度自动切换白/黑时间电量图标；底部悬浮胶囊栏开启穿透后彻底消除底部白条。";
+
+        var bridge = new MiSansLikeSystemTypographyBridge(supportsVerticalMetrics: true);
+        using var canvasEngine = new BrowserCanvasTextEngine(
+            bridge,
+            new FontRegistryOptions { IncludeSystemDefaultFonts = false });
+        using var fallbackEngine = new ManagedFallbackTextEngine(
+            new FontRegistryOptions { IncludeSystemDefaultFonts = true },
+            isHeadless: false);
+        var atlas = new GpuShelfAtlas();
+
+        var glyphs = new List<PositionedGlyphQuad>();
+        var decorations = new List<PositionedDecorationRect>();
+
+        for (var maxWidth = 36f; maxWidth <= 380f; maxWidth += 7f)
+        {
+            var req = new TextMeasureRequest(
+                Text: mixedParagraph,
+                FontSize: 13f,
+                MaxWidth: maxWidth,
+                FontWeight: 400,
+                LineHeight: 1.45f);
+
+            var canvasMetrics = canvasEngine.MeasureText(in req);
+            Assert.True(canvasMetrics.LineCount >= 2);
+            Assert.True(canvasMetrics.Width > 0f && canvasMetrics.Width <= maxWidth + 20f);
+
+            var richMetrics = canvasEngine.MeasureRichText(mixedParagraph, 13f, maxWidth, style: null);
+            Assert.True(richMetrics.LineCount >= 2);
+
+            glyphs.Clear();
+            decorations.Clear();
+            canvasEngine.LayoutAndRasterizeParagraph(
+                mixedParagraph,
+                new LayoutRect(0f, 0f, maxWidth * 3f, canvasMetrics.Height * 3f),
+                defaultFontSizeLogical: 13f,
+                defaultColorRgba: 0x1118_27FFu,
+                scaleFactor: 3f,
+                style: null,
+                atlas,
+                glyphs,
+                decorations);
+            Assert.NotEmpty(glyphs);
+
+            var fallbackMetrics = fallbackEngine.MeasureText(in req);
+            Assert.True(fallbackMetrics.LineCount >= 2);
+            Assert.True(fallbackMetrics.Width > 0f);
+        }
+    }
+
+    [Fact]
+    public async Task UnixOpenGlesGpuDevice_DetachSurface_CallsReleaseCurrent_AllowingCrossThreadReattach()
+    {
+        var provider = new ThreadStrictOpenGlesProvider();
+        var device = new UnixOpenGlesGpuDevice(preferUncappedPresent: false);
+
+        // Bind and detach on a dedicated simulated Raster thread; DetachSurface() MUST unbind EGL from that thread.
+        await Task.Run(() =>
+        {
+            device.BindProviderForLifecycleTest(provider);
+            Assert.NotEqual(0, provider.BoundThreadId);
+            device.DetachSurface();
+        });
+
+        Assert.Equal(0, provider.BoundThreadId);
+        Assert.True(provider.ReleaseCurrentCount >= 1);
+        Assert.True(provider.MakeCurrent(), "UI thread MakeCurrent must succeed without EGL_BAD_ACCESS after Raster DetachSurface().");
+        provider.ReleaseCurrent();
+
+        // Failed AttachOrReattachSurface rollback on Raster thread must also unbind EGL cleanly.
+        var surface = NativeRenderSurface.CreateOpenGles(provider, 1080, 2400, 3f);
+        await Task.Run(() =>
+        {
+            device.AttachOrReattachSurface(in surface);
+            device.Dispose();
+        });
+        Assert.Equal(0, provider.BoundThreadId);
+        Assert.True(provider.MakeCurrent());
+        provider.ReleaseCurrent();
     }
 
     private static byte[] BuildSyntheticOttoCffFont(bool isCff2)
@@ -727,7 +811,7 @@ public sealed class GpuRenderBackendTests
         // cmap format 12: map U+2022 / U+2605 -> glyph 2, U+4E2D / U+56FE -> glyph 1
         uint symCp = isCff2 ? 0x2605u : 0x2022u;
         uint cjkCp = isCff2 ? 0x56FEu : 0x4E2Du;
-        var cmap = new byte[4 + 8 + 16 + 2 * 12];
+        var cmap = new byte[4 + 8 + 16 + (2 * 12)];
         BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(2, 2), 1);
         BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(4, 2), 3);
         BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(6, 2), 10);
@@ -768,7 +852,7 @@ public sealed class GpuRenderBackendTests
         ];
         Array.Sort(tables, static (a, b) => a.Tag.CompareTo(b.Tag));
 
-        var dirLen = 12 + tables.Length * 16;
+        var dirLen = 12 + (tables.Length * 16);
         var totalLen = dirLen;
         for (var i = 0; i < tables.Length; i++)
         {
@@ -782,7 +866,7 @@ public sealed class GpuRenderBackendTests
         var dataPos = dirLen;
         for (var i = 0; i < tables.Length; i++)
         {
-            var rec = sfnt.AsSpan(12 + i * 16, 16);
+            var rec = sfnt.AsSpan(12 + (i * 16), 16);
             BinaryPrimitives.WriteUInt32BigEndian(rec[..4], tables[i].Tag);
             BinaryPrimitives.WriteUInt32BigEndian(rec.Slice(8, 4), (uint)dataPos);
             BinaryPrimitives.WriteUInt32BigEndian(rec.Slice(12, 4), (uint)tables[i].Data.Length);
@@ -964,7 +1048,7 @@ public sealed class GpuRenderBackendTests
 
     private sealed class RecordingLiveGpuDevice(int w, int h, float scale) : IGpuDeviceBackend
     {
-        private readonly HashSet<ulong> _liveTextures = new();
+        private readonly HashSet<ulong> _liveTextures = [];
         private ulong _nextHandle;
 
         public string ApiName => "OpenGL ES 3.0";
@@ -1081,9 +1165,9 @@ public sealed class GpuRenderBackendTests
                 for (var i = 0; i < w * h; i++)
                 {
                     destinationBuffer[i * 4] = 255;
-                    destinationBuffer[i * 4 + 1] = 140;
-                    destinationBuffer[i * 4 + 2] = 40;
-                    destinationBuffer[i * 4 + 3] = 255;
+                    destinationBuffer[(i * 4) + 1] = 140;
+                    destinationBuffer[(i * 4) + 2] = 40;
+                    destinationBuffer[(i * 4) + 3] = 255;
                 }
             }
             else
@@ -1165,5 +1249,45 @@ public sealed class GpuRenderBackendTests
         public void SubmitFrame(DisplayList displayList, float viewportWidth, float viewportHeight, float scaleFactor) { }
         public GpuCacheStats GetCacheStats() => default;
         public void Dispose() { }
+    }
+
+    private sealed class ThreadStrictOpenGlesProvider : INativeOpenGlesFramebufferProvider
+    {
+        public ulong FramebufferHandle => 0UL;
+        public NativeSurfacePixelFormat SurfacePixelFormat => NativeSurfacePixelFormat.Rgba8888;
+        public int BoundThreadId { get; private set; }
+        public int ReleaseCurrentCount { get; private set; }
+
+        public nint GetProcAddress(string procName)
+        {
+            _ = procName;
+            return 0;
+        }
+
+        public bool MakeCurrent()
+        {
+            var currentId = Environment.CurrentManagedThreadId;
+            if (BoundThreadId != 0 && BoundThreadId != currentId)
+            {
+                return false; // Simulates EGL_BAD_ACCESS when context is still current on another thread
+            }
+
+            BoundThreadId = currentId;
+            return true;
+        }
+
+        public void ReleaseCurrent()
+        {
+            var currentId = Environment.CurrentManagedThreadId;
+            if (BoundThreadId == currentId)
+            {
+                BoundThreadId = 0;
+            }
+
+            ReleaseCurrentCount++;
+        }
+
+        public void SwapBuffers() { }
+        public void Dispose() => BoundThreadId = 0;
     }
 }

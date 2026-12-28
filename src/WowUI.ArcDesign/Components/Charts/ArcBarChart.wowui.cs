@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -21,12 +20,11 @@ public partial class ArcBarChart
     private readonly ArcScopedState<int> _hoveredIndex = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private int _lastExternalSelected = -1;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently active selected bar index (<c>-1</c> when none selected).</summary>
     public int ActiveSelectedIndex => _activeSelected.Value;
@@ -58,7 +56,7 @@ public partial class ArcBarChart
         {
             _ = _themeRevision.Value;
             var pts = Points;
-            if (pts is null || pts.Count == 0) return Array.Empty<ArcChartLegendItem>();
+            if (pts is null || pts.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var selected = _activeSelected.Value;
@@ -110,7 +108,7 @@ public partial class ArcBarChart
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -217,7 +215,7 @@ public partial class ArcBarChart
 
     private void HandleCanvasPointerDown(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             return;
         }
@@ -238,7 +236,7 @@ public partial class ArcBarChart
             return;
         }
 
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -284,7 +282,7 @@ public partial class ArcBarChart
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -305,12 +303,12 @@ public partial class ArcBarChart
             var t = g / (float)gridSteps;
             if (Horizontal)
             {
-                var gx = plotX + plotW * t;
+                var gx = plotX + (plotW * t);
                 gridBuilder.MoveTo(gx, plotY).LineTo(gx, plotY + plotH);
             }
             else
             {
-                var gy = plotY + plotH * (1f - t);
+                var gy = plotY + (plotH * (1f - t));
                 gridBuilder.MoveTo(plotX, gy).LineTo(plotX + plotW, gy);
             }
         }
@@ -354,7 +352,7 @@ public partial class ArcBarChart
                 {
                     var val = Math.Max(0.0, ArcChartVectorHelper.Sanitize(pts[i].Value));
                     var barW = MathF.Max(2f, (float)(val / maxVal) * plotW);
-                    var by = plotY + i * slot + offset;
+                    var by = plotY + (i * slot) + offset;
                     var color = ArcChartVectorHelper.ResolvePointColor(pts[i], i, in token);
                     var isSel = i == selected || i == hovered;
                     var opacity = !hasSelection || isSel ? 1f : 0.42f;
@@ -381,7 +379,7 @@ public partial class ArcBarChart
                 {
                     var val = Math.Max(0.0, ArcChartVectorHelper.Sanitize(pts[i].Value));
                     var barH = MathF.Max(2f, (float)(val / maxVal) * plotH);
-                    var bx = plotX + i * slot + offset;
+                    var bx = plotX + (i * slot) + offset;
                     var by = plotY + plotH - barH;
                     var color = ArcChartVectorHelper.ResolvePointColor(pts[i], i, in token);
                     var isSel = i == selected || i == hovered;
@@ -401,6 +399,6 @@ public partial class ArcBarChart
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

@@ -90,7 +90,7 @@ public readonly struct StylePercentDimensions : IEquatable<StylePercentDimension
             return false;
         }
         resolvedPx = float.IsFinite(containingWidth) && containingWidth >= 0f
-            ? MathF.Max(0f, WidthOffsetPx + (WidthPercent * containingWidth) * 0.01f)
+            ? MathF.Max(0f, WidthOffsetPx + ((WidthPercent * containingWidth) * 0.01f))
             : float.NaN;
         return true;
     }
@@ -108,7 +108,7 @@ public readonly struct StylePercentDimensions : IEquatable<StylePercentDimension
             return false;
         }
         resolvedPx = float.IsFinite(containingHeight) && containingHeight >= 0f
-            ? MathF.Max(0f, HeightOffsetPx + (HeightPercent * containingHeight) * 0.01f)
+            ? MathF.Max(0f, HeightOffsetPx + ((HeightPercent * containingHeight) * 0.01f))
             : float.NaN;
         return true;
     }
@@ -128,7 +128,7 @@ public readonly struct StylePercentDimensions : IEquatable<StylePercentDimension
             flags |= FlagWidth;
             wp = pending.Width.PercentValue;
             wo = pending.Width.Unit == CssLengthUnit.Calc
-                ? pending.Width.PxValue + pending.Width.EmValue * elementFontSize + pending.Width.RemValue * rootFontSize
+                ? pending.Width.PxValue + (pending.Width.EmValue * elementFontSize) + (pending.Width.RemValue * rootFontSize)
                 : 0f;
         }
 
@@ -137,7 +137,7 @@ public readonly struct StylePercentDimensions : IEquatable<StylePercentDimension
             flags |= FlagHeight;
             hp = pending.Height.PercentValue;
             ho = pending.Height.Unit == CssLengthUnit.Calc
-                ? pending.Height.PxValue + pending.Height.EmValue * elementFontSize + pending.Height.RemValue * rootFontSize
+                ? pending.Height.PxValue + (pending.Height.EmValue * elementFontSize) + (pending.Height.RemValue * rootFontSize)
                 : 0f;
         }
 
@@ -721,7 +721,7 @@ internal readonly struct NodeMatchSnapshot(
 /// </summary>
 internal sealed class ArenaStyleState
 {
-    private static readonly ConditionalWeakTable<NodeArena, ArenaStyleState> Tables = new();
+    private static readonly ConditionalWeakTable<NodeArena, ArenaStyleState> Tables = [];
 
     private byte[] _generations;
     private ComputedStyle[] _computed;
@@ -854,24 +854,14 @@ internal sealed class ArenaStyleState
     private StylePercentDimensions[]? _percentDims;
     private StylePercentDimensionTable? _percentDimTable;
     private NodeCompositorTransform[]? _compositorTransforms;
-    private bool _hasAnyCompositorTransforms;
     private TransitionSpec[]?[]? _ruleTransitions;
     private Optional<AnimationSpec>[]? _ruleAnimations;
     private TransitionSpec[]?[]? _nodeTransitions;
     private Optional<AnimationSpec>[]? _nodeAnimations;
-    private bool _hasAnyMotion;
-    private AnimationController? _animationController;
-    private bool _suppressAutoTransitions;
-    private AnimatableProperty _suppressedTransitionProperties;
-    private float _rootFontSize = NodeVisualStyle.Default.FontSize;
     private bool _hasExplicitRootFontSize;
-    private uint _rootFontSizeVersion;
-    private uint _lastResolvedRootFontSizeVersion;
-    private float _viewportWidth;
-    private float _viewportHeight;
     private ResolvedStyleSheet[]? _combinedSheetsScratch;
-    private readonly Dictionary<ushort, ResolvedStyleSheet> _scopedSheets = new();
-    private readonly List<ResolvedStyleSheet> _globalSheets = new();
+    private readonly Dictionary<ushort, ResolvedStyleSheet> _scopedSheets = [];
+    private readonly List<ResolvedStyleSheet> _globalSheets = [];
     private List<ResolvedStyleSheet>? _liveEditedSheets;
     private List<Func<ushort, ResolvedStyleSheet?>>? _lazyScopedResolvers;
     private bool _isResolvingLazyScope;
@@ -1001,17 +991,14 @@ internal sealed class ArenaStyleState
         return idx;
     }
 
-    public bool HasAnyCompositorTransforms => _hasAnyCompositorTransforms;
-    public bool HasAnyMotion => _hasAnyMotion;
+    public bool HasAnyCompositorTransforms { get; private set; }
+    public bool HasAnyMotion { get; private set; }
 
     private Dictionary<string, KeyframeAnimation>? _sheetKeyframes;
 
-    public AnimationController? AnimationController
-    {
-        get => _animationController;
-        set
+    public AnimationController? AnimationController { get; set
         {
-            _animationController = value;
+            field = value;
             if (value is not null && _sheetKeyframes is not null)
             {
                 foreach (var kf in _sheetKeyframes.Values)
@@ -1019,15 +1006,14 @@ internal sealed class ArenaStyleState
                     value.Registry.Register(kf);
                 }
             }
-        }
-    }
+        } }
 
     public void RegisterSheetKeyframes(ResolvedStyleSheet sheet)
     {
         var kfs = sheet.Keyframes;
         if (kfs.Length == 0) return;
         _sheetKeyframes ??= new Dictionary<string, KeyframeAnimation>(kfs.Length, StringComparer.Ordinal);
-        var ctrl = _animationController;
+        var ctrl = AnimationController;
         for (var i = 0; i < kfs.Length; i++)
         {
             var kf = kfs[i];
@@ -1036,24 +1022,12 @@ internal sealed class ArenaStyleState
         }
     }
 
-    public bool SuppressAutoTransitions
-    {
-        get => _suppressAutoTransitions;
-        set => _suppressAutoTransitions = value;
-    }
+    public bool SuppressAutoTransitions { get; set; }
 
-    public AnimatableProperty SuppressedTransitionProperties
-    {
-        get => _suppressedTransitionProperties;
-        set => _suppressedTransitionProperties = value;
-    }
+    public AnimatableProperty SuppressedTransitionProperties { get; set; }
 
-    public uint RootFontSizeVersion => _rootFontSizeVersion;
-    public uint LastResolvedRootFontSizeVersion
-    {
-        get => _lastResolvedRootFontSizeVersion;
-        set => _lastResolvedRootFontSizeVersion = value;
-    }
+    public uint RootFontSizeVersion { get; private set; }
+    public uint LastResolvedRootFontSizeVersion { get; set; }
 
     public void SetRulePendingUnchecked(int slot, in PendingLengthValues pending)
     {
@@ -1062,7 +1036,7 @@ internal sealed class ArenaStyleState
             _rulePending?.Remove(slot);
             return;
         }
-        (_rulePending ??= new Dictionary<int, PendingLengthValues>())[slot] = pending;
+        (_rulePending ??= [])[slot] = pending;
     }
 
     public StylePercentDimensions GetPercentDimensions(NodeId node)
@@ -1103,7 +1077,7 @@ internal sealed class ArenaStyleState
 
     public NodeCompositorTransform GetCompositorTransform(NodeId node)
     {
-        if (!_hasAnyCompositorTransforms || _compositorTransforms is null)
+        if (!HasAnyCompositorTransforms || _compositorTransforms is null)
         {
             return NodeCompositorTransform.Identity;
         }
@@ -1117,7 +1091,7 @@ internal sealed class ArenaStyleState
 
     public bool TryGetCompositorTransform(NodeId node, out NodeCompositorTransform transform)
     {
-        if (!_hasAnyCompositorTransforms || _compositorTransforms is null)
+        if (!HasAnyCompositorTransforms || _compositorTransforms is null)
         {
             transform = NodeCompositorTransform.Identity;
             return false;
@@ -1155,7 +1129,7 @@ internal sealed class ArenaStyleState
         }
 
         _compositorTransforms[idx] = transform;
-        _hasAnyCompositorTransforms = true;
+        HasAnyCompositorTransforms = true;
     }
 
     public TransitionSpec[]? GetRuleTransitionsUnchecked(int slot)
@@ -1174,7 +1148,7 @@ internal sealed class ArenaStyleState
         {
             _ruleTransitions ??= new TransitionSpec[]?[_generations.Length];
             _ruleTransitions[slot] = transitions;
-            _hasAnyMotion = true;
+            HasAnyMotion = true;
         }
 
         if (!animation.HasValue)
@@ -1185,7 +1159,7 @@ internal sealed class ArenaStyleState
         {
             _ruleAnimations ??= new Optional<AnimationSpec>[_generations.Length];
             _ruleAnimations[slot] = animation;
-            _hasAnyMotion = true;
+            HasAnyMotion = true;
         }
     }
 
@@ -1209,7 +1183,7 @@ internal sealed class ArenaStyleState
         }
         _nodeTransitions ??= new TransitionSpec[]?[_generations.Length];
         _nodeTransitions[slot] = transitions;
-        _hasAnyMotion = true;
+        HasAnyMotion = true;
     }
 
     public Optional<AnimationSpec> GetNodeAnimation(NodeId node)
@@ -1232,10 +1206,10 @@ internal sealed class ArenaStyleState
         }
         _nodeAnimations ??= new Optional<AnimationSpec>[_generations.Length];
         _nodeAnimations[slot] = animation;
-        _hasAnyMotion = true;
+        HasAnyMotion = true;
     }
 
-    public float RootFontSize => _rootFontSize;
+    public float RootFontSize { get; private set; } = NodeVisualStyle.Default.FontSize;
 
     public void SetRootFontSize(float px)
     {
@@ -1243,10 +1217,10 @@ internal sealed class ArenaStyleState
         {
             throw new ArgumentOutOfRangeException(nameof(px), "Root font size must be a positive finite number.");
         }
-        if (_rootFontSize != px)
+        if (RootFontSize != px)
         {
-            _rootFontSize = px;
-            _rootFontSizeVersion++;
+            RootFontSize = px;
+            RootFontSizeVersion++;
         }
         _hasExplicitRootFontSize = true;
     }
@@ -1255,24 +1229,17 @@ internal sealed class ArenaStyleState
     {
         if (!_hasExplicitRootFontSize && px > 0f && !float.IsNaN(px) && !float.IsInfinity(px))
         {
-            if (_rootFontSize != px)
+            if (RootFontSize != px)
             {
-                _rootFontSize = px;
-                _rootFontSizeVersion++;
+                RootFontSize = px;
+                RootFontSizeVersion++;
             }
         }
     }
 
-    private uint _viewportVersion;
-    private uint _lastResolvedViewportVersion;
     private bool _mediaPrefersDark;
     private bool _mediaPrefersReducedMotion;
     private float _mediaScaleFactor = 1f;
-    private uint _mediaVersion;
-    private uint _lastResolvedMediaVersion;
-    private bool _hasAnyViewportUnits;
-    private bool _hasAnyVisibilityHidden;
-    private bool _hasAnyCustomProperties;
     private ushort[]? _elementIds;
     private Action[]? _responsiveLayoutCallbacks;
     private int _responsiveLayoutCallbackCount;
@@ -1333,7 +1300,7 @@ internal sealed class ArenaStyleState
 
     public Dictionary<string, string>? GetEffectiveCustomPropertiesMap(NodeId node)
     {
-        if (!_hasAnyCustomProperties || _customProps is null) return null;
+        if (!HasAnyCustomProperties || _customProps is null) return null;
         var idx = node.Index;
         return (uint)idx < (uint)_generations.Length && _generations[idx] == node.Generation
             ? _customProps[idx]
@@ -1366,12 +1333,12 @@ internal sealed class ArenaStyleState
         return true;
     }
 
-    public bool HasAnyVisibilityHidden => _hasAnyVisibilityHidden;
-    public void MarkVisibilityHiddenPresent() => _hasAnyVisibilityHidden = true;
+    public bool HasAnyVisibilityHidden { get; private set; }
+    public void MarkVisibilityHiddenPresent() => HasAnyVisibilityHidden = true;
     private Dictionary<string, string>?[]? _customProps;
     private Dictionary<string, string>?[]? _inlineCustomProps;
 
-    public bool HasAnyCustomProperties => _hasAnyCustomProperties;
+    public bool HasAnyCustomProperties { get; private set; }
 
     public void SetInlineCustomProperty(NodeArena arena, NodeId node, string name, string? value)
     {
@@ -1381,14 +1348,14 @@ internal sealed class ArenaStyleState
             _inlineCustomProps?[idx]?.Remove(name);
             return;
         }
-        _hasAnyCustomProperties = true;
+        HasAnyCustomProperties = true;
         _inlineCustomProps ??= new Dictionary<string, string>?[_generations.Length];
-        (_inlineCustomProps[idx] ??= new Dictionary<string, string>(StringComparer.Ordinal))[name] = value;
+        (_inlineCustomProps[idx] ??= [with(StringComparer.Ordinal)])[name] = value;
     }
 
     public string? GetEffectiveCustomProperty(NodeId node, string name)
     {
-        if (!_hasAnyCustomProperties || _customProps is null) return null;
+        if (!HasAnyCustomProperties || _customProps is null) return null;
         var idx = node.Index;
         if ((uint)idx < (uint)_generations.Length && _generations[idx] == node.Generation && _customProps[idx] is { } map && map.TryGetValue(name, out var val))
         {
@@ -1418,7 +1385,7 @@ internal sealed class ArenaStyleState
             return null;
         }
 
-        _hasAnyCustomProperties = true;
+        HasAnyCustomProperties = true;
         _customProps ??= new Dictionary<string, string>?[_generations.Length];
 
         // Zero-copy fast path when node only inherits parent's custom properties without overriding any
@@ -1430,7 +1397,7 @@ internal sealed class ArenaStyleState
 
         var merged = parentMap is not null
             ? new Dictionary<string, string>(parentMap, StringComparer.Ordinal)
-            : new Dictionary<string, string>(StringComparer.Ordinal);
+            : [with(StringComparer.Ordinal)];
         if (ruleCustomProps is not null)
         {
             foreach (var kv in ruleCustomProps) merged[kv.Key] = kv.Value;
@@ -1447,26 +1414,26 @@ internal sealed class ArenaStyleState
         return merged;
     }
 
-    public float ViewportWidth => _viewportWidth;
-    public float ViewportHeight => _viewportHeight;
-    public uint ViewportVersion => _viewportVersion;
-    public uint LastResolvedViewportVersion { get => _lastResolvedViewportVersion; set => _lastResolvedViewportVersion = value; }
-    public uint MediaVersion => _mediaVersion;
-    public uint LastResolvedMediaVersion { get => _lastResolvedMediaVersion; set => _lastResolvedMediaVersion = value; }
-    public bool HasAnyViewportUnits => _hasAnyViewportUnits;
+    public float ViewportWidth { get; private set; }
+    public float ViewportHeight { get; private set; }
+    public uint ViewportVersion { get; private set; }
+    public uint LastResolvedViewportVersion { get; set; }
+    public uint MediaVersion { get; private set; }
+    public uint LastResolvedMediaVersion { get; set; }
+    public bool HasAnyViewportUnits { get; private set; }
 
     public MediaEnvironment GetMediaEnvironment()
-        => new(_viewportWidth, _viewportHeight, _mediaPrefersDark, _mediaPrefersReducedMotion, _mediaScaleFactor);
+        => new(ViewportWidth, ViewportHeight, _mediaPrefersDark, _mediaPrefersReducedMotion, _mediaScaleFactor);
 
     public void SetViewportSize(float width, float height)
     {
         var w = MathF.Max(0f, width);
         var h = MathF.Max(0f, height);
-        if (_viewportWidth != w || _viewportHeight != h)
+        if (ViewportWidth != w || ViewportHeight != h)
         {
-            _viewportWidth = w;
-            _viewportHeight = h;
-            _viewportVersion++;
+            ViewportWidth = w;
+            ViewportHeight = h;
+            ViewportVersion++;
         }
     }
 
@@ -1478,7 +1445,7 @@ internal sealed class ArenaStyleState
             _mediaPrefersDark = prefersDark;
             _mediaPrefersReducedMotion = prefersReducedMotion;
             _mediaScaleFactor = sf;
-            _mediaVersion++;
+            MediaVersion++;
         }
     }
 
@@ -1517,7 +1484,7 @@ internal sealed class ArenaStyleState
             }
             else
             {
-                width = _viewportWidth;
+                width = ViewportWidth;
             }
 
             if (hasParentComputed && _computed[parentIdx].HasExplicitHeight)
@@ -1531,21 +1498,21 @@ internal sealed class ArenaStyleState
             }
             else
             {
-                height = _viewportHeight;
+                height = ViewportHeight;
             }
             return;
         }
 
         ref var selfBox = ref arena.GetBoxModel(node);
-        width = _viewportWidth > 0f ? _viewportWidth : selfBox.BorderBox.Width;
-        height = _viewportHeight > 0f ? _viewportHeight : selfBox.BorderBox.Height;
+        width = ViewportWidth > 0f ? ViewportWidth : selfBox.BorderBox.Width;
+        height = ViewportHeight > 0f ? ViewportHeight : selfBox.BorderBox.Height;
     }
 
     public RelativeLengthDeps GetRelativeDepsUnchecked(int slot) => _relativeDeps[slot];
     public void SetRelativeDepsUnchecked(int slot, RelativeLengthDeps deps)
     {
         _relativeDeps[slot] = deps;
-        if ((deps & RelativeLengthDeps.UsesViewport) != 0) _hasAnyViewportUnits = true;
+        if ((deps & RelativeLengthDeps.UsesViewport) != 0) HasAnyViewportUnits = true;
     }
 
     public NodeMatchSnapshot GetMatchSnapshot(int slot) => new(
@@ -1833,7 +1800,7 @@ internal sealed class ArenaStyleState
     public void RegisterLazyScopedResolver(Func<ushort, ResolvedStyleSheet?> resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
-        _lazyScopedResolvers ??= new List<Func<ushort, ResolvedStyleSheet?>>(2);
+        _lazyScopedResolvers ??= [with(2)];
         if (!_lazyScopedResolvers.Contains(resolver))
         {
             _lazyScopedResolvers.Add(resolver);
@@ -1978,7 +1945,7 @@ internal sealed class ArenaStyleState
             {
                 var cloned = sheet.CloneForLiveEditing();
                 _scopedSheets[scopeId] = cloned;
-                (_liveEditedSheets ??= new List<ResolvedStyleSheet>(2)).Add(cloned);
+                (_liveEditedSheets ??= [with(2)]).Add(cloned);
                 sheet = cloned;
             }
             rule = sheet.SortedRules[ruleIndex];
@@ -1998,7 +1965,7 @@ internal sealed class ArenaStyleState
         {
             var cloned = sheet.CloneForLiveEditing();
             _globalSheets[sheetIndex] = cloned;
-            (_liveEditedSheets ??= new List<ResolvedStyleSheet>(2)).Add(cloned);
+            (_liveEditedSheets ??= [with(2)]).Add(cloned);
             sheet = cloned;
         }
         rule = sheet.SortedRules[ruleIndex];
@@ -2375,7 +2342,7 @@ internal sealed class ArenaStyleState
         PendingLengthValues pending = GetRulePendingUnchecked(idx);
         if (_inlineStyles[idx] is { } activeInline)
         {
-            activeInline.ApplyTo(ref next, ref finalExplicit, ref pending, inherited.FontSize, _rootFontSize);
+            activeInline.ApplyTo(ref next, ref finalExplicit, ref pending, inherited.FontSize, RootFontSize);
         }
 
         // Update implicit root font-size BEFORE resolving rem lengths on the root element itself.
@@ -2387,10 +2354,10 @@ internal sealed class ArenaStyleState
         if (pending.HasAny)
         {
             GetContainingBlockSize(arena, node, out var cbWidth, out var cbHeight);
-            pending.ResolveInto(ref next, cbWidth, cbHeight, inherited.FontSize, _rootFontSize);
+            pending.ResolveInto(ref next, cbWidth, cbHeight, inherited.FontSize, RootFontSize);
         }
 
-        var nextPct = StylePercentDimensions.FromPending(in pending, next.FontSize, _rootFontSize);
+        var nextPct = StylePercentDimensions.FromPending(in pending, next.FontSize, RootFontSize);
         percentDimsChanged = SetPercentDimensionsUnchecked(idx, in nextPct);
         _relativeDeps[idx] = (_relativeDeps[idx] & RelativeLengthDeps.UsesParentFontSize) | pending.Deps;
         _computed[idx] = next;
@@ -2649,7 +2616,7 @@ internal sealed class ArenaStyleState
             if (next.Visibility != sourceStyle.Visibility)
             {
                 next.Visibility = sourceStyle.Visibility;
-                if (sourceStyle.Visibility == CssVisibility.Hidden) _hasAnyVisibilityHidden = true;
+                if (sourceStyle.Visibility == CssVisibility.Hidden) HasAnyVisibilityHidden = true;
                 dirty |= DirtyFlags.Paint;
                 impact |= StyleChangeImpact.PaintOnly;
             }
@@ -2691,14 +2658,14 @@ internal sealed class ArenaStyleState
             if (_inlineStyles[idx] is { } activeInline)
             {
                 var dummyExplicit = _explicitInherited[idx];
-                activeInline.ApplyTo(ref next, ref dummyExplicit, ref pending, sourceStyle.FontSize, _rootFontSize);
+                activeInline.ApplyTo(ref next, ref dummyExplicit, ref pending, sourceStyle.FontSize, RootFontSize);
             }
             if (pending.HasAny)
             {
                 GetContainingBlockSize(arena, node, out var cbW, out var cbH);
                 var prevSnap = next;
-                pending.ResolveInto(ref next, cbW, cbH, sourceStyle.FontSize, _rootFontSize);
-                var updatedPct = StylePercentDimensions.FromPending(in pending, next.FontSize, _rootFontSize);
+                pending.ResolveInto(ref next, cbW, cbH, sourceStyle.FontSize, RootFontSize);
+                var updatedPct = StylePercentDimensions.FromPending(in pending, next.FontSize, RootFontSize);
                 if (SetPercentDimensionsUnchecked(idx, in updatedPct))
                 {
                     dirty |= DirtyFlags.Layout | DirtyFlags.Paint;

@@ -75,7 +75,7 @@ public readonly record struct AttributeSelector(
             while (i < span.Length && char.IsWhiteSpace(span[i])) i++;
             var start = i;
             while (i < span.Length && !char.IsWhiteSpace(span[i])) i++;
-            if (i > start && span.Slice(start, i - start).SequenceEqual(target))
+            if (i > start && span[start..i].SequenceEqual(target))
             {
                 return true;
             }
@@ -160,14 +160,14 @@ public sealed class CompoundSelector
         FunctionalPseudoPredicate[]? functionalPredicates = null)
     {
         Tag = tag;
-        _idAtoms = idAtoms is { Length: > 0 } ? idAtoms : Array.Empty<ushort>();
-        _classAtoms = classAtoms is { Length: > 0 } ? classAtoms : Array.Empty<ushort>();
+        _idAtoms = idAtoms is { Length: > 0 } ? idAtoms : [];
+        _classAtoms = classAtoms is { Length: > 0 } ? classAtoms : [];
         RequiredState = requiredState;
-        _attributes = attributes is { Length: > 0 } ? attributes : Array.Empty<AttributeSelector>();
+        _attributes = attributes is { Length: > 0 } ? attributes : [];
         CombinatorFromLeft = combinatorFromLeft;
         StructuralPseudos = structuralPseudos;
-        _nthPredicates = nthPredicates is { Length: > 0 } ? nthPredicates : Array.Empty<NthChildPredicate>();
-        _functionalPredicates = functionalPredicates is { Length: > 0 } ? functionalPredicates : Array.Empty<FunctionalPseudoPredicate>();
+        _nthPredicates = nthPredicates is { Length: > 0 } ? nthPredicates : [];
+        _functionalPredicates = functionalPredicates is { Length: > 0 } ? functionalPredicates : [];
 
         ulong classMask = 0UL;
         for (var i = 0; i < _classAtoms.Length; i++)
@@ -485,7 +485,7 @@ public sealed class StyleSelector
 
     /// <summary>Universal selector matching every node with specificity (0, 0, 0).</summary>
     public static readonly StyleSelector Universal = new(
-        new CompoundSelector(null, Array.Empty<ushort>(), ElementStateFlags.None, Array.Empty<AttributeSelector>(), SelectorCombinator.None));
+        new CompoundSelector(null, [], ElementStateFlags.None, [], SelectorCombinator.None));
 
     public StyleSelector(params CompoundSelector[] segments)
     {
@@ -512,8 +512,8 @@ public sealed class StyleSelector
             classLikeCount += seg.Specificity.ClassLikeCount;
             typeCount += seg.Specificity.TypeCount;
 
-            if (seg.CombinatorFromLeft == SelectorCombinator.AdjacentSibling ||
-                seg.CombinatorFromLeft == SelectorCombinator.GeneralSibling)
+            if (seg.CombinatorFromLeft is SelectorCombinator.AdjacentSibling or
+                SelectorCombinator.GeneralSibling)
             {
                 hasSibling = true;
             }
@@ -546,7 +546,7 @@ public sealed class StyleSelector
     public IReadOnlyList<CompoundSelector> Segments => _segments;
 
     /// <summary>Rightmost compound segment matched directly against the target node.</summary>
-    public CompoundSelector Subject => _segments[_segments.Length - 1];
+    public CompoundSelector Subject => _segments[^1];
 
     /// <summary>Whether this selector requires ancestor/parent/sibling traversal.</summary>
     public bool HasAncestors => _segments.Length > 1;
@@ -590,11 +590,11 @@ public sealed class StyleSelector
         }
         else
         {
-            classes = Array.Empty<ushort>();
+            classes = [];
         }
 
         return new StyleSelector(
-            new CompoundSelector(null, classes, state, Array.Empty<AttributeSelector>(), SelectorCombinator.None));
+            new CompoundSelector(null, classes, state, [], SelectorCombinator.None));
     }
 
     /// <summary>Returns a copy of this selector with additional pseudo-class state flags applied to its subject segment.</summary>
@@ -646,7 +646,7 @@ public sealed class StyleSelector
         bool classesExact = false,
         ulong packedClasses = 0UL)
     {
-        var subject = _segments[_segments.Length - 1];
+        var subject = _segments[^1];
         if (!subject.MatchesNode(arena, arenaState, node, nodeClassMask, nodeAttrMask, nodeState, classesExact, packedClasses, requiredScopeId))
         {
             return false;
@@ -824,7 +824,7 @@ public sealed class StyleSelector
                 var sawWhitespace = SkipWhitespace(text, ref pos);
                 if (pos >= len) break;
 
-                if (text[pos] == '>' || text[pos] == '+' || text[pos] == '~')
+                if (text[pos] is '>' or '+' or '~')
                 {
                     var combChar = text[pos++];
                     SkipWhitespace(text, ref pos);
@@ -849,7 +849,7 @@ public sealed class StyleSelector
                     return false;
                 }
             }
-            else if (text[pos] == '>' || text[pos] == '+' || text[pos] == '~')
+            else if (text[pos] is '>' or '+' or '~')
             {
                 error = $"Selector '{text}' cannot start with '{text[pos]}'.";
                 return false;
@@ -933,7 +933,7 @@ public sealed class StyleSelector
         for (var i = 5; i < name.Length; i++)
         {
             var ch = name[i];
-            if (ch is >= 'A' and <= 'Z' || ch > 0x7F)
+            if (ch is >= 'A' and <= 'Z' or > (char)0x7F)
             {
                 return false;
             }
@@ -1054,7 +1054,7 @@ public sealed class StyleSelector
                     error = $"Expected identifier after '#' in selector '{text}'.";
                     return false;
                 }
-                ids ??= new List<ushort>(1);
+                ids ??= [with(1)];
                 ids.Add(CssAtomRegistry.Intern(id));
             }
             else if (c == '.')
@@ -1066,7 +1066,7 @@ public sealed class StyleSelector
                     error = $"Expected class name after '.' in selector '{text}'.";
                     return false;
                 }
-                classes ??= new List<ushort>(2);
+                classes ??= [with(2)];
                 classes.Add(CssAtomRegistry.Intern(cls));
             }
             else if (c == ':')
@@ -1086,7 +1086,7 @@ public sealed class StyleSelector
                         error = $"Unclosed '(' in ':{pseudo}' in selector '{text}'.";
                         return false;
                     }
-                    var inner = text.Substring(argStart, pos - 1 - argStart).Trim();
+                    var inner = text[argStart..(pos - 1)].Trim();
                     if (pseudo is "nth-child" or "nth-last-child")
                     {
                         if (!TryParseNthExpression(inner, out var step, out var offset))
@@ -1094,7 +1094,7 @@ public sealed class StyleSelector
                             error = $"Invalid An+B expression '{inner}' in ':{pseudo}(...)' in selector '{text}'.";
                             return false;
                         }
-                        nthPreds ??= new List<NthChildPredicate>(1);
+                        nthPreds ??= [with(1)];
                         nthPreds.Add(new NthChildPredicate(step, offset, FromEnd: pseudo == "nth-last-child"));
                     }
                     else if (pseudo is "not" or "is" or "where")
@@ -1110,7 +1110,7 @@ public sealed class StyleSelector
                             "is" => FunctionalPseudoKind.Is,
                             _ => FunctionalPseudoKind.Where
                         };
-                        funcPreds ??= new List<FunctionalPseudoPredicate>(1);
+                        funcPreds ??= [with(1)];
                         funcPreds.Add(new FunctionalPseudoPredicate(kind, innerSels));
                     }
                     else
@@ -1139,7 +1139,7 @@ public sealed class StyleSelector
                 {
                     return false;
                 }
-                attrs ??= new List<AttributeSelector>(1);
+                attrs ??= [with(1)];
                 attrs.Add(attr);
             }
             else if (char.IsWhiteSpace(c) || c == '>' || c == '+' || c == '~')
@@ -1161,9 +1161,9 @@ public sealed class StyleSelector
 
         compound = new CompoundSelector(
             tag,
-            classes?.ToArray() ?? Array.Empty<ushort>(),
+            classes?.ToArray() ?? [],
             state,
-            attrs?.ToArray() ?? Array.Empty<AttributeSelector>(),
+            attrs?.ToArray() ?? [],
             combinator,
             ids?.ToArray(),
             structural,
@@ -1245,7 +1245,7 @@ public sealed class StyleSelector
         }
 
         string value;
-        if (text[pos] == '"' || text[pos] == '\'')
+        if (text[pos] is '"' or '\'')
         {
             var quote = text[pos++];
             var sb = new StringBuilder();
@@ -1277,7 +1277,7 @@ public sealed class StyleSelector
         {
             var valStart = pos;
             while (pos < text.Length && text[pos] != ']' && !char.IsWhiteSpace(text[pos])) pos++;
-            value = text.Substring(valStart, pos - valStart);
+            value = text[valStart..pos];
             if (value.Length == 0)
             {
                 error = $"Expected attribute value in selector '{text}'.";
@@ -1411,7 +1411,7 @@ public sealed class StyleSelector
                 if (c == quote) quote = '\0';
                 continue;
             }
-            if (c == '"' || c == '\'') quote = c;
+            if (c is '"' or '\'') quote = c;
             else if (c == '(') depth++;
             else if (c == ')')
             {
@@ -1451,7 +1451,7 @@ public sealed class StyleSelector
             return false;
         }
 
-        var aPart = expr.Substring(0, nIdx);
+        var aPart = expr[..nIdx];
         if (aPart.Length == 0 || aPart == "+") step = 1;
         else if (aPart == "-") step = -1;
         else if (!int.TryParse(aPart, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out step))
@@ -1459,7 +1459,7 @@ public sealed class StyleSelector
             return false;
         }
 
-        var bPart = expr.Substring(nIdx + 1);
+        var bPart = expr[(nIdx + 1)..];
         if (bPart.Length == 0)
         {
             offset = 0;
@@ -1487,19 +1487,19 @@ public sealed class StyleSelector
                 if (c == quote) quote = '\0';
                 continue;
             }
-            if (c == '"' || c == '\'') quote = c;
+            if (c is '"' or '\'') quote = c;
             else if (c == '[') bracketDepth++;
             else if (c == ']' && bracketDepth > 0) bracketDepth--;
             else if (c == '(') parenDepth++;
             else if (c == ')' && parenDepth > 0) parenDepth--;
             else if (c == ',' && bracketDepth == 0 && parenDepth == 0)
             {
-                result.Add(text.Substring(start, i - start));
+                result.Add(text[start..i]);
                 start = i + 1;
             }
         }
 
-        result.Add(text.Substring(start));
+        result.Add(text[start..]);
         return result;
     }
 
@@ -1511,7 +1511,7 @@ public sealed class StyleSelector
     }
 
     private static bool IsIdentStart(char c)
-        => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-';
+        => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '_' or '-';
 
     private static bool IsIdentChar(char c)
         => IsIdentStart(c) || (c >= '0' && c <= '9');
@@ -1520,6 +1520,6 @@ public sealed class StyleSelector
     {
         var start = pos;
         while (pos < text.Length && IsIdentChar(text[pos])) pos++;
-        return text.Substring(start, pos - start);
+        return text[start..pos];
     }
 }

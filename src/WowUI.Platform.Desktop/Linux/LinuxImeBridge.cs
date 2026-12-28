@@ -18,30 +18,23 @@ public readonly record struct LinuxImeCursorRect(int X, int Y, int Width, int He
 /// (with double-buffered <c>preedit_string</c>/<c>commit_string</c> -&gt; atomic <c>done(serial)</c> semantics)
 /// and X11 XIM (<c>XIC</c> preedit start/draw/done + commit).
 /// </summary>
-public sealed class LinuxImeBridge : IImeBridge, IDisposable
+public sealed class LinuxImeBridge(
+    LinuxImeProtocol protocol = LinuxImeProtocol.WaylandTextInputV3,
+    INativeDesktopWindow? window = null) : IImeBridge, IDisposable
 {
-    private readonly INativeDesktopWindow? _window;
+    private readonly INativeDesktopWindow? _window = window;
     private string? _pendingWaylandPreedit;
     private int _pendingWaylandCursorBegin;
     private bool _hasPendingWaylandPreedit;
     private string? _pendingWaylandCommit;
     private bool _hasPendingWaylandCommit;
-    private uint _lastDoneSerial;
     private bool _disposed;
 
-    public LinuxImeBridge(
-        LinuxImeProtocol protocol = LinuxImeProtocol.WaylandTextInputV3,
-        INativeDesktopWindow? window = null)
-    {
-        Protocol = protocol;
-        _window = window;
-    }
-
-    public LinuxImeProtocol Protocol { get; }
+    public LinuxImeProtocol Protocol { get; } = protocol;
     public bool IsTextInputActive { get; private set; }
     public bool IsComposing { get; private set; }
     public LayoutRect CaretRect { get; private set; }
-    public uint LastWaylandDoneSerial => _lastDoneSerial;
+    public uint LastWaylandDoneSerial { get; private set; }
     public int CursorRectUpdateCount { get; private set; }
 
     public event Action? CompositionStarted;
@@ -115,7 +108,7 @@ public sealed class LinuxImeBridge : IImeBridge, IDisposable
     public void HandleWaylandDone(uint serial)
     {
         if (_disposed) return;
-        _lastDoneSerial = serial;
+        LastWaylandDoneSerial = serial;
 
         var commit = _hasPendingWaylandCommit ? _pendingWaylandCommit : null;
         var hasPreedit = _hasPendingWaylandPreedit;

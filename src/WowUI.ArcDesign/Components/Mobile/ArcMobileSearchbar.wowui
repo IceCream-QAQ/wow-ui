@@ -22,7 +22,7 @@
         <div class="arc-mobile-searchbar-icon">
           <ArcIcon Name={ArcIconName.Search} Size={18f} />
         </div>
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="arc-mobile-searchbar-input"
                class:arc-mobile-searchbar-placeholder={IsShowingPlaceholder}
                state:disabled={Disabled}

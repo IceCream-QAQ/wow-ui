@@ -30,14 +30,11 @@ public partial class ArcWorkflowCanvas
         bool IsSelected,
         ColorRgba AccentColor);
 
-    private readonly List<ArcWorkflowNode[]> _undoHistory = new(16);
-    private readonly List<ArcWorkflowNode[]> _redoHistory = new(16);
+    private readonly List<ArcWorkflowNode[]> _undoHistory = [with(16)];
+    private readonly List<ArcWorkflowNode[]> _redoHistory = [with(16)];
     private readonly ArcScopedState<int> _historyRevision = new(0);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcScopedState<bool> _isDragOver = new(false);
-
-    private NodeId _viewportNode = NodeId.None;
-    private NodeId _canvasPathNode = NodeId.None;
     private uint _lastThemeHash;
 
     // Interactive drag / pan state
@@ -53,10 +50,10 @@ public partial class ArcWorkflowCanvas
     private ArcWorkflowNode[]? _dragStartSnapshot;
 
     /// <summary>Mounted outer viewport node.</summary>
-    public NodeId ViewportNode => _viewportNode;
+    public NodeId ViewportNode { get; private set; } = NodeId.None;
 
     /// <summary>Mounted GPU <see cref="VectorPathTable"/> node rendering dot grid, cubic Bezier edges, and ports.</summary>
-    public NodeId CanvasPathNode => _canvasPathNode;
+    public NodeId CanvasPathNode { get; private set; } = NodeId.None;
 
     /// <summary>True while a palette node or external OS file drag is hovering over this workflow canvas.</summary>
     public bool IsDragOver => _isDragOver.Value;
@@ -71,10 +68,10 @@ public partial class ArcWorkflowCanvas
     public bool CanRedo => _historyRevision.Value >= 0 && _redoHistory.Count > 0;
 
     /// <summary>Current workflow nodes snapshot.</summary>
-    public IReadOnlyList<ArcWorkflowNode> CurrentNodes => Nodes ?? Array.Empty<ArcWorkflowNode>();
+    public IReadOnlyList<ArcWorkflowNode> CurrentNodes => Nodes ?? [];
 
     /// <summary>Current workflow edges snapshot.</summary>
-    public IReadOnlyList<ArcWorkflowEdge> CurrentEdges => Edges ?? Array.Empty<ArcWorkflowEdge>();
+    public IReadOnlyList<ArcWorkflowEdge> CurrentEdges => Edges ?? [];
 
     private float ResolvedWidth => ArcWorkflowVectorHelper.SanitizeDimension(WidthPx, 720f, 120f);
     private float ResolvedHeight => ArcWorkflowVectorHelper.SanitizeDimension(HeightPx, 440f, 100f);
@@ -86,7 +83,7 @@ public partial class ArcWorkflowCanvas
         {
             _ = _themeRevision.Value;
             var list = Nodes;
-            if (list is null || list.Count == 0) return Array.Empty<ProjectedNode>();
+            if (list is null || list.Count == 0) return [];
 
             var token = ResolveCurrentToken();
             var zoom = ResolvedZoom;
@@ -104,8 +101,8 @@ public partial class ArcWorkflowCanvas
                 var nh = ArcWorkflowVectorHelper.ResolveNodeHeight(n);
                 result[i] = new ProjectedNode(
                     Node: n,
-                    ScreenX: nx * zoom + panX,
-                    ScreenY: ny * zoom + panY,
+                    ScreenX: (nx * zoom) + panX,
+                    ScreenY: (ny * zoom) + panY,
                     ScreenWidth: nw * zoom,
                     ScreenHeight: nh * zoom,
                     IsSelected: string.Equals(n.Id, selected, StringComparison.Ordinal),
@@ -130,7 +127,7 @@ public partial class ArcWorkflowCanvas
     public bool AddNode(ArcWorkflowNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        var list = Nodes ?? Array.Empty<ArcWorkflowNode>();
+        var list = Nodes ?? [];
         PushUndoSnapshot(CopyNodes(list));
         var next = new ArcWorkflowNode[list.Count + 1];
         for (var i = 0; i < list.Count; i++) next[i] = list[i];
@@ -146,9 +143,9 @@ public partial class ArcWorkflowCanvas
     {
         var localX = pointerX;
         var localY = pointerY;
-        if (MountedArena is { } arena && !_viewportNode.IsNone && arena.IsAlive(_viewportNode))
+        if (MountedArena is { } arena && !ViewportNode.IsNone && arena.IsAlive(ViewportNode))
         {
-            var box = OverlayPositioner.ComputeNodeViewportRect(arena, _viewportNode);
+            var box = OverlayPositioner.ComputeNodeViewportRect(arena, ViewportNode);
             localX -= box.X;
             localY -= box.Y;
         }
@@ -198,7 +195,7 @@ public partial class ArcWorkflowCanvas
     public bool Undo()
     {
         if (_undoHistory.Count == 0) return false;
-        var current = CopyNodes(Nodes ?? Array.Empty<ArcWorkflowNode>());
+        var current = CopyNodes(Nodes ?? []);
         _redoHistory.Add(current);
 
         var lastIdx = _undoHistory.Count - 1;
@@ -215,7 +212,7 @@ public partial class ArcWorkflowCanvas
     public bool Redo()
     {
         if (_redoHistory.Count == 0) return false;
-        var current = CopyNodes(Nodes ?? Array.Empty<ArcWorkflowNode>());
+        var current = CopyNodes(Nodes ?? []);
         _undoHistory.Add(current);
 
         var lastIdx = _redoHistory.Count - 1;
@@ -284,15 +281,15 @@ public partial class ArcWorkflowCanvas
         var contentW = MathF.Max(1f, maxX - minX);
         var contentH = MathF.Max(1f, maxY - minY);
 
-        var scaleX = (w - safePad * 2f) / contentW;
-        var scaleY = (h - safePad * 2f) / contentH;
+        var scaleX = (w - (safePad * 2f)) / contentW;
+        var scaleY = (h - (safePad * 2f)) / contentH;
         var nextZoom = ArcWorkflowVectorHelper.SanitizeZoom(MathF.Min(1.25f, MathF.Min(scaleX, scaleY)));
 
         var cx = (minX + maxX) * 0.5f;
         var cy = (minY + maxY) * 0.5f;
         Zoom = nextZoom;
-        PanX = w * 0.5f - cx * nextZoom;
-        PanY = h * 0.5f - cy * nextZoom;
+        PanX = (w * 0.5f) - (cx * nextZoom);
+        PanY = (h * 0.5f) - (cy * nextZoom);
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -306,10 +303,10 @@ public partial class ArcWorkflowCanvas
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasPathNode;
+        var pathNode = CanvasPathNode;
         var scheduler = ReactiveScheduler.Current;
 
-        var vpNode = _viewportNode;
+        var vpNode = ViewportNode;
         if (!vpNode.IsNone && arena.IsAlive(vpNode))
         {
             void OnLostCapture(RoutedEvent _) => CancelActivePointerGesture();
@@ -379,7 +376,7 @@ public partial class ArcWorkflowCanvas
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasPathNode.IsNone || !arena.IsAlive(_canvasPathNode)) return;
+        if (CanvasPathNode.IsNone || !arena.IsAlive(CanvasPathNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -452,10 +449,10 @@ public partial class ArcWorkflowCanvas
                     continue;
                 }
 
-                var sx = (ArcWorkflowVectorHelper.SanitizeCoordinate(src.X) + ArcWorkflowVectorHelper.ResolveNodeWidth(src)) * zoom + panX;
-                var sy = (ArcWorkflowVectorHelper.SanitizeCoordinate(src.Y) + ArcWorkflowVectorHelper.ResolveNodeHeight(src) * 0.5f) * zoom + panY;
-                var tx = ArcWorkflowVectorHelper.SanitizeCoordinate(dst.X) * zoom + panX;
-                var ty = (ArcWorkflowVectorHelper.SanitizeCoordinate(dst.Y) + ArcWorkflowVectorHelper.ResolveNodeHeight(dst) * 0.5f) * zoom + panY;
+                var sx = ((ArcWorkflowVectorHelper.SanitizeCoordinate(src.X) + ArcWorkflowVectorHelper.ResolveNodeWidth(src)) * zoom) + panX;
+                var sy = ((ArcWorkflowVectorHelper.SanitizeCoordinate(src.Y) + (ArcWorkflowVectorHelper.ResolveNodeHeight(src) * 0.5f)) * zoom) + panY;
+                var tx = (ArcWorkflowVectorHelper.SanitizeCoordinate(dst.X) * zoom) + panX;
+                var ty = ((ArcWorkflowVectorHelper.SanitizeCoordinate(dst.Y) + (ArcWorkflowVectorHelper.ResolveNodeHeight(dst) * 0.5f)) * zoom) + panY;
 
                 var ctrl = MathF.Max(42f * zoom, MathF.Min(160f * zoom, MathF.Abs(tx - sx) * 0.48f));
                 var c1x = sx + ctrl;
@@ -524,7 +521,7 @@ public partial class ArcWorkflowCanvas
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasPathNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasPathNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static void HandleOverlaySlotPointerDown(RoutedEvent evt) => evt.StopPropagation();
@@ -539,9 +536,9 @@ public partial class ArcWorkflowCanvas
         _pointerStartY = evt.PointerY;
         _originPanX = ArcWorkflowVectorHelper.SanitizeCoordinate(PanX);
         _originPanY = ArcWorkflowVectorHelper.SanitizeCoordinate(PanY);
-        if (MountedArena is { } arena && !_viewportNode.IsNone && arena.IsAlive(_viewportNode))
+        if (MountedArena is { } arena && !ViewportNode.IsNone && arena.IsAlive(ViewportNode))
         {
-            arena.SetPointerCapture(_viewportNode, evt.PointerId);
+            arena.SetPointerCapture(ViewportNode, evt.PointerId);
         }
     }
 
@@ -564,9 +561,9 @@ public partial class ArcWorkflowCanvas
         _originNodeX = ArcWorkflowVectorHelper.SanitizeCoordinate(list[idx].X);
         _originNodeY = ArcWorkflowVectorHelper.SanitizeCoordinate(list[idx].Y);
         _dragStartSnapshot = CopyNodes(list);
-        if (MountedArena is { } arena && !_viewportNode.IsNone && arena.IsAlive(_viewportNode))
+        if (MountedArena is { } arena && !ViewportNode.IsNone && arena.IsAlive(ViewportNode))
         {
-            arena.SetPointerCapture(_viewportNode, evt.PointerId);
+            arena.SetPointerCapture(ViewportNode, evt.PointerId);
         }
     }
 
@@ -586,8 +583,8 @@ public partial class ArcWorkflowCanvas
             if (idx < 0) return;
 
             var zoom = ResolvedZoom;
-            var nextX = _originNodeX + (evt.PointerX - _pointerStartX) / zoom;
-            var nextY = _originNodeY + (evt.PointerY - _pointerStartY) / zoom;
+            var nextX = _originNodeX + ((evt.PointerX - _pointerStartX) / zoom);
+            var nextY = _originNodeY + ((evt.PointerY - _pointerStartY) / zoom);
             if (MathF.Abs(nextX - list[idx].X) > 0.25f || MathF.Abs(nextY - list[idx].Y) > 0.25f)
             {
                 _dragMoved = true;
@@ -605,16 +602,16 @@ public partial class ArcWorkflowCanvas
 
     private void HandleCanvasPointerUp(RoutedEvent evt)
     {
-        if (MountedArena is { } arena && !_viewportNode.IsNone && arena.IsAlive(_viewportNode))
+        if (MountedArena is { } arena && !ViewportNode.IsNone && arena.IsAlive(ViewportNode))
         {
-            arena.ReleasePointerCapture(_viewportNode, evt.PointerId);
+            arena.ReleasePointerCapture(ViewportNode, evt.PointerId);
         }
         if (_draggingNodeId is not null)
         {
             if (_dragMoved && _dragStartSnapshot is not null)
             {
                 PushUndoSnapshot(_dragStartSnapshot);
-                NotifyGraphChanged(Nodes ?? Array.Empty<ArcWorkflowNode>());
+                NotifyGraphChanged(Nodes ?? []);
             }
             _draggingNodeId = null;
             _dragMoved = false;
@@ -695,8 +692,8 @@ public partial class ArcWorkflowCanvas
                 created.Add(new ArcWorkflowNode(
                     Id: id,
                     Title: title,
-                    X: worldX + i * 24f,
-                    Y: worldY + i * 24f,
+                    X: worldX + (i * 24f),
+                    Y: worldY + (i * 24f),
                     Subtitle: file.Path,
                     Icon: ArcIconName.FileText,
                     Kind: ArcWorkflowNodeKind.Trigger,
@@ -711,7 +708,7 @@ public partial class ArcWorkflowCanvas
 
         if (created.Count > 0)
         {
-            var list = Nodes ?? Array.Empty<ArcWorkflowNode>();
+            var list = Nodes ?? [];
             PushUndoSnapshot(CopyNodes(list));
             var next = new ArcWorkflowNode[list.Count + created.Count];
             for (var i = 0; i < list.Count; i++) next[i] = list[i];
@@ -829,7 +826,7 @@ public partial class ArcWorkflowCanvas
     }
 
     private void NotifyGraphChanged(IReadOnlyList<ArcWorkflowNode> nodes)
-        => OnGraphChanged?.Invoke(nodes, Edges ?? Array.Empty<ArcWorkflowEdge>());
+        => OnGraphChanged?.Invoke(nodes, Edges ?? []);
 
     private static int FindNodeIndex(IReadOnlyList<ArcWorkflowNode> list, string id)
     {

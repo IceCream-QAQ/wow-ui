@@ -168,14 +168,6 @@ public static class AntRadioStyles
 public sealed partial class AntRadio
 {
     private bool _checked;
-    private bool _disabled;
-    private string _label = string.Empty;
-    private AntRadioOptionType _optionType = AntRadioOptionType.Default;
-    private AntRadioButtonStyle _buttonStyle = AntRadioButtonStyle.Outline;
-
-    private NodeId _circleNode = NodeId.None;
-    private NodeId _dotNode = NodeId.None;
-    private NodeId _labelNode = NodeId.None;
 
     /// <summary>Wave ripple effect triggered when selected.</summary>
     public AntWaveEffect Wave { get; } = new();
@@ -191,50 +183,34 @@ public sealed partial class AntRadio
     }
 
     /// <summary>Disables interaction when <see langword="true"/>.</summary>
-    public bool Disabled
-    {
-        get => _disabled;
-        set { if (_disabled == value) return; _disabled = value; SyncVisuals(); }
-    }
+    public bool Disabled { get; set { if (field == value) return; field = value; SyncVisuals(); } }
 
     /// <summary>Text label.</summary>
-    public string Label
-    {
-        get => _label;
-        set
+    public string Label { get; set
         {
             var next = value ?? string.Empty;
-            if (string.Equals(_label, next, StringComparison.Ordinal)) return;
-            _label = next;
-            if (MountedArena is { } arena && !_labelNode.IsNone && arena.IsAlive(_labelNode))
+            if (string.Equals(field, next, StringComparison.Ordinal)) return;
+            field = next;
+            if (MountedArena is { } arena && !LabelNode.IsNone && arena.IsAlive(LabelNode))
             {
-                arena.SetText(_labelNode, _label);
+                arena.SetText(LabelNode, field);
             }
-        }
-    }
+        } } = string.Empty;
 
     /// <summary>Standard radio circle or segmented button presentation.</summary>
-    public AntRadioOptionType OptionType
-    {
-        get => _optionType;
-        set { if (_optionType == value) return; _optionType = value; SyncVisuals(); }
-    }
+    public AntRadioOptionType OptionType { get; set { if (field == value) return; field = value; SyncVisuals(); } } = AntRadioOptionType.Default;
 
     /// <summary>Outline or solid fill when <see cref="OptionType"/> is <see cref="AntRadioOptionType.Button"/>.</summary>
-    public AntRadioButtonStyle ButtonStyle
-    {
-        get => _buttonStyle;
-        set { if (_buttonStyle == value) return; _buttonStyle = value; SyncVisuals(); }
-    }
+    public AntRadioButtonStyle ButtonStyle { get; set { if (field == value) return; field = value; SyncVisuals(); } } = AntRadioButtonStyle.Outline;
 
     /// <summary>Outer radio circle node (hidden in <see cref="AntRadioOptionType.Button"/> mode).</summary>
-    public NodeId CircleNode => _circleNode;
+    public NodeId CircleNode { get; private set; } = NodeId.None;
 
     /// <summary>Inner radio dot node.</summary>
-    public NodeId DotNode => _dotNode;
+    public NodeId DotNode { get; private set; } = NodeId.None;
 
     /// <summary>Label text node.</summary>
-    public NodeId LabelNode => _labelNode;
+    public NodeId LabelNode { get; private set; } = NodeId.None;
 
     /// <summary>Callback invoked when selected.</summary>
     public Action<bool>? CheckedChanged { get; set; }
@@ -245,7 +221,7 @@ public sealed partial class AntRadio
     /// <summary>Selects this radio when enabled and not already checked.</summary>
     public bool Select()
     {
-        if (_disabled) return false;
+        if (Disabled) return false;
         if (!_checked)
         {
             _checked = true;
@@ -253,11 +229,11 @@ public sealed partial class AntRadio
 
             if (IsMountedAlive && MountedArena is not null)
             {
-                var waveTarget = _optionType == AntRadioOptionType.Button ? RootNode : _circleNode;
+                var waveTarget = OptionType == AntRadioOptionType.Button ? RootNode : CircleNode;
                 if (!waveTarget.IsNone && MountedArena.IsAlive(waveTarget))
                 {
                     var theme = CurrentTheme;
-                    _ = Wave.Trigger(MountedArena, waveTarget, in theme, theme.Alias.ColorPrimary, Animations, _disabled);
+                    _ = Wave.Trigger(MountedArena, waveTarget, in theme, theme.Alias.ColorPrimary, Animations, Disabled);
                 }
             }
 
@@ -296,32 +272,32 @@ public sealed partial class AntRadio
     {
         var wrapper = rootNode;
         var arena = ctx.Arena;
-        _circleNode = ctx.CreateElement(ElementTag.Div, "ant-radio-inner");
-        StyleResolver.SetNodeScope(arena, _circleNode, AntRadioStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_circleNode, AntRadioStyles.ClassCircle, true);
-        arena.AppendChild(wrapper, _circleNode);
+        CircleNode = ctx.CreateElement(ElementTag.Div, "ant-radio-inner");
+        StyleResolver.SetNodeScope(arena, CircleNode, AntRadioStyles.StyleKey.ScopeId);
+        arena.ToggleClass(CircleNode, AntRadioStyles.ClassCircle, true);
+        arena.AppendChild(wrapper, CircleNode);
 
-        _dotNode = ctx.CreateElement(ElementTag.Div, "ant-radio-dot");
-        StyleResolver.SetNodeScope(arena, _dotNode, AntRadioStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_dotNode, AntRadioStyles.ClassDot, true);
-        arena.AppendChild(_circleNode, _dotNode);
+        DotNode = ctx.CreateElement(ElementTag.Div, "ant-radio-dot");
+        StyleResolver.SetNodeScope(arena, DotNode, AntRadioStyles.StyleKey.ScopeId);
+        arena.ToggleClass(DotNode, AntRadioStyles.ClassDot, true);
+        arena.AppendChild(CircleNode, DotNode);
 
-        _labelNode = ctx.CreateText(wrapper, _label, "ant-radio-label");
-        StyleResolver.SetNodeScope(arena, _labelNode, AntRadioStyles.StyleKey.ScopeId);
-        arena.ToggleClass(_labelNode, AntRadioStyles.ClassLabel, true);
+        LabelNode = ctx.CreateText(wrapper, Label, "ant-radio-label");
+        StyleResolver.SetNodeScope(arena, LabelNode, AntRadioStyles.StyleKey.ScopeId);
+        arena.ToggleClass(LabelNode, AntRadioStyles.ClassLabel, true);
 
         ApplyVisuals(arena, wrapper);
 
         void HandleClick(RoutedEvent evt)
         {
-            if (_disabled) return;
+            if (Disabled) return;
             evt.StopPropagation();
             _ = Select();
         }
 
         void HandleKeyDown(RoutedEvent evt)
         {
-            if (_disabled) return;
+            if (Disabled) return;
             var key = (VirtualKey)evt.KeyCode;
             if (key is VirtualKey.Space or VirtualKey.Enter)
             {
@@ -367,9 +343,9 @@ public sealed partial class AntRadio
             Wave.Cancel(MountedArena, Animations);
         }
         Wave.Detach();
-        _circleNode = NodeId.None;
-        _dotNode = NodeId.None;
-        _labelNode = NodeId.None;
+        CircleNode = NodeId.None;
+        DotNode = NodeId.None;
+        LabelNode = NodeId.None;
         base.OnUnmounting();
     }
 
@@ -382,33 +358,33 @@ public sealed partial class AntRadio
 
     private void ApplyVisuals(NodeArena arena, NodeId wrapper)
     {
-        var isButton = _optionType == AntRadioOptionType.Button;
-        arena.SetTabIndex(wrapper, _disabled ? null : 0);
+        var isButton = OptionType == AntRadioOptionType.Button;
+        arena.SetTabIndex(wrapper, Disabled ? null : 0);
         arena.SetStateFlag(wrapper, ElementStateFlags.Checked, _checked);
-        arena.SetStateFlag(wrapper, ElementStateFlags.Disabled, _disabled);
+        arena.SetStateFlag(wrapper, ElementStateFlags.Disabled, Disabled);
 
         arena.ToggleClass(wrapper, AntRadioStyles.ClassWrapper, !isButton);
         arena.ToggleClass(wrapper, AntRadioStyles.ClassButton, isButton);
-        arena.ToggleClass(wrapper, AntRadioStyles.ClassButtonSolid, isButton && _buttonStyle == AntRadioButtonStyle.Solid);
+        arena.ToggleClass(wrapper, AntRadioStyles.ClassButtonSolid, isButton && ButtonStyle == AntRadioButtonStyle.Solid);
         arena.ToggleClass(wrapper, AntRadioStyles.ClassChecked, _checked);
-        arena.ToggleClass(wrapper, AntRadioStyles.ClassDisabled, _disabled);
+        arena.ToggleClass(wrapper, AntRadioStyles.ClassDisabled, Disabled);
 
         ApplyRootSemantics(
             arena,
             wrapper,
             role: SemanticsRole.RadioButton,
-            name: _label,
-            isEnabled: !_disabled,
-            isFocusable: !_disabled,
+            name: Label,
+            isEnabled: !Disabled,
+            isFocusable: !Disabled,
             isChecked: _checked);
 
-        if (!_circleNode.IsNone && arena.IsAlive(_circleNode))
+        if (!CircleNode.IsNone && arena.IsAlive(CircleNode))
         {
-            arena.ToggleClass(_circleNode, AntRadioStyles.ClassChecked, _checked);
-            arena.ToggleClass(_circleNode, AntRadioStyles.ClassDisabled, _disabled);
+            arena.ToggleClass(CircleNode, AntRadioStyles.ClassChecked, _checked);
+            arena.ToggleClass(CircleNode, AntRadioStyles.ClassDisabled, Disabled);
             if (isButton)
             {
-                StyleResolver.SetInlineStyle(arena, _circleNode, new StyleDeclaration
+                StyleResolver.SetInlineStyle(arena, CircleNode, new StyleDeclaration
                 {
                     Width = 0f,
                     Height = 0f,
@@ -418,14 +394,14 @@ public sealed partial class AntRadio
             }
             else
             {
-                StyleResolver.ClearInlineStyle(arena, _circleNode);
+                StyleResolver.ClearInlineStyle(arena, CircleNode);
             }
         }
 
-        if (!_dotNode.IsNone && arena.IsAlive(_dotNode))
+        if (!DotNode.IsNone && arena.IsAlive(DotNode))
         {
-            arena.ToggleClass(_dotNode, AntRadioStyles.ClassChecked, _checked);
-            arena.ToggleClass(_dotNode, AntRadioStyles.ClassDisabled, _disabled);
+            arena.ToggleClass(DotNode, AntRadioStyles.ClassChecked, _checked);
+            arena.ToggleClass(DotNode, AntRadioStyles.ClassDisabled, Disabled);
         }
     }
 }
@@ -437,21 +413,15 @@ public sealed partial class AntRadio
 /// </summary>
 public sealed partial class AntRadioGroup<TValue>
 {
-    private readonly List<AntRadio> _radios = new();
-    private IReadOnlyList<AntRadioOption<TValue>> _options = Array.Empty<AntRadioOption<TValue>>();
+    private readonly List<AntRadio> _radios = [];
     private TValue? _value;
-    private bool _hasValue;
-    private bool _disabled;
-    private AntRadioOptionType _optionType = AntRadioOptionType.Default;
-    private AntRadioButtonStyle _buttonStyle = AntRadioButtonStyle.Outline;
-    private IEqualityComparer<TValue> _comparer = EqualityComparer<TValue>.Default;
 
     /// <summary>Selectable options in this radio group.</summary>
     public IReadOnlyList<AntRadioOption<TValue>> Options
     {
-        get => _options;
-        set => _options = value ?? Array.Empty<AntRadioOption<TValue>>();
-    }
+        get;
+        set => field = value ?? [];
+    } = [];
 
     /// <summary>Currently selected value (mutually exclusive across all options).</summary>
     public TValue? Value
@@ -460,41 +430,25 @@ public sealed partial class AntRadioGroup<TValue>
         set
         {
             _value = value;
-            _hasValue = value is not null || default(TValue) is not null;
+            HasValue = value is not null || default(TValue) is not null;
             SyncSelectionToRadios();
         }
     }
 
     /// <summary>True when a selection has been explicitly assigned.</summary>
-    public bool HasValue => _hasValue;
+    public bool HasValue { get; private set; }
 
     /// <summary>Disables every radio in this group.</summary>
-    public bool Disabled
-    {
-        get => _disabled;
-        set { if (_disabled == value) return; _disabled = value; SyncSelectionToRadios(); }
-    }
+    public bool Disabled { get; set { if (field == value) return; field = value; SyncSelectionToRadios(); } }
 
     /// <summary>Standard circular radios or segmented button style.</summary>
-    public AntRadioOptionType OptionType
-    {
-        get => _optionType;
-        set { if (_optionType == value) return; _optionType = value; SyncSelectionToRadios(); SyncLayout(); }
-    }
+    public AntRadioOptionType OptionType { get; set { if (field == value) return; field = value; SyncSelectionToRadios(); SyncLayout(); } } = AntRadioOptionType.Default;
 
     /// <summary>Outline or solid fill when <see cref="OptionType"/> is <see cref="AntRadioOptionType.Button"/>.</summary>
-    public AntRadioButtonStyle ButtonStyle
-    {
-        get => _buttonStyle;
-        set { if (_buttonStyle == value) return; _buttonStyle = value; SyncSelectionToRadios(); }
-    }
+    public AntRadioButtonStyle ButtonStyle { get; set { if (field == value) return; field = value; SyncSelectionToRadios(); } } = AntRadioButtonStyle.Outline;
 
     /// <summary>Value equality comparer used to match <see cref="Value"/> against <see cref="Options"/>.</summary>
-    public IEqualityComparer<TValue> Comparer
-    {
-        get => _comparer;
-        set => _comparer = value ?? EqualityComparer<TValue>.Default;
-    }
+    public IEqualityComparer<TValue> Comparer { get; set => field = value ?? EqualityComparer<TValue>.Default; } = EqualityComparer<TValue>.Default;
 
     /// <summary>Optional <see cref="FocusManager"/> updated during arrow-key navigation.</summary>
     public FocusManager? FocusManager { get; set; }
@@ -508,16 +462,16 @@ public sealed partial class AntRadioGroup<TValue>
     /// <summary>Moves selection forward (<paramref name="delta"/> &gt; 0) or backward (<paramref name="delta"/> &lt; 0), skipping disabled options.</summary>
     public bool MoveSelection(int delta)
     {
-        if (_disabled || _options.Count == 0) return false;
+        if (Disabled || Options.Count == 0) return false;
 
         var currentIndex = FindSelectedIndex();
-        var count = _options.Count;
+        var count = Options.Count;
         var start = currentIndex < 0 ? (delta > 0 ? -1 : count) : currentIndex;
 
         for (var step = 1; step <= count; step++)
         {
-            var idx = ((start + delta * step) % count + count) % count;
-            if (!_options[idx].Disabled)
+            var idx = (((start + (delta * step)) % count) + count) % count;
+            if (!Options[idx].Disabled)
             {
                 SelectIndex(idx, moveFocus: true);
                 return true;
@@ -534,21 +488,21 @@ public sealed partial class AntRadioGroup<TValue>
         var groupNode = rootNode;
         var arena = ctx.Arena;
         ApplyLayout(arena, groupNode);
-        ApplyRootSemantics(arena, groupNode, role: SemanticsRole.Group, name: "Radio Group", isEnabled: !_disabled);
+        ApplyRootSemantics(arena, groupNode, role: SemanticsRole.Group, name: "Radio Group", isEnabled: !Disabled);
 
         _radios.Clear();
         var childCtx = ctx.ForChildContainer();
-        for (var i = 0; i < _options.Count; i++)
+        for (var i = 0; i < Options.Count; i++)
         {
-            var opt = _options[i];
-            var isChecked = _hasValue && _comparer.Equals(_value!, opt.Value);
+            var opt = Options[i];
+            var isChecked = HasValue && Comparer.Equals(_value!, opt.Value);
             var radio = new AntRadio
             {
                 Label = opt.Label,
                 Checked = isChecked,
-                Disabled = _disabled || opt.Disabled,
-                OptionType = _optionType,
-                ButtonStyle = _buttonStyle
+                Disabled = Disabled || opt.Disabled,
+                OptionType = OptionType,
+                ButtonStyle = ButtonStyle
             };
             var capturedIndex = i;
             radio.OnSelect = () => SelectIndex(capturedIndex, moveFocus: false);
@@ -558,7 +512,7 @@ public sealed partial class AntRadioGroup<TValue>
 
         void HandleKeyDown(RoutedEvent evt)
         {
-            if (_disabled) return;
+            if (Disabled) return;
             var key = (VirtualKey)evt.KeyCode;
             if (key is VirtualKey.Right or VirtualKey.Down)
             {
@@ -617,10 +571,10 @@ public sealed partial class AntRadioGroup<TValue>
 
     private int FindSelectedIndex()
     {
-        if (!_hasValue) return -1;
-        for (var i = 0; i < _options.Count; i++)
+        if (!HasValue) return -1;
+        for (var i = 0; i < Options.Count; i++)
         {
-            if (_comparer.Equals(_value!, _options[i].Value))
+            if (Comparer.Equals(_value!, Options[i].Value))
             {
                 return i;
             }
@@ -630,13 +584,13 @@ public sealed partial class AntRadioGroup<TValue>
 
     private void SelectIndex(int index, bool moveFocus)
     {
-        if (index < 0 || index >= _options.Count) return;
-        var opt = _options[index];
-        if (_disabled || opt.Disabled) return;
+        if (index < 0 || index >= Options.Count) return;
+        var opt = Options[index];
+        if (Disabled || opt.Disabled) return;
 
-        var changed = !_hasValue || !_comparer.Equals(_value!, opt.Value);
+        var changed = !HasValue || !Comparer.Equals(_value!, opt.Value);
         _value = opt.Value;
-        _hasValue = true;
+        HasValue = true;
         SyncSelectionToRadios();
 
         if (moveFocus && FocusManager is not null && index < _radios.Count && !_radios[index].RootNode.IsNone)
@@ -652,14 +606,14 @@ public sealed partial class AntRadioGroup<TValue>
 
     private void SyncSelectionToRadios()
     {
-        for (var i = 0; i < _radios.Count && i < _options.Count; i++)
+        for (var i = 0; i < _radios.Count && i < Options.Count; i++)
         {
-            var opt = _options[i];
+            var opt = Options[i];
             var radio = _radios[i];
-            radio.OptionType = _optionType;
-            radio.ButtonStyle = _buttonStyle;
-            radio.Disabled = _disabled || opt.Disabled;
-            radio.Checked = _hasValue && _comparer.Equals(_value!, opt.Value);
+            radio.OptionType = OptionType;
+            radio.ButtonStyle = ButtonStyle;
+            radio.Disabled = Disabled || opt.Disabled;
+            radio.Checked = HasValue && Comparer.Equals(_value!, opt.Value);
         }
     }
 
@@ -676,6 +630,6 @@ public sealed partial class AntRadioGroup<TValue>
         ext.HasFlexDirection = true;
         ext.FlexDirection = FlexDirection.Row;
         ext.FlexWrap = FlexWrap.Wrap;
-        ext.SetGap(_optionType == AntRadioOptionType.Button ? 4f : 8f);
+        ext.SetGap(OptionType == AntRadioOptionType.Button ? 4f : 8f);
     }
 }

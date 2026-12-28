@@ -199,7 +199,7 @@ public sealed class RouteQuery
 
     /// <summary>Returns all decoded values associated with <paramref name="key"/> (empty when absent).</summary>
     public IReadOnlyList<string> GetValues(string key)
-        => !string.IsNullOrEmpty(key) && _values.TryGetValue(key, out var list) ? list : Array.Empty<string>();
+        => !string.IsNullOrEmpty(key) && _values.TryGetValue(key, out var list) ? list : [];
 
     /// <summary>Attempts to parse the first value of <paramref name="key"/> as an invariant <see cref="int"/>.</summary>
     public bool TryGetInt32(string key, out int value)
@@ -253,14 +253,14 @@ public sealed class RouteQuery
             {
                 var eq = part.IndexOf('=');
                 var rawKey = eq >= 0 ? part[..eq] : part;
-                var rawVal = eq >= 0 ? part[(eq + 1)..] : ReadOnlySpan<char>.Empty;
+                var rawVal = eq >= 0 ? part[(eq + 1)..] : [];
                 var key = DecodeQueryComponent(rawKey);
                 if (key.Length > 0)
                 {
                     var val = DecodeQueryComponent(rawVal);
                     if (!temp.TryGetValue(key, out var list))
                     {
-                        list = new List<string>(2);
+                        list = [with(2)];
                         temp[key] = list;
                     }
                     list.Add(val);

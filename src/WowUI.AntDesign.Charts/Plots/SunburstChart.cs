@@ -153,8 +153,8 @@ public sealed class SunburstChart : ChartCanvasBase
             return;
         }
 
-        var r0 = baseInnerR + depth * ringWidth + 0.6f;
-        var r1 = baseInnerR + (depth + 1) * ringWidth - 0.6f;
+        var r0 = baseInnerR + (depth * ringWidth) + 0.6f;
+        var r1 = baseInnerR + ((depth + 1) * ringWidth) - 0.6f;
         var effectivePad = MathF.Min(padDeg, sweepDeg * 0.2f);
         var color = depth == 0
             ? baseColor
@@ -167,7 +167,7 @@ public sealed class SunburstChart : ChartCanvasBase
             cy,
             r0,
             r1,
-            startDeg + effectivePad * 0.5f,
+            startDeg + (effectivePad * 0.5f),
             MathF.Max(0.2f, sweepDeg - effectivePad),
             context.CanvasWidth,
             context.CanvasHeight,
@@ -175,17 +175,17 @@ public sealed class SunburstChart : ChartCanvasBase
             strokeColor: context.Token.PlotBackgroundColor,
             strokeWidth: 1f));
 
-        var midAngle = (startDeg + sweepDeg * 0.5f) * (MathF.PI / 180f);
+        var midAngle = (startDeg + (sweepDeg * 0.5f)) * (MathF.PI / 180f);
         var midR = (r0 + r1) * 0.5f;
-        var hx = cx + midR * MathF.Cos(midAngle);
-        var hy = cy + midR * MathF.Sin(midAngle);
+        var hx = cx + (midR * MathF.Cos(midAngle));
+        var hy = cy + (midR * MathF.Sin(midAngle));
         var tip = new ChartTooltipInfo(node.Label, node.Tag ?? topSeriesKey, LinearScale.FormatValue(nodeVal), hx, hy);
         context.AddPolarHitRegion(
             cx,
             cy,
             r0,
             r1,
-            startDeg + effectivePad * 0.5f,
+            startDeg + (effectivePad * 0.5f),
             MathF.Max(0.2f, sweepDeg - effectivePad),
             hx,
             hy,

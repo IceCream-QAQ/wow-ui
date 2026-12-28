@@ -20,10 +20,8 @@ public partial class ArcHoverCard
 
     private readonly ArcScopedState<bool> _uncontrolledOpen = new(false);
     private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
-    private OverlayEntry? _openEntry;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _delayTimer;
     private bool _hasPending;
@@ -40,11 +38,11 @@ public partial class ArcHoverCard
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; falls back to an owned portal host.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -78,7 +76,7 @@ public partial class ArcHoverCard
     public bool IsOpen => Open ?? _uncontrolledOpen.Value;
 
     /// <summary>Active portal entry while open, or <see langword="null"/>.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Mounted hover-card surface node while open, or <see cref="NodeId.None"/>.</summary>
     public NodeId CardNode { get; private set; } = NodeId.None;
@@ -118,9 +116,9 @@ public partial class ArcHoverCard
     {
         var arena = ctx.Arena;
         _mountedScheduler = ReactiveScheduler.Current;
-        if (_overlayManager is not null)
+        if (OverlayManager is not null)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = OverlayManager;
         }
         else if (PortalOverlayManager.TryGetForArena(arena) is { } ambientOverlays)
         {
@@ -183,7 +181,7 @@ public partial class ArcHoverCard
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null || _triggerNode.IsNone)
+        if (ActiveOverlay is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null || _triggerNode.IsNone)
         {
             return;
         }
@@ -195,7 +193,7 @@ public partial class ArcHoverCard
         var w = float.IsFinite(CardWidth) && CardWidth > 0f ? CardWidth : 280f;
         var h = float.IsFinite(CardHeight) && CardHeight > 0f ? CardHeight : 132f;
 
-        _openEntry = _activeOverlays.OpenAnchored(
+        ActiveOverlay = _activeOverlays.OpenAnchored(
             kind: OverlayKind.Popover,
             anchorNode: _triggerNode,
             viewportRect: ResolveViewportRect(ViewportRect),
@@ -291,9 +289,9 @@ public partial class ArcHoverCard
             },
             onClosed: (entry, reason) =>
             {
-                if (ReferenceEquals(_openEntry, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
-                    _openEntry = null;
+                    ActiveOverlay = null;
                     CardNode = NodeId.None;
                 }
                 _isCardHovered = false;
@@ -309,7 +307,7 @@ public partial class ArcHoverCard
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } entry && _activeOverlays is not null)
+        if (ActiveOverlay is { IsOpen: true } entry && _activeOverlays is not null)
         {
             _closingInternally = true;
             try
@@ -321,7 +319,7 @@ public partial class ArcHoverCard
                 _closingInternally = false;
             }
         }
-        _openEntry = null;
+        ActiveOverlay = null;
         CardNode = NodeId.None;
     }
 

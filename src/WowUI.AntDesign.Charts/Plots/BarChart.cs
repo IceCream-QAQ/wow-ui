@@ -167,7 +167,7 @@ public sealed class BarChart : ChartCanvasBase
         for (var c = 0; c < categories.Count; c++)
         {
             var bandCenter = yScale.GetCenter(c);
-            var groupTop = bandCenter - groupH * 0.5f;
+            var groupTop = bandCenter - (groupH * 0.5f);
 
             if (isStack)
             {
@@ -223,11 +223,11 @@ public sealed class BarChart : ChartCanvasBase
             else
             {
                 var innerGap = visibleSeries.Count > 1 ? 2f : 0f;
-                var barH = MathF.Max(2f, (groupH - innerGap * (visibleSeries.Count - 1)) / visibleSeries.Count);
+                var barH = MathF.Max(2f, (groupH - (innerGap * (visibleSeries.Count - 1))) / visibleSeries.Count);
                 for (var s = 0; s < visibleSeries.Count; s++)
                 {
                     var v = values[c, s];
-                    var by = groupTop + s * (barH + innerGap);
+                    var by = groupTop + (s * (barH + innerGap));
                     var px = xScale.Map(v);
                     var left = MathF.Min(zeroX, px);
                     var w = MathF.Max(1f, MathF.Abs(px - zeroX));
@@ -240,7 +240,7 @@ public sealed class BarChart : ChartCanvasBase
                         visibleSeries[s].Name,
                         LinearScale.FormatValue(v),
                         left + w,
-                        by + barH * 0.5f);
+                        by + (barH * 0.5f));
                     context.AddHitRegion(new ChartHitRegion(left, by, w, barH, tooltip, visibleSeries[s].Name));
                 }
             }

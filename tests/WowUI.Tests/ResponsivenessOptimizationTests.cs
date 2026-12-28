@@ -1,4 +1,3 @@
-using System.Numerics;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Desktop;

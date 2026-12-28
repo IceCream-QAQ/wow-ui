@@ -94,7 +94,6 @@ public static class AntDesignWeb3HostingExtensions
 public sealed class AntDesignWeb3DesignSystem : IWowUIDesignSystem
 {
     private readonly ConfigProvider _provider;
-    private readonly Web3Context _web3Context;
     private readonly AntDesignWeb3Options? _options;
     private static Web3ConnectModal? s_connectModalProto;
     private static Web3Connector? s_connectorProto;
@@ -109,7 +108,7 @@ public sealed class AntDesignWeb3DesignSystem : IWowUIDesignSystem
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(web3Context);
         _provider = provider;
-        _web3Context = web3Context;
+        Context = web3Context;
         _options = options;
     }
 
@@ -117,14 +116,14 @@ public sealed class AntDesignWeb3DesignSystem : IWowUIDesignSystem
     public string Name => "Ant Design Web3";
 
     /// <summary>Shared reactive <see cref="Web3Context"/> published for the hosted window.</summary>
-    public Web3Context Context => _web3Context;
+    public Web3Context Context { get; }
 
     /// <inheritdoc />
     public IDisposable? Attach(WowUIContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var mountScope = Web3Context.Push(context.Arena, _web3Context);
-        var subtreeScope = Web3Context.RegisterSubtreeScope(context.Arena, context.Root, _web3Context);
+        var mountScope = Web3Context.Push(context.Arena, Context);
+        var subtreeScope = Web3Context.RegisterSubtreeScope(context.Arena, context.Root, Context);
         Func<ushort, ResolvedStyleSheet?> lazyResolver = ResolveLazyScopedSheet;
         StyleResolver.RegisterLazyScopedSheetResolver(context.Arena, lazyResolver);
 

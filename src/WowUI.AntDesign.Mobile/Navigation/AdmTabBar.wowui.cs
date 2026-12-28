@@ -14,10 +14,6 @@ public sealed class AdmTabBarItem : AdmComponentBase
     public static readonly ComponentStyleKey ComponentKey = ComponentStyleKey.Register("WowUI.AntDesign.Mobile.AdmTabBarItem");
 
     private string _key = string.Empty;
-    private string? _title;
-    private AdmIconName? _icon;
-    private string? _badge;
-    private bool _badgeDot;
     private bool _active;
     private Signal<bool>? _activeSig;
 
@@ -30,10 +26,10 @@ public sealed class AdmTabBarItem : AdmComponentBase
     public AdmTabBarItem(string key, string? title = null, AdmIconName? icon = null, string? badge = null, bool badgeDot = false)
     {
         _key = key ?? string.Empty;
-        _title = title;
-        _icon = icon;
-        _badge = badge;
-        _badgeDot = badgeDot;
+        Title = title;
+        Icon = icon;
+        Badge = badge;
+        BadgeDot = badgeDot;
     }
 
     /// <inheritdoc />
@@ -43,16 +39,16 @@ public sealed class AdmTabBarItem : AdmComponentBase
     public string Key { get => _key; set => _key = value ?? string.Empty; }
 
     /// <summary>Label text rendered beneath the tab icon.</summary>
-    public string? Title { get => _title; set => _title = value; }
+    public string? Title { get; set; }
 
     /// <summary>Optional built-in mobile vector icon.</summary>
-    public AdmIconName? Icon { get => _icon; set => _icon = value; }
+    public AdmIconName? Icon { get; set; }
 
     /// <summary>Optional text badge (e.g. unread count).</summary>
-    public string? Badge { get => _badge; set => _badge = value; }
+    public string? Badge { get; set; }
 
     /// <summary>When true, displays a compact red notification dot.</summary>
-    public bool BadgeDot { get => _badgeDot; set => _badgeDot = value; }
+    public bool BadgeDot { get; set; }
 
     /// <summary>Whether this standalone tab item is currently active.</summary>
     public bool Active

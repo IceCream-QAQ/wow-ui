@@ -65,7 +65,7 @@ public static class ChartPathBuilder
     {
         var dx = x2 - x1;
         var dy = y2 - y1;
-        var dist = MathF.Sqrt(dx * dx + dy * dy);
+        var dist = MathF.Sqrt((dx * dx) + (dy * dy));
         var builder = new VectorPathBuilder(16);
         if (dist <= 0.001f)
         {
@@ -79,8 +79,8 @@ public static class ChartPathBuilder
         for (var pos = 0f; pos < dist; pos += step)
         {
             var end = MathF.Min(dist, pos + dash);
-            builder.MoveTo(x1 + ux * pos, y1 + uy * pos);
-            builder.LineTo(x1 + ux * end, y1 + uy * end);
+            builder.MoveTo(x1 + (ux * pos), y1 + (uy * pos));
+            builder.LineTo(x1 + (ux * end), y1 + (uy * end));
         }
 
         return MakeStrokedLayer(builder.Build(), viewBoxWidth, viewBoxHeight, strokeColor, strokeWidth, opacity, VectorStrokeCap.Butt);
@@ -101,7 +101,7 @@ public static class ChartPathBuilder
             return MakeFilledLayer(VectorPath.Empty, viewBoxWidth, viewBoxHeight, fillColor, opacity: opacity);
         }
 
-        var builder = new VectorPathBuilder(topPoints.Length * 2 + 4);
+        var builder = new VectorPathBuilder((topPoints.Length * 2) + 4);
         if (smooth && topPoints.Length >= 3)
         {
             AppendSmoothSpline(builder, topPoints, moveToFirst: true);
@@ -256,8 +256,8 @@ public static class ChartPathBuilder
         var r = MathF.Max(0.5f, radius);
         var builder = new VectorPathBuilder(5);
         builder.MoveTo(cx, cy - r);
-        builder.LineTo(cx + r * 0.8660254f, cy + r * 0.5f);
-        builder.LineTo(cx - r * 0.8660254f, cy + r * 0.5f);
+        builder.LineTo(cx + (r * 0.8660254f), cy + (r * 0.5f));
+        builder.LineTo(cx - (r * 0.8660254f), cy + (r * 0.5f));
         builder.Close();
         return MakeFilledLayer(builder.Build(), viewBoxWidth, viewBoxHeight, fillColor, strokeColor, strokeWidth, opacity);
     }
@@ -301,7 +301,7 @@ public static class ChartPathBuilder
         {
             var endAngle = startAngleDeg + clampedSweep;
             var endRad = endAngle * (MathF.PI / 180f);
-            builder.LineTo(cx + inner * MathF.Cos(endRad), cy + inner * MathF.Sin(endRad));
+            builder.LineTo(cx + (inner * MathF.Cos(endRad)), cy + (inner * MathF.Sin(endRad)));
             AppendArcSegments(builder, cx, cy, inner, endAngle, -clampedSweep, moveToFirst: false);
             builder.Close();
         }
@@ -393,7 +393,7 @@ public static class ChartPathBuilder
     {
         var dx = x1 - x0;
         var dy = y1 - y0;
-        var dist = MathF.Sqrt(dx * dx + dy * dy);
+        var dist = MathF.Sqrt((dx * dx) + (dy * dy));
         if (dist < 0.001f)
         {
             var empty = MakeStrokedLayer(VectorPath.Empty, viewBoxWidth, viewBoxHeight, color, strokeWidth, opacity);
@@ -420,7 +420,7 @@ public static class ChartPathBuilder
                 ty = y1 - midY;
             }
 
-            var tLen = MathF.Sqrt(tx * tx + ty * ty);
+            var tLen = MathF.Sqrt((tx * tx) + (ty * ty));
             if (tLen < 0.001f)
             {
                 tx = dx / dist;
@@ -442,15 +442,15 @@ public static class ChartPathBuilder
 
         var px = -ty;
         var py = tx;
-        var baseX = x1 - tx * headSize;
-        var baseY = y1 - ty * headSize;
+        var baseX = x1 - (tx * headSize);
+        var baseY = y1 - (ty * headSize);
         var halfW = headSize * 0.45f;
 
         Span<(float X, float Y)> headPts =
         [
             (x1, y1),
-            (baseX + px * halfW, baseY + py * halfW),
-            (baseX - px * halfW, baseY - py * halfW)
+            (baseX + (px * halfW), baseY + (py * halfW)),
+            (baseX - (px * halfW), baseY - (py * halfW))
         ];
         var headLayer = CreatePolygonLayer(headPts, viewBoxWidth, viewBoxHeight, color, opacity: opacity);
         return (edgeLayer, headLayer);
@@ -473,7 +473,7 @@ public static class ChartPathBuilder
         var top = MathF.Min(openY, closeY);
         var height = MathF.Max(1.5f, MathF.Abs(closeY - openY));
         var body = CreateRectLayer(
-            cx - bodyWidth * 0.5f,
+            cx - (bodyWidth * 0.5f),
             top,
             bodyWidth,
             height,
@@ -499,7 +499,7 @@ public static class ChartPathBuilder
             return MakeFilledLayer(VectorPath.Empty, viewBoxWidth, viewBoxHeight, fillColor, strokeColor, 1.5f, opacity);
         }
 
-        var builder = new VectorPathBuilder(profile.Length * 2 + 4);
+        var builder = new VectorPathBuilder((profile.Length * 2) + 4);
         builder.MoveTo(cx + profile[0].HalfWidth, profile[0].Y);
         for (var i = 1; i < profile.Length; i++)
         {
@@ -536,7 +536,7 @@ public static class ChartPathBuilder
                 var gridBuilder = new VectorPathBuilder((horizontalGridLines + 1) * 2);
                 for (var i = 0; i <= horizontalGridLines; i++)
                 {
-                    var y = plot.Top + plot.Height * (i / (float)horizontalGridLines);
+                    var y = plot.Top + (plot.Height * (i / (float)horizontalGridLines));
                     gridBuilder.MoveTo(plot.Left, y);
                     gridBuilder.LineTo(plot.Right, y);
                 }
@@ -556,7 +556,7 @@ public static class ChartPathBuilder
                 var vGridBuilder = new VectorPathBuilder((verticalGridLines + 1) * 2);
                 for (var i = 0; i <= verticalGridLines; i++)
                 {
-                    var x = plot.Left + plot.Width * (i / (float)verticalGridLines);
+                    var x = plot.Left + (plot.Width * (i / (float)verticalGridLines));
                     vGridBuilder.MoveTo(x, plot.Top);
                     vGridBuilder.LineTo(x, plot.Bottom);
                 }
@@ -633,10 +633,10 @@ public static class ChartPathBuilder
             var p2 = points[i + 1];
             var p3 = points[Math.Min(points.Length - 1, i + 2)];
 
-            var c1x = p1.X + (p2.X - p0.X) / 6f;
-            var c1y = p1.Y + (p2.Y - p0.Y) / 6f;
-            var c2x = p2.X - (p3.X - p1.X) / 6f;
-            var c2y = p2.Y - (p3.Y - p1.Y) / 6f;
+            var c1x = p1.X + ((p2.X - p0.X) / 6f);
+            var c1y = p1.Y + ((p2.Y - p0.Y) / 6f);
+            var c2x = p2.X - ((p3.X - p1.X) / 6f);
+            var c2y = p2.Y - ((p3.Y - p1.Y) / 6f);
 
             builder.CubicTo(c1x, c1y, c2x, c2y, p2.X, p2.Y);
         }
@@ -667,27 +667,27 @@ public static class ChartPathBuilder
 
         if (moveToFirst)
         {
-            builder.MoveTo(cx + radius * MathF.Cos(a0), cy + radius * MathF.Sin(a0));
+            builder.MoveTo(cx + (radius * MathF.Cos(a0)), cy + (radius * MathF.Sin(a0)));
         }
 
         for (var i = 0; i < segments; i++)
         {
-            var theta1 = a0 + i * delta;
+            var theta1 = a0 + (i * delta);
             var theta2 = theta1 + delta;
             var cos1 = MathF.Cos(theta1);
             var sin1 = MathF.Sin(theta1);
             var cos2 = MathF.Cos(theta2);
             var sin2 = MathF.Sin(theta2);
 
-            var p1x = cx + radius * cos1;
-            var p1y = cy + radius * sin1;
-            var p2x = cx + radius * cos2;
-            var p2y = cy + radius * sin2;
+            var p1x = cx + (radius * cos1);
+            var p1y = cy + (radius * sin1);
+            var p2x = cx + (radius * cos2);
+            var p2y = cy + (radius * sin2);
 
-            var c1x = p1x - k * radius * sin1;
-            var c1y = p1y + k * radius * cos1;
-            var c2x = p2x + k * radius * sin2;
-            var c2y = p2y - k * radius * cos2;
+            var c1x = p1x - (k * radius * sin1);
+            var c1y = p1y + (k * radius * cos1);
+            var c2x = p2x + (k * radius * sin2);
+            var c2y = p2y - (k * radius * cos2);
 
             builder.CubicTo(c1x, c1y, c2x, c2y, p2x, p2y);
         }

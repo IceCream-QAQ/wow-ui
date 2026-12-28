@@ -27,12 +27,12 @@
           <text class="ant-web3-nft-image-caption">Loading...</text>
         </div>
       } @else if (IsShowingFallback) {
-        <div ref={_fallbackNode} class="ant-web3-nft-image-fallback">
+        <div ref={FallbackNode} class="ant-web3-nft-image-fallback">
           <AntIcon Name={AntIconName.Picture} Size={32f} />
-          <text ref={_fallbackTextNode} class="ant-web3-nft-image-fallback-text">{ResolvedFallbackText}</text>
+          <text ref={FallbackTextNode} class="ant-web3-nft-image-fallback-text">{ResolvedFallbackText}</text>
         </div>
       } @else {
-        <img ref={_imageNode} class="ant-web3-nft-image-img" style:width={Width} style:height={Height} />
+        <img ref={ImageNode} class="ant-web3-nft-image-img" style:width={Width} style:height={Height} />
         @if (!string.IsNullOrEmpty(Name)) {
           <div class="ant-web3-nft-image-overlay">
             <text class="ant-web3-nft-image-overlay-text">{Name}</text>

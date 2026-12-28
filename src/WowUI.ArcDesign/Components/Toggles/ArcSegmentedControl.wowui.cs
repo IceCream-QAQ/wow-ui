@@ -77,7 +77,7 @@ public partial class ArcSegmentedControl
         get
         {
             var opts = Options;
-            if (opts is null || opts.Count == 0) return Array.Empty<SegmentedOptionView>();
+            if (opts is null || opts.Count == 0) return [];
 
             var activeIdx = EffectiveSelectedIndex;
             var groupDisabled = EffectiveDisabled;
@@ -212,7 +212,7 @@ public partial class ArcSegmentedControl
         var curIdx = EffectiveSelectedIndex;
         for (var attempt = 1; attempt <= opts.Count; attempt++)
         {
-            var nextIdx = (curIdx + step * attempt + opts.Count * 2) % opts.Count;
+            var nextIdx = (curIdx + (step * attempt) + (opts.Count * 2)) % opts.Count;
             if (!opts[nextIdx].Disabled)
             {
                 _ = SelectIndex(nextIdx);

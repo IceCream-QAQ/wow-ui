@@ -135,9 +135,6 @@ public sealed class ScrollViewController : IDisposable
     private const double MaxStepDeltaMs = 10_000.0;
     private const double VelocityWindowMs = 100.0;
     private const int SampleBufferCapacity = 8;
-
-    private readonly NodeArena _arena;
-    private readonly NodeId _scrollNode;
     private readonly NodeId _overscrollVisualNode;
     private readonly Action<RoutedEvent>? _wheelListener;
     private readonly ScrollBoundsChangedCallback _boundsListener;
@@ -154,8 +151,6 @@ public sealed class ScrollViewController : IDisposable
     private bool _hasTargetY;
     private float _targetX;
     private float _targetY;
-
-    private bool _isDragging;
     private float _lastPointerX;
     private float _lastPointerY;
     private double _lastDragTimestampMs;
@@ -195,8 +190,8 @@ public sealed class ScrollViewController : IDisposable
         ArgumentNullException.ThrowIfNull(arena);
         _ = arena.GetDirty(scrollNode);
 
-        _arena = arena;
-        _scrollNode = scrollNode;
+        Arena = arena;
+        ScrollNode = scrollNode;
         _overscrollVisualNode = overscrollVisualNode;
         _physics = physics;
 
@@ -217,10 +212,10 @@ public sealed class ScrollViewController : IDisposable
     }
 
     /// <summary>Arena owning <see cref="ScrollNode"/>.</summary>
-    public NodeArena Arena => _arena;
+    public NodeArena Arena { get; }
 
     /// <summary>Scroll container node whose overflow and scroll offsets are controlled.</summary>
-    public NodeId ScrollNode => _scrollNode;
+    public NodeId ScrollNode { get; }
 
     /// <summary>Active physics tuning parameters.</summary>
     public ScrollPhysicsOptions Physics
@@ -246,10 +241,10 @@ public sealed class ScrollViewController : IDisposable
     }
 
     /// <summary>Current clamped horizontal scroll offset stored in <see cref="LayoutStyleTable"/>.</summary>
-    public float ScrollOffsetX => _arena.IsAlive(_scrollNode) ? LayoutStyleTable.GetScrollState(_arena, _scrollNode).ScrollOffsetX : 0f;
+    public float ScrollOffsetX => Arena.IsAlive(ScrollNode) ? LayoutStyleTable.GetScrollState(Arena, ScrollNode).ScrollOffsetX : 0f;
 
     /// <summary>Current clamped vertical scroll offset stored in <see cref="LayoutStyleTable"/>.</summary>
-    public float ScrollOffsetY => _arena.IsAlive(_scrollNode) ? LayoutStyleTable.GetScrollState(_arena, _scrollNode).ScrollOffsetY : 0f;
+    public float ScrollOffsetY => Arena.IsAlive(ScrollNode) ? LayoutStyleTable.GetScrollState(Arena, ScrollNode).ScrollOffsetY : 0f;
 
     /// <summary>Current horizontal rubber-band overscroll excursion (negative past left, positive past right; 0 when clamped).</summary>
     public float OverscrollX => _overscrollX;
@@ -270,10 +265,10 @@ public sealed class ScrollViewController : IDisposable
     public float VelocityY => _velocityY;
 
     /// <summary>True while a pointer drag gesture is in progress.</summary>
-    public bool IsDragging => _isDragging;
+    public bool IsDragging { get; private set; }
 
     /// <summary>True when inertial velocity, overscroll spring bounce-back, or animated <see cref="ScrollTo"/> is still active.</summary>
-    public bool IsAnimating => !_isDragging && (
+    public bool IsAnimating => !IsDragging && (
         _velocityX != 0f
         || _velocityY != 0f
         || _overscrollX != 0f
@@ -282,7 +277,7 @@ public sealed class ScrollViewController : IDisposable
         || _hasTargetY);
 
     /// <summary>Returns the current layout-computed <see cref="ScrollBounds"/> snapshot for <see cref="ScrollNode"/>.</summary>
-    public ScrollBounds Bounds => _arena.IsAlive(_scrollNode) ? LayoutStyleTable.GetScrollBounds(_arena, _scrollNode) : default;
+    public ScrollBounds Bounds => Arena.IsAlive(ScrollNode) ? LayoutStyleTable.GetScrollBounds(Arena, ScrollNode) : default;
 
     /// <summary>Raised whenever the clamped scroll offset or overscroll changes, reporting <c>(scrollOffsetX, scrollOffsetY)</c>.</summary>
     public event Action<float, float>? Scrolled;
@@ -297,7 +292,7 @@ public sealed class ScrollViewController : IDisposable
     public void SetOverflow(OverflowMode overflowX, OverflowMode overflowY)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        LayoutStyleTable.Edit(_arena, _scrollNode).SetOverflow(overflowX, overflowY);
+        LayoutStyleTable.Edit(Arena, ScrollNode).SetOverflow(overflowX, overflowY);
         if (overflowX != OverflowMode.Scroll)
         {
             _velocityX = 0f;
@@ -321,7 +316,7 @@ public sealed class ScrollViewController : IDisposable
     public bool HandleWheel(float deltaX, float deltaY)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_arena.IsAlive(_scrollNode))
+        if (!Arena.IsAlive(ScrollNode))
         {
             return false;
         }
@@ -333,8 +328,8 @@ public sealed class ScrollViewController : IDisposable
             return false;
         }
 
-        var ext = LayoutStyleTable.GetStyle(_arena, _scrollNode);
-        var state = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+        var ext = LayoutStyleTable.GetStyle(Arena, ScrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
         var decay = MathF.Max(0.1f, _physics.FrictionDecayRate);
         var accepted = false;
 
@@ -378,12 +373,12 @@ public sealed class ScrollViewController : IDisposable
     public void BeginDrag(float pointerX, float pointerY, double timestampMs = 0.0)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_arena.IsAlive(_scrollNode))
+        if (!Arena.IsAlive(ScrollNode))
         {
             return;
         }
 
-        _isDragging = true;
+        IsDragging = true;
         _velocityX = 0f;
         _velocityY = 0f;
         _hasTargetX = false;
@@ -395,7 +390,7 @@ public sealed class ScrollViewController : IDisposable
         _sampleCount = 0;
         _sampleHead = 0;
 
-        var state = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
         _rawDragOverscrollX = InvertRubberBand(_overscrollX, state.ViewportWidth, _physics.RubberBandCoefficient);
         _rawDragOverscrollY = InvertRubberBand(_overscrollY, state.ViewportHeight, _physics.RubberBandCoefficient);
     }
@@ -408,7 +403,7 @@ public sealed class ScrollViewController : IDisposable
     public bool UpdateDrag(float pointerX, float pointerY, double timestampMs = 0.0)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_isDragging || !_arena.IsAlive(_scrollNode))
+        if (!IsDragging || !Arena.IsAlive(ScrollNode))
         {
             return false;
         }
@@ -432,8 +427,8 @@ public sealed class ScrollViewController : IDisposable
 
         RecordVelocitySample(ts, dtMs, scrollDx, scrollDy);
 
-        var ext = LayoutStyleTable.GetStyle(_arena, _scrollNode);
-        var state = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+        var ext = LayoutStyleTable.GetStyle(Arena, ScrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
 
         var nextX = state.ScrollOffsetX;
         var nextY = state.ScrollOffsetY;
@@ -464,19 +459,19 @@ public sealed class ScrollViewController : IDisposable
                 ref _rawDragOverscrollY);
         }
 
-        var offsetChanged = LayoutStyleTable.SetScrollOffset(_arena, _scrollNode, nextX, nextY);
+        var offsetChanged = LayoutStyleTable.SetScrollOffset(Arena, ScrollNode, nextX, nextY);
         var overscrollChanged = MathF.Abs(_overscrollX - prevOverscrollX) > OffsetEpsilon
             || MathF.Abs(_overscrollY - prevOverscrollY) > OffsetEpsilon;
 
         if (overscrollChanged)
         {
             ApplyOverscrollVisualOffset();
-            _arena.MarkDirty(_scrollNode, DirtyFlags.Paint);
+            Arena.MarkDirty(ScrollNode, DirtyFlags.Paint);
         }
 
         if (offsetChanged || overscrollChanged)
         {
-            var finalState = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+            var finalState = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
             Scrolled?.Invoke(finalState.ScrollOffsetX, finalState.ScrollOffsetY);
             return true;
         }
@@ -492,7 +487,7 @@ public sealed class ScrollViewController : IDisposable
     public bool EndDrag(double timestampMs = 0.0)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_isDragging)
+        if (!IsDragging)
         {
             return IsAnimating;
         }
@@ -513,11 +508,11 @@ public sealed class ScrollViewController : IDisposable
     public bool EndDragWithVelocity(float velocityX, float velocityY)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _isDragging = false;
+        IsDragging = false;
         _sampleCount = 0;
         _sampleHead = 0;
 
-        if (!_arena.IsAlive(_scrollNode))
+        if (!Arena.IsAlive(ScrollNode))
         {
             _velocityX = 0f;
             _velocityY = 0f;
@@ -526,8 +521,8 @@ public sealed class ScrollViewController : IDisposable
             return false;
         }
 
-        var ext = LayoutStyleTable.GetStyle(_arena, _scrollNode);
-        var state = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+        var ext = LayoutStyleTable.GetStyle(Arena, ScrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
         var vx = ext.IsScrollableX && float.IsFinite(velocityX) ? velocityX : 0f;
         var vy = ext.IsScrollableY && float.IsFinite(velocityY) ? velocityY : 0f;
 
@@ -585,7 +580,7 @@ public sealed class ScrollViewController : IDisposable
     public void CancelDrag()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _isDragging = false;
+        IsDragging = false;
         _sampleCount = 0;
         _sampleHead = 0;
         _velocityX = 0f;
@@ -614,7 +609,7 @@ public sealed class ScrollViewController : IDisposable
     /// <returns><see langword="true"/> while animation remains active and needs further frame steps; <see langword="false"/> at rest.</returns>
     public bool Advance(double deltaMs)
     {
-        if (_disposed || !_arena.IsAlive(_scrollNode))
+        if (_disposed || !Arena.IsAlive(ScrollNode))
         {
             StopAnimation();
             return false;
@@ -628,8 +623,8 @@ public sealed class ScrollViewController : IDisposable
         // Clamp extremely large finite frame steps (e.g. double.MaxValue) before converting to float
         // so closed-form spring/decay terms cannot overflow to Infinity * 0 = NaN.
         var dt = (float)(Math.Min(deltaMs, MaxStepDeltaMs) * 0.001);
-        var ext = LayoutStyleTable.GetStyle(_arena, _scrollNode);
-        var state = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+        var ext = LayoutStyleTable.GetStyle(Arena, ScrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
 
         var nextX = state.ScrollOffsetX;
         var nextY = state.ScrollOffsetY;
@@ -660,19 +655,19 @@ public sealed class ScrollViewController : IDisposable
             ref _hasTargetY,
             ref _targetY);
 
-        var offsetChanged = LayoutStyleTable.SetScrollOffset(_arena, _scrollNode, nextX, nextY);
+        var offsetChanged = LayoutStyleTable.SetScrollOffset(Arena, ScrollNode, nextX, nextY);
         var overscrollChanged = MathF.Abs(_overscrollX - prevOverscrollX) > OffsetEpsilon
             || MathF.Abs(_overscrollY - prevOverscrollY) > OffsetEpsilon;
 
         if (overscrollChanged)
         {
             ApplyOverscrollVisualOffset();
-            _arena.MarkDirty(_scrollNode, DirtyFlags.Paint);
+            Arena.MarkDirty(ScrollNode, DirtyFlags.Paint);
         }
 
         if (offsetChanged || overscrollChanged)
         {
-            var updated = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+            var updated = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
             Scrolled?.Invoke(updated.ScrollOffsetX, updated.ScrollOffsetY);
         }
 
@@ -687,13 +682,13 @@ public sealed class ScrollViewController : IDisposable
     public bool ScrollTo(float offsetX, float offsetY, bool animated = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_arena.IsAlive(_scrollNode))
+        if (!Arena.IsAlive(ScrollNode))
         {
             return false;
         }
 
-        var ext = LayoutStyleTable.GetStyle(_arena, _scrollNode);
-        var state = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+        var ext = LayoutStyleTable.GetStyle(Arena, ScrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
 
         var targetX = ClampTarget(offsetX, ext.IsScrollableX, state.HasComputedBounds, state.MaxScrollX);
         var targetY = ClampTarget(offsetY, ext.IsScrollableY, state.HasComputedBounds, state.MaxScrollY);
@@ -712,14 +707,14 @@ public sealed class ScrollViewController : IDisposable
                 ApplyOverscrollVisualOffset();
             }
 
-            var changed = LayoutStyleTable.SetScrollOffset(_arena, _scrollNode, targetX, targetY);
+            var changed = LayoutStyleTable.SetScrollOffset(Arena, ScrollNode, targetX, targetY);
             if (changed || hadOverscroll)
             {
                 if (hadOverscroll && !changed)
                 {
-                    _arena.MarkDirty(_scrollNode, DirtyFlags.Paint);
+                    Arena.MarkDirty(ScrollNode, DirtyFlags.Paint);
                 }
-                var updated = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+                var updated = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
                 Scrolled?.Invoke(updated.ScrollOffsetX, updated.ScrollOffsetY);
                 return true;
             }
@@ -757,7 +752,7 @@ public sealed class ScrollViewController : IDisposable
     public bool ScrollBy(float deltaX, float deltaY)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_arena.IsAlive(_scrollNode))
+        if (!Arena.IsAlive(ScrollNode))
         {
             return false;
         }
@@ -773,10 +768,10 @@ public sealed class ScrollViewController : IDisposable
             ApplyOverscrollVisualOffset();
         }
 
-        var changed = LayoutStyleTable.ScrollBy(_arena, _scrollNode, deltaX, deltaY);
+        var changed = LayoutStyleTable.ScrollBy(Arena, ScrollNode, deltaX, deltaY);
         if (changed)
         {
-            var updated = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+            var updated = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
             Scrolled?.Invoke(updated.ScrollOffsetX, updated.ScrollOffsetY);
         }
         return changed;
@@ -794,13 +789,13 @@ public sealed class ScrollViewController : IDisposable
         bool animated = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_arena.IsAlive(_scrollNode))
+        if (!Arena.IsAlive(ScrollNode))
         {
             return false;
         }
 
-        var ext = LayoutStyleTable.GetStyle(_arena, _scrollNode);
-        var state = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+        var ext = LayoutStyleTable.GetStyle(Arena, ScrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
         var safeMargin = float.IsFinite(margin) && margin > 0f ? margin : 0f;
 
         var desiredX = ext.IsScrollableX
@@ -825,13 +820,13 @@ public sealed class ScrollViewController : IDisposable
         bool animated = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_arena.IsAlive(_scrollNode) || !_arena.IsAlive(descendantNode))
+        if (!Arena.IsAlive(ScrollNode) || !Arena.IsAlive(descendantNode))
         {
             return false;
         }
 
-        ref var containerBox = ref _arena.GetBoxModel(_scrollNode);
-        ref var targetBox = ref _arena.GetBoxModel(descendantNode);
+        ref var containerBox = ref Arena.GetBoxModel(ScrollNode);
+        ref var targetBox = ref Arena.GetBoxModel(descendantNode);
         var padOriginX = containerBox.BorderBox.X + containerBox.Border.Left;
         var padOriginY = containerBox.BorderBox.Y + containerBox.Border.Top;
 
@@ -850,12 +845,12 @@ public sealed class ScrollViewController : IDisposable
     /// </summary>
     public ScrollbarMetrics ComputeScrollbarMetrics(float minThumbLength = 24f)
     {
-        if (!_arena.IsAlive(_scrollNode))
+        if (!Arena.IsAlive(ScrollNode))
         {
             return default;
         }
 
-        var state = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
         return ComputeScrollbarMetrics(state.ViewportWidth, state.ViewportHeight, minThumbLength);
     }
 
@@ -868,13 +863,13 @@ public sealed class ScrollViewController : IDisposable
         float verticalTrackLength,
         float minThumbLength = 24f)
     {
-        if (!_arena.IsAlive(_scrollNode))
+        if (!Arena.IsAlive(ScrollNode))
         {
             return default;
         }
 
-        var ext = LayoutStyleTable.GetStyle(_arena, _scrollNode);
-        var state = LayoutStyleTable.GetScrollState(_arena, _scrollNode);
+        var ext = LayoutStyleTable.GetStyle(Arena, ScrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, ScrollNode);
 
         var horizontal = ComputeAxisScrollbarMetrics(
             ext.IsScrollableX,
@@ -963,11 +958,11 @@ public sealed class ScrollViewController : IDisposable
         _disposed = true;
         StopAnimation();
 
-        LayoutStyleTable.RemoveScrollBoundsListener(_arena, _scrollNode, _boundsListener);
+        LayoutStyleTable.RemoveScrollBoundsListener(Arena, ScrollNode, _boundsListener);
 
-        if (_wheelListener is not null && _arena.IsAlive(_scrollNode))
+        if (_wheelListener is not null && Arena.IsAlive(ScrollNode))
         {
-            _arena.RemoveEventListener(_scrollNode, EventKind.Scroll, _wheelListener);
+            Arena.RemoveEventListener(ScrollNode, EventKind.Scroll, _wheelListener);
         }
     }
 
@@ -1152,9 +1147,9 @@ public sealed class ScrollViewController : IDisposable
             var omega = MathF.Max(1f, _physics.SmoothScrollOmega);
             var x0 = clampedOffset - clampedTarget;
             var exp = MathF.Exp(-omega * dt);
-            var b = velocity + omega * x0;
-            var x1 = (x0 + b * dt) * exp;
-            var v1 = (velocity - omega * b * dt) * exp;
+            var b = velocity + (omega * x0);
+            var x1 = (x0 + (b * dt)) * exp;
+            var v1 = (velocity - (omega * b * dt)) * exp;
             if (!float.IsFinite(x1))
             {
                 x1 = 0f;
@@ -1186,9 +1181,9 @@ public sealed class ScrollViewController : IDisposable
             var x0 = overscroll;
             var v0 = velocity;
             var exp = MathF.Exp(-omega * dt);
-            var b = v0 + omega * x0;
-            var x1 = (x0 + b * dt) * exp;
-            var v1 = (v0 - omega * b * dt) * exp;
+            var b = v0 + (omega * x0);
+            var x1 = (x0 + (b * dt)) * exp;
+            var v1 = (v0 - (omega * b * dt)) * exp;
             if (!float.IsFinite(x1))
             {
                 x1 = 0f;
@@ -1336,19 +1331,19 @@ public sealed class ScrollViewController : IDisposable
 
     private void ApplyOverscrollVisualOffset()
     {
-        if (_overscrollVisualNode.IsNone || !_arena.IsAlive(_overscrollVisualNode))
+        if (_overscrollVisualNode.IsNone || !Arena.IsAlive(_overscrollVisualNode))
         {
             return;
         }
 
-        ref var visual = ref _arena.GetVisualStyle(_overscrollVisualNode);
+        ref var visual = ref Arena.GetVisualStyle(_overscrollVisualNode);
         var tx = -_overscrollX;
         var ty = -_overscrollY;
         if (MathF.Abs(visual.TranslateX - tx) > OffsetEpsilon || MathF.Abs(visual.TranslateY - ty) > OffsetEpsilon)
         {
             visual.TranslateX = tx;
             visual.TranslateY = ty;
-            _arena.MarkDirty(_overscrollVisualNode, DirtyFlags.Compositor);
+            Arena.MarkDirty(_overscrollVisualNode, DirtyFlags.Compositor);
         }
     }
 
@@ -1385,7 +1380,7 @@ public sealed class ScrollViewController : IDisposable
                 desired = paddedStart;
                 break;
             case ScrollAlignment.Center:
-                desired = targetStart + (safeSize - viewportSize) * 0.5f;
+                desired = targetStart + ((safeSize - viewportSize) * 0.5f);
                 break;
             case ScrollAlignment.End:
                 desired = paddedEnd - viewportSize;
@@ -1419,7 +1414,7 @@ public sealed class ScrollViewController : IDisposable
         var c = MathF.Max(0.05f, coefficient);
         var dim = MathF.Max(viewportExtent, 200f);
         var abs = MathF.Abs(rawDistance);
-        var damped = (abs * c * dim) / (dim + c * abs);
+        var damped = (abs * c * dim) / (dim + (c * abs));
         return MathF.CopySign(damped, rawDistance);
     }
 
@@ -1453,8 +1448,6 @@ public sealed class ScrollViewController : IDisposable
 /// </summary>
 public sealed class ScrollViewComponent : WowComponent
 {
-    private ScrollViewController? _controller;
-    private NodeId _contentNode = NodeId.None;
 
     /// <summary>Horizontal CSS overflow mode (default <see cref="OverflowMode.Hidden"/>).</summary>
     public OverflowMode OverflowX { get; set; } = OverflowMode.Hidden;
@@ -1481,10 +1474,10 @@ public sealed class ScrollViewComponent : WowComponent
     public string DebugName { get; set; } = "ScrollView";
 
     /// <summary>Non-shrinking inner container node into which <see cref="WowComponent.DefaultSlot"/> mounts.</summary>
-    public NodeId ContentNode => _contentNode;
+    public NodeId ContentNode { get; private set; } = NodeId.None;
 
     /// <summary>Active <see cref="ScrollViewController"/> bound to <see cref="WowComponent.RootNode"/> while mounted.</summary>
-    public ScrollViewController? Controller => _controller;
+    public ScrollViewController? Controller { get; private set; }
 
     /// <summary>Raised whenever the scroll offset or overscroll changes.</summary>
     public event Action<float, float>? Scrolled;
@@ -1511,7 +1504,7 @@ public sealed class ScrollViewComponent : WowComponent
         contentSpec.IsFlexRow = IsHorizontalContent;
         contentSpec.FlexShrink = 0f;
         ctx.AttachChild(root, content);
-        _contentNode = content;
+        ContentNode = content;
 
         var childCtx = ctx.ForChildContainer();
         MountSlot(ref childCtx, content, ref disposables);
@@ -1527,17 +1520,17 @@ public sealed class ScrollViewComponent : WowComponent
             overscrollVisualNode: content);
 
         controller.Scrolled += OnControllerScrolled;
-        _controller = controller;
+        Controller = controller;
 
         disposables.Add(new ActionDisposable(() =>
         {
             controller.Scrolled -= OnControllerScrolled;
             controller.Dispose();
-            if (ReferenceEquals(_controller, controller))
+            if (ReferenceEquals(Controller, controller))
             {
-                _controller = null;
+                Controller = null;
             }
-            _contentNode = NodeId.None;
+            ContentNode = NodeId.None;
         }));
 
         return root;

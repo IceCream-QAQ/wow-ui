@@ -11,17 +11,14 @@ public partial class AntRangePicker : IAntFormStatusTarget
     private AntDatePicker? _endPicker;
     private DateOnly? _start;
     private DateOnly? _end;
-    private LayoutRect _viewportRect;
-    private PortalOverlayManager? _overlayManager;
-    private AntFormStatus _status = AntFormStatus.Default;
     private bool _syncingSwap;
 
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            _overlayManager = value;
+            field = value;
             if (_startPicker is not null) _startPicker.OverlayManager = value;
             if (_endPicker is not null) _endPicker.OverlayManager = value;
         }
@@ -30,22 +27,22 @@ public partial class AntRangePicker : IAntFormStatusTarget
     /// <summary>Validation status highlight forwarded to start and end pickers.</summary>
     public AntFormStatus Status
     {
-        get => _status;
+        get;
         set
         {
-            _status = value;
+            field = value;
             if (_startPicker is not null) _startPicker.Status = value;
             if (_endPicker is not null) _endPicker.Status = value;
         }
-    }
+    } = AntFormStatus.Default;
 
     /// <summary>Optional viewport rectangle forwarded to the start and end <see cref="AntDatePicker"/> popups.</summary>
     public LayoutRect ViewportRect
     {
-        get => _viewportRect;
+        get;
         set
         {
-            _viewportRect = value;
+            field = value;
             if (_startPicker is not null) _startPicker.ViewportRect = value;
             if (_endPicker is not null) _endPicker.ViewportRect = value;
         }
@@ -116,12 +113,12 @@ public partial class AntRangePicker : IAntFormStatusTarget
         if (_startPicker is not null)
         {
             _startPicker.OverlayManager = OverlayManager;
-            _startPicker.ViewportRect = _viewportRect;
+            _startPicker.ViewportRect = ViewportRect;
         }
         if (_endPicker is not null)
         {
             _endPicker.OverlayManager = OverlayManager;
-            _endPicker.ViewportRect = _viewportRect;
+            _endPicker.ViewportRect = ViewportRect;
         }
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
     }

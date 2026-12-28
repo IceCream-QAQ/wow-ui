@@ -26,7 +26,7 @@
         </div>
       }
       <div class="arc-beeswarm-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-beeswarm-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight}

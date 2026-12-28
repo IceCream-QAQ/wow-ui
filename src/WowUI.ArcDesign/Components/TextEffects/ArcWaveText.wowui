@@ -12,7 +12,7 @@
   float PhaseRadians = 0f
 ) {
   return (
-    <div ref={_waveNode}
+    <div ref={WaveNode}
          class="arc-wave-text"
          class:arc-wave-text-active={Active}
          data-active={Active ? "true" : "false"}>

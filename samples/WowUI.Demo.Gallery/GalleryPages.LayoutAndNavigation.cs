@@ -1,5 +1,4 @@
 using WowUI.AntDesign;
-using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Style;
@@ -197,27 +196,27 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
                             {
-                                _splitter = Track(new AntSplitter
+                                Splitter = Track(new AntSplitter
                                 {
                                     Layout = AntSplitterLayout.Horizontal,
                                     ContainerSize = 510f,
                                     OnResizeEnd = sizes => _messageApi?.Info($"Splitter sizes: {sizes[0]:0}px / {sizes[1]:0}px")
                                 });
-                                _splitter.Panels.Add(Track(new AntSplitterPanel
+                                Splitter.Panels.Add(Track(new AntSplitterPanel
                                 {
                                     DefaultSize = 210f,
                                     Min = 100f,
                                     Collapsible = true,
                                     DefaultSlot = MakeDemoBoxSlot("Left Pane (Drag bar or click collapse)", ClassDemoBox)
                                 }));
-                                _splitter.Panels.Add(Track(new AntSplitterPanel
+                                Splitter.Panels.Add(Track(new AntSplitterPanel
                                 {
                                     DefaultSize = 294f,
                                     Min = 120f,
                                     DefaultSlot = MakeDemoBoxSlot("Right Pane (Auto-clamped Min/Max)", ClassDemoBoxAlt)
                                 }));
-                                _splitter.Mount(ctx.Arena, parent, before);
-                                ref var sLayout = ref ctx.Arena.GetLayoutSpec(_splitter.RootNode);
+                                Splitter.Mount(ctx.Arena, parent, before);
+                                ref var sLayout = ref ctx.Arena.GetLayoutSpec(Splitter.RootNode);
                                 sLayout.Height = 140f;
                                 sLayout.HasExplicitHeight = true;
                             }
@@ -359,7 +358,7 @@ public sealed partial class GalleryApp
                                     new AntMenuItem("logout", "Sign Out", AntIconName.Close, Danger: true)
                                 ];
 
-                                _dropdown = Track(new AntDropdown
+                                Dropdown = Track(new AntDropdown
                                 {
                                     OverlayManager = _overlays,
                                     ViewportRect = new LayoutRect(0f, 0f, _viewportWidth, _viewportHeight),
@@ -370,7 +369,7 @@ public sealed partial class GalleryApp
                                         Track(new AntButton { Text = "Click Dropdown ▾", Size = AntButtonSize.Small, Animations = _animations }).Mount(dctx.Arena, dparent, dbefore)
                                 });
 
-                                _dropdownButton = Track(new AntDropdownButton
+                                DropdownButton = Track(new AntDropdownButton
                                 {
                                     OverlayManager = _overlays,
                                     Text = "Publish",
@@ -381,7 +380,7 @@ public sealed partial class GalleryApp
                                     OnMenuClick = info => _messageApi?.Info($"DropdownButton menu: {info.Item.Label}")
                                 });
 
-                                _anchor = Track(new AntAnchor
+                                Anchor = Track(new AntAnchor
                                 {
                                     Direction = AntAnchorDirection.Vertical,
                                     ActiveKey = "intro",
@@ -408,10 +407,10 @@ public sealed partial class GalleryApp
                                         {
                                             Size = AntSpaceSize.Small,
                                             Wrap = true,
-                                            Children = [_dropdown, _dropdownButton]
+                                            Children = [Dropdown, DropdownButton]
                                         }),
                                         Track(new AntDivider { Text = "AntAnchor (Nested Scroll-Spy)", Orientation = AntDividerOrientation.Left, Plain = true }),
-                                        _anchor
+                                        Anchor
                                     ]
                                 });
                                 stack.Mount(ctx.Arena, parent, before);
@@ -431,7 +430,7 @@ public sealed partial class GalleryApp
             Size = AntCardSize.Small,
             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
             {
-                _steps = Track(new AntSteps
+                Steps = Track(new AntSteps
                 {
                     Current = 1,
                     Items =
@@ -442,12 +441,12 @@ public sealed partial class GalleryApp
                     ],
                     OnChange = idx =>
                     {
-                        if (_steps is not null) _steps.Current = idx;
+                        if (Steps is not null) Steps.Current = idx;
                         _messageApi?.Info($"Step switched to #{idx + 1}");
                     }
                 });
 
-                _pagination = Track(new AntPagination
+                Pagination = Track(new AntPagination
                 {
                     Total = 120,
                     DefaultCurrent = 3,
@@ -472,9 +471,9 @@ public sealed partial class GalleryApp
                             ],
                             OnItemClick = item => _messageApi?.Info($"Breadcrumb: {item.Title}")
                         }),
-                        _steps,
+                        Steps,
                         Track(new AntDivider { Plain = true }),
-                        _pagination
+                        Pagination
                     ]
                 });
                 stack.Mount(ctx.Arena, parent, before);
@@ -490,7 +489,7 @@ public sealed partial class GalleryApp
             Size = AntCardSize.Small,
             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
             {
-                _dataTabs = Track(new AntTabs
+                DataTabs = Track(new AntTabs
                 {
                     TabType = AntTabType.Card,
                     ActiveKey = "t1",
@@ -520,7 +519,7 @@ public sealed partial class GalleryApp
                         }
                     ]
                 });
-                _dataTabs.Mount(ctx.Arena, parent, before);
+                DataTabs.Mount(ctx.Arena, parent, before);
             }
         });
         tabsCard.Mount(_arena, host);

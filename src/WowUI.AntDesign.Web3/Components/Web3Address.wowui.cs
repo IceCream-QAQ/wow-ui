@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -12,14 +11,12 @@ namespace WowUI.AntDesign.Web3;
 public partial class Web3Address
 {
     private readonly ScopedState<bool> _copied = new(false);
-    private NodeId _textNode = NodeId.None;
-    private NodeId _copyButtonNode = NodeId.None;
 
     /// <summary>Text node displaying the formatted address.</summary>
-    public NodeId TextNode => _textNode;
+    public NodeId TextNode { get; private set; } = NodeId.None;
 
     /// <summary>Copy trigger button node when <see cref="Copyable"/> is enabled.</summary>
-    public NodeId CopyButtonNode => _copyButtonNode;
+    public NodeId CopyButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>True after <see cref="CopyAddress"/> has been invoked until <see cref="ResetCopiedState"/> is called.</summary>
     public bool HasCopied => _copied.Value;
@@ -107,11 +104,11 @@ public partial class Web3Address
             value: raw.Length > 0 ? raw : null,
             helpText: copied ? copyText : tooltip);
 
-        if (Copyable && !_copyButtonNode.IsNone && arena.IsAlive(_copyButtonNode))
+        if (Copyable && !CopyButtonNode.IsNone && arena.IsAlive(CopyButtonNode))
         {
             SemanticsTree.SetSemantics(
                 arena,
-                _copyButtonNode,
+                CopyButtonNode,
                 role: SemanticsRole.Button,
                 name: copyText,
                 isEnabled: raw.Length > 0,

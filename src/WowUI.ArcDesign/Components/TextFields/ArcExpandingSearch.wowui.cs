@@ -13,26 +13,19 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcExpandingSearch : IArcFormDisabledTarget
 {
-    private readonly TextEditModel _editModel = new(isMultiline: false);
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
-    private NodeId _inputNode = NodeId.None;
     private bool _suppressModelSync;
 
     /// <summary>Underlying text editing model.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: false);
 
     /// <summary>Clipboard integration used for Copy/Cut/Paste shortcuts.</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+    public IClipboard Clipboard { get; set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard; } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node when expanded, or <see cref="NodeId.None"/>.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the expanded input holds focus.</summary>
     public bool IsFocused => _focused.Value;
@@ -43,7 +36,7 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
         get
         {
             _ = _editVersion.Value;
-            var raw = _editModel.IsComposing ? _editModel.DisplayText : (Query ?? string.Empty);
+            var raw = EditModel.IsComposing ? EditModel.DisplayText : (Query ?? string.Empty);
             return string.IsNullOrEmpty(raw) && !string.IsNullOrEmpty(Placeholder);
         }
     }
@@ -54,7 +47,7 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
         get
         {
             _ = _editVersion.Value;
-            var raw = _editModel.IsComposing ? _editModel.DisplayText : (Query ?? string.Empty);
+            var raw = EditModel.IsComposing ? EditModel.DisplayText : (Query ?? string.Empty);
             return string.IsNullOrEmpty(raw) ? (Placeholder ?? string.Empty) : raw;
         }
     }
@@ -120,7 +113,7 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
         void OnModelTextChanged()
         {
             if (_suppressModelSync) return;
-            var next = _editModel.Text;
+            var next = EditModel.Text;
             Query = next;
             _editVersion.Value = _editVersion.Peek() + 1;
             OnChange?.Invoke(next);
@@ -129,26 +122,26 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
         void OnModelSelectionOrCompositionChanged()
         {
             _editVersion.Value = _editVersion.Peek() + 1;
-            if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+            if (!InputNode.IsNone && arena.IsAlive(InputNode))
             {
-                ArcTextEditHelper.SyncCaretState(arena, _inputNode, _editModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
+                ArcTextEditHelper.SyncCaretState(arena, InputNode, EditModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
             }
         }
 
-        _editModel.TextChanged += OnModelTextChanged;
-        _editModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
-        _editModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
+        EditModel.TextChanged += OnModelTextChanged;
+        EditModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
+        EditModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
 
         disposables.Add(new ReactiveEffect(() =>
         {
             _ = Expanded;
             _ = _editVersion.Value;
             _ = Disabled;
-            if (!_editModel.IsComposing) SyncModelFromQuery();
-            var node = _inputNode;
+            if (!EditModel.IsComposing) SyncModelFromQuery();
+            var node = InputNode;
             if (!node.IsNone && arena.IsAlive(node))
             {
-                ArcTextEditHelper.SyncCaretState(arena, node, _editModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
+                ArcTextEditHelper.SyncCaretState(arena, node, EditModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
                 SyncInputSemantics(arena, node);
             }
             else if (arena.IsAlive(rootNode))
@@ -165,12 +158,12 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
 
         disposables.Add(new ActionDisposable(() =>
         {
-            _editModel.TextChanged -= OnModelTextChanged;
-            _editModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
-            _editModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
-            if (!_inputNode.IsNone)
+            EditModel.TextChanged -= OnModelTextChanged;
+            EditModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
+            EditModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
+            if (!InputNode.IsNone)
             {
-                TextInputStateTable.TryGetFor(arena)?.Clear(arena, _inputNode);
+                TextInputStateTable.TryGetFor(arena)?.Clear(arena, InputNode);
             }
         }));
 
@@ -190,9 +183,9 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
 
     protected override void SyncSemantics(NodeArena arena, NodeId rootNode)
     {
-        if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (!InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            SyncInputSemantics(arena, _inputNode);
+            SyncInputSemantics(arena, InputNode);
         }
         else
         {
@@ -207,7 +200,7 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
             inputNode,
             role: AriaRole ?? SemanticsRole.TextBox,
             name: AriaLabel ?? (!string.IsNullOrEmpty(Placeholder) ? Placeholder : "Search"),
-            value: _editModel.Text,
+            value: EditModel.Text,
             helpText: AriaHelpText,
             isEnabled: !Disabled,
             isFocusable: !Disabled,
@@ -217,14 +210,14 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
 
     private void SyncModelFromQuery()
     {
-        _editModel.IsReadOnly = Disabled;
+        EditModel.IsReadOnly = Disabled;
         var target = Query ?? string.Empty;
-        if (string.Equals(_editModel.Text, target, StringComparison.Ordinal)) return;
+        if (string.Equals(EditModel.Text, target, StringComparison.Ordinal)) return;
 
         _suppressModelSync = true;
         try
         {
-            _editModel.SetText(target);
+            EditModel.SetText(target);
         }
         finally
         {
@@ -242,14 +235,14 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
     private void HandleBlur()
     {
         _focused.Value = false;
-        _editModel.EndComposition();
+        EditModel.EndComposition();
     }
 
     private void HandleTextInput(RoutedEvent evt)
     {
         if (Disabled || string.IsNullOrEmpty(evt.Text)) return;
         SyncModelFromQuery();
-        if (_editModel.HandleTextInput(evt.Text))
+        if (EditModel.HandleTextInput(evt.Text))
         {
             evt.PreventDefault();
         }
@@ -271,7 +264,7 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
             evt.PreventDefault();
             if (!string.IsNullOrEmpty(Query))
             {
-                _editModel.SetText(string.Empty, recordUndo: true);
+                EditModel.SetText(string.Empty, recordUndo: true);
             }
             else
             {
@@ -280,7 +273,7 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -288,8 +281,8 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
 
     private void HandlePointerDown(RoutedEvent evt)
     {
-        if (Disabled || MountedArena is not { } arena || _inputNode.IsNone) return;
-        ArcTextEditHelper.MoveCaretFromPointer(arena, _inputNode, _editModel, _textMeasurer, evt, IsShowingPlaceholder, isReadOnly: false);
+        if (Disabled || MountedArena is not { } arena || InputNode.IsNone) return;
+        ArcTextEditHelper.MoveCaretFromPointer(arena, InputNode, EditModel, _textMeasurer, evt, IsShowingPlaceholder, isReadOnly: false);
     }
 
     private void HandleCloseClick(RoutedEvent evt)
@@ -297,7 +290,7 @@ public partial class ArcExpandingSearch : IArcFormDisabledTarget
         evt.StopPropagation();
         if (!string.IsNullOrEmpty(Query))
         {
-            _editModel.SetText(string.Empty, recordUndo: true);
+            EditModel.SetText(string.Empty, recordUndo: true);
         }
         Collapse();
     }

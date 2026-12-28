@@ -132,23 +132,16 @@ public interface IAndroidSurfaceBackendBridge : IDisposable
 /// On non-Android headless hosts (when <see cref="AttachNativeImpeller"/> is false), preserves headless frame submission
 /// safely without invoking absent Android native Vulkan/EGL loaders.
 /// </summary>
-public sealed class ImpellerAndroidSurfaceBridge : IAndroidSurfaceBackendBridge
+public sealed class ImpellerAndroidSurfaceBridge(
+    bool? attachNativeImpeller = null,
+    IWowUIRenderBackendFactory? factory = null,
+    INativeSystemTypographyBridge? typographyBridge = null) : IAndroidSurfaceBackendBridge
 {
-    private IWowUIRenderBackendFactory? _factory;
-    private INativeSystemTypographyBridge? _typographyBridge;
-
-    public ImpellerAndroidSurfaceBridge(
-        bool? attachNativeImpeller = null,
-        IWowUIRenderBackendFactory? factory = null,
-        INativeSystemTypographyBridge? typographyBridge = null)
-    {
-        AttachNativeImpeller = attachNativeImpeller ?? OperatingSystem.IsAndroid();
-        _factory = factory;
-        _typographyBridge = typographyBridge ?? (OperatingSystem.IsAndroid() ? AndroidSystemTypographyBridge.Shared : null);
-    }
+    private IWowUIRenderBackendFactory? _factory = factory;
+    private INativeSystemTypographyBridge? _typographyBridge = typographyBridge ?? (OperatingSystem.IsAndroid() ? AndroidSystemTypographyBridge.Shared : null);
 
     /// <summary>When true, invokes the active factory's native multi-platform GPU attach/detach/reattach methods directly.</summary>
-    public bool AttachNativeImpeller { get; }
+    public bool AttachNativeImpeller { get; } = attachNativeImpeller ?? OperatingSystem.IsAndroid();
 
     public bool IsContextInitialized { get; private set; }
     public bool IsSurfaceAttached { get; private set; }
@@ -341,20 +334,15 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
 {
     private readonly AndroidSurfaceHostOptions _options;
     private readonly IAndroidNativeDriver _driver;
-    private readonly IAndroidSurfaceBackendBridge _backendBridge;
     private readonly ImpellerAndroidSurfaceBridge? _defaultBackendBridge;
     private readonly bool _ownsBackendBridge;
     private readonly bool _ownsDeviceFeatures;
     private readonly INativeSystemTypographyBridge? _typographyBridge;
     private IWowUIRenderBackendFactory? _activeFactory;
-    private IRenderBackend? _backend;
     private AndroidVulkanSurfaceProvider? _vulkanProvider;
     private AndroidOpenGlesSurfaceProvider? _glesProvider;
     private TouchInputRouter? _touchRouter;
     private SafeAreaInsets _baseSafeArea;
-    private nint _nativeWindowHandle;
-    private int _physicalWidth;
-    private int _physicalHeight;
     private bool _hasCreatedSurfaceBefore;
     private bool _disposed;
 
@@ -375,19 +363,19 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         if (_options.BackendBridge is not null)
         {
             _ownsBackendBridge = false;
-            _backendBridge = _options.BackendBridge;
+            BackendBridge = _options.BackendBridge;
         }
         else
         {
             _ownsBackendBridge = true;
             _defaultBackendBridge = new ImpellerAndroidSurfaceBridge(_options.AttachNativeImpeller, _activeFactory, _typographyBridge);
-            _backendBridge = _defaultBackendBridge;
+            BackendBridge = _defaultBackendBridge;
         }
 
         _baseSafeArea = _options.InitialSafeArea;
         var density = MathF.Max(0.5f, _options.InitialDensity);
-        _physicalWidth = Math.Max(1, (int)MathF.Round(_options.InitialLogicalWidth * density));
-        _physicalHeight = Math.Max(1, (int)MathF.Round(_options.InitialLogicalHeight * density));
+        PhysicalWidth = Math.Max(1, (int)MathF.Round(_options.InitialLogicalWidth * density));
+        PhysicalHeight = Math.Max(1, (int)MathF.Round(_options.InitialLogicalHeight * density));
         CurrentMetrics = new WindowMetrics(
             _options.InitialLogicalWidth,
             _options.InitialLogicalHeight,
@@ -444,13 +432,13 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
     public string? FallbackReason { get; private set; }
 
     /// <summary>Currently active <c>ANativeWindow</c> pointer, or 0 when no surface is attached.</summary>
-    public nint NativeWindowHandle => _nativeWindowHandle;
+    public nint NativeWindowHandle { get; private set; }
 
     /// <summary>Current physical surface width in pixels.</summary>
-    public int PhysicalWidth => _physicalWidth;
+    public int PhysicalWidth { get; private set; }
 
     /// <summary>Current physical surface height in pixels.</summary>
-    public int PhysicalHeight => _physicalHeight;
+    public int PhysicalHeight { get; private set; }
 
     /// <summary>Number of currently held <c>ANativeWindow</c> native leases (must return to 0 on destroy/dispose).</summary>
     public int LiveNativeWindowLeaseCount { get; private set; }
@@ -468,10 +456,10 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
     public int RedrawRequestCount { get; private set; }
 
     /// <summary>Render backend attached to this host, if created via <see cref="CreateRenderBackend()"/> or <see cref="AttachRenderBackend"/>.</summary>
-    public IRenderBackend? RenderBackend => _backend;
+    public IRenderBackend? RenderBackend { get; private set; }
 
     /// <summary>Exposes the active surface backend bridge for lifecycle diagnostics and tests.</summary>
-    public IAndroidSurfaceBackendBridge BackendBridge => _backendBridge;
+    public IAndroidSurfaceBackendBridge BackendBridge { get; }
 
     /// <inheritdoc />
     public SurfaceState SurfaceState { get; private set; }
@@ -530,7 +518,7 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         }
         else
         {
-            var headlessSurface = NativeRenderSurface.CreateHeadless(_physicalWidth, _physicalHeight, CurrentMetrics.ScaleFactor) with
+            var headlessSurface = NativeRenderSurface.CreateHeadless(PhysicalWidth, PhysicalHeight, CurrentMetrics.ScaleFactor) with
             {
                 SystemTypographyBridge = _typographyBridge
             };
@@ -561,10 +549,10 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
             _defaultBackendBridge?.SetFactory(_activeFactory);
         }
 
-        _backend = backend;
-        if (SurfaceState == SurfaceState.Active && _nativeWindowHandle != 0)
+        RenderBackend = backend;
+        if (SurfaceState == SurfaceState.Active && NativeWindowHandle != 0)
         {
-            BindSurfaceToBackend(_nativeWindowHandle, _physicalWidth, _physicalHeight, CurrentMetrics.ScaleFactor, isRecreation: false);
+            BindSurfaceToBackend(NativeWindowHandle, PhysicalWidth, PhysicalHeight, CurrentMetrics.ScaleFactor, isRecreation: false);
         }
     }
 
@@ -579,11 +567,11 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
 
         // If a new surface arrives without an intervening OnSurfaceDestroyed, drain the Raster thread
         // and detach the active swapchain/EGLSurface first so UI-thread EGL operations never race Raster.
-        if (_nativeWindowHandle != 0)
+        if (NativeWindowHandle != 0)
         {
-            if (_backend is { } existingBackend)
+            if (RenderBackend is { } existingBackend)
             {
-                _backendBridge.DetachSurfaceKeepContext(existingBackend);
+                BackendBridge.DetachSurfaceKeepContext(existingBackend);
             }
 
             _vulkanProvider?.Dispose();
@@ -597,19 +585,19 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
 
         _driver.AcquireNativeWindow(nativeSurfaceHandle);
         LiveNativeWindowLeaseCount++;
-        _nativeWindowHandle = nativeSurfaceHandle;
+        NativeWindowHandle = nativeSurfaceHandle;
 
         try
         {
             UpdateMetricsCore(physicalWidth, physicalHeight, scaleFactor);
-            BindSurfaceToBackend(nativeSurfaceHandle, _physicalWidth, _physicalHeight, CurrentMetrics.ScaleFactor, isRecreation);
+            BindSurfaceToBackend(nativeSurfaceHandle, PhysicalWidth, PhysicalHeight, CurrentMetrics.ScaleFactor, isRecreation);
         }
         catch
         {
             // Roll back all partially attached surface resources and release the ANativeWindow lease on failure.
-            if (_backend is { } failedBackend)
+            if (RenderBackend is { } failedBackend)
             {
-                _backendBridge.DetachSurfaceKeepContext(failedBackend);
+                BackendBridge.DetachSurfaceKeepContext(failedBackend);
             }
 
             _vulkanProvider?.Dispose();
@@ -648,12 +636,12 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         UpdateMetricsCore(physicalWidth, physicalHeight, scaleFactor);
 
-        if (_backend is { } backend)
+        if (RenderBackend is { } backend)
         {
-            _backendBridge.OnSurfaceChanged(backend, _physicalWidth, _physicalHeight, CurrentMetrics.ScaleFactor);
+            BackendBridge.OnSurfaceChanged(backend, PhysicalWidth, PhysicalHeight, CurrentMetrics.ScaleFactor);
         }
 
-        if (SurfaceState == SurfaceState.Active && _physicalWidth > 0 && _physicalHeight > 0)
+        if (SurfaceState == SurfaceState.Active && PhysicalWidth > 0 && PhysicalHeight > 0)
         {
             RequestRedraw();
         }
@@ -662,7 +650,7 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
     /// <inheritdoc />
     public void OnSurfaceDestroyed()
     {
-        if (_disposed || (SurfaceState == SurfaceState.Lost && _nativeWindowHandle == 0))
+        if (_disposed || (SurfaceState == SurfaceState.Lost && NativeWindowHandle == 0))
         {
             return;
         }
@@ -674,9 +662,9 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         Choreographer.UpdateSurfaceState(SurfaceState.Lost);
 
         // Detach only the swapchain/EGLSurface; keep GPU context, textures, fonts, NodeArena, and Signals intact.
-        if (_backend is { } backend)
+        if (RenderBackend is { } backend)
         {
-            _backendBridge.DetachSurfaceKeepContext(backend);
+            BackendBridge.DetachSurfaceKeepContext(backend);
         }
 
         _vulkanProvider?.Dispose();
@@ -775,15 +763,15 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
                 _vulkanProvider?.Dispose();
                 _vulkanProvider = new AndroidVulkanSurfaceProvider(nativeWindow, _driver);
 
-                if (_backend is { } backend)
+                if (RenderBackend is { } backend)
                 {
-                    if (isRecreation && _backendBridge.IsContextInitialized)
+                    if (isRecreation && BackendBridge.IsContextInitialized)
                     {
-                        _backendBridge.ReattachVulkan(backend, _vulkanProvider, physicalWidth, physicalHeight, scaleFactor);
+                        BackendBridge.ReattachVulkan(backend, _vulkanProvider, physicalWidth, physicalHeight, scaleFactor);
                     }
                     else
                     {
-                        _backendBridge.AttachVulkan(backend, _vulkanProvider, physicalWidth, physicalHeight, scaleFactor, _options.EnableVulkanValidation);
+                        BackendBridge.AttachVulkan(backend, _vulkanProvider, physicalWidth, physicalHeight, scaleFactor, _options.EnableVulkanValidation);
                     }
                 }
 
@@ -818,9 +806,9 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         }
 
         ActiveBackendKind = AndroidGraphicsBackendKind.OpenGles3;
-        if (_backend is { } backend)
+        if (RenderBackend is { } backend)
         {
-            _backendBridge.AttachOpenGles(backend, _glesProvider, physicalWidth, physicalHeight, scaleFactor);
+            BackendBridge.AttachOpenGles(backend, _glesProvider, physicalWidth, physicalHeight, scaleFactor);
         }
     }
 
@@ -841,11 +829,11 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
     private void UpdateMetricsCore(int physicalWidth, int physicalHeight, float scaleFactor)
     {
         var clampedScale = MathF.Max(0.5f, scaleFactor);
-        _physicalWidth = Math.Max(0, physicalWidth);
-        _physicalHeight = Math.Max(0, physicalHeight);
+        PhysicalWidth = Math.Max(0, physicalWidth);
+        PhysicalHeight = Math.Max(0, physicalHeight);
 
-        var logicalWidth = _physicalWidth > 0 ? _physicalWidth / clampedScale : 0f;
-        var logicalHeight = _physicalHeight > 0 ? _physicalHeight / clampedScale : 0f;
+        var logicalWidth = PhysicalWidth > 0 ? PhysicalWidth / clampedScale : 0f;
+        var logicalHeight = PhysicalHeight > 0 ? PhysicalHeight / clampedScale : 0f;
         CurrentMetrics = new WindowMetrics(logicalWidth, logicalHeight, clampedScale, CurrentMetrics.SafeArea);
         MetricsChanged?.Invoke(CurrentMetrics);
     }
@@ -863,10 +851,10 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
 
     private void ReleaseActiveWindowLease()
     {
-        if (_nativeWindowHandle != 0)
+        if (NativeWindowHandle != 0)
         {
-            var handle = _nativeWindowHandle;
-            _nativeWindowHandle = 0;
+            var handle = NativeWindowHandle;
+            NativeWindowHandle = 0;
             _driver.ReleaseNativeWindow(handle);
             LiveNativeWindowLeaseCount = Math.Max(0, LiveNativeWindowLeaseCount - 1);
         }
@@ -895,7 +883,7 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
 
         if (_ownsBackendBridge)
         {
-            _backendBridge.Dispose();
+            BackendBridge.Dispose();
         }
 
         Choreographer.Dispose();
@@ -907,7 +895,7 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         }
 
         Notifications.Dispose();
-        _backend = null;
+        RenderBackend = null;
         _touchRouter = null;
     }
 }

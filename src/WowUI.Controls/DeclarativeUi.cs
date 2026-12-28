@@ -21,66 +21,64 @@ public sealed class NodeRef
 /// </summary>
 public readonly struct InlineStyleBuilder(StyleDeclaration declaration) : IEquatable<InlineStyleBuilder>
 {
-    private readonly StyleDeclaration _decl = declaration ?? throw new ArgumentNullException(nameof(declaration));
-
     /// <summary>Underlying <see cref="StyleDeclaration"/> mutated by this builder.</summary>
-    public StyleDeclaration Declaration => _decl;
+    public StyleDeclaration Declaration { get; } = declaration ?? throw new ArgumentNullException(nameof(declaration));
 
-    public InlineStyleBuilder FlexRow() { _decl.IsFlexRow = true; return this; }
-    public InlineStyleBuilder FlexColumn() { _decl.IsFlexRow = false; return this; }
-    public InlineStyleBuilder Width(float px) { _decl.Width = px; _decl.WidthLength = Optional<CssLength>.None; return this; }
-    public InlineStyleBuilder Width(CssLength length) { _decl.WidthLength = length; _decl.Width = Optional<float>.None; return this; }
-    public InlineStyleBuilder Height(float px) { _decl.Height = px; _decl.HeightLength = Optional<CssLength>.None; return this; }
-    public InlineStyleBuilder Height(CssLength length) { _decl.HeightLength = length; _decl.Height = Optional<float>.None; return this; }
-    public InlineStyleBuilder Gap(float px) { _decl.Gap = px; _decl.GapLength = Optional<CssLength>.None; return this; }
-    public InlineStyleBuilder Gap(CssLength length) { _decl.GapLength = length; _decl.Gap = Optional<float>.None; return this; }
-    public InlineStyleBuilder FlexGrow(float grow) { _decl.FlexGrow = grow; return this; }
-    public InlineStyleBuilder Padding(float all) { _decl.Padding = EdgeInsets.All(all); _decl.PaddingLength = Optional<CssEdgeInsets>.None; return this; }
-    public InlineStyleBuilder Padding(float vertical, float horizontal) { _decl.Padding = EdgeInsets.Symmetric(vertical, horizontal); _decl.PaddingLength = Optional<CssEdgeInsets>.None; return this; }
-    public InlineStyleBuilder Padding(CssLength all) { _decl.PaddingLength = CssEdgeInsets.All(all); _decl.Padding = Optional<EdgeInsets>.None; return this; }
-    public InlineStyleBuilder Padding(CssLength vertical, CssLength horizontal) { _decl.PaddingLength = CssEdgeInsets.Symmetric(vertical, horizontal); _decl.Padding = Optional<EdgeInsets>.None; return this; }
-    public InlineStyleBuilder Padding(CssEdgeInsets insets) { _decl.PaddingLength = insets; _decl.Padding = Optional<EdgeInsets>.None; return this; }
-    public InlineStyleBuilder Margin(float all) { _decl.Margin = EdgeInsets.All(all); _decl.MarginLength = Optional<CssEdgeInsets>.None; return this; }
-    public InlineStyleBuilder Margin(float vertical, float horizontal) { _decl.Margin = EdgeInsets.Symmetric(vertical, horizontal); _decl.MarginLength = Optional<CssEdgeInsets>.None; return this; }
-    public InlineStyleBuilder Margin(CssLength all) { _decl.MarginLength = CssEdgeInsets.All(all); _decl.Margin = Optional<EdgeInsets>.None; return this; }
-    public InlineStyleBuilder Margin(CssLength vertical, CssLength horizontal) { _decl.MarginLength = CssEdgeInsets.Symmetric(vertical, horizontal); _decl.Margin = Optional<EdgeInsets>.None; return this; }
-    public InlineStyleBuilder Margin(CssEdgeInsets insets) { _decl.MarginLength = insets; _decl.Margin = Optional<EdgeInsets>.None; return this; }
-    public InlineStyleBuilder Border(float width, ColorRgba color) { _decl.Border = EdgeInsets.All(width); _decl.BorderLength = Optional<CssEdgeInsets>.None; _decl.BorderColor = color; return this; }
-    public InlineStyleBuilder Border(CssLength width, ColorRgba color) { _decl.BorderLength = CssEdgeInsets.All(width); _decl.Border = Optional<EdgeInsets>.None; _decl.BorderColor = color; return this; }
-    public InlineStyleBuilder BorderWidth(float width) { _decl.Border = EdgeInsets.All(width); _decl.BorderLength = Optional<CssEdgeInsets>.None; return this; }
-    public InlineStyleBuilder BorderWidth(CssLength width) { _decl.BorderLength = CssEdgeInsets.All(width); _decl.Border = Optional<EdgeInsets>.None; return this; }
-    public InlineStyleBuilder Background(ColorRgba color) { _decl.Background = color; return this; }
-    public InlineStyleBuilder BorderColor(ColorRgba color) { _decl.BorderColor = color; return this; }
-    public InlineStyleBuilder Color(ColorRgba color) { _decl.Color = color; return this; }
-    public InlineStyleBuilder BorderRadius(float px) { _decl.BorderRadius = px; _decl.BorderRadiusLength = Optional<CssLength>.None; return this; }
-    public InlineStyleBuilder BorderRadius(CssLength radius) { _decl.BorderRadiusLength = radius; _decl.BorderRadius = Optional<float>.None; return this; }
-    public InlineStyleBuilder FontSize(float px) { _decl.FontSize = px; _decl.FontSizeLength = Optional<CssLength>.None; return this; }
-    public InlineStyleBuilder FontSize(CssLength fontSize) { _decl.FontSizeLength = fontSize; _decl.FontSize = Optional<float>.None; return this; }
-    public InlineStyleBuilder FontWeight(int weight) { _decl.FontWeight = weight; return this; }
-    public InlineStyleBuilder LineHeight(float lineHeight) { _decl.LineHeight = lineHeight; return this; }
+    public InlineStyleBuilder FlexRow() { Declaration.IsFlexRow = true; return this; }
+    public InlineStyleBuilder FlexColumn() { Declaration.IsFlexRow = false; return this; }
+    public InlineStyleBuilder Width(float px) { Declaration.Width = px; Declaration.WidthLength = Optional<CssLength>.None; return this; }
+    public InlineStyleBuilder Width(CssLength length) { Declaration.WidthLength = length; Declaration.Width = Optional<float>.None; return this; }
+    public InlineStyleBuilder Height(float px) { Declaration.Height = px; Declaration.HeightLength = Optional<CssLength>.None; return this; }
+    public InlineStyleBuilder Height(CssLength length) { Declaration.HeightLength = length; Declaration.Height = Optional<float>.None; return this; }
+    public InlineStyleBuilder Gap(float px) { Declaration.Gap = px; Declaration.GapLength = Optional<CssLength>.None; return this; }
+    public InlineStyleBuilder Gap(CssLength length) { Declaration.GapLength = length; Declaration.Gap = Optional<float>.None; return this; }
+    public InlineStyleBuilder FlexGrow(float grow) { Declaration.FlexGrow = grow; return this; }
+    public InlineStyleBuilder Padding(float all) { Declaration.Padding = EdgeInsets.All(all); Declaration.PaddingLength = Optional<CssEdgeInsets>.None; return this; }
+    public InlineStyleBuilder Padding(float vertical, float horizontal) { Declaration.Padding = EdgeInsets.Symmetric(vertical, horizontal); Declaration.PaddingLength = Optional<CssEdgeInsets>.None; return this; }
+    public InlineStyleBuilder Padding(CssLength all) { Declaration.PaddingLength = CssEdgeInsets.All(all); Declaration.Padding = Optional<EdgeInsets>.None; return this; }
+    public InlineStyleBuilder Padding(CssLength vertical, CssLength horizontal) { Declaration.PaddingLength = CssEdgeInsets.Symmetric(vertical, horizontal); Declaration.Padding = Optional<EdgeInsets>.None; return this; }
+    public InlineStyleBuilder Padding(CssEdgeInsets insets) { Declaration.PaddingLength = insets; Declaration.Padding = Optional<EdgeInsets>.None; return this; }
+    public InlineStyleBuilder Margin(float all) { Declaration.Margin = EdgeInsets.All(all); Declaration.MarginLength = Optional<CssEdgeInsets>.None; return this; }
+    public InlineStyleBuilder Margin(float vertical, float horizontal) { Declaration.Margin = EdgeInsets.Symmetric(vertical, horizontal); Declaration.MarginLength = Optional<CssEdgeInsets>.None; return this; }
+    public InlineStyleBuilder Margin(CssLength all) { Declaration.MarginLength = CssEdgeInsets.All(all); Declaration.Margin = Optional<EdgeInsets>.None; return this; }
+    public InlineStyleBuilder Margin(CssLength vertical, CssLength horizontal) { Declaration.MarginLength = CssEdgeInsets.Symmetric(vertical, horizontal); Declaration.Margin = Optional<EdgeInsets>.None; return this; }
+    public InlineStyleBuilder Margin(CssEdgeInsets insets) { Declaration.MarginLength = insets; Declaration.Margin = Optional<EdgeInsets>.None; return this; }
+    public InlineStyleBuilder Border(float width, ColorRgba color) { Declaration.Border = EdgeInsets.All(width); Declaration.BorderLength = Optional<CssEdgeInsets>.None; Declaration.BorderColor = color; return this; }
+    public InlineStyleBuilder Border(CssLength width, ColorRgba color) { Declaration.BorderLength = CssEdgeInsets.All(width); Declaration.Border = Optional<EdgeInsets>.None; Declaration.BorderColor = color; return this; }
+    public InlineStyleBuilder BorderWidth(float width) { Declaration.Border = EdgeInsets.All(width); Declaration.BorderLength = Optional<CssEdgeInsets>.None; return this; }
+    public InlineStyleBuilder BorderWidth(CssLength width) { Declaration.BorderLength = CssEdgeInsets.All(width); Declaration.Border = Optional<EdgeInsets>.None; return this; }
+    public InlineStyleBuilder Background(ColorRgba color) { Declaration.Background = color; return this; }
+    public InlineStyleBuilder BorderColor(ColorRgba color) { Declaration.BorderColor = color; return this; }
+    public InlineStyleBuilder Color(ColorRgba color) { Declaration.Color = color; return this; }
+    public InlineStyleBuilder BorderRadius(float px) { Declaration.BorderRadius = px; Declaration.BorderRadiusLength = Optional<CssLength>.None; return this; }
+    public InlineStyleBuilder BorderRadius(CssLength radius) { Declaration.BorderRadiusLength = radius; Declaration.BorderRadius = Optional<float>.None; return this; }
+    public InlineStyleBuilder FontSize(float px) { Declaration.FontSize = px; Declaration.FontSizeLength = Optional<CssLength>.None; return this; }
+    public InlineStyleBuilder FontSize(CssLength fontSize) { Declaration.FontSizeLength = fontSize; Declaration.FontSize = Optional<float>.None; return this; }
+    public InlineStyleBuilder FontWeight(int weight) { Declaration.FontWeight = weight; return this; }
+    public InlineStyleBuilder LineHeight(float lineHeight) { Declaration.LineHeight = lineHeight; return this; }
 
     /// <summary>Sets the inherited CSS <c>font-family</c> stack (interned via <see cref="FontFamilyAtomRegistry"/>).</summary>
-    public InlineStyleBuilder FontFamily(string? fontFamily) { _decl.FontFamily = fontFamily; return this; }
+    public InlineStyleBuilder FontFamily(string? fontFamily) { Declaration.FontFamily = fontFamily; return this; }
 
-    public InlineStyleBuilder Opacity(float alpha) { _decl.Opacity = alpha; return this; }
-    public InlineStyleBuilder Translate(float x, float y) { _decl.TranslateX = x; _decl.TranslateY = y; return this; }
-    public InlineStyleBuilder BoxShadow(BoxShadowToken shadow) { _decl.BoxShadow = shadow; return this; }
-    public InlineStyleBuilder BoxShadow(BoxShadowLayer layer) { _decl.BoxShadow = new BoxShadowToken(layer, LayerCount: 1); return this; }
-    public InlineStyleBuilder JustifyCenter() { _decl.JustifyContent = 1; return this; }
-    public InlineStyleBuilder AlignCenter() { _decl.AlignItems = 2; return this; }
+    public InlineStyleBuilder Opacity(float alpha) { Declaration.Opacity = alpha; return this; }
+    public InlineStyleBuilder Translate(float x, float y) { Declaration.TranslateX = x; Declaration.TranslateY = y; return this; }
+    public InlineStyleBuilder BoxShadow(BoxShadowToken shadow) { Declaration.BoxShadow = shadow; return this; }
+    public InlineStyleBuilder BoxShadow(BoxShadowLayer layer) { Declaration.BoxShadow = new BoxShadowToken(layer, LayerCount: 1); return this; }
+    public InlineStyleBuilder JustifyCenter() { Declaration.JustifyContent = 1; return this; }
+    public InlineStyleBuilder AlignCenter() { Declaration.AlignItems = 2; return this; }
 
     /// <summary>Sets the inherited CSS <c>direction</c> (<see cref="LayoutDirection.Ltr"/> or <see cref="LayoutDirection.Rtl"/>).</summary>
-    public InlineStyleBuilder Direction(LayoutDirection direction) { _decl.Direction = direction; return this; }
+    public InlineStyleBuilder Direction(LayoutDirection direction) { Declaration.Direction = direction; return this; }
 
     /// <summary>Sets the inherited CSS <c>direction: rtl</c>.</summary>
-    public InlineStyleBuilder Rtl() { _decl.Direction = LayoutDirection.Rtl; return this; }
+    public InlineStyleBuilder Rtl() { Declaration.Direction = LayoutDirection.Rtl; return this; }
 
     /// <summary>Sets the inherited CSS <c>direction: ltr</c>.</summary>
-    public InlineStyleBuilder Ltr() { _decl.Direction = LayoutDirection.Ltr; return this; }
+    public InlineStyleBuilder Ltr() { Declaration.Direction = LayoutDirection.Ltr; return this; }
 
-    public bool Equals(InlineStyleBuilder other) => ReferenceEquals(_decl, other._decl);
+    public bool Equals(InlineStyleBuilder other) => ReferenceEquals(Declaration, other.Declaration);
     public override bool Equals(object? obj) => obj is InlineStyleBuilder other && Equals(other);
-    public override int GetHashCode() => _decl.GetHashCode();
+    public override int GetHashCode() => Declaration.GetHashCode();
     public static bool operator ==(InlineStyleBuilder left, InlineStyleBuilder right) => left.Equals(right);
     public static bool operator !=(InlineStyleBuilder left, InlineStyleBuilder right) => !left.Equals(right);
 }
@@ -222,8 +220,6 @@ public sealed class UiEmptyNode : UiNode
 public sealed class UiElement : UiNode
 {
     private static readonly char[] SpaceSeparator = [' '];
-
-    private readonly ElementTag _tag;
     private string _debugName;
     private List<ushort>? _staticClasses;
     private List<(ushort Atom, Func<bool> Condition)>? _reactiveClasses;
@@ -255,12 +251,12 @@ public sealed class UiElement : UiNode
 
     internal UiElement(ElementTag tag, string? debugName = null)
     {
-        _tag = tag;
+        Tag = tag;
         _debugName = debugName ?? DefaultDebugName(tag);
     }
 
     /// <summary>Element tag created in <see cref="NodeArena"/>.</summary>
-    public ElementTag Tag => _tag;
+    public ElementTag Tag { get; }
 
     /// <summary>Overrides the node's debug name (defaults to lowercase HTML-like tag name matching <c>.wowui</c>).</summary>
     public UiElement DebugName(string name)
@@ -278,7 +274,7 @@ public sealed class UiElement : UiNode
             return this;
         }
 
-        _staticClasses ??= new List<ushort>(2);
+        _staticClasses ??= [with(2)];
         var parts = classNames.Split(SpaceSeparator, StringSplitOptions.RemoveEmptyEntries);
         for (var i = 0; i < parts.Length; i++)
         {
@@ -292,7 +288,7 @@ public sealed class UiElement : UiNode
     {
         if (classAtom != 0)
         {
-            _staticClasses ??= new List<ushort>(2);
+            _staticClasses ??= [with(2)];
             _staticClasses.Add(classAtom);
         }
         return this;
@@ -310,7 +306,7 @@ public sealed class UiElement : UiNode
     public UiElement ClassWhen(ushort classAtom, Func<bool> condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        _reactiveClasses ??= new List<(ushort, Func<bool>)>(2);
+        _reactiveClasses ??= [with(2)];
         _reactiveClasses.Add((classAtom, condition));
         return this;
     }
@@ -367,7 +363,7 @@ public sealed class UiElement : UiNode
     public UiElement Data(string name, string? value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        _staticDataAttrs ??= new List<(string, string?)>(2);
+        _staticDataAttrs ??= [with(2)];
         _staticDataAttrs.Add((NormalizeDataAttrName(name), value));
         return this;
     }
@@ -377,7 +373,7 @@ public sealed class UiElement : UiNode
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(valueGetter);
-        _reactiveDataAttrs ??= new List<(string, Func<string?>)>(2);
+        _reactiveDataAttrs ??= [with(2)];
         _reactiveDataAttrs.Add((NormalizeDataAttrName(name), valueGetter));
         return this;
     }
@@ -466,7 +462,7 @@ public sealed class UiElement : UiNode
     /// <summary>Sets a static pseudo-class state flag on this element.</summary>
     public UiElement State(ElementStateFlags flag, bool enabled)
     {
-        _staticStates ??= new List<(ElementStateFlags, bool)>(2);
+        _staticStates ??= [with(2)];
         _staticStates.Add((flag, enabled));
         return this;
     }
@@ -475,7 +471,7 @@ public sealed class UiElement : UiNode
     public UiElement StateWhen(ElementStateFlags flag, Func<bool> condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
-        _reactiveStates ??= new List<(ElementStateFlags, Func<bool>)>(2);
+        _reactiveStates ??= [with(2)];
         _reactiveStates.Add((flag, condition));
         return this;
     }
@@ -498,7 +494,7 @@ public sealed class UiElement : UiNode
     public UiElement On(EventKind kind, Action handler)
     {
         ArgumentNullException.ThrowIfNull(handler);
-        _legacyEvents ??= new List<(EventKind, Action)>(2);
+        _legacyEvents ??= [with(2)];
         _legacyEvents.Add((kind, handler));
         return this;
     }
@@ -507,7 +503,7 @@ public sealed class UiElement : UiNode
     public UiElement On(EventKind kind, Action<RoutedEvent> handler, bool useCapture = false)
     {
         ArgumentNullException.ThrowIfNull(handler);
-        _routedEvents ??= new List<(EventKind, Action<RoutedEvent>, bool)>(2);
+        _routedEvents ??= [with(2)];
         _routedEvents.Add((kind, handler, useCapture));
         return this;
     }
@@ -534,7 +530,7 @@ public sealed class UiElement : UiNode
     public UiElement Ref(Action<NodeId> onMounted)
     {
         ArgumentNullException.ThrowIfNull(onMounted);
-        _refCallbacks ??= new List<Action<NodeId>>(1);
+        _refCallbacks ??= [with(1)];
         _refCallbacks.Add(onMounted);
         return this;
     }
@@ -543,7 +539,7 @@ public sealed class UiElement : UiNode
     public UiElement Ref(NodeRef nodeRef)
     {
         ArgumentNullException.ThrowIfNull(nodeRef);
-        _nodeRefs ??= new List<NodeRef>(1);
+        _nodeRefs ??= [with(1)];
         _nodeRefs.Add(nodeRef);
         return this;
     }
@@ -551,7 +547,7 @@ public sealed class UiElement : UiNode
     internal UiElement OnMount(UiElementMountHook hook)
     {
         ArgumentNullException.ThrowIfNull(hook);
-        _mountHooks ??= new List<UiElementMountHook>(1);
+        _mountHooks ??= [with(1)];
         _mountHooks.Add(hook);
         return this;
     }
@@ -564,7 +560,7 @@ public sealed class UiElement : UiNode
             return this;
         }
 
-        _children ??= new List<UiNode>(4);
+        _children ??= [with(4)];
         _children.Add(child);
         return this;
     }
@@ -580,7 +576,7 @@ public sealed class UiElement : UiNode
             return this;
         }
 
-        _children ??= new List<UiNode>(children.Length);
+        _children ??= [with(children.Length)];
         for (var i = 0; i < children.Length; i++)
         {
             if (children[i] is { } child)
@@ -595,7 +591,7 @@ public sealed class UiElement : UiNode
     public UiElement Children(Action<UiChildrenBuilder> build)
     {
         ArgumentNullException.ThrowIfNull(build);
-        _children ??= new List<UiNode>(4);
+        _children ??= [with(4)];
         build(new UiChildrenBuilder(_children));
         return this;
     }
@@ -604,7 +600,7 @@ public sealed class UiElement : UiNode
     public UiElement AppendChildren(IEnumerable<UiNode?> children)
     {
         ArgumentNullException.ThrowIfNull(children);
-        _children ??= new List<UiNode>(4);
+        _children ??= [with(4)];
         foreach (var child in children)
         {
             if (child is not null)
@@ -624,7 +620,7 @@ public sealed class UiElement : UiNode
         ref ISlotAnchor? pendingDynamicSlot)
     {
         var arena = ctx.Arena;
-        var node = ctx.CreateElement(_tag, _debugName);
+        var node = ctx.CreateElement(Tag, _debugName);
 
         if (scope.ScopeId != 0)
         {
@@ -966,7 +962,7 @@ public sealed class UiComponentNode<TComponent> : UiNode
         {
             return this;
         }
-        _defaultSlotChildren ??= new List<UiNode>(children.Length);
+        _defaultSlotChildren ??= [with(children.Length)];
         for (var i = 0; i < children.Length; i++)
         {
             if (children[i] is { } child)
@@ -981,7 +977,7 @@ public sealed class UiComponentNode<TComponent> : UiNode
     public UiComponentNode<TComponent> Children(Action<UiChildrenBuilder> build)
     {
         ArgumentNullException.ThrowIfNull(build);
-        _defaultSlotChildren ??= new List<UiNode>(4);
+        _defaultSlotChildren ??= [with(4)];
         build(new UiChildrenBuilder(_defaultSlotChildren));
         return this;
     }
@@ -993,10 +989,10 @@ public sealed class UiComponentNode<TComponent> : UiNode
     public UiComponentNode<TComponent> Slot(string name, params ReadOnlySpan<UiNode?> children)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        _namedSlotChildren ??= new Dictionary<string, List<UiNode>>(StringComparer.Ordinal);
+        _namedSlotChildren ??= [with(StringComparer.Ordinal)];
         if (!_namedSlotChildren.TryGetValue(name, out var list))
         {
-            list = new List<UiNode>(children.Length);
+            list = [with(children.Length)];
             _namedSlotChildren[name] = list;
         }
         for (var i = 0; i < children.Length; i++)
@@ -1014,10 +1010,10 @@ public sealed class UiComponentNode<TComponent> : UiNode
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(build);
-        _namedSlotChildren ??= new Dictionary<string, List<UiNode>>(StringComparer.Ordinal);
+        _namedSlotChildren ??= [with(StringComparer.Ordinal)];
         if (!_namedSlotChildren.TryGetValue(name, out var list))
         {
-            list = new List<UiNode>(4);
+            list = [with(4)];
             _namedSlotChildren[name] = list;
         }
         build(new UiChildrenBuilder(list));
@@ -1101,7 +1097,7 @@ public sealed class UiComponentNode<TComponent> : UiNode
 /// <summary>Mounts multiple sibling <see cref="UiNode"/> instances directly into the parent without a wrapper node.</summary>
 public sealed class UiFragment : UiNode
 {
-    private static readonly List<UiNode> EmptyList = new(0);
+    private static readonly List<UiNode> EmptyList = [];
     private readonly List<UiNode> _children;
 
     internal UiFragment(ReadOnlySpan<UiNode?> children)
@@ -1112,7 +1108,7 @@ public sealed class UiFragment : UiNode
             return;
         }
 
-        _children = new List<UiNode>(children.Length);
+        _children = [with(children.Length)];
         for (var i = 0; i < children.Length; i++)
         {
             if (children[i] is { } child)
@@ -1125,7 +1121,7 @@ public sealed class UiFragment : UiNode
     internal UiFragment(IEnumerable<UiNode?> children)
     {
         ArgumentNullException.ThrowIfNull(children);
-        _children = new List<UiNode>(children is IReadOnlyCollection<UiNode?> col ? col.Count : 4);
+        _children = [with(children is IReadOnlyCollection<UiNode?> col ? col.Count : 4)];
         foreach (var child in children)
         {
             if (child is not null)
@@ -1172,7 +1168,7 @@ public sealed class UiSlotOutlet : UiNode
         _name = name;
         if (!fallback.IsEmpty)
         {
-            _fallback = new List<UiNode>(fallback.Length);
+            _fallback = [with(fallback.Length)];
             for (var i = 0; i < fallback.Length; i++)
             {
                 if (fallback[i] is { } node)
@@ -1615,7 +1611,7 @@ internal sealed class UiConditionalNode(
             branch =>
             {
                 var branchNode = branchFactory(branch);
-                return branchNode is null || branchNode is UiEmptyNode
+                return branchNode is null or UiEmptyNode
                     ? null
                     : CreateSlotDelegate(branchNode, capturedScope);
             },
@@ -1666,7 +1662,7 @@ internal sealed class UiTypedSwitchNode<TValue>(
                     var branchNode = branchFactory(nextValue);
                     hasMounted = false;
                     currentValue = default!;
-                    if (branchNode is null || branchNode is UiEmptyNode)
+                    if (branchNode is null or UiEmptyNode)
                     {
                         slot.Clear();
                     }
@@ -1726,7 +1722,7 @@ internal sealed class UiKeyedListNode<TItem, TKey>(
             ref DisposableBag itemDisposables)
         {
             var ui = renderItem(item, index);
-            if (ui is null || ui is UiEmptyNode)
+            if (ui is null or UiEmptyNode)
             {
                 return;
             }
@@ -1790,7 +1786,7 @@ internal sealed class UiReactiveKeyedListNode<TItem, TKey>(
             }));
 
             var ui = renderItem(itemSig, idxSig);
-            if (ui is null || ui is UiEmptyNode)
+            if (ui is null or UiEmptyNode)
             {
                 return;
             }
@@ -1848,7 +1844,7 @@ internal sealed class UiDynamicNode(Func<UiNode?> render) : UiNode
                 // Mount untracked so fine-grained child effects inside rendered nodes do not trigger outer remounts.
                 _ = ReactiveScheduler.RunUntracked(() =>
                 {
-                    if (rendered is null || rendered is UiEmptyNode)
+                    if (rendered is null or UiEmptyNode)
                     {
                         slot.Clear();
                     }
@@ -2435,10 +2431,10 @@ public static class Ui
     }
 
     /// <summary>Renders the enclosing component's default <c>&lt;slot /&gt;</c>.</summary>
-    public static UiSlotOutlet Slot() => new(null, ReadOnlySpan<UiNode?>.Empty);
+    public static UiSlotOutlet Slot() => new(null, []);
 
     /// <summary>Renders the enclosing component's named <c>&lt;slot name="..." /&gt;</c>.</summary>
-    public static UiSlotOutlet Slot(string name) => new(name, ReadOnlySpan<UiNode?>.Empty);
+    public static UiSlotOutlet Slot(string name) => new(name, []);
 
     /// <summary>Renders the enclosing component's default <c>&lt;slot /&gt;</c>, or <paramref name="fallback"/> if absent.</summary>
     public static UiSlotOutlet Slot(params ReadOnlySpan<UiNode?> fallback) => new(null, fallback);

@@ -18,15 +18,10 @@ public interface IAndroidClipboardAdapter
 /// Delegates to a live Android adapter when running on Android, and falls back to an isolated in-memory
 /// buffer on headless/non-Android hosts for deterministic testing.
 /// </summary>
-public sealed class AndroidClipboard : IClipboard
+public sealed class AndroidClipboard(IAndroidClipboardAdapter? adapter = null) : IClipboard
 {
-    private readonly IAndroidClipboardAdapter? _adapter;
+    private readonly IAndroidClipboardAdapter? _adapter = adapter;
     private readonly InMemoryClipboard _fallback = new();
-
-    public AndroidClipboard(IAndroidClipboardAdapter? adapter = null)
-    {
-        _adapter = adapter;
-    }
 
     /// <summary>True when a native Android <c>ClipboardManager</c> adapter is active.</summary>
     public bool UsesNativeAdapter => _adapter is not null && OperatingSystem.IsAndroid();

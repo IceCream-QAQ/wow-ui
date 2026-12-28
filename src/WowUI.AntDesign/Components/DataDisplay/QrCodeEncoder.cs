@@ -36,7 +36,7 @@ public sealed class QrCodeMatrix
 
     /// <summary>Returns <see langword="true"/> when module <c>(x, y)</c> is dark.</summary>
     public bool GetModule(int x, int y)
-        => (uint)x < (uint)Size && (uint)y < (uint)Size && _modules[y * Size + x];
+        => (uint)x < (uint)Size && (uint)y < (uint)Size && _modules[(y * Size) + x];
 
     /// <summary>Builds a single resolution-independent GPU <see cref="VectorPath"/> of all dark modules with quiet zone.</summary>
     public VectorPath ToVectorPath(int quietZoneModules = 2)
@@ -47,7 +47,7 @@ public sealed class QrCodeMatrix
         {
             for (var x = 0; x < Size; x++)
             {
-                if (!_modules[y * Size + x]) continue;
+                if (!_modules[(y * Size) + x]) continue;
                 float fx = x + q;
                 float fy = y + q;
                 builder.MoveTo(fx, fy)
@@ -113,9 +113,9 @@ public static class QrCodeEncoder
         for (var v = 1; v <= 10; v++)
         {
             var spec = EcTable[v, lvl];
-            var dataBytesCap = spec.TotalCodewords - spec.EcPerBlock * spec.NumBlocks;
+            var dataBytesCap = spec.TotalCodewords - (spec.EcPerBlock * spec.NumBlocks);
             var headerBits = v <= 9 ? 4 + 8 : 4 + 16;
-            var neededBytes = (headerBits + payload.Length * 8 + 7) / 8;
+            var neededBytes = (headerBits + (payload.Length * 8) + 7) / 8;
             if (neededBytes <= dataBytesCap)
             {
                 version = v;
@@ -128,7 +128,7 @@ public static class QrCodeEncoder
             // Truncate gracefully to Version 10 capacity rather than crashing UI rendering
             version = 10;
             var maxSpec = EcTable[version, lvl];
-            var maxCap = maxSpec.TotalCodewords - maxSpec.EcPerBlock * maxSpec.NumBlocks - 3;
+            var maxCap = maxSpec.TotalCodewords - (maxSpec.EcPerBlock * maxSpec.NumBlocks) - 3;
             if (payload.Length > maxCap)
             {
                 Array.Resize(ref payload, Math.Max(0, maxCap));
@@ -136,11 +136,11 @@ public static class QrCodeEncoder
         }
 
         var ecSpec = EcTable[version, lvl];
-        var dataCodewordsCount = ecSpec.TotalCodewords - ecSpec.EcPerBlock * ecSpec.NumBlocks;
+        var dataCodewordsCount = ecSpec.TotalCodewords - (ecSpec.EcPerBlock * ecSpec.NumBlocks);
         var dataCodewords = BuildByteModeCodewords(payload, version, dataCodewordsCount);
         var allCodewords = AppendReedSolomonAndInterleave(dataCodewords, ecSpec);
 
-        var size = 17 + version * 4;
+        var size = 17 + (version * 4);
         var modules = new bool[size * size];
         var isFunction = new bool[size * size];
 
@@ -305,8 +305,8 @@ public static class QrCodeEncoder
     private static void SetFunctionModule(bool[] modules, bool[] isFunc, int size, int x, int y, bool dark)
     {
         if ((uint)x >= (uint)size || (uint)y >= (uint)size) return;
-        modules[y * size + x] = dark;
-        isFunc[y * size + x] = true;
+        modules[(y * size) + x] = dark;
+        isFunc[(y * size) + x] = true;
     }
 
     private static void DrawFunctionPatterns(bool[] modules, bool[] isFunc, int size, int version, int lvl)
@@ -347,7 +347,7 @@ public static class QrCodeEncoder
             for (var dx = -4; dx <= 4; dx++)
             {
                 var dist = Math.Max(Math.Abs(dx), Math.Abs(dy));
-                var dark = dist != 2 && dist != 4;
+                var dark = dist is not 2 and not 4;
                 SetFunctionModule(modules, isFunc, size, cx + dx, cy + dy, dark);
             }
         }
@@ -415,9 +415,9 @@ public static class QrCodeEncoder
                     var x = right - j;
                     var upward = ((right + 1) & 2) == 0;
                     var y = upward ? size - 1 - vert : vert;
-                    if (!isFunc[y * size + x] && bitIdx < totalBits)
+                    if (!isFunc[(y * size) + x] && bitIdx < totalBits)
                     {
-                        modules[y * size + x] = ((data[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1) != 0;
+                        modules[(y * size) + x] = ((data[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1) != 0;
                         bitIdx++;
                     }
                 }
@@ -431,20 +431,20 @@ public static class QrCodeEncoder
         {
             for (var x = 0; x < size; x++)
             {
-                if (isFunc[y * size + x]) continue;
+                if (isFunc[(y * size) + x]) continue;
                 var invert = mask switch
                 {
                     0 => ((x + y) & 1) == 0,
                     1 => (y & 1) == 0,
                     2 => x % 3 == 0,
                     3 => (x + y) % 3 == 0,
-                    4 => ((x / 3 + y / 2) & 1) == 0,
-                    5 => (x * y) % 2 + (x * y) % 3 == 0,
-                    6 => (((x * y) % 2 + (x * y) % 3) & 1) == 0,
-                    7 => (((x + y) % 2 + (x * y) % 3) & 1) == 0,
+                    4 => (((x / 3) + (y / 2)) & 1) == 0,
+                    5 => ((x * y) % 2) + ((x * y) % 3) == 0,
+                    6 => ((((x * y) % 2) + ((x * y) % 3)) & 1) == 0,
+                    7 => ((((x + y) % 2) + ((x * y) % 3)) & 1) == 0,
                     _ => false
                 };
-                if (invert) modules[y * size + x] = !modules[y * size + x];
+                if (invert) modules[(y * size) + x] = !modules[(y * size) + x];
             }
         }
     }
@@ -458,7 +458,7 @@ public static class QrCodeEncoder
             var runLen = 0;
             for (var x = 0; x < size; x++)
             {
-                var c = modules[y * size + x];
+                var c = modules[(y * size) + x];
                 if (x == 0 || c != runColor)
                 {
                     runColor = c;
@@ -479,7 +479,7 @@ public static class QrCodeEncoder
             var runLen = 0;
             for (var y = 0; y < size; y++)
             {
-                var c = modules[y * size + x];
+                var c = modules[(y * size) + x];
                 if (y == 0 || c != runColor)
                 {
                     runColor = c;
@@ -498,10 +498,10 @@ public static class QrCodeEncoder
         {
             for (var x = 0; x < size - 1; x++)
             {
-                var c = modules[y * size + x];
-                if (c == modules[y * size + x + 1] &&
-                    c == modules[(y + 1) * size + x] &&
-                    c == modules[(y + 1) * size + x + 1])
+                var c = modules[(y * size) + x];
+                if (c == modules[(y * size) + x + 1] &&
+                    c == modules[((y + 1) * size) + x] &&
+                    c == modules[((y + 1) * size) + x + 1])
                 {
                     penalty += 3;
                 }

@@ -35,13 +35,12 @@ public partial class ArcSankeyFlow
     private readonly ArcScopedState<string?> _hoveredNodeId = new(null);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private readonly List<SankeyNodeHit> _nodeHits = new(8);
-    private readonly List<SankeyLinkHit> _linkHits = new(16);
-    private NodeId _canvasNode = NodeId.None;
+    private readonly List<SankeyNodeHit> _nodeHits = [with(8)];
+    private readonly List<SankeyLinkHit> _linkHits = [with(16)];
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently focused node identifier, or <see langword="null"/> when none is focused.</summary>
     public string? SelectedNodeId => _selectedNodeId.Value;
@@ -78,7 +77,7 @@ public partial class ArcSankeyFlow
         {
             _ = _themeRevision.Value;
             var nodes = Nodes;
-            if (nodes is null || nodes.Count == 0) return Array.Empty<ArcAdvancedChartChip>();
+            if (nodes is null || nodes.Count == 0) return [];
 
             var token = ResolveCurrentChartToken();
             var selectedId = _selectedNodeId.Value;
@@ -124,7 +123,7 @@ public partial class ArcSankeyFlow
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -199,7 +198,7 @@ public partial class ArcSankeyFlow
 
     private void HandleCanvasPointerDown(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (MountedArena is not { } arena || !ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             return;
         }
@@ -220,7 +219,7 @@ public partial class ArcSankeyFlow
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out var ly))
         {
             HandleCanvasPointerLeave();
             return;
@@ -265,13 +264,13 @@ public partial class ArcSankeyFlow
             for (var it = 0; it < 7; it++)
             {
                 var tm = (tLo + tHi) * 0.5f;
-                var xm = tm * tm * (3f - 2f * tm);
+                var xm = tm * tm * (3f - (2f * tm));
                 if (xm < u) tLo = tm; else tHi = tm;
             }
             var t = (tLo + tHi) * 0.5f;
-            var s = t * t * (3f - 2f * t);
-            var yTop = lh.Y0Top + (lh.Y1Top - lh.Y0Top) * s;
-            var yBot = lh.Y0Bot + (lh.Y1Bot - lh.Y0Bot) * s;
+            var s = t * t * (3f - (2f * t));
+            var yTop = lh.Y0Top + ((lh.Y1Top - lh.Y0Top) * s);
+            var yBot = lh.Y0Bot + ((lh.Y1Bot - lh.Y0Bot) * s);
             if (ly >= yTop - 2f && ly <= yBot + 2f)
             {
                 if (!string.Equals(_hoveredNodeId.Peek(), lh.SourceId, StringComparison.Ordinal))
@@ -304,7 +303,7 @@ public partial class ArcSankeyFlow
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -334,7 +333,7 @@ public partial class ArcSankeyFlow
 
             // Group node indices per column
             var colBuckets = new List<int>[colCount];
-            for (var c = 0; c < colCount; c++) colBuckets[c] = new List<int>(4);
+            for (var c = 0; c < colCount; c++) colBuckets[c] = [with(4)];
             for (var i = 0; i < nodeCount; i++)
             {
                 colBuckets[columns[i]].Add(i);
@@ -342,8 +341,8 @@ public partial class ArcSankeyFlow
 
             var plotX = PadX;
             var plotY = PadY;
-            var plotW = MathF.Max(NodeWidth * 2f, w - PadX * 2f);
-            var plotH = MathF.Max(24f, h - PadY * 2f);
+            var plotW = MathF.Max(NodeWidth * 2f, w - (PadX * 2f));
+            var plotH = MathF.Max(24f, h - (PadY * 2f));
 
             // Uniform flow-to-pixel vertical scale across all columns
             var scale = double.PositiveInfinity;
@@ -356,7 +355,7 @@ public partial class ArcSankeyFlow
                 {
                     colTotal += Math.Max(0.001, volumes[bucket[b]]);
                 }
-                var availH = MathF.Max(8f, plotH - NodeGap * Math.Max(0, bucket.Count - 1));
+                var availH = MathF.Max(8f, plotH - (NodeGap * Math.Max(0, bucket.Count - 1)));
                 var candidateScale = availH / colTotal;
                 if (candidateScale < scale) scale = candidateScale;
             }
@@ -373,8 +372,8 @@ public partial class ArcSankeyFlow
                 if (bucket.Count == 0) continue;
 
                 var colX = colCount == 1
-                    ? plotX + (plotW - NodeWidth) * 0.5f
-                    : plotX + (plotW - NodeWidth) * (c / (float)(colCount - 1));
+                    ? plotX + ((plotW - NodeWidth) * 0.5f)
+                    : plotX + ((plotW - NodeWidth) * (c / (float)(colCount - 1)));
 
                 var totalUsedH = NodeGap * Math.Max(0, bucket.Count - 1);
                 for (var b = 0; b < bucket.Count; b++)
@@ -479,7 +478,7 @@ public partial class ArcSankeyFlow
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static double[] ComputeNodeVolumes(IReadOnlyList<ArcSankeyNode> nodes, IReadOnlyList<ArcSankeyLink>? links)

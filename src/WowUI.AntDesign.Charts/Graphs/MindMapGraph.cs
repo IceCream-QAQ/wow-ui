@@ -153,8 +153,8 @@ public sealed class MindMapGraph : ChartCanvasBase
         var rootH = MathF.Min(nodeH * 1.25f, 34f);
         var rootColor = context.Token.GetSeriesColor(0);
         context.AddLayer(ChartPathBuilder.CreateRectLayer(
-            rootCx - rootW * 0.5f,
-            rootCy - rootH * 0.5f,
+            rootCx - (rootW * 0.5f),
+            rootCy - (rootH * 0.5f),
             rootW,
             rootH,
             vw,
@@ -176,7 +176,7 @@ public sealed class MindMapGraph : ChartCanvasBase
             boxHeight: rootH);
 
         var rootTip = new ChartTooltipInfo(root.Label, root.Tag ?? "Root", root.Subtitle ?? $"{rightBranches.Count + leftBranches.Count} branches", rootCx, rootCy);
-        context.AddHitRegion(new ChartHitRegion(rootCx - rootW * 0.5f, rootCy - rootH * 0.5f, rootW, rootH, rootTip, root.Id));
+        context.AddHitRegion(new ChartHitRegion(rootCx - (rootW * 0.5f), rootCy - (rootH * 0.5f), rootW, rootH, rootTip, root.Id));
         _ = maxSideDepth;
     }
 
@@ -200,15 +200,15 @@ public sealed class MindMapGraph : ChartCanvasBase
 
         var totalLeaves = Math.Max(1, CountLeaves(branches));
         var yCursor = bandTop;
-        var parentAnchorX = parentCx + dir * rootHalfW;
+        var parentAnchorX = parentCx + (dir * rootHalfW);
 
         for (var i = 0; i < branches.Count; i++)
         {
             var (branch, colorIdx) = branches[i];
             var leaves = Math.Max(1, CountNodeLeaves(branch));
             var sliceH = bandHeight * (leaves / (float)totalLeaves);
-            var childCy = yCursor + sliceH * 0.5f;
-            var childCx = parentCx + dir * stepX;
+            var childCy = yCursor + (sliceH * 0.5f);
+            var childCx = parentCx + (dir * stepX);
             var color = context.Token.GetSeriesColor(colorIdx);
 
             EmitSubtree(
@@ -253,7 +253,7 @@ public sealed class MindMapGraph : ChartCanvasBase
         var vh = context.CanvasHeight;
         var boxW = MathF.Max(16f, nodeW * MathF.Pow(0.92f, depth - 1));
         var boxH = MathF.Max(10f, nodeH * MathF.Pow(0.94f, depth - 1));
-        var targetAnchorX = cx - dir * (boxW * 0.5f);
+        var targetAnchorX = cx - (dir * (boxW * 0.5f));
         var midX = (parentAnchorX + targetAnchorX) * 0.5f;
 
         // Smooth cubic Bezier S-curve branch connector
@@ -269,11 +269,11 @@ public sealed class MindMapGraph : ChartCanvasBase
             vw,
             vh,
             branchColor,
-            strokeWidth: MathF.Max(1.2f, 2.4f - depth * 0.35f)));
+            strokeWidth: MathF.Max(1.2f, 2.4f - (depth * 0.35f))));
 
         // Rounded node card with branch-colored left/right accent bar
-        var rx = cx - boxW * 0.5f;
-        var ry = cy - boxH * 0.5f;
+        var rx = cx - (boxW * 0.5f);
+        var ry = cy - (boxH * 0.5f);
         context.AddLayer(ChartPathBuilder.CreateRectLayer(
             rx,
             ry,
@@ -315,15 +315,15 @@ public sealed class MindMapGraph : ChartCanvasBase
 
         var totalLeaves = Math.Max(1, CountNodeLeaves(node));
         var yCursor = bandTop;
-        var outAnchorX = cx + dir * (boxW * 0.5f);
+        var outAnchorX = cx + (dir * (boxW * 0.5f));
 
         for (var i = 0; i < node.Children.Count; i++)
         {
             var child = node.Children[i];
             var leaves = Math.Max(1, CountNodeLeaves(child));
             var sliceH = bandHeight * (leaves / (float)totalLeaves);
-            var childCy = yCursor + sliceH * 0.5f;
-            var childCx = cx + dir * stepX;
+            var childCy = yCursor + (sliceH * 0.5f);
+            var childCx = cx + (dir * stepX);
 
             EmitSubtree(
                 context,

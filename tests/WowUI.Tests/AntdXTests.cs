@@ -13,7 +13,7 @@ public sealed class AntdXTests
     private sealed class FakeClock : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
-        private readonly List<FakeTimer> _timers = new();
+        private readonly List<FakeTimer> _timers = [];
 
         public int ActiveTimers => _timers.Count(static t => !t.Disposed);
 
@@ -144,7 +144,7 @@ public sealed class AntdXTests
 
     private sealed class ScriptedSseTransport(Func<XRequestPayload, CancellationToken, Task<Stream>> handler) : IXRequestTransport
     {
-        public List<XRequestPayload> CapturedPayloads { get; } = new();
+        public List<XRequestPayload> CapturedPayloads { get; } = [];
 
         public Task<Stream> SendAsync(XRequestPayload payload, CancellationToken cancellationToken = default)
         {

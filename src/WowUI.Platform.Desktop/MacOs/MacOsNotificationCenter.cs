@@ -32,21 +32,19 @@ public interface IMacOsNotificationDriver : IDisposable
 public sealed class MacOsNotificationCenter : INotificationCenter
 {
     private readonly IMacOsNotificationDriver? _driver;
-    private readonly HashSet<string> _deliveredIds = new(StringComparer.Ordinal);
-    private NotificationPermissionStatus _permission;
-    private int _badgeCount;
+    private readonly HashSet<string> _deliveredIds = [with(StringComparer.Ordinal)];
     private bool _disposed;
 
     public MacOsNotificationCenter(IMacOsNotificationDriver? driver = null)
     {
         _driver = driver ?? (OperatingSystem.IsMacOS() ? new NativeMacOsNotificationDriver() : null);
-        _permission = _driver is not null ? NotificationPermissionStatus.NotDetermined : NotificationPermissionStatus.Unsupported;
+        PermissionStatus = _driver is not null ? NotificationPermissionStatus.NotDetermined : NotificationPermissionStatus.Unsupported;
     }
 
     public bool IsSupported => _driver is not null || OperatingSystem.IsMacOS();
-    public NotificationPermissionStatus PermissionStatus => _permission;
+    public NotificationPermissionStatus PermissionStatus { get; private set; }
     public MacOsNotificationBackend ActiveBackend => _driver?.ActiveBackend ?? MacOsNotificationBackend.None;
-    public int BadgeCount => _badgeCount;
+    public int BadgeCount { get; private set; }
 
     public event Action<NotificationActivatedEvent>? Activated;
     public event Action<NotificationDismissedEvent>? Dismissed;
@@ -59,8 +57,8 @@ public sealed class MacOsNotificationCenter : INotificationCenter
             return ValueTask.FromResult(NotificationPermissionStatus.Unsupported);
         }
 
-        _permission = _driver.RequestPermission();
-        return ValueTask.FromResult(_permission);
+        PermissionStatus = _driver.RequestPermission();
+        return ValueTask.FromResult(PermissionStatus);
     }
 
     public ValueTask<NotificationResult> ShowAsync(NotificationRequest request, CancellationToken cancellationToken = default)
@@ -74,16 +72,16 @@ public sealed class MacOsNotificationCenter : INotificationCenter
             return ValueTask.FromResult(new NotificationResult(false, id, "macOS notification driver is unavailable."));
         }
 
-        if (_permission == NotificationPermissionStatus.Denied)
+        if (PermissionStatus == NotificationPermissionStatus.Denied)
         {
             return ValueTask.FromResult(new NotificationResult(false, id, "macOS notification permission denied."));
         }
 
         if (_driver.Deliver(id, request, out var error))
         {
-            if (_permission is NotificationPermissionStatus.Unknown or NotificationPermissionStatus.NotDetermined)
+            if (PermissionStatus is NotificationPermissionStatus.Unknown or NotificationPermissionStatus.NotDetermined)
             {
-                _permission = NotificationPermissionStatus.Granted;
+                PermissionStatus = NotificationPermissionStatus.Granted;
             }
             _deliveredIds.Add(id);
             if (request.BadgeCount.HasValue)
@@ -120,8 +118,8 @@ public sealed class MacOsNotificationCenter : INotificationCenter
     public bool SetBadgeCount(int count)
     {
         if (_disposed || _driver is null) return false;
-        _badgeCount = Math.Max(0, count);
-        var label = _badgeCount > 0 ? _badgeCount.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+        BadgeCount = Math.Max(0, count);
+        var label = BadgeCount > 0 ? BadgeCount.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
         return _driver.SetDockBadge(label);
     }
 

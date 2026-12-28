@@ -45,7 +45,7 @@ public sealed unsafe partial class AndroidSystemTypographyBridge : INativeSystem
     private readonly record struct TypefaceCacheKey(string FamilyToken, int WeightBucket, bool Italic);
 
     private readonly Lock _lock = new();
-    private readonly Dictionary<TypefaceCacheKey, Typeface> _typefaceCache = new();
+    private readonly Dictionary<TypefaceCacheKey, Typeface> _typefaceCache = [];
     private Paint? _paint;
     private Rect? _capBoundsRect;
     private Bitmap? _scratchBitmap;
@@ -175,7 +175,7 @@ public sealed unsafe partial class AndroidSystemTypographyBridge : INativeSystem
             var padX = Math.Clamp((int)MathF.Ceiling(effSize * 0.35f), 4, 32);
             var padY = Math.Clamp((int)MathF.Ceiling(effSize * 0.25f), 4, 24);
             var estGlyphW = (int)MathF.Ceiling(MathF.Max(advance, effSize * 1.35f));
-            var boxW = Math.Clamp(estGlyphW + padX * 2, 16, ScratchBitmapDimension);
+            var boxW = Math.Clamp(estGlyphW + (padX * 2), 16, ScratchBitmapDimension);
             var baselineY = MathF.Min(ScratchBitmapDimension - padY - 2, padY + MathF.Ceiling(ascentAbs));
             var boxH = Math.Clamp((int)MathF.Ceiling(baselineY + descentAbs + padY), 16, ScratchBitmapDimension);
             var originX = (float)padX;
@@ -256,10 +256,10 @@ public sealed unsafe partial class AndroidSystemTypographyBridge : INativeSystem
 
         for (var y = 0; y < boxH; y++)
         {
-            var row = basePtr + y * strideBytes;
+            var row = basePtr + (y * strideBytes);
             for (var x = 0; x < boxW; x++)
             {
-                var p = row + x * 4;
+                var p = row + (x * 4);
                 var a = p[3];
                 if (a == 0)
                 {
@@ -305,7 +305,7 @@ public sealed unsafe partial class AndroidSystemTypographyBridge : INativeSystem
             var copyRowBytes = tightW * 4;
             for (var ry = 0; ry < tightH; ry++)
             {
-                var srcRow = basePtr + (minY + ry) * strideBytes + minX * 4;
+                var srcRow = basePtr + ((minY + ry) * strideBytes) + (minX * 4);
                 new ReadOnlySpan<byte>(srcRow, copyRowBytes).CopyTo(destinationBuffer.Slice(ry * copyRowBytes, copyRowBytes));
             }
         }
@@ -313,11 +313,11 @@ public sealed unsafe partial class AndroidSystemTypographyBridge : INativeSystem
         {
             for (var ry = 0; ry < tightH; ry++)
             {
-                var srcRow = basePtr + (minY + ry) * strideBytes + minX * 4;
+                var srcRow = basePtr + ((minY + ry) * strideBytes) + (minX * 4);
                 var dstOff = ry * tightW;
                 for (var rx = 0; rx < tightW; rx++)
                 {
-                    destinationBuffer[dstOff + rx] = srcRow[rx * 4 + 3];
+                    destinationBuffer[dstOff + rx] = srcRow[(rx * 4) + 3];
                 }
             }
         }
@@ -406,7 +406,7 @@ public sealed unsafe partial class AndroidSystemTypographyBridge : INativeSystem
             var di = 0;
             for (var ry = 0; ry < tightH; ry++)
             {
-                var rowBase = (minY + ry) * boxW + minX;
+                var rowBase = ((minY + ry) * boxW) + minX;
                 for (var rx = 0; rx < tightW; rx++)
                 {
                     var argb = (uint)_fallbackPixels[rowBase + rx];
@@ -426,7 +426,7 @@ public sealed unsafe partial class AndroidSystemTypographyBridge : INativeSystem
         {
             for (var ry = 0; ry < tightH; ry++)
             {
-                var rowBase = (minY + ry) * boxW + minX;
+                var rowBase = ((minY + ry) * boxW) + minX;
                 var dstOff = ry * tightW;
                 for (var rx = 0; rx < tightW; rx++)
                 {

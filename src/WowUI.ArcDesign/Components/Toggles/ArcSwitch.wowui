@@ -36,7 +36,7 @@
              class:arc-switch-thumb-checked={Checked}
              class:arc-switch-thumb-sm={Size == ArcControlSize.Small}
              class:arc-switch-thumb-lg={Size == ArcControlSize.Large}
-             ref={_thumbNode}>
+             ref={ThumbNode}>
           @if (Loading) {
             <ArcIcon Name={ArcIconName.LoaderCircle} Size={ResolvedSpinnerSize} Spin={true} />
           }

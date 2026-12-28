@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -12,14 +11,12 @@ namespace WowUI.AntDesign.Web3;
 public partial class Web3BrowserLink
 {
     private readonly ScopedState<Web3Context?> _ambientContext = new();
-    private NodeId _linkNode = NodeId.None;
-    private NodeId _labelNode = NodeId.None;
 
     /// <summary>Interactive button/link node.</summary>
-    public NodeId LinkNode => _linkNode;
+    public NodeId LinkNode { get; private set; } = NodeId.None;
 
     /// <summary>Display text node.</summary>
-    public NodeId LabelNode => _labelNode;
+    public NodeId LabelNode { get; private set; } = NodeId.None;
 
     /// <summary>Effective blockchain network (explicit <see cref="Chain"/> prop, ambient context chain, or <see cref="Web3Chains.Ethereum"/>).</summary>
     public Web3Chain EffectiveChain => Chain ?? _ambientContext.Value?.Chain.Value ?? Web3Chains.Ethereum;

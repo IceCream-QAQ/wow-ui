@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -12,18 +11,15 @@ namespace WowUI.AntDesign.Web3;
 public partial class Web3NftImage
 {
     private readonly ScopedState<bool> _hasError = new(false);
-    private NodeId _imageNode = NodeId.None;
-    private NodeId _fallbackNode = NodeId.None;
-    private NodeId _fallbackTextNode = NodeId.None;
 
     /// <summary>Underlying <see cref="ElementTag.Image"/> node when artwork is active.</summary>
-    public NodeId ImageNode => _imageNode;
+    public NodeId ImageNode { get; private set; } = NodeId.None;
 
     /// <summary>Fallback placeholder container node when showing fallback state.</summary>
-    public NodeId FallbackNode => _fallbackNode;
+    public NodeId FallbackNode { get; private set; } = NodeId.None;
 
     /// <summary>Fallback text node displaying <see cref="ResolvedFallbackText"/>.</summary>
-    public NodeId FallbackTextNode => _fallbackTextNode;
+    public NodeId FallbackTextNode { get; private set; } = NodeId.None;
 
     /// <summary>True when an image load error has been signaled via <see cref="SimulateLoadError"/>.</summary>
     public bool HasError => _hasError.Value;

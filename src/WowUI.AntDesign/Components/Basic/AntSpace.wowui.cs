@@ -66,42 +66,37 @@ public static class AntSpaceStyles
 /// <summary>Ant Design v5 Space component (<c>AntSpace.wowui</c> + <c>AntSpace.wowui.cs</c>).</summary>
 public sealed partial class AntSpace
 {
-    private AntSpaceDirection _direction = AntSpaceDirection.Horizontal;
-    private AntSpaceSize _size = AntSpaceSize.Small;
-    private AntSpaceSize? _rowSize;
-    private bool _wrap;
-    private AntSpaceAlign? _align;
     private SpaceToken _activeToken;
     private bool _hasToken;
 
     public AntSpaceDirection Direction
     {
-        get => _direction;
-        set { if (_direction == value) return; _direction = value; SyncLayoutAndClasses(); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
+    } = AntSpaceDirection.Horizontal;
 
     public AntSpaceSize Size
     {
-        get => _size;
-        set { if (_size == value) return; _size = value; SyncLayoutAndClasses(); }
-    }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
+    } = AntSpaceSize.Small;
 
     public AntSpaceSize? RowSize
     {
-        get => _rowSize;
-        set { if (_rowSize == value) return; _rowSize = value; SyncLayoutAndClasses(); }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
     }
 
     public bool Wrap
     {
-        get => _wrap;
-        set { if (_wrap == value) return; _wrap = value; SyncLayoutAndClasses(); }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
     }
 
     public AntSpaceAlign? Align
     {
-        get => _align;
-        set { if (_align == value) return; _align = value; SyncLayoutAndClasses(); }
+        get;
+        set { if (field == value) return; field = value; SyncLayoutAndClasses(); }
     }
 
     public IReadOnlyList<WowComponent>? Children { get; set; }
@@ -175,9 +170,9 @@ public sealed partial class AntSpace
 
     private void ApplyClasses(NodeArena arena, NodeId node)
     {
-        arena.ToggleClass(node, AntSpaceStyles.ClassHorizontal, _direction == AntSpaceDirection.Horizontal);
-        arena.ToggleClass(node, AntSpaceStyles.ClassVertical, _direction == AntSpaceDirection.Vertical);
-        arena.ToggleClass(node, AntSpaceStyles.ClassWrap, _wrap);
+        arena.ToggleClass(node, AntSpaceStyles.ClassHorizontal, Direction == AntSpaceDirection.Horizontal);
+        arena.ToggleClass(node, AntSpaceStyles.ClassVertical, Direction == AntSpaceDirection.Vertical);
+        arena.ToggleClass(node, AntSpaceStyles.ClassWrap, Wrap);
     }
 
     private void ApplyLayout(NodeArena arena, NodeId node, in SpaceToken token)
@@ -185,15 +180,15 @@ public sealed partial class AntSpace
         var table = LayoutStyleTable.For(arena);
         ref var ext = ref table.GetMut(arena, node);
         ext.HasFlexDirection = true;
-        ext.FlexDirection = _direction == AntSpaceDirection.Horizontal ? FlexDirection.Row : FlexDirection.Column;
-        ext.FlexWrap = _wrap ? FlexWrap.Wrap : FlexWrap.NoWrap;
+        ext.FlexDirection = Direction == AntSpaceDirection.Horizontal ? FlexDirection.Row : FlexDirection.Column;
+        ext.FlexWrap = Wrap ? FlexWrap.Wrap : FlexWrap.NoWrap;
 
         ext.HasAlignItems = true;
         ext.AlignItems = ResolveAlignItems();
 
-        var mainGap = _size.Resolve(in token);
-        var crossGap = (_rowSize ?? _size).Resolve(in token);
-        if (_direction == AntSpaceDirection.Horizontal)
+        var mainGap = Size.Resolve(in token);
+        var crossGap = (RowSize ?? Size).Resolve(in token);
+        if (Direction == AntSpaceDirection.Horizontal)
         {
             ext.SetGap(rowGap: crossGap, columnGap: mainGap);
         }
@@ -205,7 +200,7 @@ public sealed partial class AntSpace
 
     private AlignItems ResolveAlignItems()
     {
-        if (_align is { } explicitAlign)
+        if (Align is { } explicitAlign)
         {
             return explicitAlign switch
             {
@@ -216,6 +211,6 @@ public sealed partial class AntSpace
             };
         }
 
-        return _direction == AntSpaceDirection.Horizontal ? AlignItems.Center : AlignItems.Stretch;
+        return Direction == AntSpaceDirection.Horizontal ? AlignItems.Center : AlignItems.Stretch;
     }
 }

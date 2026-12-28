@@ -13,29 +13,22 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledTarget
 {
-    private readonly TextEditModel _editModel = new(isMultiline: false);
     private readonly ArcScopedState<string> _draft = new(string.Empty);
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
-    private NodeId _inputNode = NodeId.None;
     private string _lastCommittedValue = string.Empty;
     private bool _suppressModelSync;
     private bool _suppressBlurCommit;
 
     /// <summary>Underlying text editing model holding the live draft text.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: false);
 
     /// <summary>Clipboard integration used by editing shortcuts.</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+    public IClipboard Clipboard { get; set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard; } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Current uncommitted draft value.</summary>
     public string DraftValue
@@ -64,7 +57,7 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
         get
         {
             _ = _editVersion.Value;
-            var raw = _editModel.IsComposing ? _editModel.DisplayText : _draft.Value;
+            var raw = EditModel.IsComposing ? EditModel.DisplayText : _draft.Value;
             return string.IsNullOrEmpty(raw) && !string.IsNullOrEmpty(Placeholder);
         }
     }
@@ -107,7 +100,7 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var inputNode = _inputNode;
+        var inputNode = InputNode;
         var scheduler = ReactiveScheduler.Current;
 
         if (!inputNode.IsNone)
@@ -115,7 +108,7 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
             void OnModelTextChanged()
             {
                 if (_suppressModelSync) return;
-                var next = _editModel.Text;
+                var next = EditModel.Text;
                 _draft.Value = next;
                 _editVersion.Value = _editVersion.Peek() + 1;
                 OnDraftChange?.Invoke(next);
@@ -126,13 +119,13 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
                 _editVersion.Value = _editVersion.Peek() + 1;
                 if (arena.IsAlive(inputNode))
                 {
-                    ArcTextEditHelper.SyncCaretState(arena, inputNode, _editModel, IsShowingPlaceholder, ReadOnly, forceActivityBump: true);
+                    ArcTextEditHelper.SyncCaretState(arena, inputNode, EditModel, IsShowingPlaceholder, ReadOnly, forceActivityBump: true);
                 }
             }
 
-            _editModel.TextChanged += OnModelTextChanged;
-            _editModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
-            _editModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
+            EditModel.TextChanged += OnModelTextChanged;
+            EditModel.SelectionChanged += OnModelSelectionOrCompositionChanged;
+            EditModel.CompositionChanged += OnModelSelectionOrCompositionChanged;
 
             disposables.Add(new ReactiveEffect(() =>
             {
@@ -147,24 +140,24 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
                 _ = _editVersion.Value;
                 _ = ReadOnly;
                 _ = Disabled;
-                _editModel.IsReadOnly = Disabled || ReadOnly;
+                EditModel.IsReadOnly = Disabled || ReadOnly;
 
-                var raw = _editModel.IsComposing ? _editModel.DisplayText : _draft.Value;
+                var raw = EditModel.IsComposing ? EditModel.DisplayText : _draft.Value;
                 var showingPlaceholder = string.IsNullOrEmpty(raw) && !string.IsNullOrEmpty(Placeholder);
                 var display = string.IsNullOrEmpty(raw) ? (Placeholder ?? string.Empty) : raw;
                 if (arena.IsAlive(inputNode))
                 {
                     arena.SetText(inputNode, display);
-                    ArcTextEditHelper.SyncCaretState(arena, inputNode, _editModel, showingPlaceholder, ReadOnly, forceActivityBump: true);
+                    ArcTextEditHelper.SyncCaretState(arena, inputNode, EditModel, showingPlaceholder, ReadOnly, forceActivityBump: true);
                     SyncInputSemantics(arena, inputNode);
                 }
             }, scheduler));
 
             disposables.Add(new ActionDisposable(() =>
             {
-                _editModel.TextChanged -= OnModelTextChanged;
-                _editModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
-                _editModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
+                EditModel.TextChanged -= OnModelTextChanged;
+                EditModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
+                EditModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
                 TextInputStateTable.TryGetFor(arena)?.Clear(arena, inputNode);
             }));
         }
@@ -185,9 +178,9 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
 
     protected override void SyncSemantics(NodeArena arena, NodeId rootNode)
     {
-        if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (!InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            SyncInputSemantics(arena, _inputNode);
+            SyncInputSemantics(arena, InputNode);
         }
     }
 
@@ -208,13 +201,13 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
 
     private void SyncModelFromDraft(string draft)
     {
-        _editModel.IsReadOnly = Disabled || ReadOnly;
-        if (string.Equals(_editModel.Text, draft, StringComparison.Ordinal)) return;
+        EditModel.IsReadOnly = Disabled || ReadOnly;
+        if (string.Equals(EditModel.Text, draft, StringComparison.Ordinal)) return;
 
         _suppressModelSync = true;
         try
         {
-            _editModel.SetText(draft);
+            EditModel.SetText(draft);
         }
         finally
         {
@@ -231,7 +224,7 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
     private void HandleBlur()
     {
         _focused.Value = false;
-        _editModel.EndComposition();
+        EditModel.EndComposition();
         if (_suppressBlurCommit)
         {
             _suppressBlurCommit = false;
@@ -246,7 +239,7 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
     private void HandleTextInput(RoutedEvent evt)
     {
         if (Disabled || ReadOnly || string.IsNullOrEmpty(evt.Text)) return;
-        if (_editModel.HandleTextInput(evt.Text))
+        if (EditModel.HandleTextInput(evt.Text))
         {
             evt.PreventDefault();
         }
@@ -269,7 +262,7 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -277,8 +270,8 @@ public partial class ArcLazyValueField : IArcFormStatusTarget, IArcFormDisabledT
 
     private void HandlePointerDown(RoutedEvent evt)
     {
-        if (Disabled || MountedArena is not { } arena || _inputNode.IsNone) return;
-        ArcTextEditHelper.MoveCaretFromPointer(arena, _inputNode, _editModel, _textMeasurer, evt, IsShowingPlaceholder, ReadOnly);
+        if (Disabled || MountedArena is not { } arena || InputNode.IsNone) return;
+        ArcTextEditHelper.MoveCaretFromPointer(arena, InputNode, EditModel, _textMeasurer, evt, IsShowingPlaceholder, ReadOnly);
     }
 
     private void HandleActionPointerDown(RoutedEvent _)

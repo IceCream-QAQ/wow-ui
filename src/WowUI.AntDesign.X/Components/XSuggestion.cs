@@ -27,13 +27,12 @@ public sealed class XSuggestion : XDeclarativeComponentBase
     private readonly Signal<bool> _uncontrolledOpen;
     private readonly Signal<int> _activeIndex;
     private readonly Signal<string> _filterQuery;
-    private char? _activeTriggerChar;
 
     /// <summary>Creates a new <see cref="XSuggestion"/> trigger popup component.</summary>
     public XSuggestion(ReactiveScheduler? scheduler = null)
     {
         var sched = scheduler ?? ReactiveScheduler.Current;
-        _items = new Signal<IReadOnlyList<XSuggestionItem>>(Array.Empty<XSuggestionItem>(), sched);
+        _items = new Signal<IReadOnlyList<XSuggestionItem>>([], sched);
         _controlledOpen = new Signal<bool?>(null, sched);
         _uncontrolledOpen = new Signal<bool>(false, sched);
         _activeIndex = new Signal<int>(0, sched);
@@ -52,7 +51,7 @@ public sealed class XSuggestion : XDeclarativeComponentBase
         get => _items.Value;
         set
         {
-            _items.Value = value ?? Array.Empty<XSuggestionItem>();
+            _items.Value = value ?? [];
             ClampActiveIndex();
         }
     }
@@ -79,7 +78,7 @@ public sealed class XSuggestion : XDeclarativeComponentBase
     }
 
     /// <summary>Most recently matched trigger character (e.g. <c>'/'</c> or <c>'@'</c>), or <see langword="null"/>.</summary>
-    public char? ActiveTriggerChar => _activeTriggerChar;
+    public char? ActiveTriggerChar { get; private set; }
 
     /// <summary>Current query text following <see cref="ActiveTriggerChar"/> used to filter <see cref="Items"/>.</summary>
     public string FilterQuery => _filterQuery.Value;
@@ -102,7 +101,7 @@ public sealed class XSuggestion : XDeclarativeComponentBase
     {
         if (string.IsNullOrEmpty(inputText))
         {
-            _activeTriggerChar = null;
+            ActiveTriggerChar = null;
             _filterQuery.Value = string.Empty;
             SetOpen(false);
             return false;
@@ -117,14 +116,14 @@ public sealed class XSuggestion : XDeclarativeComponentBase
 
         if (tokenStart < inputText.Length && IsTriggerChar(inputText[tokenStart]))
         {
-            _activeTriggerChar = inputText[tokenStart];
+            ActiveTriggerChar = inputText[tokenStart];
             _filterQuery.Value = inputText[(tokenStart + 1)..];
             _activeIndex.Value = 0;
             SetOpen(true);
             return IsOpen;
         }
 
-        _activeTriggerChar = null;
+        ActiveTriggerChar = null;
         _filterQuery.Value = string.Empty;
         SetOpen(false);
         return false;

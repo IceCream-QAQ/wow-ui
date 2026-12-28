@@ -181,7 +181,7 @@ public sealed class AdmSlider : AdmComponentBase
     }
 
     /// <summary>Advances single-thumb value by <paramref name="steps"/> increments.</summary>
-    public void StepBy(int steps) => SetValue(Value + steps * Step);
+    public void StepBy(int steps) => SetValue(Value + (steps * Step));
 
     /// <summary>Normalized fill start percentage in <c>[0, 100]</c>.</summary>
     public float FillStartPercent => Range ? NormalizePercent(RangeValue.Start) : 0f;
@@ -356,7 +356,7 @@ public sealed class AdmSlider : AdmComponentBase
         if (box.Width <= 0f) return;
 
         var ratio = Math.Clamp((evt.PointerX - box.X) / box.Width, 0f, 1f);
-        var raw = Min + ratio * (Max - Min);
+        var raw = Min + (ratio * (Max - Min));
         _dragging = true;
         if (!RootNode.IsNone && arena.IsAlive(RootNode))
         {
@@ -395,7 +395,7 @@ public sealed class AdmSlider : AdmComponentBase
         if (box.Width <= 0f) return;
 
         var ratio = Math.Clamp((evt.PointerX - box.X) / box.Width, 0f, 1f);
-        var raw = Min + ratio * (Max - Min);
+        var raw = Min + (ratio * (Max - Min));
         if (Range)
         {
             var cur = RangeValue;
@@ -440,7 +440,7 @@ public sealed class AdmSlider : AdmComponentBase
         var step = Step;
         if (step <= 0f) return clamped;
         var steps = MathF.Round((clamped - min) / step, MidpointRounding.AwayFromZero);
-        return Math.Clamp(min + steps * step, min, max);
+        return Math.Clamp(min + (steps * step), min, max);
     }
 
     private float NormalizePercent(float v)

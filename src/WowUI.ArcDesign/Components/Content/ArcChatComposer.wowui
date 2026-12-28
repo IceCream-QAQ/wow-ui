@@ -50,7 +50,7 @@
                 onClick={HandleAttachClick}>
           <ArcIcon Name={ArcIconName.Paperclip} Size={15f} />
         </button>
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="arc-composer-input"
                class:arc-composer-placeholder={IsShowingPlaceholder}
                state:disabled={Disabled}

@@ -10,7 +10,8 @@ namespace WowUI.Platform.Desktop;
 /// (zero reflection, zero <c>[ComImport]</c>, zero IL2xxx/IL3xxx warnings). Runs dialogs on a dedicated STA thread
 /// so the UI render loop is never blocked on COM apartment constraints.
 /// </summary>
-public sealed unsafe partial class Win32FileDialogService : IFileDialogService
+/// <remarks>Creates a new Win32 file dialog service optionally owned by <paramref name="defaultOwnerHwnd"/>.</remarks>
+public sealed unsafe partial class Win32FileDialogService(nint defaultOwnerHwnd = 0) : IFileDialogService
 {
     private const uint CoInitApartmentThreaded = 0x2;
     private const uint CoInitDisableOle1Dde = 0x4;
@@ -35,13 +36,7 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
     private static readonly Guid IidIFileSaveDialog = new("84BCCD23-5FDE-4CDB-AEA4-AF64B83D78AB");
     private static readonly Guid IidIShellItem = new("43826D1E-E718-42EE-BC55-A1E261C37BFE");
 
-    private readonly nint _defaultOwnerHwnd;
-
-    /// <summary>Creates a new Win32 file dialog service optionally owned by <paramref name="defaultOwnerHwnd"/>.</summary>
-    public Win32FileDialogService(nint defaultOwnerHwnd = 0)
-    {
-        _defaultOwnerHwnd = defaultOwnerHwnd;
-    }
+    private readonly nint _defaultOwnerHwnd = defaultOwnerHwnd;
 
     /// <inheritdoc />
     public bool IsSupported => OperatingSystem.IsWindows();
@@ -54,7 +49,7 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows())
         {
-            return ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>(Array.Empty<SelectedFileInfo>());
+            return ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>([]);
         }
 
         var opts = options ?? new OpenFileDialogOptions();
@@ -87,7 +82,7 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsWindows())
         {
-            return ValueTask.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+            return ValueTask.FromResult<IReadOnlyList<string>>([]);
         }
 
         var opts = options ?? new OpenFolderDialogOptions();
@@ -104,7 +99,7 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
         IReadOnlyList<FileDialogFilter> filters,
         nint ownerHwnd,
         CancellationToken cancellationToken)
-        => RunOnStaThreadAsync(
+        => RunOnStaThreadAsync<IReadOnlyList<SelectedFileInfo>>(
             () => ShowOpenDialogCore(title, initialDir, allowMultiple, pickFolders, filters, ownerHwnd),
             cancellationToken);
 
@@ -123,8 +118,8 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
         => RunOnStaThreadAsync<IReadOnlyList<string>>(
             () =>
             {
-                var files = ShowOpenDialogCore(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: true, Array.Empty<FileDialogFilter>(), ownerHwnd);
-                if (files.Count == 0) return Array.Empty<string>();
+                var files = ShowOpenDialogCore(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: true, [], ownerHwnd);
+                if (files.Count == 0) return [];
                 var paths = new string[files.Count];
                 for (var i = 0; i < files.Count; i++) paths[i] = files[i].Path;
                 return paths;
@@ -185,7 +180,7 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
     }
 
     [SupportedOSPlatform("windows")]
-    private static IReadOnlyList<SelectedFileInfo> ShowOpenDialogCore(
+    private static List<SelectedFileInfo> ShowOpenDialogCore(
         string? title,
         string? initialDir,
         bool allowMultiple,
@@ -205,7 +200,7 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
             var hr = CoCreateInstance(&clsid, 0, ClsctxInprocServer, &iid, &dialog);
             if (hr < 0 || dialog == 0)
             {
-                return Array.Empty<SelectedFileInfo>();
+                return [];
             }
 
             var vtable = *(nint**)dialog;
@@ -223,15 +218,15 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
 
             var show = (delegate* unmanaged[Stdcall]<nint, nint, int>)vtable[3];
             var showHr = show(dialog, ownerHwnd);
-            if (showHr == HResultCancelled || showHr < 0)
+            if (showHr is HResultCancelled or < 0)
             {
-                return Array.Empty<SelectedFileInfo>();
+                return [];
             }
 
             var getResults = (delegate* unmanaged[Stdcall]<nint, nint*, int>)vtable[27];
             if (getResults(dialog, &resultsArray) < 0 || resultsArray == 0)
             {
-                return Array.Empty<SelectedFileInfo>();
+                return [];
             }
 
             var arrVtable = *(nint**)resultsArray;
@@ -241,7 +236,7 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
             uint count = 0;
             if (getCount(resultsArray, &count) < 0 || count == 0)
             {
-                return Array.Empty<SelectedFileInfo>();
+                return [];
             }
 
             var list = new List<SelectedFileInfo>((int)count);
@@ -329,7 +324,7 @@ public sealed unsafe partial class Win32FileDialogService : IFileDialogService
 
             var show = (delegate* unmanaged[Stdcall]<nint, nint, int>)vtable[3];
             var showHr = show(dialog, ownerHwnd);
-            if (showHr == HResultCancelled || showHr < 0)
+            if (showHr is HResultCancelled or < 0)
             {
                 return null;
             }

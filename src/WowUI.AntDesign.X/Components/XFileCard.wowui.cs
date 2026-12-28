@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -15,14 +14,11 @@ public partial class XFileCard
 {
     private static readonly XAttachmentItem EmptyItem = new(string.Empty, string.Empty);
 
-    private NodeId _cardNode = NodeId.None;
-    private NodeId _removeBtnNode = NodeId.None;
-
     /// <summary>Root file card container node.</summary>
-    public NodeId CardNode => _cardNode;
+    public NodeId CardNode { get; private set; } = NodeId.None;
 
     /// <summary>Remove button node when <see cref="Removable"/> is true, or <see cref="NodeId.None"/>.</summary>
-    public NodeId RemoveButtonNode => _removeBtnNode;
+    public NodeId RemoveButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Formatted human-readable byte size string for <see cref="Item"/>.</summary>
     public string FormattedSize => FormatFileSize(EffectiveItem.SizeBytes);
@@ -138,8 +134,8 @@ public partial class XFileCard
 
     protected override void OnUnmounting()
     {
-        _cardNode = NodeId.None;
-        _removeBtnNode = NodeId.None;
+        CardNode = NodeId.None;
+        RemoveButtonNode = NodeId.None;
         base.OnUnmounting();
     }
 

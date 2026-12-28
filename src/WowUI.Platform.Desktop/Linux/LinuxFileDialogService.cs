@@ -22,7 +22,7 @@ public sealed class LinuxFileDialogService : IFileDialogService
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsLinux())
         {
-            return Array.Empty<SelectedFileInfo>();
+            return [];
         }
 
         var opts = options ?? new OpenFileDialogOptions();
@@ -31,7 +31,7 @@ public sealed class LinuxFileDialogService : IFileDialogService
             BuildKdialogOpenArgs(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: false, opts.Filters),
             cancellationToken).ConfigureAwait(false);
 
-        if (lines.Count == 0) return Array.Empty<SelectedFileInfo>();
+        if (lines.Count == 0) return [];
         var list = new List<SelectedFileInfo>(lines.Count);
         for (var i = 0; i < lines.Count; i++)
         {
@@ -74,16 +74,16 @@ public sealed class LinuxFileDialogService : IFileDialogService
         cancellationToken.ThrowIfCancellationRequested();
         if (!OperatingSystem.IsLinux())
         {
-            return Array.Empty<string>();
+            return [];
         }
 
         var opts = options ?? new OpenFolderDialogOptions();
         var lines = await InvokeDesktopChooserAsync(
-            BuildZenityOpenArgs(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: true, Array.Empty<FileDialogFilter>()),
-            BuildKdialogOpenArgs(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: true, Array.Empty<FileDialogFilter>()),
+            BuildZenityOpenArgs(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: true, []),
+            BuildKdialogOpenArgs(opts.Title, opts.InitialDirectory, opts.AllowMultiple, pickFolders: true, []),
             cancellationToken).ConfigureAwait(false);
 
-        if (lines.Count == 0) return Array.Empty<string>();
+        if (lines.Count == 0) return [];
         var result = new List<string>(lines.Count);
         for (var i = 0; i < lines.Count; i++)
         {
@@ -258,7 +258,7 @@ public sealed class LinuxFileDialogService : IFileDialogService
         var kdialog = await TryRunToolAsync("kdialog", kdialogArgs, ct).ConfigureAwait(false);
         if (kdialog.Executed) return kdialog.Lines;
 
-        return Array.Empty<string>();
+        return [];
     }
 
     [SupportedOSPlatform("linux")]

@@ -3,9 +3,7 @@ using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Demo.ArcGallery;
 using WowUI.Desktop;
-using WowUI.Layout;
 using WowUI.Platform.Abstractions;
-using WowUI.Reactive;
 using WowUI.Style;
 using Xunit;
 
@@ -113,8 +111,8 @@ public sealed class ArcDesignInteractionAndTooltipTests
                 var targetBox = OverlayPositioner.ComputeNodeViewportRect(arena, target);
                 if (targetBox.Width > 1f && targetBox.Height > 1f)
                 {
-                    var cx = Math.Clamp(targetBox.X + targetBox.Width * 0.5f, 1f, 1278f);
-                    var cy = Math.Clamp(targetBox.Y + targetBox.Height * 0.5f, 1f, 818f);
+                    var cx = Math.Clamp(targetBox.X + (targetBox.Width * 0.5f), 1f, 1278f);
+                    var cy = Math.Clamp(targetBox.Y + (targetBox.Height * 0.5f), 1f, 818f);
                     window.SimulatePointerMove(cx, cy);
                     _ = session.RenderFrame(16.0);
                     window.SimulateClick(cx, cy);
@@ -184,8 +182,8 @@ public sealed class ArcDesignInteractionAndTooltipTests
                 {
                     for (var xi = 0; xi < xs.Length && observed is null; xi++)
                     {
-                        var px = box.X + box.Width * xs[xi];
-                        var py = box.Y + box.Height * ys[yi];
+                        var px = box.X + (box.Width * xs[xi]);
+                        var py = box.Y + (box.Height * ys[yi]);
                         window.SimulatePointerMove(px, py);
                         _ = session.RenderFrame(16.0);
                         observed = getTooltip();
@@ -481,9 +479,9 @@ public sealed class ArcDesignInteractionAndTooltipTests
                 };
                 chips.Mount(arena, root);
                 chips.ToggleKey("no");
-                Assert.Empty(chips.SelectedKeys ?? Array.Empty<string>());
+                Assert.Empty(chips.SelectedKeys ?? []);
                 chips.ToggleKey("ok");
-                Assert.Single(chips.SelectedKeys ?? Array.Empty<string>());
+                Assert.Single(chips.SelectedKeys ?? []);
                 chips.Unmount(arena);
                 _ = session.RenderFrame(16.0);
             }

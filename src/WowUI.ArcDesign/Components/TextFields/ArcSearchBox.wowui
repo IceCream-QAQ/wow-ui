@@ -22,7 +22,7 @@
       <div class="arc-search-box-icon">
         <ArcIcon Name={ArcIconName.Search} Size={EffectiveIconSize} />
       </div>
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-search-box-input"
              class:arc-search-box-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

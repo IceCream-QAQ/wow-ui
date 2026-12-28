@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
@@ -61,7 +60,6 @@ public sealed class Web3PayPanel : Web3DeclarativeComponentBase
 
     private readonly NodeRef _payButtonRef = new();
     private readonly NodeRef _cancelButtonRef = new();
-    private AntQRCode? _activeQrCode;
 
     /// <summary>Creates a new <see cref="Web3PayPanel"/> instance.</summary>
     public Web3PayPanel()
@@ -195,7 +193,7 @@ public sealed class Web3PayPanel : Web3DeclarativeComponentBase
     public string PaymentUri => Web3Formatting.BuildPaymentUri(CurrentRequest);
 
     /// <summary>Embedded <see cref="AntQRCode"/> rendering <see cref="PaymentUri"/>.</summary>
-    public AntQRCode? ActiveQrCode => _activeQrCode;
+    public AntQRCode? ActiveQrCode { get; private set; }
 
     /// <summary>Primary Pay CTA button node.</summary>
     public NodeId PayButtonNode => _payButtonRef.Current;
@@ -374,7 +372,7 @@ public sealed class Web3PayPanel : Web3DeclarativeComponentBase
                 })
                 .Ref(qr =>
                 {
-                    _activeQrCode = qr;
+                    ActiveQrCode = qr;
                     ApplyLatestThemeToChild(qr);
                 }));
             }).Ref(ApplyNoShrink);
@@ -385,7 +383,7 @@ public sealed class Web3PayPanel : Web3DeclarativeComponentBase
                     ? ResolveLocale().PaymentPending
                     : ResolveLocale().PayNow)
                     .Class("ant-web3-pay-btn")
-                    .StateWhen(ElementStateFlags.Disabled, () => _status.Value == Web3PaymentStatus.Pending || _status.Value == Web3PaymentStatus.Confirmed)
+                    .StateWhen(ElementStateFlags.Disabled, () => _status.Value is Web3PaymentStatus.Pending or Web3PaymentStatus.Confirmed)
                     .Ref(_payButtonRef)
                     .OnClick(() => RunAsync(ExecutePaymentAsync));
 
@@ -433,7 +431,7 @@ public sealed class Web3PayPanel : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnCascadeChildThemes(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache, ConfigProvider? config)
     {
-        ApplyChildTheme(_activeQrCode, arena, in theme, cache, config);
+        ApplyChildTheme(ActiveQrCode, arena, in theme, cache, config);
     }
 
     /// <inheritdoc />
@@ -585,7 +583,7 @@ public sealed class Web3PayPanel : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnUnmounting()
     {
-        _activeQrCode = null;
+        ActiveQrCode = null;
         base.OnUnmounting();
     }
 }

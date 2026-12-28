@@ -100,7 +100,6 @@ public sealed partial class PerfLabApp
     private double _minFrameMs = double.MaxValue;
     private double _maxFrameMs;
     private double _emaFrameMs;
-    private FramePaceMode _paceMode = FramePaceMode.Fps120;
 
     // Animation state
     private double _simTimeSec;
@@ -108,7 +107,6 @@ public sealed partial class PerfLabApp
     private int _transitionPaletteIdx;
     private long _lastTickTimestamp;
     private long _lastHudUpdateTimestamp;
-    private int _animTickCount;
     private int _hoverHits;
     private int _clickHits;
     private int _hoveredCellRow = -1;
@@ -117,7 +115,6 @@ public sealed partial class PerfLabApp
     private readonly Shockwave[] _ripples = new Shockwave[8];
     private int _nextRippleSlot;
     private readonly float[] _eqLevels = new float[16];
-    private PerfLoadTier _loadTier = PerfLoadTier.Heavy;
     private bool _staticKpiInitialized;
     private bool? _initializedTabBranch;
     private bool _keyframesRegistered;
@@ -128,7 +125,7 @@ public sealed partial class PerfLabApp
     private NodeId[] _matrixCells = [];
     private int _matrixCols;
     private int _matrixRows;
-    private readonly Dictionary<uint, (int Row, int Col)> _cellLookup = new(192);
+    private readonly Dictionary<uint, (int Row, int Col)> _cellLookup = [with(192)];
     private readonly NodeId[] _eqBars = new NodeId[16];
     private readonly NodeId[] _feedBadges = new NodeId[7];
     private readonly NodeId[] _feedFills = new NodeId[7];
@@ -144,16 +141,16 @@ public sealed partial class PerfLabApp
     public Action<bool>? OnTabChanged { get; set; }
 
     /// <summary>Current frame pacing mode (VSync / 120 Hz / 240 Hz / Uncapped).</summary>
-    public FramePaceMode PaceMode => _paceMode;
+    public FramePaceMode PaceMode { get; private set; } = FramePaceMode.Fps120;
 
     /// <summary>Current stress matrix density tier.</summary>
-    public PerfLoadTier LoadTier => _loadTier;
+    public PerfLoadTier LoadTier { get; private set; } = PerfLoadTier.Heavy;
 
     /// <summary>Most recent real wall-clock presented FPS computed over a 0.5s sliding window.</summary>
     public double LiveWallFps { get; private set; }
 
     /// <summary>Total animation frames ticked since mount.</summary>
-    public int AnimationTicks => _animTickCount;
+    public int AnimationTicks { get; private set; }
 
     /// <summary>Number of matrix cells currently mounted (0 when on Compat tab).</summary>
     public int MatrixCellCount => _matrixCells.Length;
@@ -229,7 +226,7 @@ public sealed partial class PerfLabApp
 
     public void CyclePaceMode()
     {
-        var next = _paceMode switch
+        var next = PaceMode switch
         {
             FramePaceMode.Fps120 => FramePaceMode.Fps240,
             FramePaceMode.Fps240 => FramePaceMode.Uncapped,
@@ -241,7 +238,7 @@ public sealed partial class PerfLabApp
 
     public void SetPaceMode(FramePaceMode mode)
     {
-        _paceMode = mode;
+        PaceMode = mode;
         IsHighRefreshActive.Value = mode != FramePaceMode.VSync;
         PaceLabel.Value = mode switch
         {
@@ -260,7 +257,7 @@ public sealed partial class PerfLabApp
 
     public void HandleSwitchToBasic() => OnSwitchToBasicDemo?.Invoke();
 
-    public void CycleLoadTier() => SetLoadTier((PerfLoadTier)(((int)_loadTier + 1) % 3));
+    public void CycleLoadTier() => SetLoadTier((PerfLoadTier)(((int)LoadTier + 1) % 3));
 
     public void SetLoadNormal() => SetLoadTier(PerfLoadTier.Normal);
 
@@ -270,7 +267,7 @@ public sealed partial class PerfLabApp
 
     public void SetLoadTier(PerfLoadTier tier)
     {
-        _loadTier = tier;
+        LoadTier = tier;
         LoadLabel.Value = tier switch
         {
             PerfLoadTier.Normal => "Load: Normal",
@@ -452,8 +449,8 @@ public sealed partial class PerfLabApp
         if (IsPlaying.Peek())
         {
             _simTimeSec += dt;
-            _animTickCount++;
-            _bassBoost = MathF.Max(0f, _bassBoost - (float)dt * 1.8f);
+            AnimationTicks++;
+            _bassBoost = MathF.Max(0f, _bassBoost - ((float)dt * 1.8f));
 
             // Advance real AnimationController (@keyframes + CSS Transitions) deterministically with frame dt!
             _animations?.Advance(arena, dt * 1000.0, _pipeline);
@@ -1009,15 +1006,15 @@ public sealed partial class PerfLabApp
             if (IsAlive(arena, cards[i]))
             {
                 ref var vs = ref arena.GetVisualStyle(cards[i]);
-                vs.TranslateY = IsMotionEnabled.Peek() ? MathF.Sin(t * (2.2f + i * 0.55f) + i * 1.9f) * 3.5f : 0f;
+                vs.TranslateY = IsMotionEnabled.Peek() ? MathF.Sin((t * (2.2f + (i * 0.55f))) + (i * 1.9f)) * 3.5f : 0f;
                 arena.MarkDirty(cards[i], DirtyFlags.Compositor);
             }
             if (IsAlive(arena, fills[i]))
             {
-                var ratio = 0.15f + 0.85f * (0.5f + 0.5f * MathF.Sin(t * (1.3f + i * 0.45f) + i * 2.1f));
+                var ratio = 0.15f + (0.85f * (0.5f + (0.5f * MathF.Sin((t * (1.3f + (i * 0.45f))) + (i * 2.1f)))));
                 ref var spec = ref arena.GetLayoutSpec(fills[i]);
                 spec.HasExplicitWidth = true;
-                spec.Width = 24f + ratio * 252f;
+                spec.Width = 24f + (ratio * 252f);
                 arena.MarkDirty(fills[i], DirtyFlags.Layout | DirtyFlags.Paint);
             }
         }
@@ -1070,15 +1067,15 @@ public sealed partial class PerfLabApp
         // Card 8: Dynamic width breathing for rich multi-span ellipsis + smooth scroll offset oscillation
         if (IsAlive(arena, EllipsisBoxRef))
         {
-            var breath = 0.5f + 0.5f * MathF.Sin(t * 1.6f);
+            var breath = 0.5f + (0.5f * MathF.Sin(t * 1.6f));
             ref var spec = ref arena.GetLayoutSpec(EllipsisBoxRef);
             spec.HasExplicitWidth = true;
-            spec.Width = 115f + breath * 145f;
+            spec.Width = 115f + (breath * 145f);
             arena.MarkDirty(EllipsisBoxRef, DirtyFlags.Layout | DirtyFlags.Paint);
         }
         if (IsAlive(arena, MiniScrollRef))
         {
-            _ = LayoutStyleTable.SetScrollOffset(arena, MiniScrollRef, 0f, (0.5f + 0.5f * MathF.Sin(t * 1.4f)) * 46f);
+            _ = LayoutStyleTable.SetScrollOffset(arena, MiniScrollRef, 0f, (0.5f + (0.5f * MathF.Sin(t * 1.4f))) * 46f);
         }
     }
 
@@ -1092,7 +1089,7 @@ public sealed partial class PerfLabApp
         _cellLookup.Clear();
         ClearChildren(arena, MatrixWellRef);
 
-        (_matrixCols, _matrixRows) = _loadTier switch
+        (_matrixCols, _matrixRows) = LoadTier switch
         {
             PerfLoadTier.Normal => (6, 6),
             PerfLoadTier.Ultra => (16, 10),
@@ -1101,8 +1098,8 @@ public sealed partial class PerfLabApp
 
         var total = _matrixCols * _matrixRows;
         _matrixCells = new NodeId[total];
-        var gap = _loadTier == PerfLoadTier.Ultra ? 2f : 4f;
-        var baseRadius = _loadTier == PerfLoadTier.Ultra ? 3f : 6f;
+        var gap = LoadTier == PerfLoadTier.Ultra ? 2f : 4f;
+        var baseRadius = LoadTier == PerfLoadTier.Ultra ? 3f : 6f;
 
         var idx = 0;
         for (var r = 0; r < _matrixRows; r++)
@@ -1136,7 +1133,7 @@ public sealed partial class PerfLabApp
                     _clickHits++;
                     var nx = _matrixCols > 1 ? (float)capturedC / (_matrixCols - 1) : 0.5f;
                     var ny = _matrixRows > 1 ? (float)capturedR / (_matrixRows - 1) : 0.5f;
-                    SpawnRipple(nx, ny, (float)((_simTimeSec * 120.0 + capturedC * 19 + capturedR * 29) % 360.0));
+                    SpawnRipple(nx, ny, (float)(((_simTimeSec * 120.0) + (capturedC * 19) + (capturedR * 29)) % 360.0));
                     _bassBoost = 1.0f;
                     _pipeline?.RequestFrame();
                 });
@@ -1156,7 +1153,7 @@ public sealed partial class PerfLabApp
         var rows = _matrixRows;
         var invCols = cols > 1 ? 1f / (cols - 1) : 1f;
         var invRows = rows > 1 ? 1f / (rows - 1) : 1f;
-        var baseRadius = _loadTier == PerfLoadTier.Ultra ? 2.5f : 5.5f;
+        var baseRadius = LoadTier == PerfLoadTier.Ultra ? 2.5f : 5.5f;
         var isDark = _themeProvider?.Invoke().Alias.Map.IsDark ?? true;
         var waveOn = IsWaveEnabled.Peek();
         var spinOn = IsSpinCellsEnabled.Peek();
@@ -1172,18 +1169,18 @@ public sealed partial class PerfLabApp
 
                 var nx = c * invCols;
                 var energy = 0.35f;
-                var hue = (nx * 160f + ny * 110f + t * 38f) % 360f;
+                var hue = ((nx * 160f) + (ny * 110f) + (t * 38f)) % 360f;
 
                 if (waveOn)
                 {
                     var dx = nx - 0.5f;
                     var dy = ny - 0.5f;
-                    var dist = MathF.Sqrt(dx * dx + dy * dy);
-                    var w1 = MathF.Sin(nx * 6.2f + t * 2.9f);
-                    var w2 = MathF.Cos(ny * 5.4f - t * 2.3f);
-                    var w3 = MathF.Sin(dist * 14f - t * 4.5f);
-                    energy = Math.Clamp(0.48f + (w1 + w2 + w3) * 0.18f, 0.08f, 1.0f);
-                    hue = (200f + (w1 * 55f) + (w3 * 70f) + t * 26f) % 360f;
+                    var dist = MathF.Sqrt((dx * dx) + (dy * dy));
+                    var w1 = MathF.Sin((nx * 6.2f) + (t * 2.9f));
+                    var w2 = MathF.Cos((ny * 5.4f) - (t * 2.3f));
+                    var w3 = MathF.Sin((dist * 14f) - (t * 4.5f));
+                    energy = Math.Clamp(0.48f + ((w1 + w2 + w3) * 0.18f), 0.08f, 1.0f);
+                    hue = (200f + (w1 * 55f) + (w3 * 70f) + (t * 26f)) % 360f;
                     if (hue < 0f) hue += 360f;
                 }
 
@@ -1193,14 +1190,14 @@ public sealed partial class PerfLabApp
                     if (!rip.Active) continue;
                     var rx = nx - rip.OriginX;
                     var ry = ny - rip.OriginY;
-                    var rDist = MathF.Sqrt(rx * rx + ry * ry);
+                    var rDist = MathF.Sqrt((rx * rx) + (ry * ry));
                     var ringRadius = rip.AgeSec * 0.72f;
                     var band = MathF.Abs(rDist - ringRadius);
                     if (band < 0.14f)
                     {
-                        var strength = (1f - band / 0.14f) * MathF.Max(0f, 1f - rip.AgeSec / 1.6f);
-                        energy = MathF.Min(1f, energy + strength * 0.85f);
-                        hue = (hue + strength * 120f + rip.HueDeg * 0.25f) % 360f;
+                        var strength = (1f - (band / 0.14f)) * MathF.Max(0f, 1f - (rip.AgeSec / 1.6f));
+                        energy = MathF.Min(1f, energy + (strength * 0.85f));
+                        hue = (hue + (strength * 120f) + (rip.HueDeg * 0.25f)) % 360f;
                     }
                 }
 
@@ -1208,25 +1205,25 @@ public sealed partial class PerfLabApp
                 {
                     var hdx = c - _hoveredCellCol;
                     var hdy = r - _hoveredCellRow;
-                    var hDistSq = hdx * hdx + hdy * hdy;
+                    var hDistSq = (hdx * hdx) + (hdy * hdy);
                     if (hDistSq <= 4)
                     {
-                        var boost = 1f - MathF.Sqrt(hDistSq) * 0.42f;
-                        energy = MathF.Min(1f, energy + boost * 0.65f);
+                        var boost = 1f - (MathF.Sqrt(hDistSq) * 0.42f);
+                        energy = MathF.Min(1f, energy + (boost * 0.65f));
                     }
                 }
 
-                var lightness = isDark ? 0.22f + energy * 0.36f : 0.44f + energy * 0.26f;
+                var lightness = isDark ? 0.22f + (energy * 0.36f) : 0.44f + (energy * 0.26f);
                 ref var vs = ref arena.GetVisualStyle(cell);
                 vs.BackgroundRgba = HslToRgba(hue, 0.76f, lightness, 255).Packed;
-                vs.Opacity = 0.62f + energy * 0.38f;
-                vs.BorderRadius = baseRadius + energy * (_loadTier == PerfLoadTier.Ultra ? 4f : 9f);
+                vs.Opacity = 0.62f + (energy * 0.38f);
+                vs.BorderRadius = baseRadius + (energy * (LoadTier == PerfLoadTier.Ultra ? 4f : 9f));
                 arena.MarkDirty(cell, DirtyFlags.Paint | DirtyFlags.Compositor);
 
                 if (spinOn)
                 {
-                    var angle = (energy - 0.5f) * 1.4f + t * 1.2f;
-                    var sc = 0.78f + energy * 0.28f;
+                    var angle = ((energy - 0.5f) * 1.4f) + (t * 1.2f);
+                    var sc = 0.78f + (energy * 0.28f);
                     _pipeline.SetNodeTransform(cell, Matrix3x2.CreateScale(sc, sc) * Matrix3x2.CreateRotation(angle));
                 }
             }
@@ -1247,22 +1244,22 @@ public sealed partial class PerfLabApp
             var bassFactor = (1f - bandRatio) * _bassBoost * 0.55f;
             var target = Math.Clamp(
                 0.14f
-                + 0.34f * (0.5f + 0.5f * MathF.Sin(t * (3.6f + i * 0.42f) + i * 0.65f))
-                + 0.28f * (0.5f + 0.5f * MathF.Cos(t * (6.1f - i * 0.25f) + i * 1.1f))
-                + 0.16f * (0.5f + 0.5f * MathF.Sin(t * 9.5f + i * 1.7f))
+                + (0.34f * (0.5f + (0.5f * MathF.Sin((t * (3.6f + (i * 0.42f))) + (i * 0.65f)))))
+                + (0.28f * (0.5f + (0.5f * MathF.Cos((t * (6.1f - (i * 0.25f))) + (i * 1.1f)))))
+                + (0.16f * (0.5f + (0.5f * MathF.Sin((t * 9.5f) + (i * 1.7f)))))
                 + bassFactor,
                 0.08f,
                 1.0f);
 
             var prev = _eqLevels[i];
-            var cur = target > prev ? prev + (target - prev) * 0.45f : prev + (target - prev) * 0.18f;
+            var cur = target > prev ? prev + ((target - prev) * 0.45f) : prev + ((target - prev) * 0.18f);
             _eqLevels[i] = cur;
 
             ref var spec = ref arena.GetLayoutSpec(bar);
             spec.HasExplicitHeight = true;
-            spec.Height = 6f + cur * 92f;
+            spec.Height = 6f + (cur * 92f);
 
-            var hue = cur > 0.78f ? 330f + (cur - 0.78f) * 80f : 185f - cur * 135f;
+            var hue = cur > 0.78f ? 330f + ((cur - 0.78f) * 80f) : 185f - (cur * 135f);
             if (hue < 0f) hue += 360f;
             ref var vs = ref arena.GetVisualStyle(bar);
             vs.BackgroundRgba = HslToRgba(hue % 360f, 0.82f, 0.52f, 255).Packed;
@@ -1278,10 +1275,10 @@ public sealed partial class PerfLabApp
             var fill = _feedFills[i];
             if (!IsAlive(arena, fill)) continue;
 
-            var load = 0.12f + 0.86f * (0.5f + 0.5f * MathF.Sin(t * (1.8f + i * 0.37f) + i * 1.4f));
+            var load = 0.12f + (0.86f * (0.5f + (0.5f * MathF.Sin((t * (1.8f + (i * 0.37f))) + (i * 1.4f)))));
             ref var spec = ref arena.GetLayoutSpec(fill);
             spec.HasExplicitWidth = true;
-            spec.Width = 8f + load * 100f;
+            spec.Width = 8f + (load * 100f);
 
             var barCol = load > 0.82f
                 ? new ColorRgba(250, 140, 22, 255)
@@ -1301,16 +1298,16 @@ public sealed partial class PerfLabApp
 
         if (IsAlive(arena, KpiAnimDotRef))
         {
-            var p = 0.5f + 0.5f * MathF.Sin(t * 5.0f);
+            var p = 0.5f + (0.5f * MathF.Sin(t * 5.0f));
             ref var vs = ref arena.GetVisualStyle(KpiAnimDotRef);
-            vs.Opacity = 0.35f + p * 0.65f;
-            _pipeline.SetNodeTransform(KpiAnimDotRef, Matrix3x2.CreateScale(0.75f + p * 0.45f, 0.75f + p * 0.45f));
+            vs.Opacity = 0.35f + (p * 0.65f);
+            _pipeline.SetNodeTransform(KpiAnimDotRef, Matrix3x2.CreateScale(0.75f + (p * 0.45f), 0.75f + (p * 0.45f)));
             arena.MarkDirty(KpiAnimDotRef, DirtyFlags.Compositor);
         }
 
         if (IsAlive(arena, AnimSweepRef))
         {
-            var sweep = 0.5f + 0.5f * MathF.Sin(t * 2.4f);
+            var sweep = 0.5f + (0.5f * MathF.Sin(t * 2.4f));
             ref var vs = ref arena.GetVisualStyle(AnimSweepRef);
             vs.TranslateX = sweep * 172f;
             arena.MarkDirty(AnimSweepRef, DirtyFlags.Compositor);
@@ -1423,7 +1420,7 @@ public sealed partial class PerfLabApp
             {
                 if (IsAlive(arena, springPcts[i]))
                 {
-                    var pct = Math.Clamp((int)MathF.Round((0.15f + 0.85f * (0.5f + 0.5f * MathF.Sin(t * (1.3f + i * 0.45f) + i * 2.1f))) * 100f), 0, 100);
+                    var pct = Math.Clamp((int)MathF.Round((0.15f + (0.85f * (0.5f + (0.5f * MathF.Sin((t * (1.3f + (i * 0.45f))) + (i * 2.1f)))))) * 100f), 0, 100);
                     arena.SetText(springPcts[i], PercentStrings[pct]);
                 }
             }
@@ -1443,8 +1440,8 @@ public sealed partial class PerfLabApp
             {
                 for (var i = 0; i < _feedMetrics.Length; i++)
                 {
-                    var load = 0.12f + 0.86f * (0.5f + 0.5f * MathF.Sin(t * (1.8f + i * 0.37f) + i * 1.4f));
-                    if (IsAlive(arena, _feedMetrics[i])) arena.SetText(_feedMetrics[i], FormattableString.Invariant($"{0.12f + load * 1.45f:F2}ms"));
+                    var load = 0.12f + (0.86f * (0.5f + (0.5f * MathF.Sin((t * (1.8f + (i * 0.37f))) + (i * 1.4f)))));
+                    if (IsAlive(arena, _feedMetrics[i])) arena.SetText(_feedMetrics[i], FormattableString.Invariant($"{0.12f + (load * 1.45f):F2}ms"));
                     if (IsAlive(arena, _feedBadges[i]))
                     {
                         var (txt, bg, fg) = load > 0.82f
@@ -1512,7 +1509,7 @@ public sealed partial class PerfLabApp
 
             if (metrics.TotalFrameMs < _minFrameMs) _minFrameMs = metrics.TotalFrameMs;
             if (metrics.TotalFrameMs > _maxFrameMs) _maxFrameMs = metrics.TotalFrameMs;
-            _emaFrameMs = _emaFrameMs <= 0.0 ? metrics.TotalFrameMs : _emaFrameMs * 0.92 + metrics.TotalFrameMs * 0.08;
+            _emaFrameMs = _emaFrameMs <= 0.0 ? metrics.TotalFrameMs : (_emaFrameMs * 0.92) + (metrics.TotalFrameMs * 0.08);
         }
     }
 
@@ -1581,17 +1578,17 @@ public sealed partial class PerfLabApp
             {
                 var dx = x - cx;
                 var dy = y - cy;
-                var r = MathF.Sqrt(dx * dx + dy * dy) / maxR;
-                var angle = MathF.Atan2(dy, dx) * (180f / MathF.PI) + 180f;
+                var r = MathF.Sqrt((dx * dx) + (dy * dy)) / maxR;
+                var angle = (MathF.Atan2(dy, dx) * (180f / MathF.PI)) + 180f;
                 var ring = ((int)(r * 6f) & 1) == 0;
-                var quad = ((x / 16 + y / 16) & 1) == 0;
+                var quad = (((x / 16) + (y / 16)) & 1) == 0;
                 var col = r < 0.32f
                     ? new ColorRgba(255, 214, 102, 255)
                     : ring
                         ? HslToRgba(angle, 0.85f, quad ? 0.56f : 0.42f, 255)
                         : HslToRgba((angle + 120f) % 360f, 0.78f, quad ? 0.48f : 0.30f, 255);
 
-                var off = (y * width + x) * 4;
+                var off = ((y * width) + x) * 4;
                 rgba[off + 0] = col.R;
                 rgba[off + 1] = col.G;
                 rgba[off + 2] = col.B;
@@ -1618,8 +1615,8 @@ public sealed partial class PerfLabApp
     private static ColorRgba HslToRgba(float hueDeg, float s, float l, byte alpha)
     {
         var h = ((hueDeg % 360f) + 360f) % 360f / 60f;
-        var c = (1f - MathF.Abs(2f * l - 1f)) * s;
-        var x = c * (1f - MathF.Abs(h % 2f - 1f));
+        var c = (1f - MathF.Abs((2f * l) - 1f)) * s;
+        var x = c * (1f - MathF.Abs((h % 2f) - 1f));
         float r1, g1, b1;
         if (h < 1f) { r1 = c; g1 = x; b1 = 0f; }
         else if (h < 2f) { r1 = x; g1 = c; b1 = 0f; }
@@ -1628,7 +1625,7 @@ public sealed partial class PerfLabApp
         else if (h < 5f) { r1 = x; g1 = 0f; b1 = c; }
         else { r1 = c; g1 = 0f; b1 = x; }
 
-        var m = l - c * 0.5f;
+        var m = l - (c * 0.5f);
         return new ColorRgba(
             (byte)Math.Clamp(MathF.Round((r1 + m) * 255f), 0f, 255f),
             (byte)Math.Clamp(MathF.Round((g1 + m) * 255f), 0f, 255f),

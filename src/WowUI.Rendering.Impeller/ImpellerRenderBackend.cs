@@ -368,30 +368,28 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
     private const int MaxBlurMaskFilterCacheEntries = 64;
     internal const int MaxBlurImageFilterCacheEntries = 32;
     private const long StaleParagraphFrameAge = 24L;
-
-    private ImpellerGraphicsApi _graphicsApi;
     private readonly ImpellerFontRegistry _fontRegistry;
     private readonly IImpellerSurfaceTestRuntime? _testRuntime;
     private readonly Lock _lifecycleLock = new();
     private readonly Lock _metricsCacheLock = new();
     private readonly Lock _statsLock = new();
-    private readonly Dictionary<ParagraphCacheKey, CachedNativeParagraph> _nativeParagraphCache = new();
-    private readonly Dictionary<SingleLineParagraphKey, CachedNativeParagraph> _nativeSingleLineParagraphCache = new();
-    private readonly Dictionary<RichParagraphCacheKey, CachedNativeParagraph> _nativeRichParagraphCache = new(RichParagraphKeyComparer.Instance);
-    private readonly List<ParagraphCacheKey> _stalePlainParagraphKeys = new(32);
-    private readonly List<SingleLineParagraphKey> _staleSingleLineParagraphKeys = new(32);
-    private readonly List<RichParagraphCacheKey> _staleRichParagraphKeys = new(16);
-    private readonly Dictionary<int, ImpellerMaskFilter> _blurMaskFilterCache = new();
-    private readonly Dictionary<int, ImpellerImageFilter> _blurImageFilterCache = new();
-    private readonly Dictionary<uint, CachedNativeLayer> _nativeLayerCache = new();
-    private readonly Dictionary<uint, uint> _headlessLayerVersions = new();
-    private readonly Dictionary<MeasureCacheKey, TextMetrics> _textMetricsCache = new();
-    private readonly Dictionary<RichParagraphCacheKey, RichTextMetrics> _richTextMetricsCache = new(RichParagraphKeyComparer.Instance);
-    private readonly Dictionary<string, int> _headlessParagraphCache = new(StringComparer.Ordinal);
-    private readonly List<ScriptFontRun> _scriptRunScratch = new(8);
-    private readonly List<string> _measureFallbackScratch = new(6);
-    private readonly List<string> _typoFallbackScratch = new(6);
-    private readonly List<string> _typoSpanFallbackScratch = new(6);
+    private readonly Dictionary<ParagraphCacheKey, CachedNativeParagraph> _nativeParagraphCache = [];
+    private readonly Dictionary<SingleLineParagraphKey, CachedNativeParagraph> _nativeSingleLineParagraphCache = [];
+    private readonly Dictionary<RichParagraphCacheKey, CachedNativeParagraph> _nativeRichParagraphCache = [with(RichParagraphKeyComparer.Instance)];
+    private readonly List<ParagraphCacheKey> _stalePlainParagraphKeys = [with(32)];
+    private readonly List<SingleLineParagraphKey> _staleSingleLineParagraphKeys = [with(32)];
+    private readonly List<RichParagraphCacheKey> _staleRichParagraphKeys = [with(16)];
+    private readonly Dictionary<int, ImpellerMaskFilter> _blurMaskFilterCache = [];
+    private readonly Dictionary<int, ImpellerImageFilter> _blurImageFilterCache = [];
+    private readonly Dictionary<uint, CachedNativeLayer> _nativeLayerCache = [];
+    private readonly Dictionary<uint, uint> _headlessLayerVersions = [];
+    private readonly Dictionary<MeasureCacheKey, TextMetrics> _textMetricsCache = [];
+    private readonly Dictionary<RichParagraphCacheKey, RichTextMetrics> _richTextMetricsCache = [with(RichParagraphKeyComparer.Instance)];
+    private readonly Dictionary<string, int> _headlessParagraphCache = [with(StringComparer.Ordinal)];
+    private readonly List<ScriptFontRun> _scriptRunScratch = [with(8)];
+    private readonly List<string> _measureFallbackScratch = [with(6)];
+    private readonly List<string> _typoFallbackScratch = [with(6)];
+    private readonly List<string> _typoSpanFallbackScratch = [with(6)];
     private readonly ImpellerTextureCache _textureCache;
     private readonly ImpellerTextMeasurer _textMeasurer;
 
@@ -414,11 +412,9 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
     private ImpellerPaint? _rasterImgPaint;
     private ImpellerPaint? _rasterPathFillPaint;
     private ImpellerPaint? _rasterPathStrokePaint;
-    private readonly Dictionary<(uint PathId, VectorFillRule FillRule), ImpellerPath> _nativePathCache = new();
-    private readonly Dictionary<(int W, int H, int R, int StrokeQ, byte Style), ImpellerPath> _dashedBorderPathCache = new();
+    private readonly Dictionary<(uint PathId, VectorFillRule FillRule), ImpellerPath> _nativePathCache = [];
+    private readonly Dictionary<(int W, int H, int R, int StrokeQ, byte Style), ImpellerPath> _dashedBorderPathCache = [];
     private long _rasterFrameIndex;
-
-    private RenderExecutionMode _executionMode;
     private ImpellerRasterThread? _rasterThread;
     private int _modeSwitchCount;
     private int _maxObservedQueueDepthHistory;
@@ -504,7 +500,6 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
     private int _lastSubmitThreadId;
     private int _lastRasterThreadId;
     private long _lastRasterMsBits;
-    private ImpellerStartupTimings _startupTimings;
     private int _disposedFlag;
 
     public ImpellerRenderBackend(
@@ -524,14 +519,14 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
         long maxTextureCacheBytes = ImpellerTextureCache.DefaultMaxBytes)
     {
         _testRuntime = testRuntime;
-        _graphicsApi = graphicsApi == ImpellerGraphicsApi.Auto ? DetectDefaultApi() : graphicsApi;
-        _executionMode = executionMode;
+        ActiveGraphicsApi = graphicsApi == ImpellerGraphicsApi.Auto ? DetectDefaultApi() : graphicsApi;
+        ExecutionMode = executionMode;
         _fontRegistry = new ImpellerFontRegistry(fontOptions);
         _primaryFontFamily = _fontRegistry.PrimaryFamily;
         _textureCache = new ImpellerTextureCache(maxTextureCacheBytes);
         _textMeasurer = new ImpellerTextMeasurer(this);
 
-        if (_executionMode == RenderExecutionMode.DualThreadPipelined)
+        if (ExecutionMode == RenderExecutionMode.DualThreadPipelined)
         {
             _rasterThread = new ImpellerRasterThread(ExecuteFrameCore);
         }
@@ -552,10 +547,10 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
     public FontRegistryOptions FontOptions => _fontRegistry.Options;
 
     public string BackendName => IsNativeGpuActive
-        ? $"NImpeller ({_graphicsApi} Live GPU, {(_executionMode == RenderExecutionMode.DualThreadPipelined ? "DualThread" : "SingleThread")})"
-        : $"NImpeller ({_graphicsApi} Headless, {(_executionMode == RenderExecutionMode.DualThreadPipelined ? "DualThread" : "SingleThread")})";
+        ? $"NImpeller ({ActiveGraphicsApi} Live GPU, {(ExecutionMode == RenderExecutionMode.DualThreadPipelined ? "DualThread" : "SingleThread")})"
+        : $"NImpeller ({ActiveGraphicsApi} Headless, {(ExecutionMode == RenderExecutionMode.DualThreadPipelined ? "DualThread" : "SingleThread")})";
 
-    public RenderExecutionMode ExecutionMode => _executionMode;
+    public RenderExecutionMode ExecutionMode { get; private set; }
     public bool IsDualThreadActive => Volatile.Read(ref _rasterThread) is { IsAlive: true };
     public int RasterThreadId => Volatile.Read(ref _rasterThread)?.ThreadId ?? 0;
     public int LastSubmitThreadId => Volatile.Read(ref _lastSubmitThreadId);
@@ -570,7 +565,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
     public event Action<DisplayList>? RasterFrameExecuting;
 
     /// <summary>Active graphics API selected or bound by the most recent surface attachment.</summary>
-    public ImpellerGraphicsApi ActiveGraphicsApi => _graphicsApi;
+    public ImpellerGraphicsApi ActiveGraphicsApi { get; private set; }
 
     /// <summary>Active native surface binding category (<see cref="ImpellerSurfaceKind.None"/> in headless mode).</summary>
     public ImpellerSurfaceKind ActiveSurfaceKind => (ImpellerSurfaceKind)Volatile.Read(ref _activeSurfaceKind);
@@ -610,7 +605,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
     public IReadOnlyList<string> RegisteredFontFamilies => _fontRegistry.GetRegisteredFamilies();
 
     /// <summary>Measured startup phase timings captured during the most recent <see cref="AttachWin32VulkanWindow"/> call.</summary>
-    public ImpellerStartupTimings StartupTimings => _startupTimings;
+    public ImpellerStartupTimings StartupTimings { get; private set; }
 
     /// <inheritdoc />
     public bool SupportsSurfaceCapture
@@ -1126,7 +1121,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
         lock (_lifecycleLock)
         {
             ObjectDisposedException.ThrowIf(IsDisposed, this);
-            if (_executionMode == mode) return;
+            if (ExecutionMode == mode) return;
 
             if (mode == RenderExecutionMode.SingleThreaded)
             {
@@ -1141,7 +1136,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
                     existing.Dispose();
                     Volatile.Write(ref _rasterThread, null);
                 }
-                _executionMode = RenderExecutionMode.SingleThreaded;
+                ExecutionMode = RenderExecutionMode.SingleThreaded;
             }
             else
             {
@@ -1149,7 +1144,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
                 ReleaseOpenGlesCurrentCore();
                 var next = new ImpellerRasterThread(ExecuteFrameCore);
                 Volatile.Write(ref _rasterThread, next);
-                _executionMode = RenderExecutionMode.DualThreadPipelined;
+                ExecutionMode = RenderExecutionMode.DualThreadPipelined;
             }
 
             Interlocked.Increment(ref _modeSwitchCount);
@@ -1309,10 +1304,10 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
 
     /// <summary>Returns a snapshot of startup and lazy on-demand font registration metrics (TD-15).</summary>
     public FontRegistryMetrics GetFontRegistryMetrics() => new(
-        StartupReadMs: _startupTimings.FontFileReadMs,
-        StartupRegisterMs: _startupTimings.FontRegisterMs,
-        StartupBytesLoaded: _startupTimings.FontBytesLoaded,
-        StartupFontsLoaded: _startupTimings.FontsLoaded,
+        StartupReadMs: StartupTimings.FontFileReadMs,
+        StartupRegisterMs: StartupTimings.FontRegisterMs,
+        StartupBytesLoaded: StartupTimings.FontBytesLoaded,
+        StartupFontsLoaded: StartupTimings.FontsLoaded,
         LazyLoadMs: _fontRegistry.LazyFontLoadMs,
         LazyBytesLoaded: _fontRegistry.LazyFontBytesLoaded,
         LazyFontsLoaded: _fontRegistry.LazyFontsLoadedCount,
@@ -1467,7 +1462,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             }
 
             var tSwapStart = Stopwatch.GetTimestamp();
-            _graphicsApi = ImpellerGraphicsApi.Vulkan;
+            ActiveGraphicsApi = ImpellerGraphicsApi.Vulkan;
             Volatile.Write(ref _activeSurfaceKind, (int)ImpellerSurfaceKind.Win32Vulkan);
             Volatile.Write(ref _activePlatformLabel, "Win32");
             Volatile.Write(ref _hasLiveContext, 1);
@@ -1481,7 +1476,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             Volatile.Write(ref _typography, typo);
             Volatile.Write(ref _hasAttachedSurface, 1);
 
-            _startupTimings = new ImpellerStartupTimings(
+            StartupTimings = new ImpellerStartupTimings(
                 VulkanLoaderMs: loaderMs,
                 VulkanContextMs: contextMs,
                 SwapchainCreateMs: ElapsedMs(tSwapStart, tSwapchain),
@@ -1599,7 +1594,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
 
             _contextVulkanProvider = provider;
             _activeVulkanProvider = provider;
-            _graphicsApi = ImpellerGraphicsApi.Vulkan;
+            ActiveGraphicsApi = ImpellerGraphicsApi.Vulkan;
             Volatile.Write(ref _activeSurfaceKind, (int)ImpellerSurfaceKind.Vulkan);
             Volatile.Write(ref _activePlatformLabel, string.IsNullOrWhiteSpace(provider.PlatformLabel) ? "Vulkan" : provider.PlatformLabel);
             Volatile.Write(ref _hasLiveContext, 1);
@@ -1621,7 +1616,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             }
 
             Volatile.Write(ref _hasAttachedSurface, 1);
-            _startupTimings = new ImpellerStartupTimings(
+            StartupTimings = new ImpellerStartupTimings(
                 VulkanLoaderMs: 0.0,
                 VulkanContextMs: ElapsedMs(t0, tContext),
                 SwapchainCreateMs: ElapsedMs(tContext, tSwapchain),
@@ -1896,7 +1891,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             Volatile.Write(ref _swapchainNeedsRecreate, false);
 
             _metalDrawableSource = source;
-            _graphicsApi = ImpellerGraphicsApi.Metal;
+            ActiveGraphicsApi = ImpellerGraphicsApi.Metal;
             Volatile.Write(ref _activeSurfaceKind, (int)ImpellerSurfaceKind.Metal);
             Volatile.Write(ref _activePlatformLabel, "Metal");
             Volatile.Write(ref _hasLiveContext, 1);
@@ -1913,7 +1908,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             }
 
             Volatile.Write(ref _hasAttachedSurface, 1);
-            _startupTimings = new ImpellerStartupTimings(
+            StartupTimings = new ImpellerStartupTimings(
                 VulkanLoaderMs: 0.0,
                 VulkanContextMs: ElapsedMs(t0, tContext),
                 SwapchainCreateMs: 0.0,
@@ -2085,7 +2080,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             Volatile.Write(ref _swapchainNeedsRecreate, false);
 
             _glesProvider = provider;
-            _graphicsApi = ImpellerGraphicsApi.OpenGLES;
+            ActiveGraphicsApi = ImpellerGraphicsApi.OpenGLES;
             Volatile.Write(ref _activeSurfaceKind, (int)ImpellerSurfaceKind.OpenGLES);
             Volatile.Write(ref _activePlatformLabel, "OpenGLES");
             Volatile.Write(ref _hasLiveContext, 1);
@@ -2101,7 +2096,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             }
 
             Volatile.Write(ref _hasAttachedSurface, 1);
-            _startupTimings = new ImpellerStartupTimings(
+            StartupTimings = new ImpellerStartupTimings(
                 VulkanLoaderMs: 0.0,
                 VulkanContextMs: ElapsedMs(t0, tContext),
                 SwapchainCreateMs: 0.0,
@@ -3018,7 +3013,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
     internal static float SnapLogicalToPhysicalPixel(float logicalCoord, float translationOffset, float scale)
     {
         if (scale <= 0f || !float.IsFinite(scale)) return logicalCoord;
-        return MathF.Round((translationOffset + logicalCoord) * scale) / scale - translationOffset;
+        return (MathF.Round((translationOffset + logicalCoord) * scale) / scale) - translationOffset;
     }
 
     private void ReplayCommands(
@@ -3354,7 +3349,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
                     if (!c.BoxShadow.IsVisible) continue;
                     var pad = c.BoxShadow.Inset
                         ? 2f
-                        : c.BoxShadow.BlurRadius * 1.5f + MathF.Max(0f, c.BoxShadow.SpreadRadius) + 2f;
+                        : (c.BoxShadow.BlurRadius * 1.5f) + MathF.Max(0f, c.BoxShadow.SpreadRadius) + 2f;
                     x0 = c.Rect.X + (c.BoxShadow.Inset ? 0f : c.BoxShadow.OffsetX) - pad;
                     y0 = c.Rect.Y + (c.BoxShadow.Inset ? 0f : c.BoxShadow.OffsetY) - pad;
                     x1 = c.Rect.X + c.Rect.Width + (c.BoxShadow.Inset ? 0f : c.BoxShadow.OffsetX) + pad;
@@ -5087,14 +5082,9 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
     private static float SanitizeNonNegative(float value)
         => float.IsFinite(value) && value > 0f ? value : 0f;
 
-    private sealed class ImpellerTextMeasurer : ITextMeasurer
+    private sealed class ImpellerTextMeasurer(ImpellerRenderBackend backend) : ITextMeasurer
     {
-        private readonly ImpellerRenderBackend _backend;
-
-        public ImpellerTextMeasurer(ImpellerRenderBackend backend)
-        {
-            _backend = backend;
-        }
+        private readonly ImpellerRenderBackend _backend = backend;
 
         public bool IsNativeBacked => !_backend.IsDisposed && Volatile.Read(ref _backend._typography) is not null;
 
@@ -5161,7 +5151,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             CachedDisplayLists: cachedDisplayLists,
             CachedParagraphs: cachedParagraphs,
             CachedTextures: cachedTextures,
-            EstimatedGpuMemoryBytes: textureBytes + cachedParagraphs * 4096L + cachedLayers * 2048L + LastCommandCount * 64L,
+            EstimatedGpuMemoryBytes: textureBytes + (cachedParagraphs * 4096L) + (cachedLayers * 2048L) + (LastCommandCount * 64L),
             DisplayListCacheHits: Volatile.Read(ref _displayListCacheHits),
             DisplayListCacheMisses: Volatile.Read(ref _displayListCacheMisses),
             TextureCacheBytes: textureBytes,
@@ -5264,8 +5254,8 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
         if (!shadow.Inset)
         {
             var spread = shadow.SpreadRadius;
-            var sw = cmd.Rect.Width + spread * 2f;
-            var sh = cmd.Rect.Height + spread * 2f;
+            var sw = cmd.Rect.Width + (spread * 2f);
+            var sh = cmd.Rect.Height + (spread * 2f);
             if (sw <= 0f || sh <= 0f) return;
 
             var shadowRect = new ImpellerRect
@@ -5302,8 +5292,8 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
 
         // Inset box-shadow: clip to element interior, then draw blurred inverse ring around the inner cutout hole.
         var insetSpread = shadow.SpreadRadius;
-        var holeW = cmd.Rect.Width - insetSpread * 2f;
-        var holeH = cmd.Rect.Height - insetSpread * 2f;
+        var holeW = cmd.Rect.Width - (insetSpread * 2f);
+        var holeH = cmd.Rect.Height - (insetSpread * 2f);
 
         builder.Save();
         if (elemRadius > 0f)
@@ -5339,7 +5329,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             ? (elemRadius > 0f ? MathF.Max(0f, elemRadius - insetSpread) : 0f)
             : BoxShadowEffect.ComputeSpreadCornerRadius(elemRadius, -insetSpread);
 
-        var pad = MathF.Max(32f, blurRadius * 3f + MathF.Abs(shadow.OffsetX) + MathF.Abs(shadow.OffsetY) + MathF.Abs(insetSpread) + 16f);
+        var pad = MathF.Max(32f, (blurRadius * 3f) + MathF.Abs(shadow.OffsetX) + MathF.Abs(shadow.OffsetY) + MathF.Abs(insetSpread) + 16f);
         var outerLeft = MathF.Min(elemRect.X, holeRect.X) - pad;
         var outerTop = MathF.Min(elemRect.Y, holeRect.Y) - pad;
         var outerRight = MathF.Max(elemRect.X + elemRect.Width, holeRect.X + holeRect.Width) + pad;
@@ -5381,7 +5371,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
 
         if (absDy <= ImpellerFastGradientAxisSnapEpsilon && absDx > ImpellerFastGradientAxisSnapEpsilon)
         {
-            var midY = sy + (ey - sy) * 0.5f;
+            var midY = sy + ((ey - sy) * 0.5f);
             sy = midY;
             ey = midY;
             return;
@@ -5389,7 +5379,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
 
         if (absDx <= ImpellerFastGradientAxisSnapEpsilon && absDy > ImpellerFastGradientAxisSnapEpsilon)
         {
-            var midX = sx + (ex - sx) * 0.5f;
+            var midX = sx + ((ex - sx) * 0.5f);
             sx = midX;
             ex = midX;
             return;
@@ -5399,13 +5389,13 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
         {
             if (absDx >= absDy)
             {
-                var midY = sy + (ey - sy) * 0.5f;
+                var midY = sy + ((ey - sy) * 0.5f);
                 sy = midY;
                 ey = midY;
             }
             else
             {
-                var midX = sx + (ex - sx) * 0.5f;
+                var midX = sx + ((ex - sx) * 0.5f);
                 sx = midX;
                 ex = midX;
             }
@@ -5801,18 +5791,18 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
         {
             var lineW = MathF.Max(1f, w / 3f);
             var outerInset = lineW * 0.5f;
-            var innerInset = MathF.Max(outerInset + lineW * 2f, w - lineW * 0.5f);
+            var innerInset = MathF.Max(outerInset + (lineW * 2f), w - (lineW * 0.5f));
             strokePaint.SetStrokeWidth(lineW);
             strokePaint.SetStrokeCap(ImpellerStrokeCap.kImpellerStrokeCapButt);
-            var outerW = cmd.Rect.Width - outerInset * 2f;
-            var outerH = cmd.Rect.Height - outerInset * 2f;
+            var outerW = cmd.Rect.Width - (outerInset * 2f);
+            var outerH = cmd.Rect.Height - (outerInset * 2f);
             if (outerW > 0.5f && outerH > 0.5f)
             {
                 var outerRect = new LayoutRect(cmd.Rect.X + outerInset, cmd.Rect.Y + outerInset, outerW, outerH);
                 builder.DrawRoundedRect(ToImpellerRect(outerRect), ToUniformRadii(MathF.Max(0f, cmd.Radius - outerInset)), strokePaint);
             }
-            var innerW = cmd.Rect.Width - innerInset * 2f;
-            var innerH = cmd.Rect.Height - innerInset * 2f;
+            var innerW = cmd.Rect.Width - (innerInset * 2f);
+            var innerH = cmd.Rect.Height - (innerInset * 2f);
             if (innerW > 0.5f && innerH > 0.5f)
             {
                 var innerRect = new LayoutRect(cmd.Rect.X + innerInset, cmd.Rect.Y + innerInset, innerW, innerH);
@@ -5901,7 +5891,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
                 strokePaint.SetStrokeCap(ImpellerStrokeCap.kImpellerStrokeCapButt);
                 var dx = x2 - x1;
                 var dy = y2 - y1;
-                var len = MathF.Sqrt(dx * dx + dy * dy);
+                var len = MathF.Sqrt((dx * dx) + (dy * dy));
                 if (len > 0.001f)
                 {
                     var nx = -dy / len * offset;
@@ -5950,7 +5940,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
         // Sample the rounded-rectangle perimeter into 8 segments (4 straights + 4 quarter-circle arcs)
         // and emit dash/dot subpaths along arc length.
         const int arcSteps = 8;
-        const int maxPts = 4 + 4 * arcSteps + 1;
+        const int maxPts = 4 + (4 * arcSteps) + 1;
         Span<float> px = stackalloc float[maxPts];
         Span<float> py = stackalloc float[maxPts];
         var count = 0;
@@ -5967,8 +5957,8 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
         {
             for (var s = 0; s <= arcSteps; s++)
             {
-                var a = startAngle + (endAngle - startAngle) * (s / (float)arcSteps);
-                AddPoint(pxs, pys, ref cnt, cx + MathF.Cos(a) * radiusVal, cy + MathF.Sin(a) * radiusVal);
+                var a = startAngle + ((endAngle - startAngle) * (s / (float)arcSteps));
+                AddPoint(pxs, pys, ref cnt, cx + (MathF.Cos(a) * radiusVal), cy + (MathF.Sin(a) * radiusVal));
             }
         }
 
@@ -5988,7 +5978,7 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             var y1 = py[i];
             var dx = x1 - x0;
             var dy = y1 - y0;
-            var segLen = MathF.Sqrt(dx * dx + dy * dy);
+            var segLen = MathF.Sqrt((dx * dx) + (dy * dy));
             if (segLen < 0.001f) continue;
 
             var pos = 0f;
@@ -6002,10 +5992,10 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
                 var t1 = (pos + step) / segLen;
                 if (inOn)
                 {
-                    var sx = x0 + dx * t0;
-                    var sy = y0 + dy * t0;
-                    var ex = x0 + dx * t1;
-                    var ey = y0 + dy * t1;
+                    var sx = x0 + (dx * t0);
+                    var sy = y0 + (dy * t0);
+                    var ex = x0 + (dx * t1);
+                    var ey = y0 + (dy * t1);
                     if (!drawing)
                     {
                         pb.MoveTo(new ImpellerPoint { X = sx, Y = sy });
@@ -6175,15 +6165,15 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
                     var shadowLayerPaint = EnsureRasterPaint(ref _rasterTextShadowLayerPaint, ImpellerDrawStyle.kImpellerDrawStyleFill);
                     if (shadowLayerPaint is not null)
                     {
-                        var pad = textShadow.BlurRadius * 2.5f + 4f;
+                        var pad = (textShadow.BlurRadius * 2.5f) + 4f;
                         var pw = MathF.Max(cmd.Rect.Width, SanitizeNonNegative(shadowPara.GetLongestLineWidth()));
                         var ph = MathF.Max(paraHeight, SanitizeNonNegative(shadowPara.GetHeight()));
                         var bounds = new ImpellerRect
                         {
                             X = sx - pad,
                             Y = sy - pad,
-                            Width = pw + pad * 2f,
-                            Height = ph + pad * 2f
+                            Width = pw + (pad * 2f),
+                            Height = ph + (pad * 2f)
                         };
                         shadowLayerPaint.SetColor(ImpellerColor.FromArgb(255, 255, 255, 255));
                         shadowLayerPaint.SetImageFilter(blurImgFilter);
@@ -6304,13 +6294,13 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
             if (sigma > 0.001f && GetOrCreateBlurImageFilter(sigma) is { } blurImgFilter
                 && EnsureRasterPaint(ref _rasterTextShadowLayerPaint, ImpellerDrawStyle.kImpellerDrawStyleFill) is { } shadowLayerPaint)
             {
-                var pad = textShadow.BlurRadius * 2.5f + 4f;
+                var pad = (textShadow.BlurRadius * 2.5f) + 4f;
                 var bounds = new ImpellerRect
                 {
                     X = baseDrawX + textShadow.OffsetX - pad,
                     Y = baseDrawY + textShadow.OffsetY - pad,
-                    Width = MathF.Max(boxWidth, fontSize * text.Length) + pad * 2f,
-                    Height = MathF.Max(rect.Height, defaultLineH * 2f) + pad * 2f
+                    Width = MathF.Max(boxWidth, fontSize * text.Length) + (pad * 2f),
+                    Height = MathF.Max(rect.Height, defaultLineH * 2f) + (pad * 2f)
                 };
                 shadowLayerPaint.SetColor(ImpellerColor.FromArgb(255, 255, 255, 255));
                 shadowLayerPaint.SetImageFilter(blurImgFilter);

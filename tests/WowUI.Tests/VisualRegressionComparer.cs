@@ -75,7 +75,7 @@ internal static class VisualRegressionComparer
     private readonly record struct BitmapLayout(
         int Width, int Height, int BytesPerPixel, int FirstRow, int RowStep)
     {
-        internal int RowOffset(int y) => FirstRow + y * RowStep;
+        internal int RowOffset(int y) => FirstRow + (y * RowStep);
 
         internal static BitmapLayout Read(ReadOnlySpan<byte> bmp, string source)
         {
@@ -107,7 +107,7 @@ internal static class VisualRegressionComparer
             // Require whole padded rows to fit before narrowing to span indices, even for bogus dimensions.
             var height = Math.Abs(signedHeight);
             var bytesPerPixel = bits / 8;
-            var stride = ((long)width * bytesPerPixel + 3) & ~3L;
+            var stride = (((long)width * bytesPerPixel) + 3) & ~3L;
             if (stride > (bmp.Length - (long)offset) / height)
             {
                 throw new InvalidDataException($"Truncated {source} BMP pixel data.");
@@ -116,7 +116,7 @@ internal static class VisualRegressionComparer
             var step = (int)stride;
             return signedHeight < 0
                 ? new(width, height, bytesPerPixel, (int)offset, step)
-                : new(width, height, bytesPerPixel, (int)offset + (height - 1) * step, -step);
+                : new(width, height, bytesPerPixel, (int)offset + ((height - 1) * step), -step);
         }
     }
 

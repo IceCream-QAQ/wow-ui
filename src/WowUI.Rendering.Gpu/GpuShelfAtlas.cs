@@ -393,13 +393,13 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         }
 
         // Duplicate endpoint texels into the 1px horizontal gutters so t=0 and t=1 clamp cleanly under linear filtering.
-        rowBytes.Slice(4, 4).CopyTo(rowBytes.Slice(0, 4));
+        rowBytes.Slice(4, 4).CopyTo(rowBytes[..4]);
         rowBytes.Slice(GradientRampSampleCount * 4, 4).CopyTo(rowBytes.Slice((GradientRampSampleCount + 1) * 4, 4));
 
         var atlasStride = RgbaWidth * 4;
         for (var ry = 0; ry < allocH; ry++)
         {
-            var dstRowStart = (allocY + ry) * atlasStride + allocX * 4;
+            var dstRowStart = ((allocY + ry) * atlasStride) + (allocX * 4);
             rowBytes.CopyTo(_rgbaPixels.AsSpan(dstRowStart, allocW * 4));
         }
 
@@ -417,8 +417,8 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     {
         EnsureR8Initialized();
 
-        var paddedW = width + GutterPixels * 2;
-        var paddedH = height + GutterPixels * 2;
+        var paddedW = width + (GutterPixels * 2);
+        var paddedH = height + (GutterPixels * 2);
         if (paddedW > R8Width || paddedH > R8Height)
         {
             if (R8Width < MaxR8Width || R8Height < MaxR8Height)
@@ -439,14 +439,14 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         // Clear the full padded block (including 1px transparent gutter) then copy inner bitmap rows.
         for (var y = 0; y < paddedH; y++)
         {
-            _r8Pixels.AsSpan((allocY + y) * R8Width + allocX, paddedW).Clear();
+            _r8Pixels.AsSpan(((allocY + y) * R8Width) + allocX, paddedW).Clear();
         }
 
         var innerX = allocX + GutterPixels;
         var innerY = allocY + GutterPixels;
         for (var y = 0; y < height; y++)
         {
-            alphaPixels.Slice(y * width, width).CopyTo(_r8Pixels.AsSpan((innerY + y) * R8Width + innerX, width));
+            alphaPixels.Slice(y * width, width).CopyTo(_r8Pixels.AsSpan(((innerY + y) * R8Width) + innerX, width));
         }
 
         MarkR8Dirty(allocX, allocY, paddedW, paddedH);
@@ -468,8 +468,8 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     {
         EnsureRgbaInitialized();
 
-        var paddedW = width + GutterPixels * 2;
-        var paddedH = height + GutterPixels * 2;
+        var paddedW = width + (GutterPixels * 2);
+        var paddedH = height + (GutterPixels * 2);
         if (paddedW > RgbaWidth || paddedH > RgbaHeight)
         {
             if (RgbaWidth < MaxRgbaWidth || RgbaHeight < MaxRgbaHeight)
@@ -491,7 +491,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         var paddedRowBytes = paddedW * 4;
         for (var y = 0; y < paddedH; y++)
         {
-            _rgbaPixels.AsSpan((allocY + y) * atlasStride + allocX * 4, paddedRowBytes).Clear();
+            _rgbaPixels.AsSpan(((allocY + y) * atlasStride) + (allocX * 4), paddedRowBytes).Clear();
         }
 
         var innerX = allocX + GutterPixels;
@@ -499,7 +499,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         var srcRowBytes = width * 4;
         for (var y = 0; y < height; y++)
         {
-            premulRgbaPixels.Slice(y * srcRowBytes, srcRowBytes).CopyTo(_rgbaPixels.AsSpan((innerY + y) * atlasStride + innerX * 4, srcRowBytes));
+            premulRgbaPixels.Slice(y * srcRowBytes, srcRowBytes).CopyTo(_rgbaPixels.AsSpan(((innerY + y) * atlasStride) + (innerX * 4), srcRowBytes));
         }
 
         MarkRgbaDirty(allocX, allocY, paddedW, paddedH);
@@ -836,10 +836,10 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         UnpackToPremulFloats(s0.ColorRgba, out var r0, out var g0, out var b0, out var a0);
         UnpackToPremulFloats(s1.ColorRgba, out var r1, out var g1, out var b1, out var a1);
 
-        premulR = (byte)Math.Clamp((int)((r0 + (r1 - r0) * frac) * 255f + 0.5f), 0, 255);
-        premulG = (byte)Math.Clamp((int)((g0 + (g1 - g0) * frac) * 255f + 0.5f), 0, 255);
-        premulB = (byte)Math.Clamp((int)((b0 + (b1 - b0) * frac) * 255f + 0.5f), 0, 255);
-        premulA = (byte)Math.Clamp((int)((a0 + (a1 - a0) * frac) * 255f + 0.5f), 0, 255);
+        premulR = (byte)Math.Clamp((int)(((r0 + ((r1 - r0) * frac)) * 255f) + 0.5f), 0, 255);
+        premulG = (byte)Math.Clamp((int)(((g0 + ((g1 - g0) * frac)) * 255f) + 0.5f), 0, 255);
+        premulB = (byte)Math.Clamp((int)(((b0 + ((b1 - b0) * frac)) * 255f) + 0.5f), 0, 255);
+        premulA = (byte)Math.Clamp((int)(((a0 + ((a1 - a0) * frac)) * 255f) + 0.5f), 0, 255);
     }
 
     private static void UnpackToPremulBytes(uint argb, out byte pr, out byte pg, out byte pb, out byte pa)
@@ -849,9 +849,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         var g = (argb >> 8) & 0xFFu;
         var b = argb & 0xFFu;
         pa = (byte)a;
-        pr = (byte)((r * a + 127u) / 255u);
-        pg = (byte)((g * a + 127u) / 255u);
-        pb = (byte)((b * a + 127u) / 255u);
+        pr = (byte)(((r * a) + 127u) / 255u);
+        pg = (byte)(((g * a) + 127u) / 255u);
+        pb = (byte)(((b * a) + 127u) / 255u);
     }
 
     private static void UnpackToPremulFloats(uint argb, out float pr, out float pg, out float pb, out float pa)

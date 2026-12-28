@@ -31,7 +31,7 @@
       <div class="arc-money-symbol">
         <text class="arc-money-symbol-text">{CurrencySymbol}</text>
       </div>
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-money-control"
              class:arc-money-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

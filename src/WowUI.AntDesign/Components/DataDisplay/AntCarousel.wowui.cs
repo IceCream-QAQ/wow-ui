@@ -28,7 +28,7 @@ public sealed record AntCarouselSlide(string Key, string Title, string? Subtitle
 /// <summary>Ant Design v5 Carousel (<c>AntCarousel.wowui</c> + <c>AntCarousel.wowui.cs</c>).</summary>
 public partial class AntCarousel
 {
-    private readonly ScopedState<IReadOnlyList<AntCarouselSlide>> _slides = new(Array.Empty<AntCarouselSlide>());
+    private readonly ScopedState<IReadOnlyList<AntCarouselSlide>> _slides = new([]);
     private readonly ScopedState<int> _currentIndex = new(0);
     private WowUI.Reactive.ReactiveScheduler? _mountedScheduler;
     private ITimer? _autoplayTimer;
@@ -43,7 +43,7 @@ public partial class AntCarousel
         get => _slides.Value;
         set
         {
-            _slides.Value = value ?? Array.Empty<AntCarouselSlide>();
+            _slides.Value = value ?? [];
             if (_currentIndex.Peek() >= _slides.Peek().Count)
             {
                 _currentIndex.Value = 0;

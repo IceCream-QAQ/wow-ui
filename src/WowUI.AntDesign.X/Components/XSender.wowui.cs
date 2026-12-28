@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Platform.Abstractions;
@@ -14,26 +13,17 @@ namespace WowUI.AntDesign.X;
 /// </summary>
 public partial class XSender
 {
-    private readonly TextEditModel _editModel = new(isMultiline: true);
     private readonly ScopedState<string> _uncontrolled = new(string.Empty);
     private readonly ScopedState<bool> _focused = new(false);
     private readonly ScopedState<bool> _recording = new(false);
     private readonly ScopedState<int> _editVersion = new(0);
-    private IClipboard? _clipboard;
-    private NodeId _inputNode = NodeId.None;
-    private NodeId _actionBtnNode = NodeId.None;
-    private NodeId _speechBtnNode = NodeId.None;
     private bool _suppressModelSync;
 
     /// <summary>Underlying grapheme-safe text editing model.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: true);
 
     /// <summary>Clipboard integration used by Ctrl+C / Ctrl+X / Ctrl+V (defaults to ambient OS clipboard when hosted).</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? AntInput.DefaultSharedClipboard;
-        set => _clipboard = value;
-    }
+    public IClipboard Clipboard { get => field ?? InputServicesAmbient.TryGetClipboard(MountedArena) ?? AntInput.DefaultSharedClipboard; set; }
 
     /// <summary>Optional named header slot rendered above the prompt input (e.g. <see cref="XAttachments"/>).</summary>
     public WowSlot? HeaderSlot
@@ -57,13 +47,13 @@ public partial class XSender
     }
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node receiving focus, keyboard, and text input events.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Primary submit / stop action button node.</summary>
-    public NodeId ActionButtonNode => _actionBtnNode;
+    public NodeId ActionButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>Optional speech toggle button node when <see cref="AllowSpeech"/> is enabled.</summary>
-    public NodeId SpeechButtonNode => _speechBtnNode;
+    public NodeId SpeechButtonNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the sender text input currently holds focus.</summary>
     public bool IsFocused => _focused.Value;
@@ -106,7 +96,7 @@ public partial class XSender
         get
         {
             _ = _editVersion.Value;
-            return _editModel.IsComposing ? _editModel.DisplayText : TextValue;
+            return EditModel.IsComposing ? EditModel.DisplayText : TextValue;
         }
     }
 
@@ -178,9 +168,9 @@ public partial class XSender
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
 
-        if (!_inputNode.IsNone)
+        if (!InputNode.IsNone)
         {
-            var inputNode = _inputNode;
+            var inputNode = InputNode;
 
             void OnModelTextChanged()
             {
@@ -188,7 +178,7 @@ public partial class XSender
                 {
                     return;
                 }
-                var next = _editModel.Text;
+                var next = EditModel.Text;
                 if (Value is null)
                 {
                     _uncontrolled.Value = next;
@@ -202,18 +192,18 @@ public partial class XSender
                 _editVersion.Value = _editVersion.Peek() + 1;
             }
 
-            _editModel.TextChanged += OnModelTextChanged;
-            _editModel.SelectionChanged += OnModelSelectionChanged;
-            _editModel.CompositionChanged += OnModelSelectionChanged;
+            EditModel.TextChanged += OnModelTextChanged;
+            EditModel.SelectionChanged += OnModelSelectionChanged;
+            EditModel.CompositionChanged += OnModelSelectionChanged;
 
             disposables.Add(new ReactiveEffect(() =>
             {
                 _ = _editVersion.Value;
-                if (!_editModel.IsComposing)
+                if (!EditModel.IsComposing)
                 {
                     SyncModelFromCurrent();
                 }
-                var raw = _editModel.IsComposing ? _editModel.DisplayText : TextValue;
+                var raw = EditModel.IsComposing ? EditModel.DisplayText : TextValue;
                 var display = string.IsNullOrEmpty(raw) ? EffectivePlaceholder : raw;
                 if (arena.IsAlive(inputNode))
                 {
@@ -223,7 +213,7 @@ public partial class XSender
                         inputNode,
                         role: AriaRole ?? SemanticsRole.TextBox,
                         name: AriaLabel ?? EffectivePlaceholder,
-                        value: _editModel.Text,
+                        value: EditModel.Text,
                         helpText: AriaHelpText,
                         isEnabled: !Disabled,
                         isFocusable: !Disabled,
@@ -238,7 +228,7 @@ public partial class XSender
                     return;
                 }
                 SyncModelFromCurrent();
-                if (_editModel.HandleTextInput(evt.Text))
+                if (EditModel.HandleTextInput(evt.Text))
                 {
                     evt.PreventDefault();
                 }
@@ -247,9 +237,9 @@ public partial class XSender
             arena.AddEventListener(inputNode, EventKind.TextInput, HandleTextInput);
             disposables.Add(new ActionDisposable(() =>
             {
-                _editModel.TextChanged -= OnModelTextChanged;
-                _editModel.SelectionChanged -= OnModelSelectionChanged;
-                _editModel.CompositionChanged -= OnModelSelectionChanged;
+                EditModel.TextChanged -= OnModelTextChanged;
+                EditModel.SelectionChanged -= OnModelSelectionChanged;
+                EditModel.CompositionChanged -= OnModelSelectionChanged;
                 if (arena.IsAlive(inputNode))
                 {
                     arena.RemoveEventListener(inputNode, EventKind.TextInput, HandleTextInput);
@@ -272,24 +262,24 @@ public partial class XSender
 
     protected override void OnUnmounting()
     {
-        _inputNode = NodeId.None;
-        _actionBtnNode = NodeId.None;
-        _speechBtnNode = NodeId.None;
+        InputNode = NodeId.None;
+        ActionButtonNode = NodeId.None;
+        SpeechButtonNode = NodeId.None;
         base.OnUnmounting();
     }
 
     private void SyncModelFromCurrent()
     {
-        _editModel.IsReadOnly = Disabled || ReadOnly;
+        EditModel.IsReadOnly = Disabled || ReadOnly;
         var target = TextValue;
-        if (string.Equals(_editModel.Text, target, StringComparison.Ordinal))
+        if (string.Equals(EditModel.Text, target, StringComparison.Ordinal))
         {
             return;
         }
         _suppressModelSync = true;
         try
         {
-            _editModel.SetText(target);
+            EditModel.SetText(target);
         }
         finally
         {
@@ -310,7 +300,7 @@ public partial class XSender
     private void HandleBlur()
     {
         _focused.Value = false;
-        _editModel.EndComposition();
+        EditModel.EndComposition();
     }
 
     private void HandleKeyDown(RoutedEvent evt)
@@ -330,7 +320,7 @@ public partial class XSender
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
+        if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }

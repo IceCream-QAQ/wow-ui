@@ -207,22 +207,16 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
         public int Index { get; set; } = index;
     }
 
-    private IReadOnlyList<AntTableColumn<TRow>> _columns = Array.Empty<AntTableColumn<TRow>>();
-    private IReadOnlyList<TRow> _dataSource = Array.Empty<TRow>();
+    private IReadOnlyList<AntTableColumn<TRow>> _columns = [];
+    private IReadOnlyList<TRow> _dataSource = [];
     private Func<TRow, TKey>? _keySelector;
     private Func<TRow, bool>? _rowFilter;
     private bool _bordered = true;
     private bool _zebra = true;
     private AntTableSize _size = AntTableSize.Large;
-    private float _rowHeight = 48f;
-    private float _bodyHeight = 320f;
-    private int _overscan = 3;
     private string _emptyText = "No Data";
     private string? _sortColumnKey;
     private AntTableSortOrder _sortOrder = AntTableSortOrder.None;
-    private bool _hasSelectedRowKey;
-    private TKey? _selectedRowKey;
-
     private Signal<IReadOnlyList<AntTableColumn<TRow>>>? _columnsSignal;
     private Signal<IReadOnlyList<TRow>>? _dataSourceSignal;
     private Signal<Func<TRow, bool>?>? _rowFilterSignal;
@@ -235,10 +229,9 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
     private Signal<int>? _dataRevisionSignal;
     private Signal<int>? _selectionRevisionSignal;
 
-    private readonly List<TRow> _processedRows = new();
-    private readonly Dictionary<string, NodeId> _headerCellNodes = new(StringComparer.Ordinal);
+    private readonly List<TRow> _processedRows = [];
+    private readonly Dictionary<string, NodeId> _headerCellNodes = [with(StringComparer.Ordinal)];
     private Dictionary<TKey, MountedRowBinding>? _mountedRows;
-    private VirtualListHost<TRow, TKey>? _virtualList;
 
     /// <summary>Most recently applied scoped stylesheet.</summary>
     public ResolvedStyleSheet? ActiveStyleSheet { get; private set; }
@@ -253,7 +246,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
     public NodeId EmptyNode { get; private set; } = NodeId.None;
 
     /// <summary>Underlying <see cref="VirtualListHost{TItem, TKey}"/> driving virtualized row rendering and scrolling.</summary>
-    public VirtualListHost<TRow, TKey>? VirtualList => _virtualList;
+    public VirtualListHost<TRow, TKey>? VirtualList { get; private set; }
 
     /// <summary>Filtered and sorted row view currently bound to <see cref="VirtualList"/>.</summary>
     public IReadOnlyList<TRow> ProcessedRows => _processedRows;
@@ -359,25 +352,13 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
     }
 
     /// <summary>Fixed virtualized row height in logical pixels (default <c>48</c>).</summary>
-    public float RowHeight
-    {
-        get => _rowHeight;
-        init => _rowHeight = float.IsFinite(value) && value > 0f ? value : 48f;
-    }
+    public float RowHeight { get; init => field = float.IsFinite(value) && value > 0f ? value : 48f; } = 48f;
 
     /// <summary>Visible scrollport height for the virtualized body in logical pixels (default <c>320</c>).</summary>
-    public float BodyHeight
-    {
-        get => _bodyHeight;
-        init => _bodyHeight = float.IsFinite(value) && value > 0f ? value : 320f;
-    }
+    public float BodyHeight { get; init => field = float.IsFinite(value) && value > 0f ? value : 320f; } = 320f;
 
     /// <summary>Extra rows mounted above and below the visible scrollport (default <c>3</c>).</summary>
-    public int Overscan
-    {
-        get => _overscan;
-        init => _overscan = Math.Max(0, value);
-    }
+    public int Overscan { get; init => field = Math.Max(0, value); } = 3;
 
     /// <summary>Placeholder text displayed when zero rows match.</summary>
     public string EmptyText
@@ -400,10 +381,10 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
     public AntTableSortOrder SortOrder => _sortOrderSignal is not null ? _sortOrderSignal.Value : _sortOrder;
 
     /// <summary>Currently selected row key (when <see cref="HasSelectedRow"/> is <see langword="true"/>).</summary>
-    public TKey? SelectedRowKey => _selectedRowKey;
+    public TKey? SelectedRowKey { get; private set; }
 
     /// <summary>Whether a row is currently selected.</summary>
-    public bool HasSelectedRow => _hasSelectedRowKey;
+    public bool HasSelectedRow { get; private set; }
 
     /// <summary>Callback raised whenever sort column or order changes.</summary>
     public Action<string?, AntTableSortOrder>? OnSortChange { get; set; }
@@ -418,7 +399,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
     /// <summary>Attempts to look up the mounted row <see cref="NodeId"/> for a 0-based processed row index.</summary>
     public bool TryGetMountedRowNode(int processedRowIndex, out NodeId rowNode)
     {
-        if (_virtualList is not null && _virtualList.TryGetMountedItemNode(processedRowIndex, out rowNode))
+        if (VirtualList is not null && VirtualList.TryGetMountedItemNode(processedRowIndex, out rowNode))
         {
             return true;
         }
@@ -505,8 +486,8 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
     /// <summary>Selects a row by key (highlighting it with <see cref="TableToken.RowSelectedBg"/>).</summary>
     public void SelectRow(TKey key)
     {
-        _selectedRowKey = key;
-        _hasSelectedRowKey = true;
+        SelectedRowKey = key;
+        HasSelectedRow = true;
         if (_selectionRevisionSignal is not null)
         {
             _selectionRevisionSignal.Value = _selectionRevisionSignal.Peek() + 1;
@@ -516,8 +497,8 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
     /// <summary>Clears the active row selection.</summary>
     public void ClearSelection()
     {
-        _selectedRowKey = default;
-        _hasSelectedRowKey = false;
+        SelectedRowKey = default;
+        HasSelectedRow = false;
         if (_selectionRevisionSignal is not null)
         {
             _selectionRevisionSignal.Value = _selectionRevisionSignal.Peek() + 1;
@@ -535,11 +516,11 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
 
     /// <summary>Scrolls the virtualized table body to bring <paramref name="processedRowIndex"/> into view.</summary>
     public void ScrollToRow(int processedRowIndex, ScrollAlignment alignment = ScrollAlignment.Start, bool animated = false)
-        => _virtualList?.ScrollToIndex(processedRowIndex, alignment, animated);
+        => VirtualList?.ScrollToIndex(processedRowIndex, alignment, animated);
 
     /// <summary>Synchronizes the underlying <see cref="VirtualListHost{TItem, TKey}"/> with the latest layout bounds.</summary>
     public void SyncWithLayout()
-        => _virtualList?.SyncWithLayout();
+        => VirtualList?.SyncWithLayout();
 
     /// <inheritdoc />
     public void ApplyTheme(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache)
@@ -717,7 +698,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
                     arena.AddEventListener(th, EventKind.Click, _ => ToggleSort(colKey));
                     arena.AddEventListener(th, EventKind.KeyDown, e =>
                     {
-                        if (e.KeyCode == (ushort)VirtualKey.Enter || e.KeyCode == (ushort)VirtualKey.Space)
+                        if (e.KeyCode is ((ushort)VirtualKey.Enter) or ((ushort)VirtualKey.Space))
                         {
                             e.PreventDefault();
                             ToggleSort(colKey);
@@ -753,7 +734,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
         BodyViewportNode = bodyViewport;
 
         ref var bodyExt = ref LayoutStyleTable.Edit(arena, bodyViewport);
-        bodyExt.Height = LayoutLength.Px(_bodyHeight);
+        bodyExt.Height = LayoutLength.Px(BodyHeight);
         bodyExt.HasFlexShrink = true;
         bodyExt.FlexShrink = 0f;
         bodyExt.SetOverflow(OverflowMode.Hidden, OverflowMode.Scroll);
@@ -771,10 +752,10 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
                 StyleResolver.SetNodeScope(arena, rowNode, scopeId);
                 arena.ToggleClass(rowNode, TableStyles.ClassRow, true);
                 arena.ToggleClass(rowNode, TableStyles.ClassRowZebra, _zebraSignal.Peek() && (globalIndex & 1) == 1);
-                arena.ToggleClass(rowNode, TableStyles.ClassRowSelected, _hasSelectedRowKey && keyComparer.Equals(_selectedRowKey!, key));
+                arena.ToggleClass(rowNode, TableStyles.ClassRowSelected, HasSelectedRow && keyComparer.Equals(SelectedRowKey!, key));
 
                 ref var rowExt = ref LayoutStyleTable.Edit(arena, rowNode);
-                rowExt.Height = LayoutLength.Px(_rowHeight);
+                rowExt.Height = LayoutLength.Px(RowHeight);
                 rowExt.HasFlexShrink = true;
                 rowExt.FlexShrink = 0f;
 
@@ -817,9 +798,9 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
             },
             options: new VirtualListOptions
             {
-                FixedItemHeight = _rowHeight,
-                Overscan = _overscan,
-                FallbackViewportHeight = _bodyHeight,
+                FixedItemHeight = RowHeight,
+                Overscan = Overscan,
+                FallbackViewportHeight = BodyHeight,
                 OverflowX = OverflowMode.Hidden,
                 PhysicsProfile = ScrollPhysicsProfile.DesktopSmooth
             },
@@ -834,7 +815,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
                 binding.Row = row;
                 binding.Index = globalIndex;
                 arena.ToggleClass(binding.RowNode, TableStyles.ClassRowZebra, _zebraSignal.Peek() && (globalIndex & 1) == 1);
-                arena.ToggleClass(binding.RowNode, TableStyles.ClassRowSelected, _hasSelectedRowKey && keyComparer.Equals(_selectedRowKey!, key));
+                arena.ToggleClass(binding.RowNode, TableStyles.ClassRowSelected, HasSelectedRow && keyComparer.Equals(SelectedRowKey!, key));
 
                 var cols = _columnsSignal.Peek();
                 var cellCount = Math.Min(cols.Count, binding.CellTextNodes.Length);
@@ -850,7 +831,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
             scheduler: scheduler,
             keyComparer: keyComparer);
 
-        _virtualList = virtualList;
+        VirtualList = virtualList;
         disposables.Add(virtualList);
 
         // 3. Empty state shown when ProcessedRows.Count == 0
@@ -873,7 +854,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
             RebuildProcessedRows(source, cols, rowFilter, sortKey, sortOrder);
             if (columnsChanged)
             {
-                virtualList.SetItems(Array.Empty<TRow>());
+                virtualList.SetItems([]);
             }
             virtualList.SetItems(_processedRows);
             emptyCountSignal.Value = _processedRows.Count == 0;
@@ -892,7 +873,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
                     continue;
                 }
                 arena.ToggleClass(b.RowNode, TableStyles.ClassRowZebra, zebra && (b.Index & 1) == 1);
-                arena.ToggleClass(b.RowNode, TableStyles.ClassRowSelected, _hasSelectedRowKey && keyComparer.Equals(_selectedRowKey!, kv.Key));
+                arena.ToggleClass(b.RowNode, TableStyles.ClassRowSelected, HasSelectedRow && keyComparer.Equals(SelectedRowKey!, kv.Key));
             }
         }, scheduler));
 
@@ -928,7 +909,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
         HeaderRowNode = NodeId.None;
         BodyViewportNode = NodeId.None;
         EmptyNode = NodeId.None;
-        _virtualList = null;
+        VirtualList = null;
         _headerCellNodes.Clear();
         _mountedRows?.Clear();
         _mountedRows = null;
@@ -967,7 +948,7 @@ public sealed partial class AntTable<TRow, TKey> : IAntdThemedComponent
             var col = cols[i];
             if (col.FilterEnabled && col.FilterPredicate is not null)
             {
-                activeColumnFilters ??= new List<Func<TRow, bool>>(2);
+                activeColumnFilters ??= [with(2)];
                 activeColumnFilters.Add(col.FilterPredicate);
             }
             if (sortOrder != AntTableSortOrder.None &&

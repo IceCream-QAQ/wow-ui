@@ -120,15 +120,15 @@ public sealed class ViolinChart : ChartCanvasBase
             var hi = g.Sorted[^1];
             var bw = explicitBw ?? ComputeSilvermanBandwidth(g.Sorted);
             var span = Math.Max(1e-6, hi - lo);
-            var evalLo = lo - bw * 0.5;
-            var evalHi = hi + bw * 0.5;
+            var evalLo = lo - (bw * 0.5);
+            var evalHi = hi + (bw * 0.5);
             var evalSpan = Math.Max(1e-6, evalHi - evalLo);
 
             var densities = new double[steps + 1];
             var peak = 0.0;
             for (var s = 0; s <= steps; s++)
             {
-                var yVal = evalLo + evalSpan * (s / (double)steps);
+                var yVal = evalLo + (evalSpan * (s / (double)steps));
                 var d = EvaluateGaussianKde(g.Sorted, yVal, bw);
                 densities[s] = d;
                 if (d > peak) peak = d;
@@ -138,7 +138,7 @@ public sealed class ViolinChart : ChartCanvasBase
 
             for (var s = 0; s <= steps; s++)
             {
-                var yVal = evalLo + evalSpan * (s / (double)steps);
+                var yVal = evalLo + (evalSpan * (s / (double)steps));
                 var py = yScale.Map(yVal);
                 var hw = (float)(densities[s] / peak) * maxHalfW;
                 profile[s] = (py, hw);
@@ -168,8 +168,8 @@ public sealed class ViolinChart : ChartCanvasBase
                     strokeWidth: 1.8f));
             }
 
-            var topY = yScale.Map(hi + span * 0.05);
-            var botY = yScale.Map(lo - span * 0.05);
+            var topY = yScale.Map(hi + (span * 0.05));
+            var botY = yScale.Map(lo - (span * 0.05));
             var formatted = $"Median {LinearScale.FormatValue(med)} (n={g.Sorted.Count})";
             var tip = new ChartTooltipInfo(g.Category, g.Series, formatted, cx, yMed);
             context.AddHitRegion(new ChartHitRegion(cx - maxHalfW, MathF.Min(topY, botY), maxHalfW * 2f, MathF.Max(12f, MathF.Abs(botY - topY)), tip, g.Category));
@@ -283,6 +283,6 @@ public sealed class ViolinChart : ChartCanvasBase
         var idx = p * (sorted.Count - 1);
         var lo = (int)Math.Floor(idx);
         var hi = (int)Math.Ceiling(idx);
-        return lo == hi ? sorted[lo] : sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+        return lo == hi ? sorted[lo] : sorted[lo] + ((sorted[hi] - sorted[lo]) * (idx - lo));
     }
 }

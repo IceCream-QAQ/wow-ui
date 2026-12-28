@@ -21,7 +21,7 @@ public partial class ArcAccordion
 {
     internal sealed record AccordionPanelState(ArcAccordionItem Item, bool IsExpanded);
 
-    private readonly ArcScopedState<string[]> _localExpanded = new(Array.Empty<string>());
+    private readonly ArcScopedState<string[]> _localExpanded = new([]);
     private IReadOnlyList<string>? _lastSyncedExpanded;
 
     /// <summary>Currently expanded item keys.</summary>
@@ -31,7 +31,7 @@ public partial class ArcAccordion
     {
         get
         {
-            var src = Items ?? Array.Empty<ArcAccordionItem>();
+            var src = Items ?? [];
             var active = _localExpanded.Value;
             var res = new AccordionPanelState[src.Count];
             for (var i = 0; i < src.Count; i++)
@@ -50,7 +50,7 @@ public partial class ArcAccordion
     public void ToggleItem(string key)
     {
         if (string.IsNullOrEmpty(key)) return;
-        var src = Items ?? Array.Empty<ArcAccordionItem>();
+        var src = Items ?? [];
         for (var i = 0; i < src.Count; i++)
         {
             if (string.Equals(src[i].Key, key, StringComparison.Ordinal) && src[i].Disabled)
@@ -64,7 +64,7 @@ public partial class ArcAccordion
         string[] next;
         if (!AllowMultiple)
         {
-            next = isOpen ? Array.Empty<string>() : [key];
+            next = isOpen ? [] : [key];
         }
         else
         {
@@ -81,7 +81,7 @@ public partial class ArcAccordion
     /// <summary>Expands all non-disabled items (or the first item if <see cref="AllowMultiple"/> is false).</summary>
     public void ExpandAll()
     {
-        var src = Items ?? Array.Empty<ArcAccordionItem>();
+        var src = Items ?? [];
         var list = new List<string>(src.Count);
         for (var i = 0; i < src.Count; i++)
         {
@@ -98,15 +98,15 @@ public partial class ArcAccordion
     public void CollapseAll()
     {
         if (_localExpanded.Peek().Length == 0) return;
-        _localExpanded.Value = Array.Empty<string>();
-        OnChange?.Invoke(Array.Empty<string>());
+        _localExpanded.Value = [];
+        OnChange?.Invoke([]);
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
         AttachArena(ctx.Arena);
         _lastSyncedExpanded = ExpandedKeys;
-        _localExpanded.Value = ExpandedKeys is not null ? [.. ExpandedKeys] : Array.Empty<string>();
+        _localExpanded.Value = ExpandedKeys is not null ? [.. ExpandedKeys] : [];
         _localExpanded.Attach(ref disposables);
     }
 
@@ -119,7 +119,7 @@ public partial class ArcAccordion
             if (!ReferenceEquals(next, _lastSyncedExpanded))
             {
                 _lastSyncedExpanded = next;
-                _localExpanded.Value = next is not null ? [.. next] : Array.Empty<string>();
+                _localExpanded.Value = next is not null ? [.. next] : [];
             }
         }, scheduler));
 

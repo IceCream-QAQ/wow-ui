@@ -115,7 +115,7 @@ public static class ArcTextSyntaxStyler
 
             if (contentEnd > pos)
             {
-                var line = text.Substring(pos, contentEnd - pos);
+                var line = text[pos..contentEnd];
                 var tokens = ArcSyntaxHighlighter.TokenizeLine(line, language);
                 for (var i = 0; i < tokens.Count; i++)
                 {
@@ -504,7 +504,7 @@ public static class ArcTextSyntaxStyler
             }
 
             builder.Add(new TextSpanRun(
-                text.Substring(s, e - s),
+                text[s..e],
                 fg,
                 fontSize,
                 weight,

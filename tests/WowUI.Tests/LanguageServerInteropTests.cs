@@ -1601,7 +1601,7 @@ public sealed class LanguageServerInteropTests
                 if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
                 {
                     contentLen = int.Parse(
-                        line.Substring("Content-Length:".Length).Trim(),
+                        line["Content-Length:".Length..].Trim(),
                         CultureInfo.InvariantCulture);
                 }
             }

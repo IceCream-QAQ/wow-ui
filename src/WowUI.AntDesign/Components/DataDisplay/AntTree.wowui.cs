@@ -32,31 +32,31 @@ public partial class AntTree
         public EdgeInsets IndentPadding => new(0f, 4f, 0f, Depth * 20f);
     }
 
-    private readonly ScopedState<IReadOnlyList<AntTreeNode>> _treeData = new(Array.Empty<AntTreeNode>());
-    private readonly ScopedState<string[]> _expandedKeys = new(Array.Empty<string>());
-    private readonly ScopedState<string[]> _selectedKeys = new(Array.Empty<string>());
-    private readonly ScopedState<string[]> _checkedKeys = new(Array.Empty<string>());
-    private readonly ScopedState<string[]> _halfCheckedKeys = new(Array.Empty<string>());
+    private readonly ScopedState<IReadOnlyList<AntTreeNode>> _treeData = new([]);
+    private readonly ScopedState<string[]> _expandedKeys = new([]);
+    private readonly ScopedState<string[]> _selectedKeys = new([]);
+    private readonly ScopedState<string[]> _checkedKeys = new([]);
+    private readonly ScopedState<string[]> _halfCheckedKeys = new([]);
 
     /// <summary>Root tree nodes.</summary>
     public IReadOnlyList<AntTreeNode> TreeData
     {
         get => _treeData.Value;
-        set => _treeData.Value = value ?? Array.Empty<AntTreeNode>();
+        set => _treeData.Value = value ?? [];
     }
 
     /// <summary>Currently expanded branch keys.</summary>
     public IReadOnlyList<string> ExpandedKeys
     {
         get => _expandedKeys.Value;
-        set => _expandedKeys.Value = value is null ? Array.Empty<string>() : [.. value];
+        set => _expandedKeys.Value = value is null ? [] : [.. value];
     }
 
     /// <summary>Currently selected node keys.</summary>
     public IReadOnlyList<string> SelectedKeys
     {
         get => _selectedKeys.Value;
-        set => _selectedKeys.Value = value is null ? Array.Empty<string>() : [.. value];
+        set => _selectedKeys.Value = value is null ? [] : [.. value];
     }
 
     /// <summary>Currently fully checked node keys.</summary>
@@ -75,7 +75,7 @@ public partial class AntTree
             else
             {
                 _checkedKeys.Value = raw;
-                _halfCheckedKeys.Value = Array.Empty<string>();
+                _halfCheckedKeys.Value = [];
             }
         }
     }
@@ -127,8 +127,8 @@ public partial class AntTree
             else checkedSet.Remove(key);
             var nextStrict = checkedSet.ToArray();
             _checkedKeys.Value = nextStrict;
-            _halfCheckedKeys.Value = Array.Empty<string>();
-            OnCheck?.Invoke(nextStrict, Array.Empty<string>());
+            _halfCheckedKeys.Value = [];
+            OnCheck?.Invoke(nextStrict, []);
             return;
         }
 

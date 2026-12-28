@@ -16,14 +16,11 @@ public readonly record struct ArcVirtualizedWrapItem(int Index, string Label);
 /// </summary>
 public partial class ArcVirtualizingUniformWrapPanel
 {
-    private NodeId _viewportNode = NodeId.None;
-    private NodeId _gridNode = NodeId.None;
-
     /// <summary>Viewport container <see cref="NodeId"/>.</summary>
-    public NodeId ViewportNode => _viewportNode;
+    public NodeId ViewportNode { get; private set; } = NodeId.None;
 
     /// <summary>Inner virtualized grid <see cref="NodeId"/>.</summary>
-    public NodeId GridNode => _gridNode;
+    public NodeId GridNode { get; private set; } = NodeId.None;
 
     private float SafeItemWidth => float.IsFinite(ItemWidth) && ItemWidth > 1f ? ItemWidth : 120f;
     private float SafeItemHeight => float.IsFinite(ItemHeight) && ItemHeight > 1f ? ItemHeight : 80f;
@@ -62,7 +59,7 @@ public partial class ArcVirtualizingUniformWrapPanel
         {
             var rows = TotalRows;
             if (rows == 0) return 0f;
-            return rows * SafeItemHeight + (rows - 1) * SafeGapPx;
+            return (rows * SafeItemHeight) + ((rows - 1) * SafeGapPx);
         }
     }
 
@@ -88,7 +85,7 @@ public partial class ArcVirtualizingUniformWrapPanel
             ComputeVisibleRowRange(out var firstRow, out var lastRow);
             var cols = ColumnsPerRow;
             var start = Math.Clamp(firstRow * cols, 0, count - 1);
-            return Math.Clamp((lastRow + 1) * cols - 1, start, count - 1);
+            return Math.Clamp(((lastRow + 1) * cols) - 1, start, count - 1);
         }
     }
 
@@ -133,11 +130,11 @@ public partial class ArcVirtualizingUniformWrapPanel
         get
         {
             var count = SafeTotalCount;
-            if (count == 0) return Array.Empty<ArcVirtualizedWrapItem>();
+            if (count == 0) return [];
 
             var start = VisibleStartIndex;
             var end = VisibleEndIndex;
-            if (end < start) return Array.Empty<ArcVirtualizedWrapItem>();
+            if (end < start) return [];
 
             var len = end - start + 1;
             var result = new ArcVirtualizedWrapItem[len];
@@ -194,9 +191,9 @@ public partial class ArcVirtualizingUniformWrapPanel
         var prev = SafeScrollY;
         var next = Math.Clamp(prev + e.DeltaY, 0f, maxScroll);
         ScrollOffsetY = next;
-        if (MountedArena is { } arena && !_viewportNode.IsNone && arena.IsAlive(_viewportNode))
+        if (MountedArena is { } arena && !ViewportNode.IsNone && arena.IsAlive(ViewportNode))
         {
-            _ = LayoutStyleTable.SetScrollOffset(arena, _viewportNode, 0f, next);
+            _ = LayoutStyleTable.SetScrollOffset(arena, ViewportNode, 0f, next);
         }
         if (MathF.Abs(next - prev) > 0.01f)
         {
@@ -227,9 +224,9 @@ public partial class ArcVirtualizingUniformWrapPanel
             var scrollY = SafeScrollY;
             _ = GapPx;
             SyncGridTracks(arena);
-            if (!_viewportNode.IsNone && arena.IsAlive(_viewportNode))
+            if (!ViewportNode.IsNone && arena.IsAlive(ViewportNode))
             {
-                _ = LayoutStyleTable.SetScrollOffset(arena, _viewportNode, 0f, scrollY);
+                _ = LayoutStyleTable.SetScrollOffset(arena, ViewportNode, 0f, scrollY);
             }
             SyncSemantics(arena, rootNode);
         }, scheduler));
@@ -239,13 +236,13 @@ public partial class ArcVirtualizingUniformWrapPanel
 
     private void SyncGridTracks(NodeArena arena)
     {
-        if (_gridNode.IsNone || !arena.IsAlive(_gridNode)) return;
-        ref var ext = ref LayoutStyleTable.For(arena).GetMut(arena, _gridNode);
+        if (GridNode.IsNone || !arena.IsAlive(GridNode)) return;
+        ref var ext = ref LayoutStyleTable.For(arena).GetMut(arena, GridNode);
         ext.Display = LayoutDisplayMode.Grid;
         ext.GridAutoFlow = GridAutoFlow.Row;
         ext.GridTemplateColumns = GridTemplateTracks.Repeat(ColumnsPerRow, GridTrackSize.Px(SafeItemWidth));
         ext.SetGap(SafeGapPx);
-        arena.MarkDirty(_gridNode, DirtyFlags.Layout);
+        arena.MarkDirty(GridNode, DirtyFlags.Layout);
     }
 
     protected override void RegisterOwnStyleSheet(

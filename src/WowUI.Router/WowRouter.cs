@@ -53,14 +53,10 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
 {
     private const int MaxRedirectDepth = 8;
 
-    private static readonly ConditionalWeakTable<NodeArena, Stack<WowRouter>> MountStacks = new();
-    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, WowRouter>> SubtreeScopes = new();
-    private static readonly ConditionalWeakTable<NodeArena, WowUIContext> ArenaContexts = new();
-
-    private readonly RouteTable _routeTable;
-    private readonly IHistoryAdapter _history;
+    private static readonly ConditionalWeakTable<NodeArena, Stack<WowRouter>> MountStacks = [];
+    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, WowRouter>> SubtreeScopes = [];
+    private static readonly ConditionalWeakTable<NodeArena, WowUIContext> ArenaContexts = [];
     private readonly bool _ownsHistory;
-    private readonly IServiceProvider? _services;
     private readonly ReactiveScheduler _scheduler;
 
     private readonly Signal<RouteMatch> _currentMatch;
@@ -72,7 +68,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
 
     private readonly List<IRouteCanActivateGuard> _globalBeforeGuards = [];
     private readonly List<Action<NavigationResult>> _afterHooks = [];
-    private readonly Dictionary<int, WowComponent> _activeOutletComponents = new();
+    private readonly Dictionary<int, WowComponent> _activeOutletComponents = [];
 
     private long _navigationSeq;
     private CancellationTokenSource? _activeNavCts;
@@ -90,46 +86,46 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
         ReactiveScheduler? scheduler = null)
     {
         ArgumentNullException.ThrowIfNull(routeTable);
-        _routeTable = routeTable;
-        _services = services;
+        RouteTable = routeTable;
+        Services = services;
         _scheduler = scheduler ?? ReactiveScheduler.Current;
 
         if (history is null)
         {
-            _history = new InMemoryHistoryAdapter(initialPath ?? "/");
+            History = new InMemoryHistoryAdapter(initialPath ?? "/");
             _ownsHistory = true;
         }
         else
         {
-            _history = history;
+            History = history;
             _ownsHistory = false;
         }
 
-        var startPath = initialPath ?? _history.InitialLocation;
-        var initialMatch = ResolveRedirectsSync(_routeTable.Match(startPath));
-        if (!string.Equals(initialMatch.Location.FullPath, _history.InitialLocation, StringComparison.Ordinal))
+        var startPath = initialPath ?? History.InitialLocation;
+        var initialMatch = ResolveRedirectsSync(RouteTable.Match(startPath));
+        if (!string.Equals(initialMatch.Location.FullPath, History.InitialLocation, StringComparison.Ordinal))
         {
-            _history.Replace(initialMatch.Location.FullPath);
+            History.Replace(initialMatch.Location.FullPath);
         }
 
         _currentMatch = new Signal<RouteMatch>(initialMatch, _scheduler);
         _currentLocation = new Signal<RouteLocation>(initialMatch.Location, _scheduler);
         _isNavigating = new Signal<bool>(false, _scheduler);
-        _canGoBack = new Signal<bool>(_history.CanGoBack, _scheduler);
-        _canGoForward = new Signal<bool>(_history.CanGoForward, _scheduler);
+        _canGoBack = new Signal<bool>(History.CanGoBack, _scheduler);
+        _canGoForward = new Signal<bool>(History.CanGoForward, _scheduler);
         _reloadVersion = new Signal<long>(0, _scheduler);
 
-        _history.ExternalNavigationRequested += OnExternalNavigationRequested;
+        History.ExternalNavigationRequested += OnExternalNavigationRequested;
     }
 
     /// <summary>Compiled route table queried by this router.</summary>
-    public RouteTable RouteTable => _routeTable;
+    public RouteTable RouteTable { get; }
 
     /// <summary>Underlying platform or in-memory history adapter.</summary>
-    public IHistoryAdapter History => _history;
+    public IHistoryAdapter History { get; }
 
     /// <summary>Optional application DI service provider.</summary>
-    public IServiceProvider? Services => _services;
+    public IServiceProvider? Services { get; }
 
     /// <summary>Reactive signal holding the currently active <see cref="RouteMatch"/>.</summary>
     public IReadOnlySignal<RouteMatch> CurrentMatch => _currentMatch;
@@ -201,7 +197,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_routeTable.TryGetByName(routeName, out var def) || def is null)
+        if (!RouteTable.TryGetByName(routeName, out var def) || def is null)
         {
             var fail = new NavigationResult(
                 NavigationStatus.Failed,
@@ -238,7 +234,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
     public ValueTask<NavigationResult> GoAsync(int delta, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_history.TryPeekGo(delta, out var targetUrl))
+        if (!History.TryPeekGo(delta, out var targetUrl))
         {
             var unchanged = new NavigationResult(NavigationStatus.Unchanged, _currentMatch.Peek(), Reason: "History boundary reached.");
             return ValueTask.FromResult(unchanged);
@@ -252,7 +248,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
     public async ValueTask<bool> HandleBackPressedAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_history.CanGoBack)
+        if (!History.CanGoBack)
         {
             return false;
         }
@@ -304,7 +300,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
     {
         ArgumentNullException.ThrowIfNull(arena);
         ArgumentNullException.ThrowIfNull(router);
-        var map = SubtreeScopes.GetValue(arena, static _ => new Dictionary<NodeId, WowRouter>());
+        var map = SubtreeScopes.GetValue(arena, static _ => []);
         map[rootNode] = router;
         return new ActionDisposable(() =>
         {
@@ -392,7 +388,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
                     return NotifyCancelled(new NavigationResult(NavigationStatus.Superseded, _currentMatch.Peek(), "Navigation superseded or cancelled."));
                 }
 
-                var candidate = _routeTable.Match(currentUrl);
+                var candidate = RouteTable.Match(currentUrl);
 
                 // Resolve declarative route-table redirects before running target activation guards.
                 if (!string.IsNullOrEmpty(candidate.RedirectTo))
@@ -419,7 +415,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
                     return unchanged;
                 }
 
-                var navCtx = new NavigationContext(fromMatch, candidate, effectiveTrigger, _services, ct);
+                var navCtx = new NavigationContext(fromMatch, candidate, effectiveTrigger, Services, ct);
 
                 // 1. Deactivation guards (deepest leaving route -> outermost leaving route)
                 var commonPrefix = ComputeCommonPrefixLength(fromMatch.MatchedChain, candidate.MatchedChain, forceReload);
@@ -539,23 +535,23 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
                 // 4. Commit history mutation & reactive signals atomically
                 if (effectiveDelta != 0)
                 {
-                    _ = _history.TryGo(effectiveDelta, out _);
+                    _ = History.TryGo(effectiveDelta, out _);
                 }
                 else if (effectiveTrigger == NavigationTrigger.Push)
                 {
-                    _history.Push(candidate.Location.FullPath);
+                    History.Push(candidate.Location.FullPath);
                 }
                 else if (effectiveTrigger == NavigationTrigger.Replace)
                 {
-                    _history.Replace(candidate.Location.FullPath);
+                    History.Replace(candidate.Location.FullPath);
                 }
 
                 _scheduler.Batch(() =>
                 {
                     _currentMatch.Value = candidate;
                     _currentLocation.Value = candidate.Location;
-                    _canGoBack.Value = _history.CanGoBack;
-                    _canGoForward.Value = _history.CanGoForward;
+                    _canGoBack.Value = History.CanGoBack;
+                    _canGoForward.Value = History.CanGoForward;
                     if (forceReload)
                     {
                         _reloadVersion.Value++;
@@ -598,7 +594,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
         var hops = 0;
         while (!string.IsNullOrEmpty(current.RedirectTo) && ++hops <= MaxRedirectDepth)
         {
-            current = _routeTable.Match(current.RedirectTo);
+            current = RouteTable.Match(current.RedirectTo);
         }
         return current;
     }
@@ -655,7 +651,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _history.ExternalNavigationRequested -= OnExternalNavigationRequested;
+        History.ExternalNavigationRequested -= OnExternalNavigationRequested;
         _activeNavCts?.Cancel();
         _activeNavCts?.Dispose();
         _activeNavCts = null;
@@ -664,7 +660,7 @@ public sealed class WowRouter : IMobileBackNavigationHandler, IDisposable
         _afterHooks.Clear();
         if (_ownsHistory)
         {
-            _history.Dispose();
+            History.Dispose();
         }
     }
 }

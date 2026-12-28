@@ -26,7 +26,7 @@ public partial class ArcReorderableList
         bool CanMoveDown,
         bool IsDragging);
 
-    private readonly ArcScopedState<ArcReorderableItem[]> _localItems = new(Array.Empty<ArcReorderableItem>());
+    private readonly ArcScopedState<ArcReorderableItem[]> _localItems = new([]);
     private readonly ArcScopedState<int> _draggingIndex = new(-1);
     private IReadOnlyList<ArcReorderableItem>? _lastSyncedItems;
     private NodeId _listNode = NodeId.None;
@@ -140,7 +140,7 @@ public partial class ArcReorderableList
     {
         AttachArena(ctx.Arena);
         _lastSyncedItems = Items;
-        _localItems.Value = Items is not null ? [.. Items] : Array.Empty<ArcReorderableItem>();
+        _localItems.Value = Items is not null ? [.. Items] : [];
         _localItems.Attach(ref disposables);
         _draggingIndex.Attach(ref disposables);
     }
@@ -156,7 +156,7 @@ public partial class ArcReorderableList
             if (!ReferenceEquals(next, _lastSyncedItems))
             {
                 _lastSyncedItems = next;
-                _localItems.Value = next is not null ? [.. next] : Array.Empty<ArcReorderableItem>();
+                _localItems.Value = next is not null ? [.. next] : [];
             }
         }, scheduler));
 

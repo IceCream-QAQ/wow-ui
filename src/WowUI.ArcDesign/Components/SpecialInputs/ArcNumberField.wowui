@@ -26,7 +26,7 @@
          class:arc-number-status-danger={Status == ArcStatus.Danger}
          class:arc-number-status-success={Status == ArcStatus.Success}
          state:disabled={Disabled}>
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-number-input"
              class:arc-number-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

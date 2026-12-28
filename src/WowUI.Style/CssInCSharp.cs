@@ -27,7 +27,7 @@ public static class CssAtomRegistry
         return _toAtom.GetOrAdd(name, static key =>
         {
             var next = Interlocked.Increment(ref _nextId);
-            if (next <= 0 || next > ushort.MaxValue)
+            if (next is <= 0 or > ushort.MaxValue)
             {
                 throw new InvalidOperationException(
                     $"CssAtomRegistry exceeded maximum 16-bit capacity ({ushort.MaxValue} unique CSS atoms).");
@@ -362,7 +362,7 @@ public sealed class StyleDeclaration
             }
             else if (source._transitions.Length == 0)
             {
-                _transitions = Array.Empty<TransitionSpec>();
+                _transitions = [];
             }
             else
             {
@@ -984,7 +984,7 @@ public sealed class StyleDeclaration
     {
         if (string.IsNullOrWhiteSpace(name)) return;
         var ext = _ext ??= new ExtendedFields();
-        (ext._customProperties ??= new Dictionary<string, string>(StringComparer.Ordinal))[name.Trim()] = value?.Trim() ?? string.Empty;
+        (ext._customProperties ??= [with(StringComparer.Ordinal)])[name.Trim()] = value?.Trim() ?? string.Empty;
         UpdateMask2(Bit2CustomPropsOrVars, true);
     }
 
@@ -993,7 +993,7 @@ public sealed class StyleDeclaration
         if (string.IsNullOrWhiteSpace(cssProperty)) return;
         CssVariableResolver.s_applyExpandedHandler ??= CssVariableResolver.ApplyExpandedDeclaration;
         var ext = _ext ??= new ExtendedFields();
-        (ext._varBindings ??= new List<(string, string)>(2)).Add((cssProperty.Trim().ToLowerInvariant(), rawValueWithVar?.Trim() ?? string.Empty));
+        (ext._varBindings ??= [with(2)]).Add((cssProperty.Trim().ToLowerInvariant(), rawValueWithVar?.Trim() ?? string.Empty));
         UpdateMask2(Bit2CustomPropsOrVars, true);
     }
 
@@ -1078,7 +1078,7 @@ public sealed class StyleDeclaration
         var ext = _ext ??= new ExtendedFields();
         if (specs.IsEmpty)
         {
-            ext._transitions = Array.Empty<TransitionSpec>();
+            ext._transitions = [];
             UpdateMask(BitTransitions, hasValue: true);
             return;
         }
@@ -1128,7 +1128,7 @@ public sealed class StyleDeclaration
                 var del = ext._transitionDelayMs.HasValue ? ext._transitionDelayMs.Value : 0f;
                 var ease = ext._transitionTimingFunction.HasValue ? ext._transitionTimingFunction.Value : CssEasing.Ease;
                 transitions = prop == AnimatableProperty.None
-                    ? Array.Empty<TransitionSpec>()
+                    ? []
                     : [new TransitionSpec(prop, dur, del, ease)];
             }
         }
@@ -1754,7 +1754,13 @@ public readonly record struct StyleRuleMatch(
     int SheetIndex = -1,
     int RuleIndex = -1);
 
-public sealed class StyleRule
+public sealed class StyleRule(
+    StyleSelector selector,
+    StyleDeclaration declarations,
+    int sourceOrder = 0,
+    StyleRuleOrigin origin = default,
+    CssMediaQuery? mediaQuery = null,
+    bool isImportant = false)
 {
     public StyleRule(
         ushort primaryClassAtom,
@@ -1767,39 +1773,23 @@ public sealed class StyleRule
     {
     }
 
-    public StyleRule(
-        StyleSelector selector,
-        StyleDeclaration declarations,
-        int sourceOrder = 0,
-        StyleRuleOrigin origin = default,
-        CssMediaQuery? mediaQuery = null,
-        bool isImportant = false)
-    {
-        Selector = selector ?? throw new ArgumentNullException(nameof(selector));
-        Declarations = declarations ?? throw new ArgumentNullException(nameof(declarations));
-        SourceOrder = sourceOrder;
-        Origin = origin;
-        MediaQuery = mediaQuery;
-        IsImportant = isImportant;
-    }
-
     /// <summary>Compiled CSS selector (supports #id, compound classes, descendant/child/sibling combinators, structural &amp; functional pseudo-classes, and [data-*]).</summary>
-    public StyleSelector Selector { get; }
+    public StyleSelector Selector { get; } = selector ?? throw new ArgumentNullException(nameof(selector));
 
     /// <summary>Optional CSS <c>@media</c> query gating this rule.</summary>
-    public CssMediaQuery? MediaQuery { get; }
+    public CssMediaQuery? MediaQuery { get; } = mediaQuery;
 
     /// <summary>True when this rule carries <c>!important</c> priority declarations.</summary>
-    public bool IsImportant { get; }
+    public bool IsImportant { get; } = isImportant;
 
     /// <summary>Style declarations applied when <see cref="Selector"/> matches.</summary>
-    public StyleDeclaration Declarations { get; }
+    public StyleDeclaration Declarations { get; } = declarations ?? throw new ArgumentNullException(nameof(declarations));
 
     /// <summary>Declaration order index within the stylesheet used to break specificity ties.</summary>
-    public int SourceOrder { get; }
+    public int SourceOrder { get; } = sourceOrder;
 
     /// <summary>Optional source file and 1-based line number where this rule was declared.</summary>
-    public StyleRuleOrigin Origin { get; }
+    public StyleRuleOrigin Origin { get; } = origin;
 
     /// <summary>Source file path where this rule was declared, or <see langword="null"/> if unrecorded.</summary>
     public string? SourceFile => Origin.SourceFile;
@@ -1860,14 +1850,13 @@ public sealed class ResolvedStyleSheet
     private readonly StyleRule[] _sortedRules;
     private readonly RuleMatchKey[] _ruleKeys;
     private readonly CombinatorAncestorEntry[] _combinatorAncestors;
-    private readonly KeyframeAnimation[] _keyframes;
 
     public ResolvedStyleSheet(ushort scopeId, uint themeHash, IReadOnlyList<StyleRule> rules, KeyframeAnimation[]? keyframes = null)
     {
         ScopeId = scopeId;
         ThemeHash = themeHash;
         Rules = rules;
-        _keyframes = keyframes is { Length: > 0 } ? keyframes : Array.Empty<KeyframeAnimation>();
+        Keyframes = keyframes is { Length: > 0 } ? keyframes : [];
         _sortedRules = SortByCascadeOrder(rules);
         _ruleKeys = BuildRuleKeys(_sortedRules);
 
@@ -1898,8 +1887,8 @@ public sealed class ResolvedStyleSheet
             var segCount = segments.Count;
             for (var k = 0; k < segCount - 1; k++)
             {
-                if (segments[k + 1].CombinatorFromLeft != SelectorCombinator.Child &&
-                    segments[k + 1].CombinatorFromLeft != SelectorCombinator.Descendant)
+                if (segments[k + 1].CombinatorFromLeft is not SelectorCombinator.Child and
+                    not SelectorCombinator.Descendant)
                 {
                     continue;
                 }
@@ -1923,7 +1912,7 @@ public sealed class ResolvedStyleSheet
                 ulong depthMask = 0UL;
                 if (!isFullSubtree)
                 {
-                    if (depth >= 1 && depth < 64)
+                    if (depth is >= 1 and < 64)
                     {
                         depthMask = 1UL << depth;
                     }
@@ -1933,12 +1922,12 @@ public sealed class ResolvedStyleSheet
                     }
                 }
 
-                combinatorEntries ??= new List<CombinatorAncestorEntry>();
+                combinatorEntries ??= [];
                 combinatorEntries.Add(new CombinatorAncestorEntry(ancSeg, isFullSubtree, depthMask));
             }
         }
 
-        _combinatorAncestors = combinatorEntries is not null ? combinatorEntries.ToArray() : Array.Empty<CombinatorAncestorEntry>();
+        _combinatorAncestors = combinatorEntries is not null ? combinatorEntries.ToArray() : [];
         HasCombinatorRules = _combinatorAncestors.Length > 0 || hasSibling;
         HasSiblingCombinatorRules = hasSibling;
         HasFocusWithinRules = hasFocusWithin;
@@ -1967,7 +1956,7 @@ public sealed class ResolvedStyleSheet
         _sortedRules = sortedRules;
         _ruleKeys = ruleKeys;
         _combinatorAncestors = combinatorAncestors;
-        _keyframes = keyframes;
+        Keyframes = keyframes;
         HasCombinatorRules = combinatorAncestors.Length > 0 || hasSiblingCombinatorRules;
         HasSiblingCombinatorRules = hasSiblingCombinatorRules;
         HasFocusWithinRules = hasFocusWithinRules;
@@ -1979,7 +1968,7 @@ public sealed class ResolvedStyleSheet
     internal ResolvedStyleSheet WithThemeHash(uint themeHash)
         => ThemeHash == themeHash
             ? this
-            : new ResolvedStyleSheet(ScopeId, themeHash, Rules, _sortedRules, _ruleKeys, _combinatorAncestors, HasMotionRules, _keyframes, HasMediaRules, HasImportantRules, HasSiblingCombinatorRules, HasFocusWithinRules);
+            : new ResolvedStyleSheet(ScopeId, themeHash, Rules, _sortedRules, _ruleKeys, _combinatorAncestors, HasMotionRules, Keyframes, HasMediaRules, HasImportantRules, HasSiblingCombinatorRules, HasFocusWithinRules);
 
     internal ResolvedStyleSheet CloneForLiveEditing()
     {
@@ -1989,7 +1978,7 @@ public sealed class ResolvedStyleSheet
             var src = _sortedRules[i];
             clonedSorted[i] = new StyleRule(src.Selector, src.Declarations.Clone(), src.SourceOrder, src.Origin, src.MediaQuery, src.IsImportant);
         }
-        return new ResolvedStyleSheet(ScopeId, ThemeHash, clonedSorted, clonedSorted, _ruleKeys, _combinatorAncestors, HasMotionRules, _keyframes, HasMediaRules, HasImportantRules, HasSiblingCombinatorRules, HasFocusWithinRules);
+        return new ResolvedStyleSheet(ScopeId, ThemeHash, clonedSorted, clonedSorted, _ruleKeys, _combinatorAncestors, HasMotionRules, Keyframes, HasMediaRules, HasImportantRules, HasSiblingCombinatorRules, HasFocusWithinRules);
     }
 
     public ushort ScopeId { get; }
@@ -2018,14 +2007,14 @@ public sealed class ResolvedStyleSheet
     public bool HasImportantRules { get; }
 
     /// <summary>Component or stylesheet <c>@keyframes</c> animations automatically registered when this sheet is attached to an arena.</summary>
-    public KeyframeAnimation[] Keyframes => _keyframes;
+    public KeyframeAnimation[] Keyframes { get; }
 
     internal ReadOnlySpan<StyleRule> SortedRules => _sortedRules;
     internal ReadOnlySpan<RuleMatchKey> RuleKeys => _ruleKeys;
 
     private static RuleMatchKey[] BuildRuleKeys(StyleRule[] sortedRules)
     {
-        if (sortedRules.Length == 0) return Array.Empty<RuleMatchKey>();
+        if (sortedRules.Length == 0) return [];
         var keys = new RuleMatchKey[sortedRules.Length];
         for (var i = 0; i < sortedRules.Length; i++)
         {
@@ -2181,7 +2170,7 @@ public sealed class ResolvedStyleSheet
     private static StyleRule[] SortByCascadeOrder(IReadOnlyList<StyleRule> rules)
     {
         var count = rules.Count;
-        if (count == 0) return Array.Empty<StyleRule>();
+        if (count == 0) return [];
 
         var indexed = new (StyleRule Rule, int OriginalIndex)[count];
         for (var i = 0; i < count; i++)
@@ -2223,14 +2212,14 @@ public sealed class StyleSheetBuilder(ushort scopeId, uint themeHash = 0)
         public bool IsImportant;
     }
 
-    private readonly List<RuleEntry> _entries = new();
+    private readonly List<RuleEntry> _entries = [];
     private List<KeyframeAnimation>? _keyframes;
 
     /// <summary>Registers a <c>@keyframes</c> animation with the resulting stylesheet so it auto-registers on any attached arena.</summary>
     public StyleSheetBuilder Keyframe(KeyframeAnimation animation)
     {
         ArgumentNullException.ThrowIfNull(animation);
-        (_keyframes ??= new List<KeyframeAnimation>(2)).Add(animation);
+        (_keyframes ??= [with(2)]).Add(animation);
         return this;
     }
 
@@ -2284,7 +2273,7 @@ public sealed class StyleSheetBuilder(ushort scopeId, uint themeHash = 0)
         var count = _entries.Count;
         if (count == 0)
         {
-            return new ResolvedStyleSheet(scopeId, themeHash, Array.Empty<StyleRule>(), kfs);
+            return new ResolvedStyleSheet(scopeId, themeHash, [], kfs);
         }
 
         var rules = new StyleRule[count];
@@ -2302,7 +2291,6 @@ public sealed class StyleSheetBuilder(ushort scopeId, uint themeHash = 0)
         private readonly StyleSelector _selector;
         private readonly StyleDeclaration _decl;
         private readonly int _ruleIndex;
-        private readonly StyleRuleOrigin _origin;
 
         public RuleBuilder(
             StyleSheetBuilder owner,
@@ -2323,13 +2311,13 @@ public sealed class StyleSheetBuilder(ushort scopeId, uint themeHash = 0)
             _selector = selector;
             _decl = decl;
             _ruleIndex = ruleIndex;
-            _origin = origin;
+            Origin = origin;
         }
 
         /// <summary>Source file and 1-based line number recorded on this rule, if any.</summary>
         public StyleRuleOrigin Origin => _owner is not null && _ruleIndex >= 0
             ? _owner.GetRuleOrigin(_ruleIndex)
-            : _origin;
+            : field;
 
         /// <summary>Records the source file path and 1-based line number where this rule was declared.</summary>
         public RuleBuilder FromSource(string? sourceFile, int sourceLine)
@@ -2655,8 +2643,8 @@ public sealed class StyleSheetCache
 {
     private readonly record struct CacheKey(uint ThemeHash, ushort ScopeId, uint ComponentTokenHash);
 
-    private readonly Dictionary<CacheKey, StyleSheetHandle> _keyToHandle = new();
-    private readonly Dictionary<StyleSheetHandle, ResolvedStyleSheet> _sheets = new();
+    private readonly Dictionary<CacheKey, StyleSheetHandle> _keyToHandle = [];
+    private readonly Dictionary<StyleSheetHandle, ResolvedStyleSheet> _sheets = [];
     private readonly Queue<(CacheKey Key, StyleSheetHandle Handle)> _evictionQueue = new();
     private uint[] _recentThemes = new uint[16];
     private int _recentThemeCount;
@@ -2783,7 +2771,7 @@ public sealed class StyleSheetCache
         {
             if (kv.Key.ThemeHash == evictedTheme)
             {
-                toRemove ??= new List<CacheKey>();
+                toRemove ??= [];
                 toRemove.Add(kv.Key);
             }
         }
@@ -2803,7 +2791,7 @@ public sealed class StyleSheetCache
 
     private void CompactEvictionQueueIfNeeded()
     {
-        if (_evictionQueue.Count <= _sheets.Count * 2 + 16)
+        if (_evictionQueue.Count <= (_sheets.Count * 2) + 16)
         {
             return;
         }
@@ -2830,7 +2818,7 @@ public sealed class StyleSheetCache
         {
             if ((ulong)kv.Key.ThemeHash != activeThemeHash)
             {
-                toRemove ??= new List<CacheKey>();
+                toRemove ??= [];
                 toRemove.Add(kv.Key);
             }
         }
@@ -2897,7 +2885,7 @@ public sealed class StyleSheetCache
         {
             if (kv.Key.ScopeId == scopeId)
             {
-                toRemove ??= new List<CacheKey>();
+                toRemove ??= [];
                 toRemove.Add(kv.Key);
             }
         }
@@ -4690,7 +4678,7 @@ public static class StyleResolver
             rule.Declarations.ApplyTo(ref ruleComputed, ref ruleExplicit, ref rulePending, inherited.FontSize, rootFontSize);
             if (hasInline && rule.IsImportant)
             {
-                (importantAfterInline ??= new List<StyleDeclaration>(2)).Add(rule.Declarations);
+                (importantAfterInline ??= [with(2)]).Add(rule.Declarations);
             }
             if (rule.Declarations.HasCustomPropsOrVars)
             {
@@ -4829,7 +4817,7 @@ public static class StyleResolver
             bestRule.Declarations.ApplyTo(ref ruleComputed, ref ruleExplicit, ref rulePending, inherited.FontSize, rootFontSize);
             if (hasInline && bestRule.IsImportant)
             {
-                (importantAfterInline ??= new List<StyleDeclaration>(2)).Add(bestRule.Declarations);
+                (importantAfterInline ??= [with(2)]).Add(bestRule.Declarations);
             }
             if (bestRule.Declarations.HasCustomPropsOrVars)
             {
@@ -5469,12 +5457,12 @@ public static class StyleResolver
     {
         if (decl.CustomProperties is { Count: > 0 } cp)
         {
-            customProps ??= new Dictionary<string, string>(StringComparer.Ordinal);
+            customProps ??= [with(StringComparer.Ordinal)];
             foreach (var kv in cp) customProps[kv.Key] = kv.Value;
         }
         if (decl.VarBindings is { Count: > 0 } vb)
         {
-            varBindings ??= new List<(string, string)>(vb.Count);
+            varBindings ??= [with(vb.Count)];
             for (var i = 0; i < vb.Count; i++) varBindings.Add(vb[i]);
         }
     }

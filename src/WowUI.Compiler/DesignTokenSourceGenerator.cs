@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
@@ -70,8 +68,9 @@ public sealed class DesignTokenSourceGenerator : IIncrementalGenerator
     {
         if (extraction is null) return null;
         if (extraction.ErrorTypeName is not null) return new EmittedPatchResult(extraction.ErrorTypeName);
-        if (extraction.Spec is null) return null;
-        return new EmittedPatchResult(extraction.Spec.HintName, DesignTokenPatchEmitter.EmitPatchCode(extraction.Spec));
+        return extraction.Spec is null
+            ? null
+            : new EmittedPatchResult(extraction.Spec.HintName, DesignTokenPatchEmitter.EmitPatchCode(extraction.Spec));
     }
 
     private sealed class EmittedPatchResult : IEquatable<EmittedPatchResult>
@@ -144,7 +143,7 @@ public sealed class DesignTokenSourceGenerator : IIncrementalGenerator
             unchecked
             {
                 var hash = Spec is not null ? Spec.GetHashCode() : 0;
-                hash = hash * 31 + (ErrorTypeName is not null ? StringComparer.Ordinal.GetHashCode(ErrorTypeName) : 0);
+                hash = (hash * 31) + (ErrorTypeName is not null ? StringComparer.Ordinal.GetHashCode(ErrorTypeName) : 0);
                 return hash;
             }
         }
@@ -278,8 +277,7 @@ public sealed class DesignTokenSourceGenerator : IIncrementalGenerator
         foreach (var ctor in symbol.InstanceConstructors)
         {
             if (ctor.IsImplicitlyDeclared && ctor.Parameters.Length == 0) continue;
-            if (ctor.DeclaredAccessibility != Accessibility.Public &&
-                ctor.DeclaredAccessibility != Accessibility.Internal)
+            if (ctor.DeclaredAccessibility is not Accessibility.Public and not Accessibility.Internal)
             {
                 continue;
             }

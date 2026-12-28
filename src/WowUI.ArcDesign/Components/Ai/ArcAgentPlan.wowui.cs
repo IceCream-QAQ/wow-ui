@@ -69,7 +69,7 @@ public partial class ArcAgentPlan
         get
         {
             var src = Steps;
-            if (src is null || src.Count == 0) return Array.Empty<PlanStepRow>();
+            if (src is null || src.Count == 0) return [];
             var rows = new PlanStepRow[src.Count];
             for (var i = 0; i < src.Count; i++)
             {

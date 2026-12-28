@@ -73,7 +73,7 @@ public class Layout10kBenchmarks
         _gridEngine = new FlexLayoutEngine();
         var gridA = _gridEngine.ComputeLayout(_gridArena, _gridRoot, 1280f, 4_000f);
         var gridB = _gridEngine.ComputeLayout(_gridArena, _gridRoot, 1320f, 4_000f);
-        const int expectedGridNodes = GridColumns * GridRows + 1;
+        const int expectedGridNodes = (GridColumns * GridRows) + 1;
         if (_gridArena.ActiveCount != expectedGridNodes
             || gridA.NodesLaidOut != expectedGridNodes
             || gridB.NodesLaidOut != expectedGridNodes)

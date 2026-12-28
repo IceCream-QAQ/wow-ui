@@ -418,7 +418,7 @@ internal static class TinyChartRenderer
 
         for (var i = 0; i < data.Count; i++)
         {
-            var x = data.Count > 1 ? plot.Left + i * stepX : plot.CenterX;
+            var x = data.Count > 1 ? plot.Left + (i * stepX) : plot.CenterX;
             var v = double.IsFinite(data[i]) ? data[i] : minVal;
             var y = yScale.Map(v);
             pts[i] = (x, y);
@@ -469,12 +469,12 @@ internal static class TinyChartRenderer
         for (var i = 0; i < data.Count; i++)
         {
             var v = double.IsFinite(data[i]) ? data[i] : 0.0;
-            var bx = plot.Left + i * slotW + (slotW - barW) * 0.5f;
+            var bx = plot.Left + (i * slotW) + ((slotW - barW) * 0.5f);
             var py = yScale.Map(v);
             var top = MathF.Min(zeroY, py);
             var h = MathF.Max(1.5f, MathF.Abs(zeroY - py));
             context.AddLayer(ChartPathBuilder.CreateRectLayer(bx, top, barW, h, vw, vh, color, radius: 1.5f));
-            var tip = new ChartTooltipInfo($"#{i + 1}", "Column", LinearScale.FormatValue(v), bx + barW * 0.5f, top);
+            var tip = new ChartTooltipInfo($"#{i + 1}", "Column", LinearScale.FormatValue(v), bx + (barW * 0.5f), top);
             context.AddHitRegion(new ChartHitRegion(bx, top, barW, h, tip, "Tiny"));
         }
     }
@@ -486,7 +486,7 @@ internal static class TinyChartRenderer
         var vw = context.CanvasWidth;
         var vh = context.CanvasHeight;
         var barH = MathF.Max(4f, plot.Height * heightRatio);
-        var y = plot.CenterY - barH * 0.5f;
+        var y = plot.CenterY - (barH * 0.5f);
         var radius = barH * 0.5f;
 
         context.AddLayer(ChartPathBuilder.CreateRectLayer(plot.Left, y, plot.Width, barH, vw, vh, context.Token.GridLineColor, radius));
@@ -507,7 +507,7 @@ internal static class TinyChartRenderer
         var plot = context.PlotBounds;
         var vw = context.CanvasWidth;
         var vh = context.CanvasHeight;
-        var r = MathF.Max(6f, MathF.Min(plot.Width, plot.Height) * 0.5f - strokeWidth * 0.5f);
+        var r = MathF.Max(6f, (MathF.Min(plot.Width, plot.Height) * 0.5f) - (strokeWidth * 0.5f));
 
         context.AddLayer(ChartPathBuilder.CreateArcStrokeLayer(
             plot.CenterX,
@@ -539,6 +539,6 @@ internal static class TinyChartRenderer
 
         var formatted = ChartCanvasBase.FormatPercent(p);
         var tip = new ChartTooltipInfo("Ring", "Completion", formatted, plot.CenterX, plot.CenterY);
-        context.AddPointHitRegion(plot.CenterX, plot.CenterY, r + strokeWidth * 0.5f, tip, "Ring");
+        context.AddPointHitRegion(plot.CenterX, plot.CenterY, r + (strokeWidth * 0.5f), tip, "Ring");
     }
 }

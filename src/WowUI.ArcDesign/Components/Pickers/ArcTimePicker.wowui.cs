@@ -14,7 +14,6 @@ public partial class ArcTimePicker
 {
     internal readonly record struct TimeUnitItem(int Value, string Label, bool IsSelected);
 
-    private NodeId _triggerNode = NodeId.None;
     private NodeId _hourColNode = NodeId.None;
     private NodeId _minuteColNode = NodeId.None;
     private NodeId _secondColNode = NodeId.None;
@@ -35,7 +34,7 @@ public partial class ArcTimePicker
     public Action<bool>? OnOpenChange { get; set; }
 
     /// <summary>Trigger node in <see cref="NodeArena"/>.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     private TimeOnly ActiveTime => Value ?? new TimeOnly(0, 0, 0);
     private bool IsPm => ActiveTime.Hour >= 12;
@@ -64,7 +63,7 @@ public partial class ArcTimePicker
         get
         {
             var colCount = 2 + (ShowSeconds ? 1 : 0);
-            var colsWidth = colCount * 52f + (Use12Hour ? 48f : 0f);
+            var colsWidth = (colCount * 52f) + (Use12Hour ? 48f : 0f);
             var gaps = (colCount + (Use12Hour ? 1 : 0) - 1) * 4f;
             return MathF.Max(144f, colsWidth + gaps + 20f);
         }

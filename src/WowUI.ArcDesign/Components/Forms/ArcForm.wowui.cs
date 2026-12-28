@@ -329,23 +329,18 @@ internal interface IArcFormItemHostTarget
 /// <see cref="ArcFormController"/>, <see cref="ArcFormLayout"/>, <see cref="Size"/>, <see cref="Disabled"/>,
 /// <see cref="Validate"/>, <see cref="Submit"/>, <see cref="ResetFields"/>, and compact-responsive <c>FormItemGap</c>.
 /// </summary>
-public partial class ArcForm
+/// <remarks>Creates a new <see cref="ArcForm"/> with an optional external <see cref="ArcFormController"/>.</remarks>
+public partial class ArcForm(ArcFormController? controller)
 {
-    private static readonly ConditionalWeakTable<NodeArena, Stack<ArcForm>> AmbientFormStacks = new();
+    private static readonly ConditionalWeakTable<NodeArena, Stack<ArcForm>> AmbientFormStacks = [];
 
     private readonly List<IArcFormItemHostTarget> _attachedItems = [];
-    private ArcFormController _controller;
+    private ArcFormController _controller = controller ?? new ArcFormController();
     private ActionDisposable? _ambientPushHandle;
 
     /// <summary>Creates a new <see cref="ArcForm"/> with a default <see cref="ArcFormController"/>.</summary>
     public ArcForm() : this(null)
     {
-    }
-
-    /// <summary>Creates a new <see cref="ArcForm"/> with an optional external <see cref="ArcFormController"/>.</summary>
-    public ArcForm(ArcFormController? controller)
-    {
-        _controller = controller ?? new ArcFormController();
     }
 
     /// <summary>Form validation and reset controller shared with all mounted <see cref="ArcFormItem{TValue}"/> fields.</summary>

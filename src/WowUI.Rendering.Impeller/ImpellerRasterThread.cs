@@ -17,10 +17,9 @@ internal sealed class ImpellerRasterThread : IDisposable
         float ScaleFactor,
         long Sequence);
 
-    private sealed class BarrierRequest
+    private sealed class BarrierRequest(Action action)
     {
-        public BarrierRequest(Action action) => Action = action;
-        public Action Action { get; }
+        public Action Action { get; } = action;
         public bool Completed;
         public Exception? Fault;
     }

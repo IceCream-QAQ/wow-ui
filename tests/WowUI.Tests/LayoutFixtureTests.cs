@@ -54,7 +54,7 @@ public sealed class LayoutFixtureNode
     public ExpectedLayoutRect? ExpectedBorderBox { get; init; }
     public ExpectedLayoutRect? ExpectedContentBox { get; init; }
 
-    public IReadOnlyList<LayoutFixtureNode> Children { get; init; } = Array.Empty<LayoutFixtureNode>();
+    public IReadOnlyList<LayoutFixtureNode> Children { get; init; } = [];
 
     internal NodeLayoutSpec ToNodeLayoutSpec() => new()
     {
@@ -315,10 +315,10 @@ public sealed class LayoutFixtureTests
 
     public static TheoryData<LayoutFixtureCase> BaselineFixtures()
     {
-        var data = new TheoryData<LayoutFixtureCase>();
-
-        // 1. Column basic stacking of fixed children
-        data.Add(new LayoutFixtureCase(
+        var data = new TheoryData<LayoutFixtureCase>
+        {
+            // 1. Column basic stacking of fixed children
+            new LayoutFixtureCase(
             "01_Column_StackFixedChildren",
             400f, 300f,
             new LayoutFixtureNode
@@ -332,10 +332,10 @@ public sealed class LayoutFixtureTests
                     Fixed("B", w: 150, h: 60, expected: Rect(0, 40, 150, 60)),
                     Fixed("C", w: 200, h: 50, expected: Rect(0, 100, 200, 50))
                 ]
-            }));
+            }),
 
-        // 2. Row basic stacking of fixed children
-        data.Add(new LayoutFixtureCase(
+            // 2. Row basic stacking of fixed children
+            new LayoutFixtureCase(
             "02_Row_StackFixedChildren",
             400f, 300f,
             new LayoutFixtureNode
@@ -350,10 +350,10 @@ public sealed class LayoutFixtureTests
                     Fixed("B", w: 120, h: 70, expected: Rect(80, 0, 120, 70)),
                     Fixed("C", w: 60, h: 40, expected: Rect(200, 0, 60, 40))
                 ]
-            }));
+            }),
 
-        // 3. Column default cross-axis stretch
-        data.Add(new LayoutFixtureCase(
+            // 3. Column default cross-axis stretch
+            new LayoutFixtureCase(
             "03_Column_CrossAxisStretchDefault",
             400f, 300f,
             new LayoutFixtureNode
@@ -366,10 +366,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", h: 50, expected: Rect(0, 0, 400, 50)),
                     Fixed("B", h: 80, expected: Rect(0, 50, 400, 80))
                 ]
-            }));
+            }),
 
-        // 4. Row default cross-axis stretch
-        data.Add(new LayoutFixtureCase(
+            // 4. Row default cross-axis stretch
+            new LayoutFixtureCase(
             "04_Row_CrossAxisStretchDefault",
             400f, 200f,
             new LayoutFixtureNode
@@ -383,10 +383,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 100, expected: Rect(0, 0, 100, 200)),
                     Fixed("B", w: 150, expected: Rect(100, 0, 150, 200))
                 ]
-            }));
+            }),
 
-        // 5. Column gap between children
-        data.Add(new LayoutFixtureCase(
+            // 5. Column gap between children
+            new LayoutFixtureCase(
             "05_Column_GapBetweenChildren",
             300f, 300f,
             new LayoutFixtureNode
@@ -400,10 +400,10 @@ public sealed class LayoutFixtureTests
                     Fixed("B", h: 50, expected: Rect(0, 52, 300, 50)),
                     Fixed("C", h: 60, expected: Rect(0, 114, 300, 60))
                 ]
-            }));
+            }),
 
-        // 6. Row gap between children
-        data.Add(new LayoutFixtureCase(
+            // 6. Row gap between children
+            new LayoutFixtureCase(
             "06_Row_GapBetweenChildren",
             400f, 100f,
             new LayoutFixtureNode
@@ -418,10 +418,10 @@ public sealed class LayoutFixtureTests
                     Fixed("B", w: 80, h: 40, expected: Rect(75, 0, 80, 40)),
                     Fixed("C", w: 50, h: 40, expected: Rect(170, 0, 50, 40))
                 ]
-            }));
+            }),
 
-        // 7. Single child with gap configured produces zero trailing gap
-        data.Add(new LayoutFixtureCase(
+            // 7. Single child with gap configured produces zero trailing gap
+            new LayoutFixtureCase(
             "07_Row_SingleChildWithGap_NoTrailingGap",
             300f, 100f,
             new LayoutFixtureNode
@@ -435,10 +435,10 @@ public sealed class LayoutFixtureTests
                 [
                     Fixed("Only", w: 100, h: 50, expected: Rect(200, 0, 100, 50))
                 ]
-            }));
+            }),
 
-        // 8. Asymmetric container padding insets children
-        data.Add(new LayoutFixtureCase(
+            // 8. Asymmetric container padding insets children
+            new LayoutFixtureCase(
             "08_Container_AsymmetricPadding",
             400f, 300f,
             new LayoutFixtureNode
@@ -452,10 +452,10 @@ public sealed class LayoutFixtureTests
                 [
                     Fixed("Inner", h: 50, expected: Rect(40, 10, 340, 50))
                 ]
-            }));
+            }),
 
-        // 9. Container border + padding combined with fixed + flexible row children
-        data.Add(new LayoutFixtureCase(
+            // 9. Container border + padding combined with fixed + flexible row children
+            new LayoutFixtureCase(
             "09_Container_BorderAndPaddingWithFlexRow",
             400f, 300f,
             new LayoutFixtureNode
@@ -477,10 +477,10 @@ public sealed class LayoutFixtureTests
                         ExpectedBorderBox = Rect(114, 10, 272, 280)
                     }
                 ]
-            }));
+            }),
 
-        // 10. Asymmetric child margins in column (no margin collapse in Flexbox)
-        data.Add(new LayoutFixtureCase(
+            // 10. Asymmetric child margins in column (no margin collapse in Flexbox)
+            new LayoutFixtureCase(
             "10_Column_ChildAsymmetricMarginsNoCollapse",
             300f, 300f,
             new LayoutFixtureNode
@@ -493,10 +493,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", h: 40, margin: new EdgeInsets(5, 15, 10, 20), expected: Rect(20, 5, 265, 40)),
                     Fixed("B", h: 50, margin: new EdgeInsets(8, 10, 12, 10), expected: Rect(10, 73, 280, 50))
                 ]
-            }));
+            }),
 
-        // 11. Child margins in row combined with gap
-        data.Add(new LayoutFixtureCase(
+            // 11. Child margins in row combined with gap
+            new LayoutFixtureCase(
             "11_Row_ChildMarginsWithGap",
             400f, 120f,
             new LayoutFixtureNode
@@ -510,10 +510,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 80, h: 60, margin: new EdgeInsets(10, 12, 10, 8), expected: Rect(8, 10, 80, 60)),
                     Fixed("B", w: 100, h: 50, margin: new EdgeInsets(5, 6, 5, 4), expected: Rect(114, 5, 100, 50))
                 ]
-            }));
+            }),
 
-        // 12. Border-box sizing: child border & padding reduce its content box without expanding border box
-        data.Add(new LayoutFixtureCase(
+            // 12. Border-box sizing: child border & padding reduce its content box without expanding border box
+            new LayoutFixtureCase(
             "12_BorderBox_PaddingAndBorderReduceContentBox",
             300f, 200f,
             new LayoutFixtureNode
@@ -537,10 +537,10 @@ public sealed class LayoutFixtureTests
                         ]
                     }
                 ]
-            }));
+            }),
 
-        // 13. Row flex-grow equal 3-way split
-        data.Add(new LayoutFixtureCase(
+            // 13. Row flex-grow equal 3-way split
+            new LayoutFixtureCase(
             "13_Row_FlexGrow_EqualSplit",
             300f, 100f,
             new LayoutFixtureNode
@@ -554,10 +554,10 @@ public sealed class LayoutFixtureTests
                     new LayoutFixtureNode { Name = "B", FlexGrow = 1f, ExpectedBorderBox = Rect(100, 0, 100, 100) },
                     new LayoutFixtureNode { Name = "C", FlexGrow = 1f, ExpectedBorderBox = Rect(200, 0, 100, 100) }
                 ]
-            }));
+            }),
 
-        // 14. Row flex-grow weighted ratios (1 : 2 : 1)
-        data.Add(new LayoutFixtureCase(
+            // 14. Row flex-grow weighted ratios (1 : 2 : 1)
+            new LayoutFixtureCase(
             "14_Row_FlexGrow_WeightedRatios",
             400f, 80f,
             new LayoutFixtureNode
@@ -571,10 +571,10 @@ public sealed class LayoutFixtureTests
                     new LayoutFixtureNode { Name = "B", FlexGrow = 2f, ExpectedBorderBox = Rect(100, 0, 200, 80) },
                     new LayoutFixtureNode { Name = "C", FlexGrow = 1f, ExpectedBorderBox = Rect(300, 0, 100, 80) }
                 ]
-            }));
+            }),
 
-        // 15. Column flex-grow mixed with fixed header/footer and gap
-        data.Add(new LayoutFixtureCase(
+            // 15. Column flex-grow mixed with fixed header/footer and gap
+            new LayoutFixtureCase(
             "15_Column_FlexGrow_HeaderMainFooterWithGap",
             320f, 400f,
             new LayoutFixtureNode
@@ -588,10 +588,10 @@ public sealed class LayoutFixtureTests
                     new LayoutFixtureNode { Name = "Main", FlexGrow = 1f, ExpectedBorderBox = Rect(0, 70, 320, 280) },
                     Fixed("Footer", h: 40, expected: Rect(0, 360, 320, 40))
                 ]
-            }));
+            }),
 
-        // 16. Row fixed sidebar + fluid main with padding and gap
-        data.Add(new LayoutFixtureCase(
+            // 16. Row fixed sidebar + fluid main with padding and gap
+            new LayoutFixtureCase(
             "16_Row_FlexGrow_FixedSidebarAndFluidMain",
             600f, 300f,
             new LayoutFixtureNode
@@ -606,10 +606,10 @@ public sealed class LayoutFixtureTests
                     Fixed("Sidebar", w: 160, expected: Rect(20, 20, 160, 260)),
                     new LayoutFixtureNode { Name = "Main", FlexGrow = 1f, ExpectedBorderBox = Rect(196, 20, 384, 260) }
                 ]
-            }));
+            }),
 
-        // 17. Row justify-content: flex-start
-        data.Add(new LayoutFixtureCase(
+            // 17. Row justify-content: flex-start
+            new LayoutFixtureCase(
             "17_Row_JustifyContent_Start",
             400f, 100f,
             new LayoutFixtureNode
@@ -624,10 +624,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 80, h: 40, expected: Rect(0, 0, 80, 40)),
                     Fixed("B", w: 60, h: 40, expected: Rect(90, 0, 60, 40))
                 ]
-            }));
+            }),
 
-        // 18. Row justify-content: center
-        data.Add(new LayoutFixtureCase(
+            // 18. Row justify-content: center
+            new LayoutFixtureCase(
             "18_Row_JustifyContent_Center",
             400f, 100f,
             new LayoutFixtureNode
@@ -642,10 +642,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 80, h: 40, expected: Rect(100, 0, 80, 40)),
                     Fixed("B", w: 100, h: 40, expected: Rect(200, 0, 100, 40))
                 ]
-            }));
+            }),
 
-        // 19. Row justify-content: flex-end
-        data.Add(new LayoutFixtureCase(
+            // 19. Row justify-content: flex-end
+            new LayoutFixtureCase(
             "19_Row_JustifyContent_End",
             400f, 100f,
             new LayoutFixtureNode
@@ -660,10 +660,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 70, h: 40, expected: Rect(230, 0, 70, 40)),
                     Fixed("B", w: 90, h: 40, expected: Rect(310, 0, 90, 40))
                 ]
-            }));
+            }),
 
-        // 20. Column justify-content: center
-        data.Add(new LayoutFixtureCase(
+            // 20. Column justify-content: center
+            new LayoutFixtureCase(
             "20_Column_JustifyContent_Center",
             200f, 300f,
             new LayoutFixtureNode
@@ -677,10 +677,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 100, h: 50, expected: Rect(0, 80, 100, 50)),
                     Fixed("B", w: 100, h: 70, expected: Rect(0, 150, 100, 70))
                 ]
-            }));
+            }),
 
-        // 21. Column justify-content: flex-end with padding
-        data.Add(new LayoutFixtureCase(
+            // 21. Column justify-content: flex-end with padding
+            new LayoutFixtureCase(
             "21_Column_JustifyContent_EndWithPadding",
             200f, 300f,
             new LayoutFixtureNode
@@ -694,10 +694,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 100, h: 60, expected: Rect(10, 190, 100, 60)),
                     Fixed("B", w: 100, h: 40, expected: Rect(10, 250, 100, 40))
                 ]
-            }));
+            }),
 
-        // 22. Row align-items: flex-start
-        data.Add(new LayoutFixtureCase(
+            // 22. Row align-items: flex-start
+            new LayoutFixtureCase(
             "22_Row_AlignItems_Start",
             300f, 120f,
             new LayoutFixtureNode
@@ -711,10 +711,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 80, h: 30, expected: Rect(0, 0, 80, 30)),
                     Fixed("B", w: 90, h: 50, expected: Rect(80, 0, 90, 50))
                 ]
-            }));
+            }),
 
-        // 23. Row align-items: center
-        data.Add(new LayoutFixtureCase(
+            // 23. Row align-items: center
+            new LayoutFixtureCase(
             "23_Row_AlignItems_Center",
             300f, 120f,
             new LayoutFixtureNode
@@ -729,10 +729,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 80, h: 40, expected: Rect(0, 40, 80, 40)),
                     Fixed("B", w: 60, h: 80, expected: Rect(90, 20, 60, 80))
                 ]
-            }));
+            }),
 
-        // 24. Row align-items: flex-end
-        data.Add(new LayoutFixtureCase(
+            // 24. Row align-items: flex-end
+            new LayoutFixtureCase(
             "24_Row_AlignItems_End",
             300f, 120f,
             new LayoutFixtureNode
@@ -746,10 +746,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 80, h: 30, expected: Rect(0, 90, 80, 30)),
                     Fixed("B", w: 90, h: 70, expected: Rect(80, 50, 90, 70))
                 ]
-            }));
+            }),
 
-        // 25. Column align-items: center
-        data.Add(new LayoutFixtureCase(
+            // 25. Column align-items: center
+            new LayoutFixtureCase(
             "25_Column_AlignItems_Center",
             300f, 200f,
             new LayoutFixtureNode
@@ -763,10 +763,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 100, h: 40, expected: Rect(100, 0, 100, 40)),
                     Fixed("B", w: 180, h: 50, expected: Rect(60, 50, 180, 50))
                 ]
-            }));
+            }),
 
-        // 26. Column align-items: flex-end with padding
-        data.Add(new LayoutFixtureCase(
+            // 26. Column align-items: flex-end with padding
+            new LayoutFixtureCase(
             "26_Column_AlignItems_EndWithPadding",
             300f, 200f,
             new LayoutFixtureNode
@@ -780,10 +780,10 @@ public sealed class LayoutFixtureTests
                     Fixed("A", w: 100, h: 40, expected: Rect(190, 10, 100, 40)),
                     Fixed("B", w: 60, h: 50, expected: Rect(230, 50, 60, 50))
                 ]
-            }));
+            }),
 
-        // 27. Nested app shell: header + (sidebar | fluid main) + footer
-        data.Add(new LayoutFixtureCase(
+            // 27. Nested app shell: header + (sidebar | fluid main) + footer
+            new LayoutFixtureCase(
             "27_Nested_AppShell_HeaderBodySidebarFooter",
             800f, 600f,
             new LayoutFixtureNode
@@ -851,10 +851,10 @@ public sealed class LayoutFixtureTests
                     },
                     Fixed("Footer", h: 40, expected: Rect(16, 544, 768, 40))
                 ]
-            }));
+            }),
 
-        // 28. Three-level nested row -> column -> row + centered modal panel
-        data.Add(new LayoutFixtureCase(
+            // 28. Three-level nested row -> column -> row + centered modal panel
+            new LayoutFixtureCase(
             "28_Nested_ThreeLevelRowColumnRow_AndCenteredModal",
             500f, 300f,
             new LayoutFixtureNode
@@ -906,10 +906,10 @@ public sealed class LayoutFixtureTests
                         ]
                     }
                 ]
-            }));
+            }),
 
-        // 29. Auto-sized nested row inside a column derives intrinsic height from tallest child + padding
-        data.Add(new LayoutFixtureCase(
+            // 29. Auto-sized nested row inside a column derives intrinsic height from tallest child + padding
+            new LayoutFixtureCase(
             "29_Nested_AutoSizedRowIntrinsicHeightInsideColumn",
             400f, 300f,
             new LayoutFixtureNode
@@ -935,10 +935,10 @@ public sealed class LayoutFixtureTests
                     },
                     Fixed("BelowRow", h: 40, expected: Rect(10, 86, 380, 40))
                 ]
-            }));
+            }),
 
-        // 30. Text sizing: row intrinsic widths, column width-constrained wrapping, and text-bearing buttons
-        data.Add(new LayoutFixtureCase(
+            // 30. Text sizing: row intrinsic widths, column width-constrained wrapping, and text-bearing buttons
+            new LayoutFixtureCase(
             "30_TextSizing_RowIntrinsic_ColumnWrap_AndAutoButtons",
             500f, 300f,
             new LayoutFixtureNode
@@ -1017,7 +1017,8 @@ public sealed class LayoutFixtureTests
                         ]
                     }
                 ]
-            }));
+            })
+        };
 
         return data;
     }

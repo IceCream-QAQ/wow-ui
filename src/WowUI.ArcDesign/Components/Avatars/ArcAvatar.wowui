@@ -26,7 +26,7 @@
            class="arc-avatar"
            class:arc-avatar-rounded={Shape == ArcAvatarShape.Rounded}>
         @if (!string.IsNullOrWhiteSpace(ImageUrl)) {
-          <img ref={_imageNode} class="arc-avatar-image" style:width={EffectiveSizePx} style:height={EffectiveSizePx} />
+          <img ref={ImageNode} class="arc-avatar-image" style:width={EffectiveSizePx} style:height={EffectiveSizePx} />
         }
         @if (!IsImageLoaded) {
           @if (Icon != ArcIconName.None) {

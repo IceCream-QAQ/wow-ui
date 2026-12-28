@@ -51,7 +51,7 @@
 
       <div class="arc-term-input-bar">
         <text class="arc-term-prompt">{Prompt}</text>
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="arc-term-input"
                class:arc-term-placeholder={IsShowingPlaceholder}
                tabindex="0"

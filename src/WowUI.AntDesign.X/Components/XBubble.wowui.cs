@@ -1,4 +1,3 @@
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -15,8 +14,6 @@ public partial class XBubble
 {
     private readonly ScopedState<int> _revealedLength = new(0);
     private ReactiveScheduler? _scheduler;
-    private NodeId _bodyNode = NodeId.None;
-    private NodeId _textNode = NodeId.None;
     private ITimer? _typingTimer;
     private bool _typingCompletedNotified;
     private string _lastTrackedContent = string.Empty;
@@ -46,10 +43,10 @@ public partial class XBubble
     }
 
     /// <summary>Mounted bubble surface body node, or <see cref="NodeId.None"/> when unmounted.</summary>
-    public NodeId BodyNode => _bodyNode;
+    public NodeId BodyNode { get; private set; } = NodeId.None;
 
     /// <summary>Mounted bubble text node when rendering <see cref="Content"/> without a custom <see cref="WowComponent.DefaultSlot"/>.</summary>
-    public NodeId TextNode => _textNode;
+    public NodeId TextNode { get; private set; } = NodeId.None;
 
     /// <summary>Number of characters currently revealed when <see cref="Typing"/> is enabled.</summary>
     public int VisibleCharCount
@@ -271,8 +268,8 @@ public partial class XBubble
     protected override void OnUnmounting()
     {
         StopTypingTimer();
-        _bodyNode = NodeId.None;
-        _textNode = NodeId.None;
+        BodyNode = NodeId.None;
+        TextNode = NodeId.None;
         base.OnUnmounting();
     }
 

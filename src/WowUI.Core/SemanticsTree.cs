@@ -88,7 +88,7 @@ public sealed class SemanticsSnapshot
     }
 
     /// <summary>Empty snapshot returned when the requested root is not alive or hidden.</summary>
-    public static SemanticsSnapshot Empty { get; } = new(NodeId.None, [], new Dictionary<NodeId, int>(0));
+    public static SemanticsSnapshot Empty { get; } = new(NodeId.None, [], []);
 
     /// <summary>Root <see cref="NodeId"/> from which this snapshot was constructed.</summary>
     public NodeId RootNodeId { get; }
@@ -169,7 +169,7 @@ public sealed class SemanticsSnapshot
 /// </summary>
 public static class SemanticsTree
 {
-    private static readonly ConditionalWeakTable<NodeArena, ArenaSemanticsTable> s_tables = new();
+    private static readonly ConditionalWeakTable<NodeArena, ArenaSemanticsTable> s_tables = [];
 
     /// <summary>Sets explicit accessibility overrides for <paramref name="node"/> in <paramref name="arena"/>.</summary>
     public static void SetSemantics(NodeArena arena, NodeId node, in SemanticsOverride semanticsOverride)

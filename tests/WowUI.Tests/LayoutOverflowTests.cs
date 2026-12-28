@@ -928,8 +928,8 @@ public sealed class LayoutOverflowTests
 
     private sealed class CapturingBackend : IRenderBackend
     {
-        public List<DisplayListCommand> LastCommands { get; } = new();
-        public Dictionary<uint, List<DisplayListCommand>> LastLayers { get; } = new();
+        public List<DisplayListCommand> LastCommands { get; } = [];
+        public Dictionary<uint, List<DisplayListCommand>> LastLayers { get; } = [];
         public string BackendName => nameof(CapturingBackend);
         public RenderExecutionMode ExecutionMode => RenderExecutionMode.SingleThreaded;
 

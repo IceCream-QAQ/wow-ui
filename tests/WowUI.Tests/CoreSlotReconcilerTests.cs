@@ -1450,30 +1450,20 @@ public sealed class CoreSlotReconcilerTests
             => ctx.CreateElement(ElementTag.Div, "ManualHost");
     }
 
-    private sealed class OwnedChildComponent : WowComponent
+    private sealed class OwnedChildComponent(
+        string name,
+        Signal<int> signal,
+        ReactiveScheduler scheduler,
+        List<string> events,
+CoreSlotReconcilerTests.OwnedChildComponent? nestedChild = null) : WowComponent
     {
-        private readonly string _name;
-        private readonly Signal<int> _signal;
-        private readonly ReactiveScheduler _scheduler;
-        private readonly List<string> _events;
-        private readonly OwnedChildComponent? _nestedChild;
+        private readonly string _name = name;
+        private readonly Signal<int> _signal = signal;
+        private readonly ReactiveScheduler _scheduler = scheduler;
+        private readonly List<string> _events = events;
+        private readonly OwnedChildComponent? _nestedChild = nestedChild;
 
-        public OwnedChildComponent(
-            string name,
-            Signal<int> signal,
-            ReactiveScheduler scheduler,
-            List<string> events,
-            OwnedChildComponent? nestedChild = null)
-        {
-            _name = name;
-            _signal = signal;
-            _scheduler = scheduler;
-            _events = events;
-            _nestedChild = nestedChild;
-            Title = name;
-        }
-
-        public string Title { get; set; }
+        public string Title { get; set; } = name;
 
         protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
         {

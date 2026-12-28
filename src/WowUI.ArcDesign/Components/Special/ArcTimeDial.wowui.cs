@@ -15,12 +15,11 @@ public partial class ArcTimeDial
 {
     private readonly ArcScopedState<bool> _selectingMinute = new(false);
     private NodeId _dialStageNode = NodeId.None;
-    private NodeId _dialCanvasNode = NodeId.None;
     private bool _dragging;
     private int _capturedPointerId = -1;
 
     /// <summary>Mounted GPU dial vector canvas node.</summary>
-    public NodeId DialCanvasNode => _dialCanvasNode;
+    public NodeId DialCanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>True when the dial pointer/step controls adjust minutes; false when adjusting hours.</summary>
     public bool SelectingMinute => _selectingMinute.Value;
@@ -101,7 +100,7 @@ public partial class ArcTimeDial
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var canvas = _dialCanvasNode;
+        var canvas = DialCanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         var stage = _dialStageNode;
@@ -144,7 +143,7 @@ public partial class ArcTimeDial
                 VectorPathTable.TryGetFor(arena)?.Clear(arena, canvas);
             }
             _dialStageNode = NodeId.None;
-            _dialCanvasNode = NodeId.None;
+            DialCanvasNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -180,9 +179,9 @@ public partial class ArcTimeDial
         var box = OverlayPositioner.ComputeNodeViewportRect(arena, _dialStageNode);
         var w = box.Width > 1f ? box.Width : ResolvedSize;
         var h = box.Height > 1f ? box.Height : ResolvedSize;
-        var dx = evt.PointerX - (box.X + w * 0.5f);
-        var dy = evt.PointerY - (box.Y + h * 0.5f);
-        var angleDeg = MathF.Atan2(dy, dx) * (180f / MathF.PI) + 90f;
+        var dx = evt.PointerX - (box.X + (w * 0.5f));
+        var dy = evt.PointerY - (box.Y + (h * 0.5f));
+        var angleDeg = (MathF.Atan2(dy, dx) * (180f / MathF.PI)) + 90f;
         if (angleDeg < 0f) angleDeg += 360f;
 
         if (_selectingMinute.Peek())
@@ -196,7 +195,7 @@ public partial class ArcTimeDial
             var isPm = NormalizedHour >= 12;
             if (Use24Hour)
             {
-                var dist = MathF.Sqrt(dx * dx + dy * dy);
+                var dist = MathF.Sqrt((dx * dx) + (dy * dy));
                 var innerRing = dist < MathF.Min(w, h) * 0.30f;
                 var nextHour = innerRing ? (slot12 + 12) % 24 : slot12;
                 SetTime(nextHour, NormalizedMinute);
@@ -267,7 +266,7 @@ public partial class ArcTimeDial
 
     private void SyncDialVector(NodeArena arena)
     {
-        if (_dialCanvasNode.IsNone || !arena.IsAlive(_dialCanvasNode)) return;
+        if (DialCanvasNode.IsNone || !arena.IsAlive(DialCanvasNode)) return;
 
         var size = ResolvedSize;
         var theme = CurrentTheme;
@@ -300,28 +299,28 @@ public partial class ArcTimeDial
         var minorTicks = new VectorPathBuilder(96);
         for (var i = 0; i < 60; i++)
         {
-            var rad = (i * 6f - 90f) * (MathF.PI / 180f);
+            var rad = ((i * 6f) - 90f) * (MathF.PI / 180f);
             var cos = MathF.Cos(rad);
             var sin = MathF.Sin(rad);
             var outer = radius - 4f;
             if (i % 5 == 0)
             {
                 var inner = outer - 8f;
-                majorTicks.MoveTo(cx + cos * inner, cy + sin * inner)
-                    .LineTo(cx + cos * outer, cy + sin * outer);
+                majorTicks.MoveTo(cx + (cos * inner), cy + (sin * inner))
+                    .LineTo(cx + (cos * outer), cy + (sin * outer));
             }
             else
             {
                 var inner = outer - 3.5f;
-                minorTicks.MoveTo(cx + cos * inner, cy + sin * inner)
-                    .LineTo(cx + cos * outer, cy + sin * outer);
+                minorTicks.MoveTo(cx + (cos * inner), cy + (sin * inner))
+                    .LineTo(cx + (cos * outer), cy + (sin * outer));
             }
         }
         layers.Add(ArcSpecialVectorHelper.CreateStrokeLayer(minorTicks.Build(), size, size, token.BorderStrong, 1f, opacity: 0.45f));
         layers.Add(ArcSpecialVectorHelper.CreateStrokeLayer(majorTicks.Build(), size, size, token.TextSecondary, 1.8f, opacity: 0.85f));
 
         // Active sweep arc for current selection mode
-        var hourAngleDeg = ((nh % 12) + nm / 60f) * 30f;
+        var hourAngleDeg = ((nh % 12) + (nm / 60f)) * 30f;
         var minAngleDeg = nm * 6f;
         var activeSweep = selectingMin ? minAngleDeg : hourAngleDeg;
         if (activeSweep >= 0.5f)
@@ -334,7 +333,7 @@ public partial class ArcTimeDial
         var hourRad = (hourAngleDeg - 90f) * (MathF.PI / 180f);
         var hourLen = radius * 0.52f;
         var hourHand = new VectorPathBuilder(2);
-        hourHand.MoveTo(cx, cy).LineTo(cx + MathF.Cos(hourRad) * hourLen, cy + MathF.Sin(hourRad) * hourLen);
+        hourHand.MoveTo(cx, cy).LineTo(cx + (MathF.Cos(hourRad) * hourLen), cy + (MathF.Sin(hourRad) * hourLen));
         layers.Add(ArcSpecialVectorHelper.CreateStrokeLayer(
             hourHand.Build(),
             size,
@@ -346,7 +345,7 @@ public partial class ArcTimeDial
         var minRad = (minAngleDeg - 90f) * (MathF.PI / 180f);
         var minLen = radius * 0.74f;
         var minHand = new VectorPathBuilder(2);
-        minHand.MoveTo(cx, cy).LineTo(cx + MathF.Cos(minRad) * minLen, cy + MathF.Sin(minRad) * minLen);
+        minHand.MoveTo(cx, cy).LineTo(cx + (MathF.Cos(minRad) * minLen), cy + (MathF.Sin(minRad) * minLen));
         layers.Add(ArcSpecialVectorHelper.CreateStrokeLayer(
             minHand.Build(),
             size,
@@ -358,7 +357,7 @@ public partial class ArcTimeDial
         var knobRad = selectingMin ? minRad : hourRad;
         var knobLen = selectingMin ? minLen : hourLen;
         var knob = new VectorPathBuilder(8);
-        ArcSpecialVectorHelper.AppendCircle(knob, cx + MathF.Cos(knobRad) * knobLen, cy + MathF.Sin(knobRad) * knobLen, 4.5f);
+        ArcSpecialVectorHelper.AppendCircle(knob, cx + (MathF.Cos(knobRad) * knobLen), cy + (MathF.Sin(knobRad) * knobLen), 4.5f);
         layers.Add(ArcSpecialVectorHelper.CreateFillLayer(knob.Build(), size, size, token.Accent, strokeColor: token.SurfaceRaised, strokeWidth: 1.5f));
 
         // Center pivot
@@ -366,6 +365,6 @@ public partial class ArcTimeDial
         ArcSpecialVectorHelper.AppendCircle(pivot, cx, cy, 4f);
         layers.Add(ArcSpecialVectorHelper.CreateFillLayer(pivot.Build(), size, size, token.SurfaceRaised, strokeColor: token.Accent, strokeWidth: 2f));
 
-        VectorPathTable.For(arena).Set(arena, _dialCanvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, DialCanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

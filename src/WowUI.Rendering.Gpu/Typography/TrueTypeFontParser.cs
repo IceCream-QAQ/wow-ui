@@ -115,7 +115,7 @@ internal static class TrueTypeFontParser
             }
 
             var numFonts = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(8, 4));
-            if (numFonts == 0u || numFonts > 65535u || 12UL + (ulong)numFonts * 4UL > (ulong)data.Length)
+            if (numFonts == 0u || numFonts > 65535u || 12UL + ((ulong)numFonts * 4UL) > (ulong)data.Length)
             {
                 return 0;
             }
@@ -126,7 +126,7 @@ internal static class TrueTypeFontParser
         if (tag is TagSfntTrueType or TagSfntOtto or TagSfntAppleTrue or TagSfntTyp1)
         {
             var numTables = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(4, 2));
-            return numTables > 0 && 12 + numTables * 16 <= data.Length ? 1 : 0;
+            return numTables > 0 && 12 + (numTables * 16) <= data.Length ? 1 : 0;
         }
 
         return 0;
@@ -229,7 +229,7 @@ internal static class TrueTypeFontParser
                 return false;
             }
 
-            var entryPos = 12L + (long)faceIndex * 4L;
+            var entryPos = 12L + ((long)faceIndex * 4L);
             if (entryPos + 4L > data.Length)
             {
                 return false;
@@ -270,7 +270,7 @@ internal static class TrueTypeFontParser
 
         var numTables = BinaryPrimitives.ReadUInt16BigEndian(data.Slice(directoryOffset + 4, 2));
         var recordsStart = directoryOffset + 12;
-        var recordsEnd = recordsStart + numTables * 16;
+        var recordsEnd = recordsStart + (numTables * 16);
         if (recordsEnd > data.Length)
         {
             return false;
@@ -278,7 +278,7 @@ internal static class TrueTypeFontParser
 
         for (var i = 0; i < numTables; i++)
         {
-            var rec = data.Slice(recordsStart + i * 16, 16);
+            var rec = data.Slice(recordsStart + (i * 16), 16);
             var tag = BinaryPrimitives.ReadUInt32BigEndian(rec);
             if (tag != targetTag)
             {
@@ -315,7 +315,7 @@ internal static class TrueTypeFontParser
 
         for (var i = 0; i < count; i++)
         {
-            var recPos = 6 + i * 12;
+            var recPos = 6 + (i * 12);
             if (recPos + 12 > nameTable.Length)
             {
                 break;
@@ -403,7 +403,7 @@ internal static class TrueTypeFontParser
 
         public long ByteLength => _length;
 
-        public ReadOnlySpan<byte> AsSpan() => _disposed || _ptr == null ? ReadOnlySpan<byte>.Empty : new ReadOnlySpan<byte>(_ptr, _length);
+        public ReadOnlySpan<byte> AsSpan() => _disposed || _ptr == null ? [] : new ReadOnlySpan<byte>(_ptr, _length);
 
         public static MappedFontBuffer? TryOpen(string filePath)
         {
@@ -511,19 +511,9 @@ internal sealed class TrueTypeFontFace : IDisposable
     private readonly int _cff2Length;
     private CffFontDirectory? _cachedCffDirectory;
     private bool _cffDirectoryProbed;
-
-    private readonly ushort _unitsPerEm;
     private readonly short _indexToLocFormat;
     private readonly ushort _numGlyphs;
     private readonly ushort _numHMetrics;
-    private readonly short _ascentUnits;
-    private readonly short _descentUnits;
-    private readonly short _lineGapUnits;
-    private readonly short _strikeoutPosUnits;
-    private readonly short _strikeoutSizeUnits;
-    private readonly short _underlinePosUnits;
-    private readonly short _underlineSizeUnits;
-
     private bool _disposed;
 
     private readonly record struct ContourPoint(float X, float Y, bool OnCurve);
@@ -569,17 +559,17 @@ internal sealed class TrueTypeFontFace : IDisposable
         FamilyName = familyName;
         _managedBytes = managedBytes;
         _mappedBuffer = mappedBuffer;
-        _unitsPerEm = unitsPerEm;
+        UnitsPerEm = unitsPerEm;
         _indexToLocFormat = indexToLocFormat;
         _numGlyphs = numGlyphs;
         _numHMetrics = numHMetrics;
-        _ascentUnits = ascentUnits;
-        _descentUnits = descentUnits;
-        _lineGapUnits = lineGapUnits;
-        _strikeoutPosUnits = strikeoutPosUnits;
-        _strikeoutSizeUnits = strikeoutSizeUnits;
-        _underlinePosUnits = underlinePosUnits;
-        _underlineSizeUnits = underlineSizeUnits;
+        AscentUnits = ascentUnits;
+        DescentUnits = descentUnits;
+        LineGapUnits = lineGapUnits;
+        StrikeoutPositionUnits = strikeoutPosUnits;
+        StrikeoutSizeUnits = strikeoutSizeUnits;
+        UnderlinePositionUnits = underlinePosUnits;
+        UnderlineSizeUnits = underlineSizeUnits;
         _hmtxOffset = hmtxOffset;
         _hmtxLength = hmtxLength;
         _locaOffset = locaOffset;
@@ -608,21 +598,21 @@ internal sealed class TrueTypeFontFace : IDisposable
 
     public bool HasColorTable => _colrLength >= 14 && _cpalLength >= 14;
 
-    public ushort UnitsPerEm => _unitsPerEm;
+    public ushort UnitsPerEm { get; }
 
-    public short AscentUnits => _ascentUnits;
+    public short AscentUnits { get; }
 
-    public short DescentUnits => _descentUnits;
+    public short DescentUnits { get; }
 
-    public short LineGapUnits => _lineGapUnits;
+    public short LineGapUnits { get; }
 
-    public short StrikeoutPositionUnits => _strikeoutPosUnits;
+    public short StrikeoutPositionUnits { get; }
 
-    public short StrikeoutSizeUnits => _strikeoutSizeUnits;
+    public short StrikeoutSizeUnits { get; }
 
-    public short UnderlinePositionUnits => _underlinePosUnits;
+    public short UnderlinePositionUnits { get; }
 
-    public short UnderlineSizeUnits => _underlineSizeUnits;
+    public short UnderlineSizeUnits { get; }
 
     public bool HasTrueTypeOutlines => _glyfLength > 0 && _locaLength > 0;
 
@@ -631,8 +621,8 @@ internal sealed class TrueTypeFontFace : IDisposable
     public bool HasRasterizableOutlines => HasTrueTypeOutlines || HasCffOutlines;
 
     private ReadOnlySpan<byte> Data => _disposed
-        ? ReadOnlySpan<byte>.Empty
-        : (_managedBytes is not null ? _managedBytes : (_mappedBuffer is not null ? _mappedBuffer.AsSpan() : ReadOnlySpan<byte>.Empty));
+        ? []
+        : (_managedBytes is not null ? _managedBytes : (_mappedBuffer is not null ? _mappedBuffer.AsSpan() : []));
 
     internal static bool TryParse(
         uint faceId,
@@ -642,7 +632,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         [NotNullWhen(true)] out TrueTypeFontFace? face)
     {
         face = null;
-        var data = managedBytes is not null ? managedBytes.AsSpan() : (mappedFile is not null ? mappedFile.AsSpan() : ReadOnlySpan<byte>.Empty);
+        var data = managedBytes is not null ? managedBytes.AsSpan() : (mappedFile is not null ? mappedFile.AsSpan() : []);
         if (!TrueTypeFontParser.TryResolveFaceDirectoryOffset(data, faceIndex, out var dirOff))
         {
             return false;
@@ -842,7 +832,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         var data = Data;
         if (data.IsEmpty || _hmtxLength < 4)
         {
-            return (ushort)(_unitsPerEm * 3 / 5);
+            return (ushort)(UnitsPerEm * 3 / 5);
         }
 
         var hmtx = data.Slice(_hmtxOffset, _hmtxLength);
@@ -850,19 +840,19 @@ internal sealed class TrueTypeFontFace : IDisposable
         var bytePos = metricIdx * 4;
         if (bytePos + 2 > hmtx.Length)
         {
-            return (ushort)(_unitsPerEm * 3 / 5);
+            return (ushort)(UnitsPerEm * 3 / 5);
         }
 
         return BinaryPrimitives.ReadUInt16BigEndian(hmtx.Slice(bytePos, 2));
     }
 
     public float GetGlyphAdvancePx(ushort glyphIndex, float fontSizePx)
-        => GetGlyphAdvanceUnits(glyphIndex) * (fontSizePx / _unitsPerEm);
+        => GetGlyphAdvanceUnits(glyphIndex) * (fontSizePx / UnitsPerEm);
 
     public (float AscentPx, float DescentPx, float LineGapPx) GetVerticalMetricsPx(float fontSizePx)
     {
-        var scale = fontSizePx / _unitsPerEm;
-        return (_ascentUnits * scale, _descentUnits * scale, _lineGapUnits * scale);
+        var scale = fontSizePx / UnitsPerEm;
+        return (AscentUnits * scale, DescentUnits * scale, LineGapUnits * scale);
     }
 
     /// <summary>
@@ -948,13 +938,13 @@ internal sealed class TrueTypeFontFace : IDisposable
         var layerRecordsOffset = BinaryPrimitives.ReadUInt32BigEndian(colr.Slice(8, 4));
         var totalLayerRecords = BinaryPrimitives.ReadUInt16BigEndian(colr.Slice(12, 2));
         if ((uint)firstLayerIndex + numLayers > totalLayerRecords
-            || layerRecordsOffset + ((ulong)firstLayerIndex + numLayers) * 4UL > (ulong)colr.Length)
+            || layerRecordsOffset + (((ulong)firstLayerIndex + numLayers) * 4UL) > (ulong)colr.Length)
         {
             return false;
         }
 
         advanceX = GetGlyphAdvancePx(glyphId, pixelHeight);
-        var scale = pixelHeight / _unitsPerEm;
+        var scale = pixelHeight / UnitsPerEm;
         var transform = Matrix3x2.CreateScale(scale, -scale);
 
         var resolvedLayers = new List<ResolvedColorLayer>(numLayers);
@@ -966,7 +956,7 @@ internal sealed class TrueTypeFontFace : IDisposable
 
         for (var i = 0; i < numLayers; i++)
         {
-            var recOff = (int)layerRecordsOffset + (firstLayerIndex + i) * 4;
+            var recOff = (int)layerRecordsOffset + ((firstLayerIndex + i) * 4);
             var layerGlyphId = BinaryPrimitives.ReadUInt16BigEndian(colr.Slice(recOff, 2));
             var paletteIndex = BinaryPrimitives.ReadUInt16BigEndian(colr.Slice(recOff + 2, 2));
             if (layerGlyphId >= _numGlyphs)
@@ -1054,15 +1044,15 @@ internal sealed class TrueTypeFontFace : IDisposable
                         continue;
                     }
 
-                    var sa = (la * cov + 127) / 255;
+                    var sa = ((la * cov) + 127) / 255;
                     if (sa == 0)
                     {
                         continue;
                     }
 
-                    var sr = (lr * sa + 127) / 255;
-                    var sg = (lg * sa + 127) / 255;
-                    var sb = (lb * sa + 127) / 255;
+                    var sr = ((lr * sa) + 127) / 255;
+                    var sg = ((lg * sa) + 127) / 255;
+                    var sb = ((lb * sa) + 127) / 255;
                     var di = p * 4;
 
                     if (sa == 255)
@@ -1075,10 +1065,10 @@ internal sealed class TrueTypeFontFace : IDisposable
                     else
                     {
                         var invSa = 255 - sa;
-                        dstRgba[di] = (byte)Math.Min(255, sr + (dstRgba[di] * invSa + 127) / 255);
-                        dstRgba[di + 1] = (byte)Math.Min(255, sg + (dstRgba[di + 1] * invSa + 127) / 255);
-                        dstRgba[di + 2] = (byte)Math.Min(255, sb + (dstRgba[di + 2] * invSa + 127) / 255);
-                        dstRgba[di + 3] = (byte)Math.Min(255, sa + (dstRgba[di + 3] * invSa + 127) / 255);
+                        dstRgba[di] = (byte)Math.Min(255, sr + (((dstRgba[di] * invSa) + 127) / 255));
+                        dstRgba[di + 1] = (byte)Math.Min(255, sg + (((dstRgba[di + 1] * invSa) + 127) / 255));
+                        dstRgba[di + 2] = (byte)Math.Min(255, sb + (((dstRgba[di + 2] * invSa) + 127) / 255));
+                        dstRgba[di + 3] = (byte)Math.Min(255, sa + (((dstRgba[di + 3] * invSa) + 127) / 255));
                     }
                 }
             }
@@ -1129,7 +1119,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         }
 
         var baseRecordsOff = BinaryPrimitives.ReadUInt32BigEndian(colr.Slice(4, 4));
-        if (baseRecordsOff + (ulong)numBaseRecords * 6UL > (ulong)colr.Length)
+        if (baseRecordsOff + ((ulong)numBaseRecords * 6UL) > (ulong)colr.Length)
         {
             return false;
         }
@@ -1139,7 +1129,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         while (lo <= hi)
         {
             var mid = lo + ((hi - lo) >> 1);
-            var recPos = (int)baseRecordsOff + mid * 6;
+            var recPos = (int)baseRecordsOff + (mid * 6);
             var gid = BinaryPrimitives.ReadUInt16BigEndian(colr.Slice(recPos, 2));
             if (targetGlyphId < gid)
             {
@@ -1205,13 +1195,13 @@ internal sealed class TrueTypeFontFace : IDisposable
 
         var firstColorIndex = BinaryPrimitives.ReadUInt16BigEndian(cpal.Slice(12, 2));
         var recordIndex = (uint)firstColorIndex + paletteIndex;
-        if (recordIndex >= numColorRecords || colorRecordsOff + ((ulong)recordIndex + 1UL) * 4UL > (ulong)cpal.Length)
+        if (recordIndex >= numColorRecords || colorRecordsOff + (((ulong)recordIndex + 1UL) * 4UL) > (ulong)cpal.Length)
         {
             return false;
         }
 
         // OpenType CPAL ColorRecord layout: Blue (+0), Green (+1), Red (+2), Alpha (+3)
-        var entryOff = (int)colorRecordsOff + (int)recordIndex * 4;
+        var entryOff = (int)colorRecordsOff + ((int)recordIndex * 4);
         b = cpal[entryOff];
         g = cpal[entryOff + 1];
         r = cpal[entryOff + 2];
@@ -1387,7 +1377,7 @@ internal sealed class TrueTypeFontFace : IDisposable
             return false;
         }
 
-        var lastEndPt = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(endPtsStart + (contourCount - 1) * 2, 2));
+        var lastEndPt = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(endPtsStart + ((contourCount - 1) * 2), 2));
         var pointCount = lastEndPt + 1;
         var instrLenPos = endPtsStart + endPtsBytes;
         var instrLen = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(instrLenPos, 2));
@@ -1479,7 +1469,7 @@ internal sealed class TrueTypeFontFace : IDisposable
             var startPt = 0;
             for (var c = 0; c < contourCount; c++)
             {
-                int endPt = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(endPtsStart + c * 2, 2));
+                int endPt = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(endPtsStart + (c * 2), 2));
                 if (endPt < startPt || endPt >= pointCount)
                 {
                     return false;
@@ -1610,7 +1600,7 @@ internal sealed class TrueTypeFontFace : IDisposable
             return false;
         }
 
-        var scale = fontSizePhys / _unitsPerEm;
+        var scale = fontSizePhys / UnitsPerEm;
         var transform = Matrix3x2.CreateScale(scale, -scale) * Matrix3x2.CreateTranslation(subpixelOffsetX, 0f);
 
         if (!HasTrueTypeOutlines && HasCffOutlines)
@@ -1810,7 +1800,7 @@ internal sealed class TrueTypeFontFace : IDisposable
             return directory is not null;
         }
 
-        cffTable = ReadOnlySpan<byte>.Empty;
+        cffTable = [];
         directory = null;
         return false;
     }
@@ -1846,7 +1836,7 @@ internal sealed class TrueTypeFontFace : IDisposable
 
                 for (var sub = 0; sub < 4; sub++)
                 {
-                    var scanY = originY + py + (sub + 0.5f) * 0.25f;
+                    var scanY = originY + py + ((sub + 0.5f) * 0.25f);
                     var hitCount = 0;
 
                     for (var eIdx = 0; eIdx < edges.Count; eIdx++)
@@ -1858,7 +1848,7 @@ internal sealed class TrueTypeFontFace : IDisposable
                         }
 
                         var t = (scanY - e.Y0) / (e.Y1 - e.Y0);
-                        var ix = e.X0 + (e.X1 - e.X0) * t - originX;
+                        var ix = e.X0 + ((e.X1 - e.X0) * t) - originX;
                         if (hitCount == xHits.Length)
                         {
                             var grown = ArrayPool<(float X, int Winding)>.Shared.Rent(xHits.Length * 2);
@@ -1993,7 +1983,7 @@ internal sealed class TrueTypeFontFace : IDisposable
 
     private bool TryGetGlyphSlice(ReadOnlySpan<byte> data, ushort glyphIndex, out ReadOnlySpan<byte> glyphSlice)
     {
-        glyphSlice = ReadOnlySpan<byte>.Empty;
+        glyphSlice = [];
         var loca = data.Slice(_locaOffset, _locaLength);
         uint start;
         uint end;
@@ -2052,7 +2042,7 @@ internal sealed class TrueTypeFontFace : IDisposable
             return false;
         }
 
-        var lastEndPt = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(endPtsStart + (contourCount - 1) * 2, 2));
+        var lastEndPt = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(endPtsStart + ((contourCount - 1) * 2), 2));
         var pointCount = lastEndPt + 1;
         var instrLenPos = endPtsStart + endPtsBytes;
         var instrLen = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(instrLenPos, 2));
@@ -2144,7 +2134,7 @@ internal sealed class TrueTypeFontFace : IDisposable
             var startPt = 0;
             for (var c = 0; c < contourCount; c++)
             {
-                int endPt = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(endPtsStart + c * 2, 2));
+                int endPt = BinaryPrimitives.ReadUInt16BigEndian(glyphData.Slice(endPtsStart + (c * 2), 2));
                 if (endPt < startPt || endPt >= pointCount)
                 {
                     return false;
@@ -2257,7 +2247,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         {
             var t = s * inv;
             var omt = 1f - t;
-            var pt = omt * omt * p0 + 2f * omt * t * p1 + t * t * p2;
+            var pt = (omt * omt * p0) + (2f * omt * t * p1) + (t * t * p2);
             AddLineEdge(edges, prev, pt);
             prev = pt;
         }
@@ -2395,7 +2385,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         var numTables = BinaryPrimitives.ReadUInt16BigEndian(cmap.Slice(2, 2));
         for (var i = 0; i < numTables; i++)
         {
-            var recPos = 4 + i * 8;
+            var recPos = 4 + (i * 8);
             if (recPos + 8 > cmap.Length)
             {
                 break;
@@ -2457,7 +2447,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         while (lo <= hi)
         {
             var mid = lo + ((hi - lo) >> 1);
-            var gOff = 16 + mid * 12;
+            var gOff = 16 + (mid * 12);
             var startChar = BinaryPrimitives.ReadUInt32BigEndian(subtable.Slice(gOff, 4));
             if (codePoint < startChar)
             {
@@ -2508,7 +2498,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         while (lo <= hi)
         {
             var mid = lo + ((hi - lo) >> 1);
-            var endCode = BinaryPrimitives.ReadUInt16BigEndian(subtable.Slice(endCodesOff + mid * 2, 2));
+            var endCode = BinaryPrimitives.ReadUInt16BigEndian(subtable.Slice(endCodesOff + (mid * 2), 2));
             if (codePoint > endCode)
             {
                 lo = mid + 1;
@@ -2524,20 +2514,20 @@ internal sealed class TrueTypeFontFace : IDisposable
             return 0;
         }
 
-        var startCode = BinaryPrimitives.ReadUInt16BigEndian(subtable.Slice(startCodesOff + lo * 2, 2));
+        var startCode = BinaryPrimitives.ReadUInt16BigEndian(subtable.Slice(startCodesOff + (lo * 2), 2));
         if (codePoint < startCode || codePoint == 0xFFFF)
         {
             return 0;
         }
 
-        var idDelta = BinaryPrimitives.ReadInt16BigEndian(subtable.Slice(idDeltasOff + lo * 2, 2));
-        var idRangeOffset = BinaryPrimitives.ReadUInt16BigEndian(subtable.Slice(idRangeOffsetsOff + lo * 2, 2));
+        var idDelta = BinaryPrimitives.ReadInt16BigEndian(subtable.Slice(idDeltasOff + (lo * 2), 2));
+        var idRangeOffset = BinaryPrimitives.ReadUInt16BigEndian(subtable.Slice(idRangeOffsetsOff + (lo * 2), 2));
         if (idRangeOffset == 0)
         {
             return unchecked((ushort)(codePoint + idDelta));
         }
 
-        var glyphIdPos = idRangeOffsetsOff + lo * 2 + idRangeOffset + (codePoint - startCode) * 2;
+        var glyphIdPos = idRangeOffsetsOff + (lo * 2) + idRangeOffset + ((codePoint - startCode) * 2);
         if (glyphIdPos + 2 > subtable.Length)
         {
             return 0;

@@ -27,7 +27,7 @@
         <ArcIcon Name={ArcIconName.Hash} Size={12f} />
         <text class="arc-number-filter-op-label">{OperatorLabel}</text>
       </button>
-      <input ref={_minInputNode}
+      <input ref={MinInputNode}
              class="arc-number-filter-input"
              class:arc-number-filter-placeholder={IsMinShowingPlaceholder}
              state:disabled={Disabled}
@@ -38,7 +38,7 @@
              onTextInput={HandleMinTextInput} />
       @if (CurrentOperator == ArcNumberFilterOperator.Between) {
         <text class="arc-number-filter-sep">–</text>
-        <input ref={_maxInputNode}
+        <input ref={MaxInputNode}
                class="arc-number-filter-input"
                class:arc-number-filter-placeholder={IsMaxShowingPlaceholder}
                state:disabled={Disabled}

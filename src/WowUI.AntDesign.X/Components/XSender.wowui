@@ -35,7 +35,7 @@
             <slot name="prefix" />
           </div>
         }
-        <input ref={_inputNode}
+        <input ref={InputNode}
                class="x-sender-input"
                class:x-sender-placeholder={IsShowingPlaceholder}
                state:disabled={Disabled}
@@ -44,7 +44,7 @@
                onKeyDown={HandleKeyDown} />
         <div class="x-sender-actions">
           @if (AllowSpeech) {
-            <button ref={_speechBtnNode}
+            <button ref={SpeechButtonNode}
                     class="x-sender-speech-btn"
                     class:x-sender-speech-active={IsRecording}
                     data-action="speech"
@@ -54,7 +54,7 @@
               <text class="x-sender-btn-text">{SpeechButtonText}</text>
             </button>
           }
-          <button ref={_actionBtnNode}
+          <button ref={ActionButtonNode}
                   class="x-sender-action-btn"
                   class:x-sender-stop-btn={Loading}
                   class:x-sender-submit-btn={!Loading}

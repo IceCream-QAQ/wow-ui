@@ -252,8 +252,8 @@ public sealed class LinearGradientBrush : GradientBrush
     {
         if (UseAngle)
         {
-            var cx = rect.X + rect.Width * 0.5f;
-            var cy = rect.Y + rect.Height * 0.5f;
+            var cx = rect.X + (rect.Width * 0.5f);
+            var cy = rect.Y + (rect.Height * 0.5f);
             // Exact cardinal fast paths avoid IEEE-754 cos(pi/2)/sin(pi)/cos(3pi/2) trig drift (e.g. ~4.37e-8 at 90deg),
             // ensuring bit-exact horizontal/vertical endpoints across all coordinates and sizes.
             if (AngleDegrees == 0f)
@@ -294,17 +294,17 @@ public sealed class LinearGradientBrush : GradientBrush
             var dy = -cosRad;
             // W3C CSS Images L3 §3.2.1: gradient line length L = |W * sin(A)| + |H * cos(A)|
             var halfLen = (MathF.Abs(rect.Width * dx) + MathF.Abs(rect.Height * dy)) * 0.5f;
-            startX = cx - dx * halfLen;
-            startY = cy - dy * halfLen;
-            endX = cx + dx * halfLen;
-            endY = cy + dy * halfLen;
+            startX = cx - (dx * halfLen);
+            startY = cy - (dy * halfLen);
+            endX = cx + (dx * halfLen);
+            endY = cy + (dy * halfLen);
             return;
         }
 
-        startX = rect.X + StartX * rect.Width;
-        startY = rect.Y + StartY * rect.Height;
-        endX = rect.X + EndX * rect.Width;
-        endY = rect.Y + EndY * rect.Height;
+        startX = rect.X + (StartX * rect.Width);
+        startY = rect.Y + (StartY * rect.Height);
+        endX = rect.X + (EndX * rect.Width);
+        endY = rect.Y + (EndY * rect.Height);
     }
 
     public override bool Equals(GradientBrush? other)
@@ -353,10 +353,10 @@ public sealed class LinearGradientBrush : GradientBrush
         var (dx, cosRad) = MathF.SinCos(rad);
         var dy = -cosRad;
         var halfLen = (MathF.Abs(dx) + MathF.Abs(dy)) * 0.5f;
-        sx = 0.5f - dx * halfLen;
-        sy = 0.5f - dy * halfLen;
-        ex = 0.5f + dx * halfLen;
-        ey = 0.5f + dy * halfLen;
+        sx = 0.5f - (dx * halfLen);
+        sy = 0.5f - (dy * halfLen);
+        ex = 0.5f + (dx * halfLen);
+        ey = 0.5f + (dy * halfLen);
     }
 }
 
@@ -419,8 +419,8 @@ public sealed class RadialGradientBrush : GradientBrush
     /// <summary>Resolves concrete center and radius in logical pixels for the target <paramref name="rect"/>.</summary>
     public void ResolveGeometry(LayoutRect rect, out float centerX, out float centerY, out float radius)
     {
-        centerX = rect.X + CenterX * rect.Width;
-        centerY = rect.Y + CenterY * rect.Height;
+        centerX = rect.X + (CenterX * rect.Width);
+        centerY = rect.Y + (CenterY * rect.Height);
         radius = MathF.Max(0.001f, RadiusRatio * MathF.Max(rect.Width, rect.Height));
     }
 
@@ -534,7 +534,7 @@ public readonly record struct BoxShadowEffect(
                 return borderRadius + spread;
             }
             var ratio = (borderRadius / spread) - 1f;
-            return borderRadius + spread * (1f + ratio * ratio * ratio);
+            return borderRadius + (spread * (1f + (ratio * ratio * ratio)));
         }
 
         return MathF.Max(0f, borderRadius + spread);
@@ -688,7 +688,7 @@ public static class CssGradientParser
 
         var centerX = 0.5f;
         var centerY = 0.5f;
-        var radiusRatio = MathF.Sqrt(0.5f * 0.5f + 0.5f * 0.5f); // farthest-corner from center
+        var radiusRatio = MathF.Sqrt((0.5f * 0.5f) + (0.5f * 0.5f)); // farthest-corner from center
         var firstStopIndex = 0;
 
         var firstArg = inner.Slice(parts[0].Start, parts[0].Length).Trim();
@@ -751,7 +751,7 @@ public static class CssGradientParser
         sx = 0.5f; sy = 0f; ex = 0.5f; ey = 1f;
 
         var tokens = SplitTopLevelWhitespace(arg);
-        if (tokens.Count < 2 || tokens.Count > 3) return false;
+        if (tokens.Count is < 2 or > 3) return false;
         if (!arg.Slice(tokens[0].Start, tokens[0].Length).Equals("to", StringComparison.OrdinalIgnoreCase))
         {
             return false;
@@ -923,7 +923,7 @@ public static class CssGradientParser
         if (atIndex >= 0)
         {
             var posCount = tokens.Count - atIndex - 1;
-            if (posCount < 1 || posCount > 2) return false;
+            if (posCount is < 1 or > 2) return false;
 
             if (posCount == 1)
             {
@@ -953,8 +953,8 @@ public static class CssGradientParser
             {
                 0 => MathF.Max(0.001f, MathF.Min(dxMin, dyMin)),
                 1 => MathF.Max(0.001f, MathF.Max(dxMax, dyMax)),
-                2 => MathF.Max(0.001f, MathF.Sqrt(dxMin * dxMin + dyMin * dyMin)),
-                _ => MathF.Max(0.001f, MathF.Sqrt(dxMax * dxMax + dyMax * dyMax))
+                2 => MathF.Max(0.001f, MathF.Sqrt((dxMin * dxMin) + (dyMin * dyMin))),
+                _ => MathF.Max(0.001f, MathF.Sqrt((dxMax * dxMax) + (dyMax * dyMax)))
             };
         }
 
@@ -1074,7 +1074,7 @@ public static class CssGradientParser
                 var endVal = offsets[i];
                 for (var k = 1; k < gap; k++)
                 {
-                    offsets[anchor + k] = startVal + (endVal - startVal) * ((float)k / gap);
+                    offsets[anchor + k] = startVal + ((endVal - startVal) * ((float)k / gap));
                 }
             }
             anchor = i;
@@ -1092,7 +1092,7 @@ public static class CssGradientParser
     {
         if (arg.IsEmpty) return false;
         var tokens = SplitTopLevelWhitespace(arg);
-        if (tokens.Count < 1 || tokens.Count > 3) return false;
+        if (tokens.Count is < 1 or > 3) return false;
 
         var colorSpan = arg.Slice(tokens[0].Start, tokens[0].Length);
         if (!ColorRgba.TryParse(colorSpan, out var color))

@@ -29,8 +29,6 @@ public sealed class AdmSearchBar : AdmComponentBase
     private bool _clearable = true;
     private Signal<bool>? _clearableSig;
 
-    private int? _maxLength;
-
     /// <inheritdoc />
     public override ComponentStyleKey StyleKey => ComponentKey;
 
@@ -41,7 +39,7 @@ public sealed class AdmSearchBar : AdmComponentBase
         set
         {
             var next = value ?? string.Empty;
-            if (_maxLength is int max && next.Length > max)
+            if (MaxLength is int max && next.Length > max)
             {
                 next = next[..max];
             }
@@ -95,7 +93,7 @@ public sealed class AdmSearchBar : AdmComponentBase
     }
 
     /// <summary>Optional maximum query length.</summary>
-    public int? MaxLength { get => _maxLength; set => _maxLength = value; }
+    public int? MaxLength { get; set; }
 
     /// <summary>Raised when the user submits the search query.</summary>
     public Action<string>? OnSearch { get; set; }

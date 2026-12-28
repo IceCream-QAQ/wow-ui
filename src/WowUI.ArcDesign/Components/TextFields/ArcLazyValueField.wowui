@@ -26,7 +26,7 @@
          class:arc-lazy-field-status-danger={Status == ArcStatus.Danger}
          class:arc-lazy-field-status-success={Status == ArcStatus.Success}
          state:disabled={Disabled}>
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="arc-lazy-field-input"
              class:arc-lazy-field-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

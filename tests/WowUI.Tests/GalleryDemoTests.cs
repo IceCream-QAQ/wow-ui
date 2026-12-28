@@ -1,5 +1,4 @@
 using WowUI.AntDesign;
-using WowUI.AntDesign.Charts;
 using WowUI.AntDesign.Web3;
 using WowUI.AntDesign.X;
 using WowUI.Controls;
@@ -275,8 +274,8 @@ public sealed class GalleryDemoTests
         var btnViewportRect = OverlayPositioner.ComputeNodeViewportRect(arena, btn.RootNode);
         Assert.True(btnViewportRect.Width > 40f && btnViewportRect.Height > 16f);
 
-        var cx = btnViewportRect.X + btnViewportRect.Width * 0.5f;
-        var cy = btnViewportRect.Y + btnViewportRect.Height * 0.5f;
+        var cx = btnViewportRect.X + (btnViewportRect.Width * 0.5f);
+        var cy = btnViewportRect.Y + (btnViewportRect.Height * 0.5f);
         var hit = layout.HitTest(arena, root, cx, cy);
         Assert.False(hit.IsNone);
 
@@ -530,7 +529,7 @@ public sealed class GalleryDemoTests
         {
             var r = OverlayPositioner.ComputeNodeViewportRect(arena, node);
             Assert.True(r.Width > 0f && r.Height > 0f, $"Node '{arena.GetDebugName(node)}' had empty rect {r.Width}x{r.Height}.");
-            return (r.X + r.Width * 0.5f, r.Y + r.Height * 0.5f);
+            return (r.X + (r.Width * 0.5f), r.Y + (r.Height * 0.5f));
         }
 
         void ClickAt(float x, float y)
@@ -843,7 +842,7 @@ public sealed class GalleryDemoTests
         Assert.Contains("×", centeredLabelsFound);
 
         // Clicking backdrop directly ABOVE the centered dialog must dismiss it (not be trapped by wrapper).
-        Assert.True(overlays.HandlePointerDown(dialogBox.X + dialogBox.Width * 0.5f, 40f));
+        Assert.True(overlays.HandlePointerDown(dialogBox.X + (dialogBox.Width * 0.5f), 40f));
         Assert.False(gallery.Modal.Open);
 
         // 2. Open Drawer -> verify panel fills full viewport height (840px)
@@ -921,7 +920,7 @@ public sealed class GalleryDemoTests
         {
             var r = OverlayPositioner.ComputeNodeViewportRect(arena, node);
             Assert.True(r.Width > 0f && r.Height > 0f);
-            ClickAt(r.X + r.Width * 0.5f, r.Y + r.Height * 0.5f);
+            ClickAt(r.X + (r.Width * 0.5f), r.Y + (r.Height * 0.5f));
         }
 
         NodeId FindByText(NodeId scope, string text)
@@ -953,7 +952,7 @@ public sealed class GalleryDemoTests
         Assert.Contains(CssAtomRegistry.Intern("ant-time-cell-selected"), arena.GetClassAtoms(hour15Btn));
         var minRect = OverlayPositioner.ComputeNodeViewportRect(arena, cols[1]);
         var beforeScroll = LayoutStyleTable.GetScrollState(arena, cols[1]).ScrollOffsetY;
-        router!.OnMouseWheel(new MouseWheelEvent(minRect.X + minRect.Width * 0.5f, minRect.Y + minRect.Height * 0.5f, 0f, -2f, -240, false));
+        router!.OnMouseWheel(new MouseWheelEvent(minRect.X + (minRect.Width * 0.5f), minRect.Y + (minRect.Height * 0.5f), 0f, -2f, -240, false));
         Tick();
         Assert.True(LayoutStyleTable.GetScrollState(arena, cols[1]).ScrollOffsetY > beforeScroll);
         ClickAt(1320f, 110f);
@@ -1105,8 +1104,8 @@ public sealed class GalleryDemoTests
         {
             var r = OverlayPositioner.ComputeNodeViewportRect(arena, node);
             Assert.True(r.Width > 0f && r.Height > 0f, $"Empty rect for '{arena.GetDebugName(node)}'.");
-            var cx = r.X + r.Width * 0.5f;
-            var cy = r.Y + r.Height * 0.5f;
+            var cx = r.X + (r.Width * 0.5f);
+            var cy = r.Y + (r.Height * 0.5f);
             router.OnPointerMoved(cx, cy);
             router.OnPointerDown(cx, cy);
             router.OnPointerUp(cx, cy);
@@ -1149,7 +1148,7 @@ public sealed class GalleryDemoTests
         Assert.NotEmpty(gallery.ChartLine!.HitRegions);
         var lineBox = arena.GetBoxModel(gallery.ChartLine.CanvasNode).ContentBox;
         var hr = gallery.ChartLine.HitRegions[0];
-        router.OnPointerMoved(lineBox.X + hr.X + hr.Width * 0.5f, lineBox.Y + hr.Y + hr.Height * 0.5f);
+        router.OnPointerMoved(lineBox.X + hr.X + (hr.Width * 0.5f), lineBox.Y + hr.Y + (hr.Height * 0.5f));
         Tick();
         Assert.NotNull(gallery.ChartLine.ActiveTooltip.Value);
 

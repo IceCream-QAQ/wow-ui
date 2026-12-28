@@ -13,11 +13,12 @@ internal sealed class ArenaPlatformAmbientSlot
     public IFileDialogService? FileDialogs;
     public AmbientInputServices? InputServices;
     public IMobileHapticsService? Haptics;
+    public IMobileSystemBarsController? SystemBars;
 }
 
 internal static class ArenaPlatformAmbientTable
 {
-    private static readonly ConditionalWeakTable<NodeArena, ArenaPlatformAmbientSlot> Slots = new();
+    private static readonly ConditionalWeakTable<NodeArena, ArenaPlatformAmbientSlot> Slots = [];
 
     public static ArenaPlatformAmbientSlot GetOrCreate(NodeArena arena)
         => Slots.GetOrCreateValue(arena);

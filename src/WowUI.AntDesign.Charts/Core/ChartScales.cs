@@ -140,7 +140,7 @@ public readonly struct LinearScale
             t = Math.Clamp(t, 0.0, 1.0);
         }
 
-        return RangeStart + (float)t * (RangeEnd - RangeStart);
+        return RangeStart + ((float)t * (RangeEnd - RangeStart));
     }
 
     /// <summary>Maps a pixel coordinate back to the numeric data domain.</summary>
@@ -153,7 +153,7 @@ public readonly struct LinearScale
         }
 
         var t = (pixel - RangeStart) / rangeSpan;
-        return DomainMin + t * (DomainMax - DomainMin);
+        return DomainMin + (t * (DomainMax - DomainMin));
     }
 
     /// <summary>Generates evenly spaced nice tick values across this scale's domain.</summary>
@@ -169,7 +169,7 @@ public readonly struct LinearScale
 
         var first = Math.Ceiling(DomainMin / step) * step;
         var ticks = new List<double>(count + 2);
-        for (var v = first; v <= DomainMax + step * 0.001; v += step)
+        for (var v = first; v <= DomainMax + (step * 0.001); v += step)
         {
             var snapped = Math.Abs(v) < step * 1e-6 ? 0.0 : v;
             ticks.Add(snapped);
@@ -253,7 +253,6 @@ public readonly struct LinearScale
 /// </summary>
 public sealed class BandScale
 {
-    private readonly IReadOnlyList<string> _categories;
     private readonly Dictionary<string, int> _indexLookup;
 
     /// <summary>Initializes a <see cref="BandScale"/> over <paramref name="categories"/> spanning [<paramref name="rangeStart"/>, <paramref name="rangeEnd"/>].</summary>
@@ -265,7 +264,7 @@ public sealed class BandScale
         float paddingOuter = 0.15f)
     {
         ArgumentNullException.ThrowIfNull(categories);
-        _categories = categories;
+        Categories = categories;
         _indexLookup = new Dictionary<string, int>(categories.Count, StringComparer.Ordinal);
         for (var i = 0; i < categories.Count; i++)
         {
@@ -287,17 +286,17 @@ public sealed class BandScale
             return;
         }
 
-        var denom = MathF.Max(1f, count - PaddingInner + PaddingOuter * 2f);
+        var denom = MathF.Max(1f, count - PaddingInner + (PaddingOuter * 2f));
         Step = span / denom;
         Bandwidth = Step * (1f - PaddingInner);
-        Offset = rangeStart + Step * PaddingOuter;
+        Offset = rangeStart + (Step * PaddingOuter);
     }
 
     /// <summary>Ordered discrete categories.</summary>
-    public IReadOnlyList<string> Categories => _categories;
+    public IReadOnlyList<string> Categories { get; }
 
     /// <summary>Number of categories in this band scale.</summary>
-    public int Count => _categories.Count;
+    public int Count => Categories.Count;
 
     /// <summary>Start pixel coordinate.</summary>
     public float RangeStart { get; }
@@ -321,10 +320,10 @@ public sealed class BandScale
     public float Offset { get; }
 
     /// <summary>Returns the starting pixel coordinate of category <paramref name="index"/>.</summary>
-    public float GetPosition(int index) => Offset + index * Step;
+    public float GetPosition(int index) => Offset + (index * Step);
 
     /// <summary>Returns the center pixel coordinate of category <paramref name="index"/>.</summary>
-    public float GetCenter(int index) => Offset + index * Step + Bandwidth * 0.5f;
+    public float GetCenter(int index) => Offset + (index * Step) + (Bandwidth * 0.5f);
 
     /// <summary>Looks up the index of <paramref name="category"/>, or <c>-1</c> if not present.</summary>
     public int IndexOf(string category)
@@ -375,25 +374,25 @@ public readonly struct PolarCoordinate
     public (float X, float Y) ToCartesianDegrees(float angleDeg, float radius)
     {
         var rad = angleDeg * (MathF.PI / 180f);
-        return (CenterX + radius * MathF.Cos(rad), CenterY + radius * MathF.Sin(rad));
+        return (CenterX + (radius * MathF.Cos(rad)), CenterY + (radius * MathF.Sin(rad)));
     }
 
     /// <summary>Converts an angle in radians and radial distance into Cartesian canvas coordinates.</summary>
     public (float X, float Y) ToCartesianRadians(float angleRad, float radius)
-        => (CenterX + radius * MathF.Cos(angleRad), CenterY + radius * MathF.Sin(angleRad));
+        => (CenterX + (radius * MathF.Cos(angleRad)), CenterY + (radius * MathF.Sin(angleRad)));
 
     /// <summary>Maps a normalized fraction in <c>[0, 1]</c> to a radius between <see cref="InnerRadius"/> and <see cref="OuterRadius"/>.</summary>
     public float FractionToRadius(double fraction)
     {
         var t = double.IsFinite(fraction) ? Math.Clamp(fraction, 0.0, 1.0) : 0.0;
-        return InnerRadius + (float)t * (OuterRadius - InnerRadius);
+        return InnerRadius + ((float)t * (OuterRadius - InnerRadius));
     }
 
     /// <summary>Maps a normalized fraction in <c>[0, 1]</c> to an angle in degrees.</summary>
     public float FractionToAngleDegrees(double fraction)
     {
         var t = double.IsFinite(fraction) ? Math.Clamp(fraction, 0.0, 1.0) : 0.0;
-        return StartAngleDeg + (float)t * SweepAngleDeg;
+        return StartAngleDeg + ((float)t * SweepAngleDeg);
     }
 }
 
@@ -401,16 +400,12 @@ public readonly struct PolarCoordinate
 /// Equirectangular (plate carrée) map projection converting WGS84 (longitude, latitude) degrees
 /// into canvas coordinates for <see cref="DotMapChart"/>.
 /// </summary>
-public readonly struct EquirectangularProjection
+/// <remarks>Initializes an equirectangular projection inside <paramref name="bounds"/>.</remarks>
+public readonly struct EquirectangularProjection(ChartPlotBounds bounds)
 {
-    /// <summary>Initializes an equirectangular projection inside <paramref name="bounds"/>.</summary>
-    public EquirectangularProjection(ChartPlotBounds bounds)
-    {
-        Bounds = bounds;
-    }
 
     /// <summary>Canvas viewport bounds receiving projected geographic coordinates.</summary>
-    public ChartPlotBounds Bounds { get; }
+    public ChartPlotBounds Bounds { get; } = bounds;
 
     /// <summary>Projects (<paramref name="longitude"/> ∈ [-180, 180], <paramref name="latitude"/> ∈ [-90, 90]) to canvas pixels.</summary>
     public (float X, float Y) Project(double longitude, double latitude)
@@ -420,8 +415,8 @@ public readonly struct EquirectangularProjection
         var u = (lon + 180.0) / 360.0;
         var v = (90.0 - lat) / 180.0;
         return (
-            Bounds.Left + (float)u * Bounds.Width,
-            Bounds.Top + (float)v * Bounds.Height);
+            Bounds.Left + ((float)u * Bounds.Width),
+            Bounds.Top + ((float)v * Bounds.Height));
     }
 
     /// <summary>Inverse-projects canvas coordinates back into (longitude, latitude) degrees.</summary>
@@ -434,6 +429,6 @@ public readonly struct EquirectangularProjection
 
         var u = Math.Clamp((x - Bounds.Left) / Bounds.Width, 0f, 1f);
         var v = Math.Clamp((y - Bounds.Top) / Bounds.Height, 0f, 1f);
-        return (u * 360.0 - 180.0, 90.0 - v * 180.0);
+        return ((u * 360.0) - 180.0, 90.0 - (v * 180.0));
     }
 }

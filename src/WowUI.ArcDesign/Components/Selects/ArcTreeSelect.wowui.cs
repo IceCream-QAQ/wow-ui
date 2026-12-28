@@ -26,8 +26,7 @@ public partial class ArcTreeSelect
         bool IsSelected);
 
     private readonly ArcScopedState<int> _expandVersion = new(0);
-    private readonly HashSet<string> _expandedKeys = new(StringComparer.Ordinal);
-    private NodeId _triggerNode = NodeId.None;
+    private readonly HashSet<string> _expandedKeys = [with(StringComparer.Ordinal)];
 
     /// <summary>Placeholder text displayed when no keys are selected.</summary>
     public string Placeholder { get; set; } = "Select node...";
@@ -39,7 +38,7 @@ public partial class ArcTreeSelect
     public Action<bool>? OnOpenChange { get; set; }
 
     /// <summary>Trigger node in <see cref="NodeArena"/>.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     /// <summary>True when one or more keys are selected.</summary>
     public bool HasSelection => SelectedKeys is { Count: > 0 };
@@ -74,10 +73,10 @@ public partial class ArcTreeSelect
         {
             _ = _expandVersion.Value;
             var roots = Nodes;
-            if (roots is null || roots.Count == 0) return Array.Empty<TreeSelectRow>();
+            if (roots is null || roots.Count == 0) return [];
             var query = SearchQuery.Trim();
             var hasQuery = query.Length > 0;
-            var selectedSet = new HashSet<string>(SelectedKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
+            var selectedSet = new HashSet<string>(SelectedKeys ?? [], StringComparer.Ordinal);
             var rows = new List<TreeSelectRow>();
             FlattenNodes(roots, depth: 0, query, hasQuery, selectedSet, rows);
             return rows;
@@ -153,8 +152,8 @@ public partial class ArcTreeSelect
     public void Clear()
     {
         if (Disabled) return;
-        SelectedKeys = Array.Empty<string>();
-        OnChange?.Invoke(Array.Empty<string>());
+        SelectedKeys = [];
+        OnChange?.Invoke([]);
     }
 
     private void HandleTriggerClick(RoutedEvent evt)

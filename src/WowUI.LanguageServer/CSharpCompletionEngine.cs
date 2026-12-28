@@ -1,5 +1,3 @@
-using WowUI.Compiler.Core;
-
 namespace WowUI.LanguageServer;
 
 /// <summary>
@@ -577,10 +575,11 @@ internal static class CSharpCompletionEngine
         new("GetType", LspCompletionItemKind.Method, "Type", "public Type GetType()")
     ];
 
-    private static readonly HashSet<string> EnumerableCollectionTypes = new(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> EnumerableCollectionTypes =
+    [
+        with(StringComparer.Ordinal),
         "List", "ObservableCollection", "IEnumerable", "IReadOnlyList", "IList", "ICollection", "IReadOnlyCollection", "HashSet", "Queue", "Stack", "Array"
-    };
+    ];
 
     private static readonly LspCompletionItem[] CSharpKeywordCompletions =
     [
@@ -1066,7 +1065,7 @@ internal static class CSharpCompletionEngine
         }
         var nameStart = back + 1;
         if (nameEnd <= nameStart) return false;
-        var candidate = source.Substring(nameStart, nameEnd - nameStart);
+        var candidate = source[nameStart..nameEnd];
 
         while (back >= 0 && char.IsWhiteSpace(source[back])) back--;
         var kwEnd = back + 1;
@@ -1090,11 +1089,11 @@ internal static class CSharpCompletionEngine
         // Check if cursor is inside `.Slot("..."`
         var lineStart = source.LastIndexOf('\n', Math.Min(offset - 1, source.Length - 1));
         var start = lineStart < 0 ? 0 : lineStart + 1;
-        var prefix = source.Substring(start, Math.Min(offset, source.Length) - start);
+        var prefix = source[start..Math.Min(offset, source.Length)];
         var slotIdx = prefix.LastIndexOf(".Slot(", StringComparison.Ordinal);
         if (slotIdx < 0) return false;
 
-        var afterSlot = prefix.Substring(slotIdx + ".Slot(".Length).TrimStart();
+        var afterSlot = prefix[(slotIdx + ".Slot(".Length)..].TrimStart();
         if (!afterSlot.StartsWith('"')) return false;
         // Must still be inside the first string literal (or right on it)
         var secondQuote = afterSlot.IndexOf('"', 1);
@@ -1102,7 +1101,7 @@ internal static class CSharpCompletionEngine
 
         // Look backwards from `.Slot(` for `new <ComponentName>` within preceding 600 chars
         var searchStart = Math.Max(0, start + slotIdx - 600);
-        var slice = source.Substring(searchStart, start + slotIdx - searchStart);
+        var slice = source[searchStart..(start + slotIdx)];
         var compIdx = slice.LastIndexOf("Ui.Component", StringComparison.Ordinal);
         if (compIdx < 0) return false;
 
@@ -1113,7 +1112,7 @@ internal static class CSharpCompletionEngine
         var tStart = p;
         while (p < slice.Length && (WorkspaceSymbolIndex.IsIdentPart(slice[p]) || slice[p] == '.')) p++;
         if (p <= tStart) return false;
-        componentTypeName = slice.Substring(tStart, p - tStart);
+        componentTypeName = slice[tStart..p];
         return true;
     }
 
@@ -1229,8 +1228,8 @@ internal static class CSharpCompletionEngine
         var idEnd = probe + 1;
         while (idEnd < lineText.Length && WorkspaceSymbolIndex.IsIdentPart(lineText[idEnd])) idEnd++;
 
-        var memberName = lineText.Substring(idStart, idEnd - idStart);
-        var beforeIdent = lineText.Substring(0, idStart);
+        var memberName = lineText[idStart..idEnd];
+        var beforeIdent = lineText[..idStart];
         if (!TryExtractMemberAccessChain(beforeIdent, out var chain) || chain.Count == 0)
         {
             return false;
@@ -1287,9 +1286,9 @@ internal static class CSharpCompletionEngine
     {
         if (string.IsNullOrWhiteSpace(rawExpr)) return false;
         var expr = rawExpr.Trim();
-        if (expr.Length >= 2 && expr[0] == '{' && expr[expr.Length - 1] == '}')
+        if (expr.Length >= 2 && expr[0] == '{' && expr[^1] == '}')
         {
-            expr = expr.Substring(1, expr.Length - 2).Trim();
+            expr = expr[1..^1].Trim();
         }
         if (expr.Length == 0) return false;
 
@@ -1329,8 +1328,8 @@ internal static class CSharpCompletionEngine
         var dot = expr.LastIndexOf('.');
         if (dot > 0 && dot + 1 < expr.Length)
         {
-            var memberName = expr.Substring(dot + 1).Trim();
-            var containerExpr = expr.Substring(0, dot).Trim();
+            var memberName = expr[(dot + 1)..].Trim();
+            var containerExpr = expr[..dot].Trim();
             var locals = CollectTemplateLoopLocals(indexed, offset);
             var containerType = ResolveExpressionChainType(workspace, indexed, enclosingType: null, locals, containerExpr, offset, depth: 0, resolvingLoopVars: null);
             if (!string.IsNullOrEmpty(containerType))
@@ -1408,7 +1407,7 @@ internal static class CSharpCompletionEngine
                 break;
             }
 
-            segments.Add(linePrefix.Substring(pos, endIdent - pos));
+            segments.Add(linePrefix[pos..endIdent]);
         }
 
         if (segments.Count == 0) return false;
@@ -1609,7 +1608,7 @@ internal static class CSharpCompletionEngine
                 string.Equals(lv.Name, rootName, StringComparison.Ordinal))
             {
                 if (lv.IsIndex) return "int";
-                resolvingLoopVars ??= new HashSet<string>(StringComparer.Ordinal);
+                resolvingLoopVars ??= [with(StringComparer.Ordinal)];
                 if (!resolvingLoopVars.Add(lv.Name))
                 {
                     return null;
@@ -1692,9 +1691,9 @@ internal static class CSharpCompletionEngine
     {
         var s = segment.Trim().TrimEnd('!', '?');
         var parenIdx = s.IndexOf('(');
-        if (parenIdx > 0) s = s.Substring(0, parenIdx).Trim();
+        if (parenIdx > 0) s = s[..parenIdx].Trim();
         var bracketIdx = s.IndexOf('[');
-        if (bracketIdx > 0) s = s.Substring(0, bracketIdx).Trim();
+        if (bracketIdx > 0) s = s[..bracketIdx].Trim();
         return s.TrimEnd('!', '?');
     }
 
@@ -2094,8 +2093,8 @@ internal static class CSharpCompletionEngine
         var dot = calleeExpr.LastIndexOf('.');
         if (dot > 0)
         {
-            var targetExpr = calleeExpr.Substring(0, dot).Trim();
-            var methodName = calleeExpr.Substring(dot + 1).Trim();
+            var targetExpr = calleeExpr[..dot].Trim();
+            var methodName = calleeExpr[(dot + 1)..].Trim();
             if (string.IsNullOrEmpty(methodName)) return null;
 
             var targetType = ResolveExpressionChainType(workspace, indexed, enclosingType, locals, targetExpr, offset, depth: 0, resolvingLoopVars: null);
@@ -2218,7 +2217,7 @@ internal static class CSharpCompletionEngine
         }
         if (start >= end) return false;
 
-        calleeExpr = linePrefix.Substring(start, end - start);
+        calleeExpr = linePrefix[start..end];
         if (calleeExpr is "if" or "for" or "foreach" or "while" or "switch" or "return" or "catch") return false;
         activeParamIndex = commas;
         return true;
@@ -2241,7 +2240,7 @@ internal static class CSharpCompletionEngine
             else if (c is '>' or ')' or ']' && depth > 0) depth--;
             else if (c == ',' && depth == 0)
             {
-                var paramText = inner.Substring(segStart, i - segStart).Trim();
+                var paramText = inner[segStart..i].Trim();
                 if (!string.IsNullOrEmpty(paramText))
                 {
                     list.Add(new LspParameterInformation(paramText));
@@ -2367,7 +2366,7 @@ internal static class CSharpCompletionEngine
                 while (i < offset && source[i] != '\n') i++;
                 continue;
             }
-            if (c == '"' || c == '\'')
+            if (c is '"' or '\'')
             {
                 var q = c;
                 i++;
@@ -2425,7 +2424,7 @@ internal static class CSharpCompletionEngine
             {
                 var raw = src.Substring(segStart, Math.Max(0, pos - segStart));
                 var eq = raw.IndexOf('=');
-                if (eq >= 0) raw = raw.Substring(0, eq);
+                if (eq >= 0) raw = raw[..eq];
                 raw = raw.Trim();
                 var parts = raw.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length >= 2)
@@ -2463,7 +2462,7 @@ internal static class CSharpCompletionEngine
         {
             var lineEnd = pos;
             while (lineEnd < end && src[lineEnd] != '\n' && src[lineEnd] != ';') lineEnd++;
-            var line = src.Substring(pos, lineEnd - pos).Trim();
+            var line = src[pos..lineEnd].Trim();
             if (line.Length > 3 && !line.StartsWith("//", StringComparison.Ordinal))
             {
                 if (TryParseForeachLocal(workspace, indexed, enclosingType, locals, line, offset, out var foreachLocal))
@@ -2483,25 +2482,25 @@ internal static class CSharpCompletionEngine
                 var cleanLine = line;
                 if (cleanLine.StartsWith("using ", StringComparison.Ordinal))
                 {
-                    cleanLine = cleanLine.Substring(6).TrimStart();
+                    cleanLine = cleanLine[6..].TrimStart();
                 }
 
                 var eq = FindAssignmentEquals(cleanLine);
                 if (eq > 0)
                 {
-                    var lhs = cleanLine.Substring(0, eq).Trim();
+                    var lhs = cleanLine[..eq].Trim();
                     var lastSpace = lhs.LastIndexOfAny([' ', '\t']);
                     if (lastSpace > 0 && lastSpace + 1 < lhs.Length)
                     {
-                        var typePart = lhs.Substring(0, lastSpace).Trim();
-                        var namePart = lhs.Substring(lastSpace + 1).Trim();
+                        var typePart = lhs[..lastSpace].Trim();
+                        var namePart = lhs[(lastSpace + 1)..].Trim();
                         if (typePart.StartsWith("const ", StringComparison.Ordinal))
                         {
-                            typePart = typePart.Substring("const ".Length).Trim();
+                            typePart = typePart["const ".Length..].Trim();
                         }
                         if (IsValidIdentifier(namePart) && IsLikelyTypeExpression(typePart))
                         {
-                            var rhs = cleanLine.Substring(eq + 1).Trim();
+                            var rhs = cleanLine[(eq + 1)..].Trim();
                             var resolvedType = typePart == "var"
                                 ? InferTypeFromRhs(workspace, indexed, enclosingType, locals, rhs, offset)
                                 : typePart;
@@ -2556,13 +2555,13 @@ internal static class CSharpCompletionEngine
         var inIdx = inner.IndexOf(" in ", StringComparison.Ordinal);
         if (inIdx <= 0) return false;
 
-        var lhs = inner.Substring(0, inIdx).Trim();
-        var sourceExpr = inner.Substring(inIdx + 4).Trim();
+        var lhs = inner[..inIdx].Trim();
+        var sourceExpr = inner[(inIdx + 4)..].Trim();
         var lastSpace = lhs.LastIndexOfAny([' ', '\t']);
         if (lastSpace <= 0) return false;
 
-        var typePart = lhs.Substring(0, lastSpace).Trim();
-        var namePart = lhs.Substring(lastSpace + 1).Trim();
+        var typePart = lhs[..lastSpace].Trim();
+        var namePart = lhs[(lastSpace + 1)..].Trim();
         if (!IsValidIdentifier(namePart)) return false;
 
         var resolvedType = typePart;
@@ -2607,22 +2606,22 @@ internal static class CSharpCompletionEngine
         if (rhs.StartsWith("await ", StringComparison.Ordinal))
         {
             isAwaited = true;
-            rhs = rhs.Substring(6).TrimStart();
+            rhs = rhs[6..].TrimStart();
         }
 
         if (rhs == "UnmountToken") return "CancellationToken";
         if (rhs.StartsWith("new ", StringComparison.Ordinal))
         {
-            var rest = rhs.Substring(4).TrimStart();
+            var rest = rhs[4..].TrimStart();
             var stop = rest.IndexOfAny(['(', '{', '[', ';']);
-            var candidate = (stop > 0 ? rest.Substring(0, stop) : rest).Trim();
+            var candidate = (stop > 0 ? rest[..stop] : rest).Trim();
             if (!string.IsNullOrEmpty(candidate)) return candidate;
         }
         if (rhs.StartsWith('"') || rhs.StartsWith("$\"", StringComparison.Ordinal) || rhs.StartsWith("@\"", StringComparison.Ordinal))
         {
             return "string";
         }
-        if (rhs == "true" || rhs == "false") return "bool";
+        if (rhs is "true" or "false") return "bool";
         if (rhs.Length > 0 && char.IsAsciiDigit(rhs[0]))
         {
             if (rhs.EndsWith('f') || rhs.EndsWith('F')) return "float";
@@ -2661,16 +2660,16 @@ internal static class CSharpCompletionEngine
 
         var newIdx = linePrefix.LastIndexOf("new", StringComparison.Ordinal);
         if (newIdx <= 0) return false;
-        var beforeNew = linePrefix.Substring(0, newIdx).TrimEnd();
+        var beforeNew = linePrefix[..newIdx].TrimEnd();
         if (!beforeNew.EndsWith('=')) return false;
 
-        var lhs = beforeNew.Substring(0, beforeNew.Length - 1).Trim();
+        var lhs = beforeNew[..^1].Trim();
         var braceIdx = lhs.IndexOf('{');
-        if (braceIdx > 0) lhs = lhs.Substring(0, braceIdx).Trim();
+        if (braceIdx > 0) lhs = lhs[..braceIdx].Trim();
 
         var lastSpace = lhs.LastIndexOfAny([' ', '\t']);
         if (lastSpace <= 0) return false;
-        var beforeName = lhs.Substring(0, lastSpace).Trim();
+        var beforeName = lhs[..lastSpace].Trim();
         var tokens = SplitTypePrefixTokens(beforeName);
         if (tokens.Count == 0) return false;
         var candidate = tokens[^1];
@@ -2695,7 +2694,7 @@ internal static class CSharpCompletionEngine
             {
                 if (start >= 0)
                 {
-                    result.Add(text.Substring(start, i - start));
+                    result.Add(text[start..i]);
                     start = -1;
                 }
             }
@@ -2767,7 +2766,7 @@ internal static class CSharpCompletionEngine
         {
             start--;
         }
-        return start < end ? linePrefix.Substring(start, end - start) : string.Empty;
+        return start < end ? linePrefix[start..end] : string.Empty;
     }
 
     private static void AddNestedTypesAndWorkspaceTypes(
@@ -2902,7 +2901,7 @@ internal static class CSharpCompletionEngine
         {
             if (inner[i] == '<') depth++;
             else if (inner[i] == '>' && depth > 0) depth--;
-            else if (inner[i] == ',' && depth == 0) return inner.Substring(0, i).Trim();
+            else if (inner[i] == ',' && depth == 0) return inner[..i].Trim();
         }
         return inner;
     }
@@ -2913,7 +2912,7 @@ internal static class CSharpCompletionEngine
         var trimmed = collectionType.Trim();
         if (trimmed.EndsWith("[]", StringComparison.Ordinal))
         {
-            return trimmed.Substring(0, trimmed.Length - 2);
+            return trimmed[..^2];
         }
         var simple = WorkspaceSymbolIndex.StripTypeDecorators(trimmed);
         if (simple is "Signal" or "IReadOnlySignal" or "Computed")

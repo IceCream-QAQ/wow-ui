@@ -18,16 +18,15 @@ public partial class ArcRealtimeStream
     private const float PadTop = 10f;
     private const float PadBottom = 12f;
 
-    private readonly List<double> _samples = new(64);
+    private readonly List<double> _samples = [with(64)];
     private readonly ArcScopedState<int> _revision = new(0);
     private readonly ArcScopedState<int> _hoveredSample = new(-1);
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltip = new();
-    private NodeId _canvasNode = NodeId.None;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector canvas node.</summary>
-    public NodeId CanvasNode => _canvasNode;
+    public NodeId CanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Hovered index inside <see cref="Samples"/>, or <c>-1</c>.</summary>
     public int HoveredSampleIndex => _hoveredSample.Value;
@@ -61,7 +60,7 @@ public partial class ArcRealtimeStream
         get
         {
             _ = _revision.Value;
-            return _samples.Count == 0 ? Array.Empty<double>() : _samples.ToArray();
+            return _samples.Count == 0 ? [] : _samples.ToArray();
         }
     }
 
@@ -150,7 +149,7 @@ public partial class ArcRealtimeStream
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var pathNode = _canvasNode;
+        var pathNode = CanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -241,13 +240,13 @@ public partial class ArcRealtimeStream
             HandleCanvasPointerLeave();
             return;
         }
-        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, _canvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out _))
+        if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(arena, CanvasNode, ResolvedWidth, ResolvedHeight, evt, out var lx, out _))
         {
             HandleCanvasPointerLeave();
             return;
         }
 
-        var plotW = MathF.Max(12f, ResolvedWidth - PadX * 2f);
+        var plotW = MathF.Max(12f, ResolvedWidth - (PadX * 2f));
         var cap = EffectiveMaxPoints;
         var slotOffset = cap - count;
         var ratio = Math.Clamp((lx - PadX) / plotW, 0f, 1f);
@@ -285,7 +284,7 @@ public partial class ArcRealtimeStream
 
     private void SyncVector(NodeArena arena)
     {
-        if (_canvasNode.IsNone || !arena.IsAlive(_canvasNode)) return;
+        if (CanvasNode.IsNone || !arena.IsAlive(CanvasNode)) return;
 
         var w = ResolvedWidth;
         var h = ResolvedHeight;
@@ -294,7 +293,7 @@ public partial class ArcRealtimeStream
 
         var plotX = PadX;
         var plotY = PadTop;
-        var plotW = MathF.Max(12f, w - PadX * 2f);
+        var plotW = MathF.Max(12f, w - (PadX * 2f));
         var plotH = MathF.Max(12f, h - PadTop - PadBottom);
         var baselineY = plotY + plotH;
 
@@ -305,13 +304,13 @@ public partial class ArcRealtimeStream
         const int hRows = 4;
         for (var r = 1; r <= hRows; r++)
         {
-            var gy = plotY + plotH * (1f - r / (float)hRows);
+            var gy = plotY + (plotH * (1f - (r / (float)hRows)));
             gridBuilder.MoveTo(plotX, gy).LineTo(plotX + plotW, gy);
         }
         const int vCols = 6;
         for (var c = 1; c < vCols; c++)
         {
-            var gx = plotX + plotW * (c / (float)vCols);
+            var gx = plotX + (plotW * (c / (float)vCols));
             gridBuilder.MoveTo(gx, plotY).LineTo(gx, baselineY);
         }
         layers.Add(ArcChartVectorHelper.CreateStrokeLayer(gridBuilder.Build(), w, h, token.GridLine, 1f, opacity: 0.7f));
@@ -348,7 +347,7 @@ public partial class ArcRealtimeStream
             {
                 var tx = cap > 1 ? (slotOffset + i) / (float)(cap - 1) : 1f;
                 var ty = (float)Math.Clamp((_samples[i] - minVal) / range, 0.0, 1.0);
-                pts[i] = (plotX + tx * plotW, baselineY - ty * plotH);
+                pts[i] = (plotX + (tx * plotW), baselineY - (ty * plotH));
             }
 
             if (count >= 2)
@@ -409,7 +408,7 @@ public partial class ArcRealtimeStream
                 strokeWidth: 1.5f));
         }
 
-        VectorPathTable.For(arena).Set(arena, _canvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, CanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 
     private static ColorRgba ResolveStreamColor(ArcStatus status, in ArcChartToken token)

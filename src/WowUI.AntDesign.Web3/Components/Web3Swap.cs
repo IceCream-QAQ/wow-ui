@@ -1,5 +1,4 @@
 using System.Globalization;
-using WowUI.AntDesign;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
@@ -42,8 +41,6 @@ public sealed class Web3Swap : Web3DeclarativeComponentBase
 
     private readonly NodeRef _flipButtonRef = new();
     private readonly NodeRef _swapButtonRef = new();
-    private Web3CryptoInput? _fromInput;
-    private Web3CryptoInput? _toInput;
 
     /// <summary>Creates a new <see cref="Web3Swap"/> card pre-configured with ETH -> USDC.</summary>
     public Web3Swap()
@@ -145,10 +142,10 @@ public sealed class Web3Swap : Web3DeclarativeComponentBase
     }
 
     /// <summary>Embedded input <see cref="Web3CryptoInput"/> child.</summary>
-    public Web3CryptoInput? FromInput => _fromInput;
+    public Web3CryptoInput? FromInput { get; private set; }
 
     /// <summary>Embedded output <see cref="Web3CryptoInput"/> child.</summary>
-    public Web3CryptoInput? ToInput => _toInput;
+    public Web3CryptoInput? ToInput { get; private set; }
 
     /// <summary>Token pair flip button node.</summary>
     public NodeId FlipButtonNode => _flipButtonRef.Current;
@@ -242,7 +239,7 @@ public sealed class Web3Swap : Web3DeclarativeComponentBase
                 input.AvailableBalance = _fromBalance.Value;
                 input.Disabled = _swapping.Value;
             })
-            .Ref(input => _fromInput = input));
+            .Ref(input => FromInput = input));
 
             b.Div("ant-web3-swap-flip-wrap", wrap =>
             {
@@ -266,7 +263,7 @@ public sealed class Web3Swap : Web3DeclarativeComponentBase
                 input.AvailableBalance = _toBalance.Value;
                 input.Disabled = _swapping.Value;
             })
-            .Ref(input => _toInput = input));
+            .Ref(input => ToInput = input));
 
             b.Add(Ui.Dynamic(() =>
             {
@@ -365,8 +362,8 @@ public sealed class Web3Swap : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnCascadeChildThemes(NodeArena arena, in ResolvedTheme theme, StyleSheetCache cache, ConfigProvider? config)
     {
-        ApplyChildTheme(_fromInput, arena, in theme, cache, config);
-        ApplyChildTheme(_toInput, arena, in theme, cache, config);
+        ApplyChildTheme(FromInput, arena, in theme, cache, config);
+        ApplyChildTheme(ToInput, arena, in theme, cache, config);
     }
 
     /// <inheritdoc />
@@ -470,8 +467,8 @@ public sealed class Web3Swap : Web3DeclarativeComponentBase
     /// <inheritdoc />
     protected override void OnUnmounting()
     {
-        _fromInput = null;
-        _toInput = null;
+        FromInput = null;
+        ToInput = null;
         base.OnUnmounting();
     }
 
@@ -518,7 +515,7 @@ public sealed class Web3Swap : Web3DeclarativeComponentBase
         var notionalUsd = fromAmount * from.PriceUsd;
         var impact = Math.Min(5.0m, Math.Round(notionalUsd / 1_000_000m * 0.15m, 4, MidpointRounding.AwayFromZero));
         var precision = Math.Min(6, Math.Max(0, to.Decimals));
-        var toAmount = Math.Round(fromAmount * rate * (1m - impact / 100m), precision, MidpointRounding.AwayFromZero);
+        var toAmount = Math.Round(fromAmount * rate * (1m - (impact / 100m)), precision, MidpointRounding.AwayFromZero);
         var gasUsd = from.ChainId == 1 ? 3.25m : 0.08m;
 
         return new Web3SwapQuote(from, to, fromAmount, toAmount, rate, impact, gasUsd);

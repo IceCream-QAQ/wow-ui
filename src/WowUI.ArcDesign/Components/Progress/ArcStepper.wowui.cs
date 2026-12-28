@@ -45,13 +45,13 @@ public partial class ArcStepper
         bool CanClick,
         string NumberLabel);
 
-    private readonly ArcScopedState<IReadOnlyList<ArcStepItem>> _steps = new(Array.Empty<ArcStepItem>());
+    private readonly ArcScopedState<IReadOnlyList<ArcStepItem>> _steps = new([]);
 
     /// <summary>Ordered workflow steps.</summary>
     public IReadOnlyList<ArcStepItem> Steps
     {
         get => _steps.Value;
-        set => _steps.Value = value ?? Array.Empty<ArcStepItem>();
+        set => _steps.Value = value ?? [];
     }
 
     internal IReadOnlyList<ResolvedStep> ResolvedSteps
@@ -59,7 +59,7 @@ public partial class ArcStepper
         get
         {
             var src = _steps.Value;
-            if (src.Count == 0) return Array.Empty<ResolvedStep>();
+            if (src.Count == 0) return [];
 
             var active = ActiveStep;
             var allowClick = Clickable;
@@ -143,7 +143,7 @@ public partial class ArcStepper
     {
         if (!entry.CanClick) return;
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             HandleStepClick(entry);

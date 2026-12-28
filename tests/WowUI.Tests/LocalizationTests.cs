@@ -13,7 +13,6 @@ using WowUI.Hosting;
 using WowUI.Mobile;
 using WowUI.Platform.Abstractions;
 using WowUI.Platform.Browser;
-using WowUI.Platform.Mobile;
 using WowUI.Reactive;
 using WowUI.Style;
 using Xunit;

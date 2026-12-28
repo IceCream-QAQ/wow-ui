@@ -41,7 +41,7 @@ public readonly struct CapturedFrame(
             return false;
         }
 
-        var idx = (y * Width + x) * 4;
+        var idx = ((y * Width) + x) * 4;
         if (PixelFormat == CapturedPixelFormat.Bgra8888)
         {
             b = Pixels[idx];
@@ -114,7 +114,7 @@ public readonly struct CapturedFrame(
                 {
                     for (var x = 0; x < Width; x++)
                     {
-                        var si = srcRow + x * 4;
+                        var si = srcRow + (x * 4);
                         rowBuf[dstIdx++] = src[si];     // B
                         rowBuf[dstIdx++] = src[si + 1]; // G
                         rowBuf[dstIdx++] = src[si + 2]; // R
@@ -124,7 +124,7 @@ public readonly struct CapturedFrame(
                 {
                     for (var x = 0; x < Width; x++)
                     {
-                        var si = srcRow + x * 4;
+                        var si = srcRow + (x * 4);
                         rowBuf[dstIdx++] = src[si + 2]; // B
                         rowBuf[dstIdx++] = src[si + 1]; // G
                         rowBuf[dstIdx++] = src[si];     // R

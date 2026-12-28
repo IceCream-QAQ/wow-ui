@@ -24,7 +24,7 @@ public partial class ArcContextMenu
         public int HighlightedIndex { get; set; } = -1;
         public int OpenChildIndex { get; set; } = -1;
         public float PanelMaxHeight { get; set; }
-        public List<(int Index, NodeId Node)> RowNodes { get; } = new(8);
+        public List<(int Index, NodeId Node)> RowNodes { get; } = [with(8)];
         public DisposableBag Disposables;
     }
 
@@ -47,12 +47,9 @@ public partial class ArcContextMenu
     private const float DefaultViewportPadding = 8f;
 
     private readonly ArcScopedState<bool> _uncontrolledOpen = new(false);
-    private readonly List<MenuLevelState> _levels = new(4);
-    private NodeId _regionNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
+    private readonly List<MenuLevelState> _levels = [with(4)];
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
-    private OverlayEntry? _openEntry;
     private float _pointerAnchorX;
     private float _pointerAnchorY;
     private bool _hasPointerAnchor;
@@ -61,11 +58,11 @@ public partial class ArcContextMenu
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; creates an isolated fallback host when unset.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -90,7 +87,7 @@ public partial class ArcContextMenu
     public bool? ReserveIconColumn { get; set; }
 
     /// <summary>Context menu trigger region node.</summary>
-    public NodeId RegionNode => _regionNode;
+    public NodeId RegionNode { get; private set; } = NodeId.None;
 
     /// <summary>Active root floating menu panel node while open, or <see cref="NodeId.None"/>.</summary>
     public NodeId PanelNode => _levels.Count > 0 ? _levels[0].PanelNode : NodeId.None;
@@ -99,7 +96,7 @@ public partial class ArcContextMenu
     public bool IsOpen => Open ?? _uncontrolledOpen.Value;
 
     /// <summary>Active portal entry while open, or <see langword="null"/>.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Number of currently open cascading submenu levels beyond the root menu.</summary>
     public int OpenSubmenuDepth => _levels.Count > 1 ? _levels.Count - 1 : 0;
@@ -153,7 +150,7 @@ public partial class ArcContextMenu
         {
             OpenOverlayCore();
         }
-        else if (_openEntry is not null)
+        else if (ActiveOverlay is not null)
         {
             CloseOverlayCore();
         }
@@ -168,9 +165,9 @@ public partial class ArcContextMenu
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (_overlayManager is not null)
+        if (OverlayManager is not null)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = OverlayManager;
         }
         else if (PortalOverlayManager.TryGetForArena(arena) is { } ambientOverlays)
         {
@@ -241,7 +238,7 @@ public partial class ArcContextMenu
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null)
+        if (ActiveOverlay is { IsOpen: true } || MountedArena is not { } arena || _activeOverlays is null)
         {
             return;
         }
@@ -251,7 +248,7 @@ public partial class ArcContextMenu
         var token = ArcMenuToken.FromGlobal(in global);
         var cache = ResolveStyleCache();
         var scopeId = StyleKey.ScopeId;
-        var items = Items ?? Array.Empty<ArcMenuItem>();
+        var items = Items ?? [];
 
         var x = _hasPointerAnchor ? _pointerAnchorX : AnchorX;
         var y = _hasPointerAnchor ? _pointerAnchorY : AnchorY;
@@ -293,10 +290,10 @@ public partial class ArcContextMenu
             AnchorPlacement = request,
             OnClosed = (entry, reason) =>
             {
-                if (ReferenceEquals(_openEntry, entry))
+                if (ReferenceEquals(ActiveOverlay, entry))
                 {
                     DisposeAndClearLevels(destroySubmenuHosts: false);
-                    _openEntry = null;
+                    ActiveOverlay = null;
                     _hasPointerAnchor = false;
                 }
                 if (!_closingInternally && reason != OverlayDismissReason.Programmatic && reason != OverlayDismissReason.OverlayLayerDisposed)
@@ -308,7 +305,7 @@ public partial class ArcContextMenu
             }
         };
 
-        _openEntry = _activeOverlays.Open(options, (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>
+        ActiveOverlay = _activeOverlays.Open(options, (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>
         {
             var panel = c.CreateElement(ElementTag.Div, "arc-context-menu-panel");
             StyleResolver.SetNodeScope(arena, panel, scopeId);
@@ -363,7 +360,7 @@ public partial class ArcContextMenu
             }));
         });
 
-        if (_openEntry is { } openEntry && openEntry.PlacementResult is { } placement)
+        if (ActiveOverlay is { } openEntry && openEntry.PlacementResult is { } placement)
         {
             // Clear RepaintBoundary on ContentNode so cascading position:fixed submenu panels hosted under
             // ContentNode are never clipped by the root panel's cached layer bounds.
@@ -410,7 +407,7 @@ public partial class ArcContextMenu
     private void OpenSubmenu(int parentDepth, int parentItemIndex, NodeId anchorRowNode, bool focusFirstChild)
     {
         if (MountedArena is not { } arena
-            || _openEntry is not { IsOpen: true } openEntry
+            || ActiveOverlay is not { IsOpen: true } openEntry
             || !arena.IsAlive(openEntry.ContentNode)
             || (uint)parentDepth >= (uint)_levels.Count)
         {
@@ -605,7 +602,7 @@ public partial class ArcContextMenu
             }
         }
 
-        if (removedAny && arena is not null && _openEntry is { IsOpen: true } entry && arena.IsAlive(entry.ContentNode))
+        if (removedAny && arena is not null && ActiveOverlay is { IsOpen: true } entry && arena.IsAlive(entry.ContentNode))
         {
             arena.MarkDirty(entry.ContentNode, DirtyFlags.Layout | DirtyFlags.Paint);
         }
@@ -632,7 +629,7 @@ public partial class ArcContextMenu
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is { IsOpen: true } entry && _activeOverlays is not null)
+        if (ActiveOverlay is { IsOpen: true } entry && _activeOverlays is not null)
         {
             _closingInternally = true;
             try
@@ -645,7 +642,7 @@ public partial class ArcContextMenu
             }
         }
         DisposeAndClearLevels(destroySubmenuHosts: true);
-        _openEntry = null;
+        ActiveOverlay = null;
         _hasPointerAnchor = false;
     }
 
@@ -870,7 +867,7 @@ public partial class ArcContextMenu
             }
         }
 
-        if (_openEntry?.AssignedRect is { } assigned)
+        if (ActiveOverlay?.AssignedRect is { } assigned)
         {
             return new LayoutRect(assigned.X, assigned.Y, assigned.Width, 36f);
         }

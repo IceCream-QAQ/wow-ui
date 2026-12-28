@@ -72,8 +72,8 @@ public sealed record SyntaxDefinition(
     /// <summary>Fallback generic syntax definition used for unrecognized languages.</summary>
     public static SyntaxDefinition Generic { get; } = new(
         "generic",
-        ImmutableArray<string>.Empty,
-        ImmutableArray<string>.Empty,
+        [],
+        [],
         ImmutableHashSet<string>.Empty,
         ["//", "#"],
         [new SyntaxDelimiter("/*", "*/")],
@@ -167,8 +167,9 @@ public static class SyntaxHighlighting
 {
     private static readonly ConcurrentDictionary<string, CodeBlockColorTheme> CustomThemes = new(StringComparer.Ordinal);
 
-    private static readonly HashSet<string> BuiltInThemeNames = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> BuiltInThemeNames =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         nameof(CodeBlockThemeName.DarkPlus),
         nameof(CodeBlockThemeName.LightPlus),
         nameof(CodeBlockThemeName.SolarizedDark),
@@ -185,7 +186,7 @@ public static class SyntaxHighlighting
         nameof(CodeBlockThemeName.TomorrowNightBlue),
         nameof(CodeBlockThemeName.HighContrastDark),
         nameof(CodeBlockThemeName.HighContrastLight)
-    };
+    ];
 
     /// <summary>Default syntax definition registry used when no custom registry is supplied.</summary>
     public static SyntaxDefinitionRegistry Registry => SyntaxDefinitionRegistry.Default;
@@ -360,7 +361,7 @@ public static class SyntaxHighlighting
 /// <summary>Registry for built-in and user-defined <c>.xhsd</c> syntax definitions.</summary>
 public sealed class SyntaxDefinitionRegistry
 {
-    private readonly Dictionary<string, SyntaxDefinition> _definitions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SyntaxDefinition> _definitions = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Shared default registry populated with 27 common programming, configuration, and markup languages.</summary>
     public static SyntaxDefinitionRegistry Default { get; } = CreateDefault();
@@ -915,13 +916,10 @@ public sealed class SyntaxDefinitionRegistry
 }
 
 /// <summary>Tokenizes known and unknown fenced languages with escape awareness, multi-line comments, and zero reflection.</summary>
-public sealed class SyntaxHighlighter
+/// <remarks>Creates a new highlighter backed by <paramref name="registry"/> (or <see cref="SyntaxDefinitionRegistry.Default"/>).</remarks>
+public sealed class SyntaxHighlighter(SyntaxDefinitionRegistry? registry = null)
 {
-    private readonly SyntaxDefinitionRegistry _registry;
-
-    /// <summary>Creates a new highlighter backed by <paramref name="registry"/> (or <see cref="SyntaxDefinitionRegistry.Default"/>).</summary>
-    public SyntaxHighlighter(SyntaxDefinitionRegistry? registry = null)
-        => _registry = registry ?? SyntaxDefinitionRegistry.Default;
+    private readonly SyntaxDefinitionRegistry _registry = registry ?? SyntaxDefinitionRegistry.Default;
 
     /// <summary>Tokenizes <paramref name="code"/> into a flat list of non-whitespace <see cref="SyntaxTokenSpan"/> values.</summary>
     public IReadOnlyList<SyntaxTokenSpan> Highlight(string? language, string code)
@@ -939,7 +937,7 @@ public sealed class SyntaxHighlighter
         ArgumentNullException.ThrowIfNull(code);
         if (code.Length == 0)
         {
-            return ImmutableArray<SyntaxHighlightedLine>.Empty;
+            return [];
         }
 
         // Normalize CRLF/CR to LF BEFORE tokenizing so token offsets and line slices stay 100% aligned.
@@ -1018,14 +1016,14 @@ public sealed class SyntaxHighlighter
         {
             var c = code[i];
 
-            if (c == '\r' || c == '\n')
+            if (c is '\r' or '\n')
             {
                 atLineStart = true;
                 i++;
                 continue;
             }
 
-            if (c == ' ' || c == '\t')
+            if (c is ' ' or '\t')
             {
                 var wsStart = i;
                 while (i < code.Length && (code[i] == ' ' || code[i] == '\t')) i++;

@@ -47,7 +47,7 @@ public partial class ArcSlotText
             var current = Text ?? string.Empty;
             if (current.Length == 0)
             {
-                return Array.Empty<ArcSlotColumn>();
+                return [];
             }
 
             var prev = PreviousText ?? _effectivePrevious;

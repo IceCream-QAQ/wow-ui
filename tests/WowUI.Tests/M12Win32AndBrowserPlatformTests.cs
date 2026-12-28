@@ -1,4 +1,3 @@
-using System.IO;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Platform.Abstractions;

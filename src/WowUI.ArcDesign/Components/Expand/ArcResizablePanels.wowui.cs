@@ -31,9 +31,6 @@ public partial class ArcResizablePanels
     private int _capturedPointerId = -1;
 
     private NodeId _rootNode = NodeId.None;
-    private NodeId _firstPaneNode = NodeId.None;
-    private NodeId _dividerNode = NodeId.None;
-    private NodeId _secondPaneNode = NodeId.None;
 
     /// <summary>Named slot rendered inside the first pane.</summary>
     public WowSlot? FirstSlot
@@ -50,13 +47,13 @@ public partial class ArcResizablePanels
     }
 
     /// <summary>First pane container node.</summary>
-    public NodeId FirstPaneNode => _firstPaneNode;
+    public NodeId FirstPaneNode { get; private set; } = NodeId.None;
 
     /// <summary>Second pane container node.</summary>
-    public NodeId SecondPaneNode => _secondPaneNode;
+    public NodeId SecondPaneNode { get; private set; } = NodeId.None;
 
     /// <summary>Draggable divider node.</summary>
-    public NodeId DividerNode => _dividerNode;
+    public NodeId DividerNode { get; private set; } = NodeId.None;
 
     /// <summary>Current split ratio (<c>0.0</c> when collapsed, otherwise within <c>[MinRatio, MaxRatio]</c>).</summary>
     public float CurrentRatio => _ratio.Value;
@@ -238,7 +235,7 @@ public partial class ArcResizablePanels
 
     private void ApplyPaneLayout()
     {
-        if (MountedArena is not { } arena || _firstPaneNode.IsNone || !arena.IsAlive(_firstPaneNode))
+        if (MountedArena is not { } arena || FirstPaneNode.IsNone || !arena.IsAlive(FirstPaneNode))
         {
             return;
         }
@@ -247,7 +244,7 @@ public partial class ArcResizablePanels
         var ratio = Math.Clamp(_ratio.Peek(), 0f, 1f);
         var percent = ratio * 100f;
 
-        ref var firstExt = ref LayoutStyleTable.Edit(arena, _firstPaneNode);
+        ref var firstExt = ref LayoutStyleTable.Edit(arena, FirstPaneNode);
         firstExt.FlexBasis = LayoutLength.Percent(percent);
         firstExt.HasFlexShrink = true;
         firstExt.FlexShrink = 0f;
@@ -261,7 +258,7 @@ public partial class ArcResizablePanels
             firstExt.Width = LayoutLength.Percent(percent);
             firstExt.Height = LayoutLength.Auto;
         }
-        arena.MarkDirty(_firstPaneNode, DirtyFlags.Layout);
+        arena.MarkDirty(FirstPaneNode, DirtyFlags.Layout);
     }
 
     private void HandleDividerPointerDown(RoutedEvent evt)

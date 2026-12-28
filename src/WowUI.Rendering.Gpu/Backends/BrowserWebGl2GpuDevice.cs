@@ -19,7 +19,7 @@ internal sealed class BrowserWebGl2GpuDevice : IGpuDeviceBackend
     private const int TrimPassByteBufferThreshold = 4 * 1024;
 
     private readonly Lock _lock = new();
-    private readonly HashSet<ulong> _textures = new();
+    private readonly HashSet<ulong> _textures = [];
 
     private INativeWebGl2GpuBridge? _bridge;
     private byte[] _batchBytes = [];

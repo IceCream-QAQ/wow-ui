@@ -2,7 +2,6 @@ using System.Windows.Input;
 using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Layout;
-using WowUI.Reactive;
 using WowUI.Style;
 
 namespace WowUI.AntDesign;
@@ -56,135 +55,58 @@ public enum AntButtonHtmlType : byte
 /// </summary>
 public sealed partial class AntButton
 {
-    private string _text = string.Empty;
-    private AntButtonType _type = AntButtonType.Default;
-    private AntButtonSize _size = AntButtonSize.Middle;
-    private AntButtonShape _shape = AntButtonShape.Default;
-    private AntIconName _icon = AntIconName.None;
-    private AntButtonIconPosition _iconPosition = AntButtonIconPosition.Start;
-    private AntButtonHtmlType _htmlType = AntButtonHtmlType.Button;
-    private bool _danger;
-    private bool _ghost;
-    private bool _block;
-    private bool _disabled;
-    private bool _loading;
-    private bool _waveDisabled;
-    private ICommand? _command;
-    private object? _commandParameter;
-    private NodeId _labelNode = NodeId.None;
-
     public AntWaveEffect Wave { get; } = new();
     public AnimationController? Animations { get; set; }
-    public NodeId LabelNode => _labelNode;
+    public NodeId LabelNode { get; private set; } = NodeId.None;
 
-    public string Text
-    {
-        get => _text;
-        set
+    public string Text { get; set
         {
             var next = value ?? string.Empty;
-            if (string.Equals(_text, next, StringComparison.Ordinal)) return;
-            _text = next;
+            if (string.Equals(field, next, StringComparison.Ordinal)) return;
+            field = next;
             SyncLabelText();
-        }
-    }
+        } } = string.Empty;
 
-    public AntButtonType Type
-    {
-        get => _type;
-        set { if (_type == value) return; _type = value; SyncVisualClasses(); }
-    }
+    public AntButtonType Type { get; set { if (field == value) return; field = value; SyncVisualClasses(); } } = AntButtonType.Default;
 
-    public AntButtonSize Size
-    {
-        get => _size;
-        set { if (_size == value) return; _size = value; SyncVisualClasses(); }
-    }
+    public AntButtonSize Size { get; set { if (field == value) return; field = value; SyncVisualClasses(); } } = AntButtonSize.Middle;
 
-    public AntButtonShape Shape
-    {
-        get => _shape;
-        set { if (_shape == value) return; _shape = value; SyncVisualClasses(); }
-    }
+    public AntButtonShape Shape { get; set { if (field == value) return; field = value; SyncVisualClasses(); } } = AntButtonShape.Default;
 
     /// <summary>Optional built-in Ant Design vector icon rendered beside the label.</summary>
-    public AntIconName Icon
-    {
-        get => _icon;
-        set => _icon = value;
-    }
+    public AntIconName Icon { get; set; } = AntIconName.None;
 
     /// <summary>Position of <see cref="Icon"/> (<c>Start</c> or <c>End</c>).</summary>
-    public AntButtonIconPosition IconPosition
-    {
-        get => _iconPosition;
-        set => _iconPosition = value;
-    }
+    public AntButtonIconPosition IconPosition { get; set; } = AntButtonIconPosition.Start;
 
     /// <summary>Semantic button role (<c>Button</c>, <c>Submit</c>, or <c>Reset</c>).</summary>
-    public AntButtonHtmlType HtmlType
-    {
-        get => _htmlType;
-        set => _htmlType = value;
-    }
+    public AntButtonHtmlType HtmlType { get; set; } = AntButtonHtmlType.Button;
 
     /// <summary>Optional link URL when rendered as a link button.</summary>
     public string? Href { get; set; }
 
-    public bool Danger
-    {
-        get => _danger;
-        set { if (_danger == value) return; _danger = value; SyncVisualClasses(); }
-    }
+    public bool Danger { get; set { if (field == value) return; field = value; SyncVisualClasses(); } }
 
-    public bool Ghost
-    {
-        get => _ghost;
-        set { if (_ghost == value) return; _ghost = value; SyncVisualClasses(); }
-    }
+    public bool Ghost { get; set { if (field == value) return; field = value; SyncVisualClasses(); } }
 
-    public bool Block
-    {
-        get => _block;
-        set { if (_block == value) return; _block = value; SyncVisualClasses(); SyncLayout(); }
-    }
+    public bool Block { get; set { if (field == value) return; field = value; SyncVisualClasses(); SyncLayout(); } }
 
-    public bool Disabled
-    {
-        get => _disabled;
-        set { if (_disabled == value) return; _disabled = value; SyncInteractionStates(); }
-    }
+    public bool Disabled { get; set { if (field == value) return; field = value; SyncInteractionStates(); } }
 
-    public bool Loading
-    {
-        get => _loading;
-        set { if (_loading == value) return; _loading = value; SyncInteractionStates(); SyncLabelText(); }
-    }
+    public bool Loading { get; set { if (field == value) return; field = value; SyncInteractionStates(); SyncLabelText(); } }
 
-    public bool WaveDisabled
-    {
-        get => _waveDisabled;
-        set
+    public bool WaveDisabled { get; set
         {
-            _waveDisabled = value;
+            field = value;
             Wave.Disabled = value;
-        }
-    }
+        } }
 
     public Action? OnClick { get; set; }
     public Action<RoutedEvent>? OnClickRouted { get; set; }
 
-    public ICommand? Command
-    {
-        get => _command;
-        set => _command = value;
-    }
+    public ICommand? Command { get; set; }
 
-    public object? CommandParameter
-    {
-        get => _commandParameter;
-        set => _commandParameter = value;
-    }
+    public object? CommandParameter { get; set; }
 
     public void ApplyTheme(
         NodeArena arena,
@@ -210,18 +132,18 @@ public sealed partial class AntButton
     public bool TriggerWave(AnimationController? controller = null)
     {
         if (!IsMountedAlive || MountedArena is null) return false;
-        if (_waveDisabled || _type is AntButtonType.Text or AntButtonType.Link) return false;
+        if (WaveDisabled || Type is AntButtonType.Text or AntButtonType.Link) return false;
 
         var theme = CurrentTheme;
-        var waveColor = _danger ? theme.Alias.ColorError : theme.Alias.ColorPrimary;
+        var waveColor = Danger ? theme.Alias.ColorError : theme.Alias.ColorPrimary;
         return Wave.Trigger(
             MountedArena,
             RootNode,
             in theme,
             waveColor: waveColor,
             controller: controller ?? Animations,
-            isDisabled: _disabled,
-            isLoading: _loading);
+            isDisabled: Disabled,
+            isLoading: Loading);
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables) => AttachArena(ctx.Arena);
@@ -230,26 +152,26 @@ public sealed partial class AntButton
     {
         var buttonNode = rootNode;
         var arena = ctx.Arena;
-        if (_icon != AntIconName.None && _iconPosition == AntButtonIconPosition.Start)
+        if (Icon != AntIconName.None && IconPosition == AntButtonIconPosition.Start)
         {
-            ctx.MountChild(new AntIcon { Name = _icon, Size = 14f }, buttonNode, ref disposables);
+            ctx.MountChild(new AntIcon { Name = Icon, Size = 14f }, buttonNode, ref disposables);
         }
 
         if (DefaultSlot is not null)
         {
-            _labelNode = NodeId.None;
+            LabelNode = NodeId.None;
             var childCtx = ctx.ForChildContainer();
             MountSlot(ref childCtx, buttonNode, ref disposables);
         }
         else
         {
-            _labelNode = ctx.CreateText(buttonNode, FormatLabelText(), "ant-btn-label");
-            StyleResolver.SetNodeScope(arena, _labelNode, ButtonStyles.StyleKey.ScopeId);
+            LabelNode = ctx.CreateText(buttonNode, FormatLabelText(), "ant-btn-label");
+            StyleResolver.SetNodeScope(arena, LabelNode, ButtonStyles.StyleKey.ScopeId);
         }
 
-        if (_icon != AntIconName.None && _iconPosition == AntButtonIconPosition.End)
+        if (Icon != AntIconName.None && IconPosition == AntButtonIconPosition.End)
         {
-            ctx.MountChild(new AntIcon { Name = _icon, Size = 14f }, buttonNode, ref disposables);
+            ctx.MountChild(new AntIcon { Name = Icon, Size = 14f }, buttonNode, ref disposables);
         }
 
         ApplyVisualClasses(arena, buttonNode);
@@ -260,17 +182,17 @@ public sealed partial class AntButton
         {
             if (!arena.IsAlive(buttonNode)) return;
             var state = arena.GetState(buttonNode);
-            if (_disabled || _loading || (state & (ElementStateFlags.Disabled | ElementStateFlags.Loading)) != 0)
+            if (Disabled || Loading || (state & (ElementStateFlags.Disabled | ElementStateFlags.Loading)) != 0)
             {
                 evt.StopImmediatePropagation();
                 return;
             }
 
-            if (!_waveDisabled && _type is not (AntButtonType.Text or AntButtonType.Link))
+            if (!WaveDisabled && Type is not (AntButtonType.Text or AntButtonType.Link))
             {
                 var theme = CurrentTheme;
-                var waveColor = _danger ? theme.Alias.ColorError : theme.Alias.ColorPrimary;
-                _ = Wave.Trigger(arena, buttonNode, in theme, waveColor, Animations, _disabled, _loading);
+                var waveColor = Danger ? theme.Alias.ColorError : theme.Alias.ColorPrimary;
+                _ = Wave.Trigger(arena, buttonNode, in theme, waveColor, Animations, Disabled, Loading);
             }
 
             OnClick?.Invoke();
@@ -284,7 +206,7 @@ public sealed partial class AntButton
             if (key is VirtualKey.Enter or VirtualKey.Space)
             {
                 var state = arena.GetState(buttonNode);
-                if (_disabled || _loading || (state & (ElementStateFlags.Disabled | ElementStateFlags.Loading)) != 0)
+                if (Disabled || Loading || (state & (ElementStateFlags.Disabled | ElementStateFlags.Loading)) != 0)
                     return;
 
                 evt.PreventDefault();
@@ -304,11 +226,11 @@ public sealed partial class AntButton
             }
         }));
 
-        if (_command is not null)
+        if (Command is not null)
         {
-            ReactiveSlotBindings.BindCommand(arena, buttonNode, ref disposables, _command, _commandParameter);
-            if (_disabled) arena.SetStateFlag(buttonNode, ElementStateFlags.Disabled, true);
-            if (_loading) arena.SetStateFlag(buttonNode, ElementStateFlags.Loading, true);
+            ReactiveSlotBindings.BindCommand(arena, buttonNode, ref disposables, Command, CommandParameter);
+            if (Disabled) arena.SetStateFlag(buttonNode, ElementStateFlags.Disabled, true);
+            if (Loading) arena.SetStateFlag(buttonNode, ElementStateFlags.Loading, true);
         }
 
         BindConfigThemeIfPresent(arena, buttonNode, ref disposables);
@@ -337,19 +259,19 @@ public sealed partial class AntButton
             Wave.Cancel(MountedArena, Animations);
         }
         Wave.Detach();
-        _labelNode = NodeId.None;
+        LabelNode = NodeId.None;
         base.OnUnmounting();
     }
 
-    private string FormatLabelText() => _loading
-        ? (string.IsNullOrEmpty(_text) ? "..." : $"... {_text}")
-        : _text;
+    private string FormatLabelText() => Loading
+        ? (string.IsNullOrEmpty(Text) ? "..." : $"... {Text}")
+        : Text;
 
     private void SyncLabelText()
     {
-        if (MountedArena is { } arena && !_labelNode.IsNone && arena.IsAlive(_labelNode))
+        if (MountedArena is { } arena && !LabelNode.IsNone && arena.IsAlive(LabelNode))
         {
-            arena.SetText(_labelNode, FormatLabelText());
+            arena.SetText(LabelNode, FormatLabelText());
         }
     }
 
@@ -375,36 +297,36 @@ public sealed partial class AntButton
 
     private void ApplyVisualClasses(NodeArena arena, NodeId node)
     {
-        arena.ToggleClass(node, ButtonStyles.ClassDefault, _type == AntButtonType.Default);
-        arena.ToggleClass(node, ButtonStyles.ClassPrimary, _type == AntButtonType.Primary);
-        arena.ToggleClass(node, ButtonStyles.ClassDashed, _type == AntButtonType.Dashed);
-        arena.ToggleClass(node, ButtonStyles.ClassText, _type == AntButtonType.Text);
-        arena.ToggleClass(node, ButtonStyles.ClassLink, _type == AntButtonType.Link);
+        arena.ToggleClass(node, ButtonStyles.ClassDefault, Type == AntButtonType.Default);
+        arena.ToggleClass(node, ButtonStyles.ClassPrimary, Type == AntButtonType.Primary);
+        arena.ToggleClass(node, ButtonStyles.ClassDashed, Type == AntButtonType.Dashed);
+        arena.ToggleClass(node, ButtonStyles.ClassText, Type == AntButtonType.Text);
+        arena.ToggleClass(node, ButtonStyles.ClassLink, Type == AntButtonType.Link);
 
-        arena.ToggleClass(node, ButtonStyles.ClassSm, _size == AntButtonSize.Small);
-        arena.ToggleClass(node, ButtonStyles.ClassLg, _size == AntButtonSize.Large);
+        arena.ToggleClass(node, ButtonStyles.ClassSm, Size == AntButtonSize.Small);
+        arena.ToggleClass(node, ButtonStyles.ClassLg, Size == AntButtonSize.Large);
 
-        arena.ToggleClass(node, ButtonStyles.ClassCircle, _shape == AntButtonShape.Circle);
-        arena.ToggleClass(node, ButtonStyles.ClassRound, _shape == AntButtonShape.Round);
+        arena.ToggleClass(node, ButtonStyles.ClassCircle, Shape == AntButtonShape.Circle);
+        arena.ToggleClass(node, ButtonStyles.ClassRound, Shape == AntButtonShape.Round);
 
-        arena.ToggleClass(node, ButtonStyles.ClassDanger, _danger);
-        arena.ToggleClass(node, ButtonStyles.ClassGhost, _ghost);
-        arena.ToggleClass(node, ButtonStyles.ClassBlock, _block);
+        arena.ToggleClass(node, ButtonStyles.ClassDanger, Danger);
+        arena.ToggleClass(node, ButtonStyles.ClassGhost, Ghost);
+        arena.ToggleClass(node, ButtonStyles.ClassBlock, Block);
 
-        StyleResolver.SetDataAttribute(arena, node, "data-border-style", _type == AntButtonType.Dashed ? "dashed" : "solid");
+        StyleResolver.SetDataAttribute(arena, node, "data-border-style", Type == AntButtonType.Dashed ? "dashed" : "solid");
     }
 
     private void ApplyInteractionStates(NodeArena arena, NodeId node)
     {
-        arena.SetStateFlag(node, ElementStateFlags.Disabled, _disabled);
-        arena.SetStateFlag(node, ElementStateFlags.Loading, _loading);
-        arena.ToggleClass(node, ButtonStyles.ClassLoading, _loading);
+        arena.SetStateFlag(node, ElementStateFlags.Disabled, Disabled);
+        arena.SetStateFlag(node, ElementStateFlags.Loading, Loading);
+        arena.ToggleClass(node, ButtonStyles.ClassLoading, Loading);
     }
 
     private void ApplyLayout(NodeArena arena, NodeId node)
     {
         var table = LayoutStyleTable.For(arena);
         ref var ext = ref table.GetMut(arena, node);
-        ext.Width = _block ? LayoutLength.Percent(100f) : LayoutLength.Auto;
+        ext.Width = Block ? LayoutLength.Percent(100f) : LayoutLength.Auto;
     }
 }

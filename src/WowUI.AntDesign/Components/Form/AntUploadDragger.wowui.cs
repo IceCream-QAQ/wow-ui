@@ -9,10 +9,9 @@ public partial class AntUploadDragger
 {
     private static long s_nextDroppedUid;
     private readonly ScopedState<bool> _isDragOver = new(false);
-    private AntUpload? _uploadRef;
 
     /// <summary>Underlying <see cref="AntUpload"/> instance.</summary>
-    public AntUpload? UploadRef => _uploadRef;
+    public AntUpload? UploadRef { get; private set; }
 
     /// <summary>True while an OS or Browser file drag is hovering over this drop zone.</summary>
     public bool IsDragOver => _isDragOver.Value;
@@ -21,55 +20,30 @@ public partial class AntUploadDragger
     public Action<IReadOnlyList<DroppedFile>>? OnFilesDropped { get; set; }
 
     /// <summary>Optional callback invoked when the dragger zone is clicked.</summary>
-    public Action? OnTriggerClick
-    {
-        get => _onTriggerClick;
-        set { _onTriggerClick = value; if (_uploadRef is not null) _uploadRef.OnTriggerClick = value; }
-    }
-    private Action? _onTriggerClick;
+    public Action? OnTriggerClick { get; set { field = value; if (UploadRef is not null) UploadRef.OnTriggerClick = value; } }
 
     /// <summary>Optional file picker provider invoked when the dragger zone is clicked.</summary>
-    public Func<IReadOnlyList<AntUploadFile>?>? FileSelector
-    {
-        get => _fileSelector;
-        set { _fileSelector = value; if (_uploadRef is not null) _uploadRef.FileSelector = value; }
-    }
-    private Func<IReadOnlyList<AntUploadFile>?>? _fileSelector;
+    public Func<IReadOnlyList<AntUploadFile>?>? FileSelector { get; set { field = value; if (UploadRef is not null) UploadRef.FileSelector = value; } }
 
     /// <summary>Optional native or mock <see cref="IFileDialogService"/> forwarded to the inner <see cref="AntUpload"/>.</summary>
-    public IFileDialogService? FileDialogService
-    {
-        get => _fileDialogService;
-        set { _fileDialogService = value; if (_uploadRef is not null) _uploadRef.FileDialogService = value; }
-    }
-    private IFileDialogService? _fileDialogService;
+    public IFileDialogService? FileDialogService { get; set { field = value; if (UploadRef is not null) UploadRef.FileDialogService = value; } }
 
     /// <summary>Optional accept filter string forwarded to the inner <see cref="AntUpload"/>.</summary>
-    public string? Accept
-    {
-        get => _accept;
-        set { _accept = value; if (_uploadRef is not null) _uploadRef.Accept = value; }
-    }
-    private string? _accept;
+    public string? Accept { get; set { field = value; if (UploadRef is not null) UploadRef.Accept = value; } }
 
     /// <summary>When <see langword="true"/>, selects directories instead of files.</summary>
-    public bool Directory
-    {
-        get => _directory;
-        set { _directory = value; if (_uploadRef is not null) _uploadRef.Directory = value; }
-    }
-    private bool _directory;
+    public bool Directory { get; set { field = value; if (UploadRef is not null) UploadRef.Directory = value; } }
 
     /// <summary>Accepts dropped files into the underlying <see cref="AntUpload"/>.</summary>
     public int DropFiles(IReadOnlyList<AntUploadFile> files)
     {
         ArgumentNullException.ThrowIfNull(files);
-        if (Disabled || _uploadRef is null) return 0;
+        if (Disabled || UploadRef is null) return 0;
         var added = 0;
         var limit = Multiple ? files.Count : Math.Min(1, files.Count);
         for (var i = 0; i < limit; i++)
         {
-            if (_uploadRef.AddFile(files[i])) added++;
+            if (UploadRef.AddFile(files[i])) added++;
         }
         return added;
     }
@@ -115,7 +89,7 @@ public partial class AntUploadDragger
         _isDragOver.Value = false;
         if (Disabled || evt.DataTransfer is not { HasFiles: true } dt) return;
 
-        var filtered = FilterDroppedFiles(dt.Files, _accept);
+        var filtered = FilterDroppedFiles(dt.Files, Accept);
         if (filtered.Count == 0)
         {
             dt.DropEffect = DragDropEffect.None;
@@ -174,13 +148,13 @@ public partial class AntUploadDragger
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
-        if (_uploadRef is not null)
+        if (UploadRef is not null)
         {
-            _uploadRef.OnTriggerClick = _onTriggerClick;
-            _uploadRef.FileSelector = _fileSelector;
-            _uploadRef.FileDialogService = _fileDialogService;
-            if (_accept is not null) _uploadRef.Accept = _accept;
-            _uploadRef.Directory = _directory;
+            UploadRef.OnTriggerClick = OnTriggerClick;
+            UploadRef.FileSelector = FileSelector;
+            UploadRef.FileDialogService = FileDialogService;
+            if (Accept is not null) UploadRef.Accept = Accept;
+            UploadRef.Directory = Directory;
         }
         BindConfigThemeIfPresent(ctx.Arena, rootNode, ref disposables);
     }

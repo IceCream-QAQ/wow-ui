@@ -124,13 +124,13 @@ public sealed class OrganizationChartGraph : ChartCanvasBase
             }
         }
 
-        var top = plotTop + depth * slotH + (slotH - cardH) * 0.5f;
+        var top = plotTop + (depth * slotH) + ((slotH - cardH) * 0.5f);
         var bottom = top + cardH;
         float cx;
 
         if (visibleChildren.Count == 0)
         {
-            cx = bandLeft + bandWidth * 0.5f;
+            cx = bandLeft + (bandWidth * 0.5f);
         }
         else
         {
@@ -146,7 +146,7 @@ public sealed class OrganizationChartGraph : ChartCanvasBase
 
             // Center parent cleanly over first and last child (tidy tree rule)
             cx = (childPositions[0].Cx + childPositions[^1].Cx) * 0.5f;
-            var busY = bottom + (childPositions[0].Top - bottom) * 0.5f;
+            var busY = bottom + ((childPositions[0].Top - bottom) * 0.5f);
 
             // Vertical stem down from parent to bus
             Span<(float X, float Y)> stem = [(cx, bottom), (cx, busY)];
@@ -167,7 +167,7 @@ public sealed class OrganizationChartGraph : ChartCanvasBase
             }
         }
 
-        var rx = cx - cardW * 0.5f;
+        var rx = cx - (cardW * 0.5f);
         var color = context.Token.GetSeriesColor(colorIdx);
 
         // Role card body + colored top executive/department header stripe
@@ -196,7 +196,7 @@ public sealed class OrganizationChartGraph : ChartCanvasBase
 
         context.AddTextAnnotation(
             cx,
-            top + stripeH + (cardH - stripeH) * 0.5f,
+            top + stripeH + ((cardH - stripeH) * 0.5f),
             node.Label,
             Math.Clamp(cardH * 0.34f, 8.5f, 10.5f),
             context.Token.TitleColor,
@@ -208,7 +208,7 @@ public sealed class OrganizationChartGraph : ChartCanvasBase
         var subtitle = !string.IsNullOrEmpty(node.Subtitle)
             ? node.Subtitle!
             : (!string.IsNullOrEmpty(node.Tag) ? node.Tag! : $"Level {depth}");
-        var tip = new ChartTooltipInfo(node.Label, node.Tag ?? "Role", subtitle, cx, top + cardH * 0.5f);
+        var tip = new ChartTooltipInfo(node.Label, node.Tag ?? "Role", subtitle, cx, top + (cardH * 0.5f));
         context.AddHitRegion(new ChartHitRegion(rx, top, cardW, cardH, tip, seriesKey));
 
         return (cx, top, bottom);

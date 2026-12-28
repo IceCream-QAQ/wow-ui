@@ -50,7 +50,7 @@ public partial class AntPagination
         get
         {
             if (ShowTotal is null) return null;
-            var start = Total == 0 ? 0 : (ActiveCurrent - 1) * ActivePageSize + 1;
+            var start = Total == 0 ? 0 : ((ActiveCurrent - 1) * ActivePageSize) + 1;
             var end = Math.Min(Total, ActiveCurrent * ActivePageSize);
             return ShowTotal(Total, (start, end));
         }

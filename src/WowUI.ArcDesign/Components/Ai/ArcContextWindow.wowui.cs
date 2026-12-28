@@ -28,14 +28,13 @@ public partial class ArcContextWindow
 
     private readonly ArcScopedState<int> _themeRevision = new(0);
     private readonly ArcChartHoverTooltipHost _tooltipHost = new();
-    private readonly List<BarSegmentGeometry> _barSegments = new(5);
+    private readonly List<BarSegmentGeometry> _barSegments = [with(5)];
     private NodeId _rootNode = NodeId.None;
-    private NodeId _barCanvasNode = NodeId.None;
     private int _hoveredSegmentIndex = -1;
     private uint _lastThemeHash;
 
     /// <summary>Mounted GPU vector bar canvas node.</summary>
-    public NodeId BarCanvasNode => _barCanvasNode;
+    public NodeId BarCanvasNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently active floating hover tooltip payload, or <see langword="null"/> when not hovering the bar.</summary>
     public ArcChartTooltipInfo? HoveredTooltip => _tooltipHost.Current;
@@ -55,7 +54,7 @@ public partial class ArcContextWindow
     /// <summary>Remaining free context budget in tokens.</summary>
     public int RemainingTokens => Math.Max(0, Math.Max(0, MaxTokens) - UsedTokens);
 
-    private bool IsWarning => UtilizationRatio >= 0.75 && UtilizationRatio < 0.90;
+    private bool IsWarning => UtilizationRatio is >= 0.75 and < 0.90;
 
     private bool IsDanger => UtilizationRatio >= 0.90;
 
@@ -97,7 +96,7 @@ public partial class ArcContextWindow
     {
         var arena = ctx.Arena;
         _rootNode = rootNode;
-        var pathNode = _barCanvasNode;
+        var pathNode = BarCanvasNode;
         var scheduler = ReactiveScheduler.Current;
 
         disposables.Add(new ReactiveEffect(() =>
@@ -130,7 +129,7 @@ public partial class ArcContextWindow
             {
                 VectorPathTable.TryGetFor(arena)?.Clear(arena, pathNode);
             }
-            _barCanvasNode = NodeId.None;
+            BarCanvasNode = NodeId.None;
             _rootNode = NodeId.None;
         }));
 
@@ -188,7 +187,7 @@ public partial class ArcContextWindow
         if (arena is null || _rootNode.IsNone || !arena.IsAlive(_rootNode)) return;
         if (!ArcChartHoverTooltipHost.TryGetCanvasLocalPoint(
                 arena,
-                _barCanvasNode,
+                BarCanvasNode,
                 ResolvedBarWidth,
                 ResolvedBarHeight,
                 evt,
@@ -288,7 +287,7 @@ public partial class ArcContextWindow
 
     private void SyncVectorBar(NodeArena arena)
     {
-        if (_barCanvasNode.IsNone || !arena.IsAlive(_barCanvasNode)) return;
+        if (BarCanvasNode.IsNone || !arena.IsAlive(BarCanvasNode)) return;
 
         var w = ResolvedBarWidth;
         var h = ResolvedBarHeight;
@@ -372,6 +371,6 @@ public partial class ArcContextWindow
             }
         }
 
-        VectorPathTable.For(arena).Set(arena, _barCanvasNode, new NodeVectorPathSpec(layers.ToArray()));
+        VectorPathTable.For(arena).Set(arena, BarCanvasNode, new NodeVectorPathSpec(layers.ToArray()));
     }
 }

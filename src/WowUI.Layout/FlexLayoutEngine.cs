@@ -14,7 +14,7 @@ public readonly record struct LayoutPassStats(int NodesLaidOut, int RelayoutBoun
 /// per-node measurement cache, and true <see cref="NodeBoundaryFlags.RelayoutBoundary"/> incremental cutoff.
 /// Compiles cleanly across all 6 platforms (Win/Mac/Linux/Android/iOS/WebAssembly) without native FFI ping-pong.
 /// </summary>
-public sealed class FlexLayoutEngine
+public sealed class FlexLayoutEngine(ITextMeasurer? textMeasurer = null)
 {
     private const float FloatEpsilon = 0.001f;
 
@@ -112,9 +112,8 @@ public sealed class FlexLayoutEngine
         }
     }
 
-    private readonly ConditionalWeakTable<NodeArena, ArenaLayoutCache> _caches = new();
-    private ITextMeasurer _textMeasurer;
-    private INodeTextMeasurer? _nodeTextMeasurer;
+    private readonly ConditionalWeakTable<NodeArena, ArenaLayoutCache> _caches = [];
+    private ITextMeasurer _textMeasurer = textMeasurer ?? EstimatedTextMeasurer.Instance;
     private uint _passId;
     private uint _measurerEpoch = 1;
     private StylePercentDimensionTable? _activePercentDims;
@@ -122,11 +121,6 @@ public sealed class FlexLayoutEngine
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal StylePercentDimensions GetStylePercentDims(NodeId node)
         => _activePercentDims is not null ? _activePercentDims.GetUnchecked(node) : default;
-
-    public FlexLayoutEngine(ITextMeasurer? textMeasurer = null)
-    {
-        _textMeasurer = textMeasurer ?? EstimatedTextMeasurer.Instance;
-    }
 
     /// <summary>Text measurer used for intrinsic text sizing and width-constrained wrapping.</summary>
     public ITextMeasurer TextMeasurer
@@ -146,12 +140,12 @@ public sealed class FlexLayoutEngine
     /// <summary>Optional node-aware measurer used when a node carries per-node rich typography (e.g. multi-span Markdown).</summary>
     public INodeTextMeasurer? NodeTextMeasurer
     {
-        get => _nodeTextMeasurer;
+        get;
         set
         {
-            if (!ReferenceEquals(_nodeTextMeasurer, value))
+            if (!ReferenceEquals(field, value))
             {
-                _nodeTextMeasurer = value;
+                field = value;
                 if (++_measurerEpoch == 0) _measurerEpoch = 1;
             }
         }
@@ -1036,14 +1030,14 @@ public sealed class FlexLayoutEngine
             if (float.IsFinite(knownWidth) && !float.IsFinite(knownHeight))
             {
                 var derivedH = isContentBox
-                    ? MathF.Max(0f, knownWidth - insetsH) / ext.AspectRatio + insetsV
+                    ? (MathF.Max(0f, knownWidth - insetsH) / ext.AspectRatio) + insetsV
                     : knownWidth / ext.AspectRatio;
                 knownHeight = ClampMinMax(derivedH, minH, maxH);
             }
             else if (float.IsFinite(knownHeight) && !float.IsFinite(knownWidth))
             {
                 var derivedW = isContentBox
-                    ? MathF.Max(0f, knownHeight - insetsV) * ext.AspectRatio + insetsH
+                    ? (MathF.Max(0f, knownHeight - insetsV) * ext.AspectRatio) + insetsH
                     : knownHeight * ext.AspectRatio;
                 knownWidth = ClampMinMax(derivedW, minW, maxW);
             }
@@ -1466,14 +1460,14 @@ public sealed class FlexLayoutEngine
                     {
                         var clampedW = ClampMinMax(itemExplicitW, itemMinW, itemMaxW);
                         itemExplicitH = itemContentBox
-                            ? MathF.Max(0f, clampedW - itemInsetsH) / ce.AspectRatio + itemInsetsV
+                            ? (MathF.Max(0f, clampedW - itemInsetsH) / ce.AspectRatio) + itemInsetsV
                             : clampedW / ce.AspectRatio;
                     }
                     else if (float.IsFinite(itemExplicitH) && !float.IsFinite(itemExplicitW))
                     {
                         var clampedH = ClampMinMax(itemExplicitH, itemMinH, itemMaxH);
                         itemExplicitW = itemContentBox
-                            ? MathF.Max(0f, clampedH - itemInsetsV) * ce.AspectRatio + itemInsetsH
+                            ? (MathF.Max(0f, clampedH - itemInsetsV) * ce.AspectRatio) + itemInsetsH
                             : clampedH * ce.AspectRatio;
                     }
                 }
@@ -1697,13 +1691,13 @@ public sealed class FlexLayoutEngine
                             if (isRow && !float.IsFinite(rawH))
                             {
                                 rawH = isCb
-                                    ? MathF.Max(0f, item.TargetMainSize - (cs.Padding.Horizontal + cs.Border.Horizontal)) / ce.AspectRatio + (cs.Padding.Vertical + cs.Border.Vertical)
+                                    ? (MathF.Max(0f, item.TargetMainSize - (cs.Padding.Horizontal + cs.Border.Horizontal)) / ce.AspectRatio) + (cs.Padding.Vertical + cs.Border.Vertical)
                                     : item.TargetMainSize / ce.AspectRatio;
                             }
                             else if (!isRow && !float.IsFinite(rawW))
                             {
                                 rawW = isCb
-                                    ? MathF.Max(0f, item.TargetMainSize - (cs.Padding.Vertical + cs.Border.Vertical)) * ce.AspectRatio + (cs.Padding.Horizontal + cs.Border.Horizontal)
+                                    ? (MathF.Max(0f, item.TargetMainSize - (cs.Padding.Vertical + cs.Border.Vertical)) * ce.AspectRatio) + (cs.Padding.Horizontal + cs.Border.Horizontal)
                                     : item.TargetMainSize * ce.AspectRatio;
                             }
                         }
@@ -1970,7 +1964,7 @@ public sealed class FlexLayoutEngine
                     {
                         borderOffsetInLine = item.EffectiveAlign switch
                         {
-                            AlignItems.Center => item.MarginCrossBefore + (line.CrossSize - item.UsedCrossSize - item.MarginCross) * 0.5f,
+                            AlignItems.Center => item.MarginCrossBefore + ((line.CrossSize - item.UsedCrossSize - item.MarginCross) * 0.5f),
                             AlignItems.End => !isCrossReverse
                                 ? (line.CrossSize - item.MarginCrossAfter - item.UsedCrossSize)
                                 : item.MarginCrossBefore,
@@ -2201,7 +2195,7 @@ public sealed class FlexLayoutEngine
             var effectiveAlign = ResolveAlignSelf(ce.AlignSelf, parentAlignItems);
             var staticCrossPos = effectiveAlign switch
             {
-                AlignItems.Center => (parentIsRow ? mT : mL) + (crossContainer - itemCrossOuter) * 0.5f,
+                AlignItems.Center => (parentIsRow ? mT : mL) + ((crossContainer - itemCrossOuter) * 0.5f),
                 AlignItems.End => !parentIsCrossReverse
                     ? (crossContainer - (parentIsRow ? mB : mR) - (parentIsRow ? usedH : usedW))
                     : (parentIsRow ? mT : mL),
@@ -2489,7 +2483,7 @@ public sealed class FlexLayoutEngine
                     ref var item = ref items[startIndex + i];
                     if (!item.Frozen)
                     {
-                        item.TargetMainSize = item.FlexBaseSize + remainingFree * (item.FlexGrow / sumFlexFactor);
+                        item.TargetMainSize = item.FlexBaseSize + (remainingFree * (item.FlexGrow / sumFlexFactor));
                     }
                 }
             }
@@ -2503,7 +2497,7 @@ public sealed class FlexLayoutEngine
                         if (sumScaledShrink > 0f)
                         {
                             var ratio = (item.FlexShrink * MathF.Max(0f, item.FlexBaseSize)) / sumScaledShrink;
-                            item.TargetMainSize = item.FlexBaseSize + remainingFree * ratio;
+                            item.TargetMainSize = item.FlexBaseSize + (remainingFree * ratio);
                         }
                         else
                         {
@@ -2715,7 +2709,7 @@ public sealed class FlexLayoutEngine
                 text = ApplyTextTransformForMeasure(text, textTransform);
             }
         }
-        if (_nodeTextMeasurer is { } nodeMeasurer
+        if (NodeTextMeasurer is { } nodeMeasurer
             && nodeMeasurer.TryMeasureNodeText(
                 arena,
                 node,

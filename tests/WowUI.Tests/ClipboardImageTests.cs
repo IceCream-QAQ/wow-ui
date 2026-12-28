@@ -131,10 +131,10 @@ public sealed class ClipboardImageTests
         {
             for (var x = 0; x < width; x++)
             {
-                var i = (y * width + x) * 4;
-                pixels[i] = (byte)((x * 53 + y * 19 + 17) & 0xFF);     // R
-                pixels[i + 1] = (byte)((x * 29 + y * 71 + 43) & 0xFF); // G
-                pixels[i + 2] = (byte)((x * 89 + y * 13 + 97) & 0xFF); // B
+                var i = ((y * width) + x) * 4;
+                pixels[i] = (byte)(((x * 53) + (y * 19) + 17) & 0xFF);     // R
+                pixels[i + 1] = (byte)(((x * 29) + (y * 71) + 43) & 0xFF); // G
+                pixels[i + 2] = (byte)(((x * 89) + (y * 13) + 97) & 0xFF); // B
                 pixels[i + 3] = includeAlpha
                     ? (byte)((x + y) % 3 == 0 ? 0 : (x + y) % 3 == 1 ? 128 : 255)
                     : (byte)255;
@@ -152,7 +152,7 @@ public sealed class ClipboardImageTests
         bmp[0] = (byte)'B';
         bmp[1] = (byte)'M';
         BinaryPrimitives.WriteUInt32LittleEndian(bmp.AsSpan(2, 4), (uint)bmp.Length);
-        var headerSize = BinaryPrimitives.ReadUInt32LittleEndian(dib.Slice(0, 4));
+        var headerSize = BinaryPrimitives.ReadUInt32LittleEndian(dib[..4]);
         var compression = BinaryPrimitives.ReadUInt32LittleEndian(dib.Slice(16, 4));
         var extraMasks = headerSize == Win32DibCodec.BitmapInfoHeaderSize && compression == Win32DibCodec.BiBitfields ? 12u : 0u;
         BinaryPrimitives.WriteUInt32LittleEndian(bmp.AsSpan(10, 4), (uint)Win32DibCodec.BitmapFileHeaderSize + headerSize + extraMasks);
@@ -244,7 +244,7 @@ public sealed class ClipboardImageTests
         Assert.False(ClipboardImage.TryParseMimeType("text/plain", out _));
 
         // Validation guards.
-        Assert.Throws<ArgumentException>(() => new ClipboardImage(ReadOnlySpan<byte>.Empty));
+        Assert.Throws<ArgumentException>(() => new ClipboardImage([]));
         Assert.Throws<ArgumentNullException>(() => new ClipboardImage((byte[])null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => ClipboardImage.FromPng(MakeSamplePng(2, 2), width: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => ClipboardImage.FromPng(MakeSamplePng(2, 2), height: -1));
@@ -390,7 +390,7 @@ public sealed class ClipboardImageTests
         Assert.Equal(h, BinaryPrimitives.ReadInt32LittleEndian(dib24.AsSpan(8, 4))); // bottom-up
         Assert.Equal(24, BinaryPrimitives.ReadUInt16LittleEndian(dib24.AsSpan(14, 2)));
         Assert.Equal(Win32DibCodec.BiRgb, BinaryPrimitives.ReadUInt32LittleEndian(dib24.AsSpan(16, 4)));
-        Assert.Equal(Win32DibCodec.BitmapInfoHeaderSize + 16 * h, dib24.Length);
+        Assert.Equal(Win32DibCodec.BitmapInfoHeaderSize + (16 * h), dib24.Length);
 
         Assert.True(Win32DibCodec.TryDecodeDibToPng(dib24, out var png, out var decW, out var decH));
         Assert.Equal((w, h), (decW, decH));
@@ -412,7 +412,7 @@ public sealed class ClipboardImageTests
         Assert.Equal([127, 127, 255, 255], alphaOut[8..12]);
 
         // Top-down 24bpp DIB (negative biHeight).
-        var topDown = new byte[Win32DibCodec.BitmapInfoHeaderSize + 8 * 2]; // width=2 -> stride=8
+        var topDown = new byte[Win32DibCodec.BitmapInfoHeaderSize + (8 * 2)]; // width=2 -> stride=8
         BinaryPrimitives.WriteInt32LittleEndian(topDown.AsSpan(0, 4), Win32DibCodec.BitmapInfoHeaderSize);
         BinaryPrimitives.WriteInt32LittleEndian(topDown.AsSpan(4, 4), 2);
         BinaryPrimitives.WriteInt32LittleEndian(topDown.AsSpan(8, 4), -2); // top-down
@@ -546,7 +546,7 @@ public sealed class ClipboardImageTests
         Assert.True(ClipboardPngCodec.TryValidatePngHeader(ensuredPng, out _, out _));
 
         // 6. Malformed / truncated / overflow DIBs fail safely without throwing.
-        Assert.False(Win32DibCodec.TryDecodeDibToRgba(ReadOnlySpan<byte>.Empty, out _, out _, out _));
+        Assert.False(Win32DibCodec.TryDecodeDibToRgba([], out _, out _, out _));
         Assert.False(Win32DibCodec.TryDecodeDibToRgba(dibV5.AsSpan(0, 60), out _, out _, out _));
         Assert.False(Win32DibCodec.TryDecodeBmpToRgba("NOTABMP"u8, out _, out _, out _));
 

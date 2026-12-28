@@ -41,11 +41,11 @@ public partial class ArcTextReveal
         {
             _ = _replayCount.Value;
             var raw = Text ?? string.Empty;
-            if (raw.Length == 0) return Array.Empty<ArcRevealUnit>();
+            if (raw.Length == 0) return [];
 
             var tokens = ByWord ? SplitWords(raw) : SplitChars(raw);
             var n = tokens.Count;
-            if (n == 0) return Array.Empty<ArcRevealUnit>();
+            if (n == 0) return [];
 
             var progress = EffectiveProgress;
             var result = new ArcRevealUnit[n];
@@ -135,7 +135,7 @@ public partial class ArcTextReveal
         if (controller is null || !CurrentTheme.Alias.Map.Seed.Motion) return;
 
         var perStep = ByWord ? ArcMotionPresets.StaggerWordMs : ArcMotionPresets.StaggerCharMs;
-        var duration = Math.Clamp(CurrentArcToken.DurationStandardMs + perStep * 4, 140, 1200);
+        var duration = Math.Clamp(CurrentArcToken.DurationStandardMs + (perStep * 4), 140, 1200);
         var spec = new AnimationSpec(
             ReplayKeyframes.Name,
             durationMs: duration,

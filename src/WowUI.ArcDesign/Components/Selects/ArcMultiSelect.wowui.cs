@@ -16,7 +16,6 @@ public partial class ArcMultiSelect<TValue>
     internal readonly record struct MultiOptionRow(int Index, ArcSelectOption<TValue> Option, bool IsSelected);
 
     private readonly ArcScopedState<string> _searchQuery = new(string.Empty);
-    private NodeId _triggerNode = NodeId.None;
 
     /// <summary>Value equality comparer used to match selected items against <see cref="Options"/>.</summary>
     public IEqualityComparer<TValue> Comparer { get; set; } = EqualityComparer<TValue>.Default;
@@ -28,7 +27,7 @@ public partial class ArcMultiSelect<TValue>
     public Action<bool>? OnOpenChange { get; set; }
 
     /// <summary>Trigger node in <see cref="NodeArena"/>.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     /// <summary>Live search query filtering displayed dropdown options.</summary>
     public string SearchQuery
@@ -42,7 +41,7 @@ public partial class ArcMultiSelect<TValue>
         get
         {
             var selected = SelectedValues;
-            if (selected is null || selected.Count == 0) return Array.Empty<SelectedChipEntry>();
+            if (selected is null || selected.Count == 0) return [];
             var opts = Options;
             var entries = new SelectedChipEntry[selected.Count];
             for (var i = 0; i < selected.Count; i++)
@@ -77,7 +76,7 @@ public partial class ArcMultiSelect<TValue>
         get
         {
             var opts = Options;
-            if (opts is null || opts.Count == 0) return Array.Empty<MultiOptionRow>();
+            if (opts is null || opts.Count == 0) return [];
             var query = _searchQuery.Value;
             var hasQuery = !string.IsNullOrWhiteSpace(query);
             var selected = SelectedValues;
@@ -173,7 +172,7 @@ public partial class ArcMultiSelect<TValue>
     public void ClearAll()
     {
         if (Disabled) return;
-        CommitSelection(Array.Empty<TValue>());
+        CommitSelection([]);
     }
 
     /// <summary>Toggles the dropdown open or closed.</summary>

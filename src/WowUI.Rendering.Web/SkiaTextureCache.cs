@@ -7,7 +7,8 @@ namespace WowUI.Rendering.Web;
 /// O(1) LRU <see cref="SKImage"/> texture cache keyed by <see cref="ImageKey"/> + <see cref="DecodedImage.ContentId"/>,
 /// matching <c>ImpellerTextureCache</c>'s exact byte-budget and eviction semantics for <see cref="SkiaWasmRenderBackend"/>.
 /// </summary>
-public sealed class SkiaTextureCache : IDisposable
+/// <remarks>Creates a new LRU Skia image texture cache with the specified byte budget.</remarks>
+public sealed class SkiaTextureCache(long maxBytes = SkiaTextureCache.DefaultMaxBytes) : IDisposable
 {
     /// <summary>Default 64 MiB uncompressed RGBA8888 texture budget.</summary>
     public const long DefaultMaxBytes = 64L * 1024 * 1024;
@@ -25,47 +26,35 @@ public sealed class SkiaTextureCache : IDisposable
         public Entry? Next;
     }
 
-    private readonly Dictionary<ImageKey, Entry> _map = new();
+    private readonly Dictionary<ImageKey, Entry> _map = [];
     private Entry? _head; // Most recently used
     private Entry? _tail; // Least recently used
-    private long _maxBytes;
-    private long _currentBytes;
-    private long _hits;
-    private long _misses;
-    private long _evictions;
-    private long _uploads;
-
-    /// <summary>Creates a new LRU Skia image texture cache with the specified byte budget.</summary>
-    public SkiaTextureCache(long maxBytes = DefaultMaxBytes)
-    {
-        _maxBytes = Math.Max(0L, maxBytes);
-    }
 
     /// <summary>Number of cached <see cref="SKImage"/> entries.</summary>
     public int Count => _map.Count;
 
     /// <summary>Exact uncompressed RGBA8888 byte footprint currently owned by the cache.</summary>
-    public long CurrentBytes => _currentBytes;
+    public long CurrentBytes { get; private set; }
 
     /// <summary>Configured maximum byte budget.</summary>
-    public long MaxBytes => _maxBytes;
+    public long MaxBytes { get; private set; } = Math.Max(0L, maxBytes);
 
     /// <summary>Total LRU cache hits.</summary>
-    public long Hits => _hits;
+    public long Hits { get; private set; }
 
     /// <summary>Total LRU cache misses.</summary>
-    public long Misses => _misses;
+    public long Misses { get; private set; }
 
     /// <summary>Total entries evicted to respect <see cref="MaxBytes"/>.</summary>
-    public long Evictions => _evictions;
+    public long Evictions { get; private set; }
 
     /// <summary>Total <see cref="SKImage"/> uploads performed.</summary>
-    public long Uploads => _uploads;
+    public long Uploads { get; private set; }
 
     /// <summary>Updates the byte budget and evicts least-recently-used entries until within budget.</summary>
     public void SetMaxBytes(long maxBytes)
     {
-        _maxBytes = Math.Max(0L, maxBytes);
+        MaxBytes = Math.Max(0L, maxBytes);
         EvictToFit(0L);
     }
 
@@ -92,7 +81,7 @@ public sealed class SkiaTextureCache : IDisposable
                 && existing.Height == image.Height
                 && existing.Image is not null)
             {
-                _hits++;
+                Hits++;
                 MoveToHead(existing);
                 return existing.Image;
             }
@@ -100,12 +89,12 @@ public sealed class SkiaTextureCache : IDisposable
             RemoveEntry(existing, countAsEviction: false);
         }
 
-        _misses++;
+        Misses++;
         var byteSize = image.ByteSize;
 
-        if (_maxBytes == 0L || byteSize > _maxBytes)
+        if (MaxBytes == 0L || byteSize > MaxBytes)
         {
-            if (_maxBytes == 0L)
+            if (MaxBytes == 0L)
             {
                 EvictToFit(0L);
             }
@@ -113,7 +102,7 @@ public sealed class SkiaTextureCache : IDisposable
             var transient = CreateSkImage(image);
             if (transient is not null)
             {
-                _uploads++;
+                Uploads++;
                 isTransient = true;
             }
             return transient;
@@ -130,7 +119,7 @@ public sealed class SkiaTextureCache : IDisposable
             return null;
         }
 
-        _uploads++;
+        Uploads++;
         if (key.IsNone)
         {
             isTransient = true;
@@ -150,7 +139,7 @@ public sealed class SkiaTextureCache : IDisposable
 
         _map[key] = entry;
         InsertAtHead(entry);
-        _currentBytes += byteSize;
+        CurrentBytes += byteSize;
         return uploaded;
     }
 
@@ -182,7 +171,7 @@ public sealed class SkiaTextureCache : IDisposable
         _map.Clear();
         _head = null;
         _tail = null;
-        _currentBytes = 0L;
+        CurrentBytes = 0L;
     }
 
     /// <summary>Disposes all cached <see cref="SKImage"/> handles.</summary>
@@ -190,7 +179,7 @@ public sealed class SkiaTextureCache : IDisposable
 
     private void EvictToFit(long incomingBytes)
     {
-        while (_tail is not null && (_currentBytes + incomingBytes > _maxBytes))
+        while (_tail is not null && (CurrentBytes + incomingBytes > MaxBytes))
         {
             RemoveEntry(_tail, countAsEviction: true);
         }
@@ -200,12 +189,12 @@ public sealed class SkiaTextureCache : IDisposable
     {
         Unlink(entry);
         _map.Remove(entry.Key);
-        _currentBytes = Math.Max(0L, _currentBytes - entry.ByteSize);
+        CurrentBytes = Math.Max(0L, CurrentBytes - entry.ByteSize);
         entry.Image?.Dispose();
         entry.Image = null;
         if (countAsEviction)
         {
-            _evictions++;
+            Evictions++;
         }
     }
 

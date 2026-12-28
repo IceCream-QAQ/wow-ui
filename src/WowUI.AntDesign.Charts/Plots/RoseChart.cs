@@ -88,7 +88,7 @@ public sealed class RoseChart : ChartCanvasBase
         {
             for (var ring = 1; ring <= 3; ring++)
             {
-                var rr = innerR + (maxR - innerR) * (ring / 3f);
+                var rr = innerR + ((maxR - innerR) * (ring / 3f));
                 context.AddLayer(ChartPathBuilder.CreateArcStrokeLayer(
                     polar.CenterX,
                     polar.CenterY,
@@ -108,9 +108,9 @@ public sealed class RoseChart : ChartCanvasBase
         for (var i = 0; i < visible.Count; i++)
         {
             var (cat, val, colorIdx) = visible[i];
-            var angleStart = startDeg + i * stepDeg + padDeg * 0.5f;
+            var angleStart = startDeg + (i * stepDeg) + (padDeg * 0.5f);
             var sweep = MathF.Max(0.5f, stepDeg - padDeg);
-            var wedgeR = innerR + (maxR - innerR) * (float)(val / maxVal);
+            var wedgeR = innerR + ((maxR - innerR) * (float)(val / maxVal));
             var color = context.Token.GetSeriesColor(colorIdx);
 
             context.AddLayer(ChartPathBuilder.CreateArcWedgeLayer(
@@ -126,8 +126,8 @@ public sealed class RoseChart : ChartCanvasBase
                 strokeColor: context.Token.PlotBackgroundColor,
                 strokeWidth: 1.2f));
 
-            var midAngle = angleStart + sweep * 0.5f;
-            var midR = innerR + (wedgeR - innerR) * 0.6f;
+            var midAngle = angleStart + (sweep * 0.5f);
+            var midR = innerR + ((wedgeR - innerR) * 0.6f);
             var (hx, hy) = polar.ToCartesianDegrees(midAngle, midR);
             var tip = new ChartTooltipInfo(cat, cat, LinearScale.FormatValue(val), hx, hy);
             context.AddPolarHitRegion(

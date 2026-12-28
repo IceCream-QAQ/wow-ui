@@ -2,33 +2,22 @@ using WowUI.Compiler.Core;
 
 namespace WowUI.LanguageServer;
 
-internal sealed class CssPropertyMetadata
+internal sealed class CssPropertyMetadata(
+    string name,
+    string description,
+    string valueSyntax,
+    IReadOnlyList<string> keywordValues,
+    bool acceptsColor = false,
+    bool acceptsLength = false,
+    bool acceptsShadow = false)
 {
-    public string Name { get; }
-    public string Description { get; }
-    public string ValueSyntax { get; }
-    public IReadOnlyList<string> KeywordValues { get; }
-    public bool AcceptsColor { get; }
-    public bool AcceptsLength { get; }
-    public bool AcceptsShadow { get; }
-
-    public CssPropertyMetadata(
-        string name,
-        string description,
-        string valueSyntax,
-        IReadOnlyList<string> keywordValues,
-        bool acceptsColor = false,
-        bool acceptsLength = false,
-        bool acceptsShadow = false)
-    {
-        Name = name;
-        Description = description;
-        ValueSyntax = valueSyntax;
-        KeywordValues = keywordValues;
-        AcceptsColor = acceptsColor;
-        AcceptsLength = acceptsLength;
-        AcceptsShadow = acceptsShadow;
-    }
+    public string Name { get; } = name;
+    public string Description { get; } = description;
+    public string ValueSyntax { get; } = valueSyntax;
+    public IReadOnlyList<string> KeywordValues { get; } = keywordValues;
+    public bool AcceptsColor { get; } = acceptsColor;
+    public bool AcceptsLength { get; } = acceptsLength;
+    public bool AcceptsShadow { get; } = acceptsShadow;
 }
 
 /// <summary>

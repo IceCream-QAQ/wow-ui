@@ -494,7 +494,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             }
 
             var firstBaselineLogical = lines[0].BaselineLogical;
-            var firstIdeoLogical = MathF.Min(lines[0].HeightLogical, firstBaselineLogical + baseSize * 0.12f);
+            var firstIdeoLogical = MathF.Min(lines[0].HeightLogical, firstBaselineLogical + (baseSize * 0.12f));
             var targetOffsetPhys = style is not null && float.IsFinite(style.TargetBaselineOffset)
                 ? style.TargetBaselineOffset * scale
                 : float.NaN;
@@ -517,7 +517,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                 var line = lines[lineIdx];
                 var lineWidthPhys = line.WidthLogical * scale;
                 var lineHeightPhys = line.HeightLogical * scale;
-                var lineBaselinePhys = curLineTopPhys + line.BaselineLogical * scale;
+                var lineBaselinePhys = curLineTopPhys + (line.BaselineLogical * scale);
                 var lineLeftPhys = drawBoxPhys.X + EstimatedTextCaretMeasurer.ComputeAlignedLineLeft(
                     lineWidthPhys,
                     drawBoxPhys.Width,
@@ -532,7 +532,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                         continue;
                     }
 
-                    var advPhys = cl.AdvanceLogical * scale + (k + 1 < line.Count ? letterSpacingPhys : 0f);
+                    var advPhys = (cl.AdvanceLogical * scale) + (k + 1 < line.Count ? letterSpacingPhys : 0f);
                     if ((cl.BackgroundRgba >> 24) != 0u && advPhys > 0f)
                     {
                         outputDecorations.Add(new PositionedDecorationRect(
@@ -584,7 +584,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                         {
                             outputDecorations.Add(new PositionedDecorationRect(
                                 curXPhys,
-                                lineBaselinePhys - fontSizePhys * 0.30f,
+                                lineBaselinePhys - (fontSizePhys * 0.30f),
                                 advPhys,
                                 thickness,
                                 decColor));
@@ -967,7 +967,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             ? fontSize * lineHeightMultiplier
             : naturalLineH;
         // CSS Inline Layout L3 half-leading: split excess/deficit leading evenly above ascent and below descent.
-        baseline = vm.AscentLogical + (lineHeight - (vm.AscentLogical + vm.DescentLogical)) * 0.5f;
+        baseline = vm.AscentLogical + ((lineHeight - (vm.AscentLogical + vm.DescentLogical)) * 0.5f);
     }
 
     private TextMetrics MeasureWithCanvasLocked(
@@ -1320,9 +1320,10 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
         var lineStart = 0;
         var curW = 0f;
         var maxH = baseFontSize * DefaultMinLineHeightRatio;
-        var maxAsc = baseFontSize * (FallbackAscentRatio + (DefaultMinLineHeightRatio - (FallbackAscentRatio + FallbackDescentRatio)) * 0.5f);
-        var lastBreakCluster = -1;
+        var maxAsc = baseFontSize * (FallbackAscentRatio + ((DefaultMinLineHeightRatio - (FallbackAscentRatio + FallbackDescentRatio)) * 0.5f));
+        var lastBreakCount = 0;
         var widthAtLastBreak = 0f;
+        var prevWasSpace = false;
 
         for (var i = 0; i < clusters.Count; i++)
         {
@@ -1339,80 +1340,116 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                 curW = 0f;
                 maxH = cl.LineHeightLogical;
                 maxAsc = cl.AscentLogical;
-                lastBreakCluster = -1;
+                lastBreakCount = 0;
+                widthAtLastBreak = 0f;
+                prevWasSpace = false;
                 continue;
-            }
-
-            if (i == lineStart)
-            {
-                maxH = cl.LineHeightLogical;
-                maxAsc = cl.AscentLogical;
-            }
-            else
-            {
-                if (cl.LineHeightLogical > maxH) maxH = cl.LineHeightLogical;
-                if (cl.AscentLogical > maxAsc) maxAsc = cl.AscentLogical;
             }
 
             var isSpace = cl.FirstCodePoint <= 0xFFFF && char.IsWhiteSpace((char)cl.FirstCodePoint);
             var isWide = cl.IsEmoji || (cl.FirstCodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)cl.FirstCodePoint));
-            if (isSpace || isWide)
+            if (!breakAll && isWide && i > lineStart && !prevWasSpace)
             {
-                lastBreakCluster = i;
+                lastBreakCount = i - lineStart;
                 widthAtLastBreak = curW;
             }
 
             var addW = (i > lineStart ? letterSpacing : 0f) + cl.AdvanceLogical;
             if (hasConstraint && i > lineStart && curW + addW > maxWidthLogical + 0.01f && !isSpace)
             {
-                if (!breakAll && lastBreakCluster >= lineStart)
+                if (!breakAll && lastBreakCount > 0)
                 {
-                    var brk = clusters[lastBreakCluster];
-                    var brkIsSpace = brk.FirstCodePoint <= 0xFFFF && char.IsWhiteSpace((char)brk.FirstCodePoint);
-                    var count = lastBreakCluster - lineStart + (brkIsSpace ? 0 : 1);
-                    if (count <= 0)
+                    lines.Add(new CanvasLaidOutLine(lineStart, lastBreakCount, widthAtLastBreak, maxH, maxAsc));
+                    lineStart += lastBreakCount;
+                    while (lineStart < i
+                        && clusters[lineStart].FirstCodePoint <= 0xFFFF
+                        && char.IsWhiteSpace((char)clusters[lineStart].FirstCodePoint))
                     {
-                        count = i - lineStart;
-                        lines.Add(new CanvasLaidOutLine(lineStart, count, curW, maxH, maxAsc));
-                        lineStart = i;
+                        lineStart++;
                     }
-                    else
-                    {
-                        var lineW = brkIsSpace ? widthAtLastBreak : widthAtLastBreak + brk.AdvanceLogical;
-                        lines.Add(new CanvasLaidOutLine(lineStart, count, lineW, maxH, maxAsc));
-                        lineStart += count;
-                        while (lineStart < i
-                            && clusters[lineStart].FirstCodePoint <= 0xFFFF
-                            && char.IsWhiteSpace((char)clusters[lineStart].FirstCodePoint))
-                        {
-                            lineStart++;
-                        }
-                    }
-
-                    curW = 0f;
-                    maxH = clusters[lineStart].LineHeightLogical;
-                    maxAsc = clusters[lineStart].AscentLogical;
-                    for (var r = lineStart; r <= i; r++)
-                    {
-                        curW += (r > lineStart ? letterSpacing : 0f) + clusters[r].AdvanceLogical;
-                        if (clusters[r].LineHeightLogical > maxH) maxH = clusters[r].LineHeightLogical;
-                        if (clusters[r].AscentLogical > maxAsc) maxAsc = clusters[r].AscentLogical;
-                    }
-                    lastBreakCluster = -1;
                 }
                 else
                 {
                     lines.Add(new CanvasLaidOutLine(lineStart, i - lineStart, curW, maxH, maxAsc));
                     lineStart = i;
-                    curW = cl.AdvanceLogical;
-                    maxH = cl.LineHeightLogical;
-                    maxAsc = cl.AscentLogical;
-                    lastBreakCluster = -1;
+                }
+
+                curW = 0f;
+                maxH = clusters[lineStart].LineHeightLogical;
+                maxAsc = clusters[lineStart].AscentLogical;
+                lastBreakCount = 0;
+                widthAtLastBreak = 0f;
+                prevWasSpace = false;
+                for (var r = lineStart; r <= i; r++)
+                {
+                    var rc = clusters[r];
+                    var rSpace = rc.FirstCodePoint <= 0xFFFF && char.IsWhiteSpace((char)rc.FirstCodePoint);
+                    var rWide = rc.IsEmoji || (rc.FirstCodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)rc.FirstCodePoint));
+                    if (!breakAll && rWide && r > lineStart && !prevWasSpace)
+                    {
+                        lastBreakCount = r - lineStart;
+                        widthAtLastBreak = curW;
+                    }
+
+                    var rAddW = (r > lineStart ? letterSpacing : 0f) + rc.AdvanceLogical;
+                    if (rSpace)
+                    {
+                        if (!breakAll && r > lineStart && !prevWasSpace)
+                        {
+                            lastBreakCount = r - lineStart;
+                            widthAtLastBreak = curW;
+                        }
+                        curW += rAddW;
+                        prevWasSpace = true;
+                    }
+                    else
+                    {
+                        curW += rAddW;
+                        prevWasSpace = false;
+                        if (!breakAll && rWide)
+                        {
+                            lastBreakCount = r - lineStart + 1;
+                            widthAtLastBreak = curW;
+                        }
+                    }
+
+                    if (rc.LineHeightLogical > maxH) maxH = rc.LineHeightLogical;
+                    if (rc.AscentLogical > maxAsc) maxAsc = rc.AscentLogical;
                 }
             }
             else
             {
-                curW += addW;
+                if (i == lineStart)
+                {
+                    maxH = cl.LineHeightLogical;
+                    maxAsc = cl.AscentLogical;
+                }
+                else
+                {
+                    if (cl.LineHeightLogical > maxH) maxH = cl.LineHeightLogical;
+                    if (cl.AscentLogical > maxAsc) maxAsc = cl.AscentLogical;
+                }
+
+                if (isSpace)
+                {
+                    if (!breakAll && i > lineStart && !prevWasSpace)
+                    {
+                        lastBreakCount = i - lineStart;
+                        widthAtLastBreak = curW;
+                    }
+                    curW += addW;
+                    prevWasSpace = true;
+                }
+                else
+                {
+                    curW += addW;
+                    prevWasSpace = false;
+                    if (!breakAll && isWide)
+                    {
+                        lastBreakCount = i - lineStart + 1;
+                        widthAtLastBreak = curW;
+                    }
+                }
             }
         }
 

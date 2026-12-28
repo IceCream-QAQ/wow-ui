@@ -79,7 +79,7 @@ public static class MobileSynthAudioGenerator
         while (offset < destination.Length)
         {
             var count = Math.Min(stackChunk, destination.Length - offset);
-            var slice = tmp.Slice(0, count);
+            var slice = tmp[..count];
             FillFloatSamples(preset, slice, startSampleIndex + offset);
             for (var i = 0; i < count; i++)
             {
@@ -146,7 +146,7 @@ public static class MobileSynthAudioGenerator
         for (var i = 0; i < dst.Length; i++)
         {
             var idx = startSampleIndex + i;
-            if (idx < 0 || idx >= ChimeSampleCount)
+            if (idx is < 0 or >= ChimeSampleCount)
             {
                 dst[i] = 0f;
                 continue;

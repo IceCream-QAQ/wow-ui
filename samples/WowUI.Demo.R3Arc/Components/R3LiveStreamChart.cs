@@ -1,7 +1,6 @@
 using R3;
 using WowUI.ArcDesign;
 using WowUI.Core;
-using WowUI.Reactive;
 using WowUI.Reactive.R3;
 using WowUI.Style;
 using DisposableBag = WowUI.Core.DisposableBag;
@@ -15,7 +14,6 @@ namespace WowUI.Demo.R3Arc.Components;
 /// </summary>
 public sealed class R3LiveStreamChart : ArcComponentBase
 {
-    private ArcRealtimeStream? _chart;
 
     /// <summary>Chart card title.</summary>
     public string Title { get; set; } = "Live R3 Stream";
@@ -42,7 +40,7 @@ public sealed class R3LiveStreamChart : ArcComponentBase
     public Observable<double>? Stream { get; set; }
 
     /// <summary>Mounted inner <see cref="ArcRealtimeStream"/> instance, or <see langword="null"/> when unmounted.</summary>
-    public ArcRealtimeStream? InnerChart => _chart;
+    public ArcRealtimeStream? InnerChart { get; private set; }
 
     protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
     {
@@ -68,8 +66,8 @@ public sealed class R3LiveStreamChart : ArcComponentBase
             }
         }
 
-        _chart = ctx.MountChild(chart, host, ref disposables);
-        disposables.Add(new ActionDisposable(() => _chart = null));
+        InnerChart = ctx.MountChild(chart, host, ref disposables);
+        disposables.Add(new ActionDisposable(() => InnerChart = null));
 
         if (Stream is { } stream)
         {
@@ -86,7 +84,7 @@ public sealed class R3LiveStreamChart : ArcComponentBase
         StyleSheetCache cache,
         ArcConfigProvider? config)
     {
-        if (_chart is { } chart)
+        if (InnerChart is { } chart)
         {
             if (config is not null) chart.ApplyTheme(arena, config);
             else chart.ApplyTheme(arena, in theme, cache);

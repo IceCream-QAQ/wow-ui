@@ -25,7 +25,7 @@
         </span>
       </div>
       <div class="arc-payment-stage" style:width={ResolvedWidth} style:height={ResolvedHeight}>
-        <path ref={_canvasNode}
+        <path ref={CanvasNode}
               class="arc-payment-canvas"
               style:width={ResolvedWidth}
               style:height={ResolvedHeight} />

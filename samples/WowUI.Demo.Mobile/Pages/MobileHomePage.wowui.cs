@@ -28,13 +28,14 @@ public partial class MobileHomePage : IThemeableComponent
     private float ClickProgressPercent()
     {
         var count = Host.ClickCount.Value;
-        return count <= 0 ? 0f : MathF.Min(100f, ((count - 1) % 10 + 1) * 10f);
+        return count <= 0 ? 0f : MathF.Min(100f, (((count - 1) % 10) + 1) * 10f);
     }
 
     private void HandleIncrement() => Host.HandleIncrement();
     private void HandleResetCounter() => Host.HandleResetCounter();
     private void HandleToggleTheme() => Host.HandleToggleTheme();
     private void HandleOpenDetail() => Host.OpenDetail("impeller");
+    private void HandleOpenImmersive() => Host.OpenImmersiveDemo();
 
     private void HandleDarkSwitchChange(bool next)
     {

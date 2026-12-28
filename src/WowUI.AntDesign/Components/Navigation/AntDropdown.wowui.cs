@@ -21,11 +21,8 @@ public enum AntDropdownTrigger : byte
 public partial class AntDropdown
 {
     private readonly ScopedState<bool> _uncontrolledOpen = new(false);
-    private NodeId _triggerNode = NodeId.None;
-    private PortalOverlayManager? _overlayManager;
     private PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
-    private OverlayEntry? _openEntry;
     private AntMenu? _popupMenu;
     private ReactiveScheduler? _mountedScheduler;
     private ITimer? _hoverCloseTimer;
@@ -40,16 +37,16 @@ public partial class AntDropdown
     public int MouseLeaveDelayMs { get; set; } = 120;
 
     /// <summary>Menu items rendered inside the dropdown overlay.</summary>
-    public IReadOnlyList<AntMenuItem> MenuItems { get; set; } = Array.Empty<AntMenuItem>();
+    public IReadOnlyList<AntMenuItem> MenuItems { get; set; } = [];
 
     /// <summary>Optional external <see cref="PortalOverlayManager"/>; creates an isolated fallback host when omitted.</summary>
     public PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            if (ReferenceEquals(_overlayManager, value)) return;
-            _overlayManager = value;
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             if (MountedArena is { } arena && value is not null && !ReferenceEquals(_activeOverlays, value))
             {
                 CloseOverlayCore();
@@ -70,10 +67,10 @@ public partial class AntDropdown
     public bool IsOpen => Open ?? _uncontrolledOpen.Value;
 
     /// <summary>Active portal overlay entry while open, or <see langword="null"/> when closed.</summary>
-    public OverlayEntry? ActiveOverlay => _openEntry;
+    public OverlayEntry? ActiveOverlay { get; private set; }
 
     /// <summary>Trigger wrapper node.</summary>
-    public NodeId TriggerNode => _triggerNode;
+    public NodeId TriggerNode { get; private set; } = NodeId.None;
 
     /// <summary>Opens or closes the dropdown programmatically.</summary>
     public void SetOpen(bool open)
@@ -161,18 +158,18 @@ public partial class AntDropdown
 
     private void OpenOverlayCore()
     {
-        if (_openEntry is not null || MountedArena is not { } arena || _activeOverlays is null || _triggerNode.IsNone)
+        if (ActiveOverlay is not null || MountedArena is not { } arena || _activeOverlays is null || TriggerNode.IsNone)
         {
             return;
         }
 
         var dropdownClass = CssAtomRegistry.Intern("ant-dropdown");
-        var estimatedHeight = MathF.Max(48f, MenuItems.Count * 40f + 12f);
+        var estimatedHeight = MathF.Max(48f, (MenuItems.Count * 40f) + 12f);
         var viewport = ResolveViewportRect(ViewportRect);
 
-        _openEntry = _activeOverlays.OpenAnchored(
+        ActiveOverlay = _activeOverlays.OpenAnchored(
             kind: OverlayKind.Dropdown,
-            anchorNode: _triggerNode,
+            anchorNode: TriggerNode,
             viewportRect: viewport,
             popupWidth: 180f,
             popupHeight: estimatedHeight,
@@ -234,7 +231,7 @@ public partial class AntDropdown
             },
             onClosed: (_, reason) =>
             {
-                _openEntry = null;
+                ActiveOverlay = null;
                 _popupMenu = null;
                 _isPopupHovered = false;
                 CancelHoverCloseTimer();
@@ -252,10 +249,10 @@ public partial class AntDropdown
 
     private void CloseOverlayCore()
     {
-        if (_openEntry is not null && _activeOverlays is not null)
+        if (ActiveOverlay is not null && _activeOverlays is not null)
         {
-            var entry = _openEntry;
-            _openEntry = null;
+            var entry = ActiveOverlay;
+            ActiveOverlay = null;
             _popupMenu = null;
             _suppressClosedNotify = true;
             try

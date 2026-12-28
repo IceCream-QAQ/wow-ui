@@ -14,9 +14,6 @@ public sealed class AdmTextArea : AdmComponentBase
 {
     /// <summary>Scoped style key for <see cref="AdmTextArea"/>.</summary>
     public static readonly ComponentStyleKey ComponentKey = ComponentStyleKey.Register("WowUI.AntDesign.Mobile.AdmTextArea");
-
-    private readonly TextEditModel _editModel = new(isMultiline: true);
-
     private string _value = string.Empty;
     private Signal<string>? _valueSig;
 
@@ -42,7 +39,7 @@ public sealed class AdmTextArea : AdmComponentBase
     public override ComponentStyleKey StyleKey => ComponentKey;
 
     /// <summary>Underlying multiline <see cref="TextEditModel"/>.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: true);
 
     /// <summary>Current multiline text value.</summary>
     public string Value
@@ -50,9 +47,9 @@ public sealed class AdmTextArea : AdmComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            _editModel.MaxLength = MaxLength;
-            _editModel.SetText(value ?? string.Empty);
-            var normalized = _editModel.Text;
+            EditModel.MaxLength = MaxLength;
+            EditModel.SetText(value ?? string.Empty);
+            var normalized = EditModel.Text;
             if (_valueSig is not null) _valueSig.Value = normalized;
             _value = normalized;
         }
@@ -89,7 +86,7 @@ public sealed class AdmTextArea : AdmComponentBase
         {
             if (_maxLengthSig is not null) _maxLengthSig.Value = value;
             _maxLength = value;
-            _editModel.MaxLength = value;
+            EditModel.MaxLength = value;
         }
     }
 
@@ -112,7 +109,7 @@ public sealed class AdmTextArea : AdmComponentBase
         {
             if (_readOnlySig is not null) _readOnlySig.Value = value;
             _readOnly = value;
-            _editModel.IsReadOnly = value || Disabled;
+            EditModel.IsReadOnly = value || Disabled;
         }
     }
 
@@ -124,7 +121,7 @@ public sealed class AdmTextArea : AdmComponentBase
         {
             if (_disabledSig is not null) _disabledSig.Value = value;
             _disabled = value;
-            _editModel.IsReadOnly = value || ReadOnly;
+            EditModel.IsReadOnly = value || ReadOnly;
         }
     }
 
@@ -182,11 +179,11 @@ public sealed class AdmTextArea : AdmComponentBase
     protected override UiNode Render()
     {
         var scheduler = ReactiveScheduler.Current;
-        _editModel.MaxLength = _maxLength;
-        _editModel.IsReadOnly = _readOnly || _disabled;
-        _editModel.SetText(_value);
+        EditModel.MaxLength = _maxLength;
+        EditModel.IsReadOnly = _readOnly || _disabled;
+        EditModel.SetText(_value);
 
-        _valueSig = new Signal<string>(_editModel.Text, scheduler);
+        _valueSig = new Signal<string>(EditModel.Text, scheduler);
         _placeholderSig = new Signal<string?>(_placeholder, scheduler);
         _rowsSig = new Signal<int>(Math.Max(1, _rows), scheduler);
         _maxLengthSig = new Signal<int?>(_maxLength, scheduler);

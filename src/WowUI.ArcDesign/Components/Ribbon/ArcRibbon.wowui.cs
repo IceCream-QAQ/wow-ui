@@ -57,7 +57,7 @@ public partial class ArcRibbon
         get
         {
             var tabs = Tabs;
-            if (tabs is null || tabs.Count == 0) return Array.Empty<IndexedRibbonTab>();
+            if (tabs is null || tabs.Count == 0) return [];
             var active = EffectiveActiveTabKey;
             var arr = new IndexedRibbonTab[tabs.Count];
             for (var i = 0; i < tabs.Count; i++)
@@ -74,7 +74,7 @@ public partial class ArcRibbon
         get
         {
             var activeTab = ActiveTabModel;
-            if (activeTab?.Groups is not { Count: > 0 } groups) return Array.Empty<IndexedRibbonGroup>();
+            if (activeTab?.Groups is not { Count: > 0 } groups) return [];
             var maxSmallPerCol = Compact ? 2 : 3;
             var result = new IndexedRibbonGroup[groups.Count];
             for (var i = 0; i < groups.Count; i++)
@@ -215,7 +215,7 @@ public partial class ArcRibbon
         IReadOnlyList<ArcRibbonCommandItem>? items,
         int maxSmallPerColumn)
     {
-        if (items is null || items.Count == 0) return Array.Empty<RibbonCommandColumn>();
+        if (items is null || items.Count == 0) return [];
 
         var cols = new List<RibbonCommandColumn>(items.Count);
         var smallBuffer = new List<ArcRibbonCommandItem>(maxSmallPerColumn);

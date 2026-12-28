@@ -19,7 +19,7 @@ public partial class ArcMeetingSummary
         bool IsCompleted);
 
     private readonly ArcScopedState<int> _toggleVersion = new(0);
-    private readonly Dictionary<string, bool> _completionOverrides = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _completionOverrides = [with(StringComparer.Ordinal)];
 
     /// <summary>Count of currently completed meeting action items.</summary>
     public int CompletedActionCount
@@ -52,7 +52,7 @@ public partial class ArcMeetingSummary
         get
         {
             var src = KeyDecisions;
-            if (src is null || src.Count == 0) return Array.Empty<DecisionRow>();
+            if (src is null || src.Count == 0) return [];
             var list = new List<DecisionRow>(src.Count);
             for (var i = 0; i < src.Count; i++)
             {
@@ -71,7 +71,7 @@ public partial class ArcMeetingSummary
         {
             _ = _toggleVersion.Value;
             var src = ActionItems;
-            if (src is null || src.Count == 0) return Array.Empty<ResolvedActionItemRow>();
+            if (src is null || src.Count == 0) return [];
             var rows = new ResolvedActionItemRow[src.Count];
             for (var i = 0; i < src.Count; i++)
             {

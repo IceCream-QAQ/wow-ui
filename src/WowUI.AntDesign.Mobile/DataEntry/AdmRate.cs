@@ -166,7 +166,7 @@ public sealed class AdmRate : AdmComponentBase
                             if (halfEnabled && MountedArena is { } arena && !btnRef.Current.IsNone && arena.IsAlive(btnRef.Current) && evt.PointerX > 0f)
                             {
                                 var box = OverlayPositioner.ComputeNodeViewportRect(arena, btnRef.Current);
-                                if (box.Width > 1f && evt.PointerX < box.X + box.Width * 0.5f)
+                                if (box.Width > 1f && evt.PointerX < box.X + (box.Width * 0.5f))
                                 {
                                     SelectValue(starNumber - 0.5f);
                                     return;

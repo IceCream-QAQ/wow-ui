@@ -23,10 +23,10 @@ public partial class AntTransfer
 {
     internal sealed record TransferRow(AntTransferItem Item, bool IsSelected);
 
-    private readonly ScopedState<IReadOnlyList<AntTransferItem>> _dataSource = new(Array.Empty<AntTransferItem>());
-    private readonly ScopedState<string[]> _targetKeys = new(Array.Empty<string>());
-    private readonly ScopedState<string[]> _sourceSelected = new(Array.Empty<string>());
-    private readonly ScopedState<string[]> _targetSelected = new(Array.Empty<string>());
+    private readonly ScopedState<IReadOnlyList<AntTransferItem>> _dataSource = new([]);
+    private readonly ScopedState<string[]> _targetKeys = new([]);
+    private readonly ScopedState<string[]> _sourceSelected = new([]);
+    private readonly ScopedState<string[]> _targetSelected = new([]);
     private readonly ScopedState<string> _sourceSearch = new(string.Empty);
     private readonly ScopedState<string> _targetSearch = new(string.Empty);
     private NodeId _sourceScrollNode = NodeId.None;
@@ -36,14 +36,14 @@ public partial class AntTransfer
     public IReadOnlyList<AntTransferItem> DataSource
     {
         get => _dataSource.Value;
-        set => _dataSource.Value = value ?? Array.Empty<AntTransferItem>();
+        set => _dataSource.Value = value ?? [];
     }
 
     /// <summary>Keys currently placed in the right (target) list.</summary>
     public IReadOnlyList<string> TargetKeys
     {
         get => _targetKeys.Value;
-        set => _targetKeys.Value = value is null ? Array.Empty<string>() : [.. value];
+        set => _targetKeys.Value = value is null ? [] : [.. value];
     }
 
     public string SourceSearch
@@ -194,7 +194,7 @@ public partial class AntTransfer
 
         var nextTargets = targets.ToArray();
         _targetKeys.Value = nextTargets;
-        _sourceSelected.Value = Array.Empty<string>();
+        _sourceSelected.Value = [];
         OnChange?.Invoke(nextTargets, AntTransferDirection.Right, moved);
     }
 
@@ -215,7 +215,7 @@ public partial class AntTransfer
 
         var nextTargets = targets.ToArray();
         _targetKeys.Value = nextTargets;
-        _targetSelected.Value = Array.Empty<string>();
+        _targetSelected.Value = [];
         OnChange?.Invoke(nextTargets, AntTransferDirection.Left, moved);
     }
 

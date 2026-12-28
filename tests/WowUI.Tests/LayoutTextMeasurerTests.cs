@@ -11,7 +11,7 @@ public sealed class LayoutTextMeasurerTests
 {
     private sealed class RecordingTextMeasurer : ITextMeasurer
     {
-        public List<TextMeasureRequest> Requests { get; } = new();
+        public List<TextMeasureRequest> Requests { get; } = [];
         public bool IsNativeBacked => true;
 
         public TextMetrics Measure(in TextMeasureRequest request)

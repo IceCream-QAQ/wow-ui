@@ -27,8 +27,6 @@ public partial class ArcCodeEditor
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ArcScopedState<int> _activeMatchIndex = new(0);
-    private NodeId _lineInputNode = NodeId.None;
-    private IClipboard _clipboard = ArcEditorsProShared.DefaultClipboard;
     private int _matchCursor = -1;
     private string _lastSearchQuery = string.Empty;
     private bool _suppressModelSync;
@@ -36,12 +34,12 @@ public partial class ArcCodeEditor
     /// <summary>Clipboard implementation used for active-line copy/cut/paste shortcuts.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcEditorsProShared.DefaultClipboard;
-    }
+        get;
+        set => field = value ?? ArcEditorsProShared.DefaultClipboard;
+    } = ArcEditorsProShared.DefaultClipboard;
 
     /// <summary>Underlying <see cref="ElementTag.Input"/> node for active-line editing.</summary>
-    public NodeId InputNode => _lineInputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the active-line editor input holds focus.</summary>
     public bool IsFocused => _focused.Value;
@@ -168,9 +166,9 @@ public partial class ArcCodeEditor
         var clamped = Math.Clamp(lineNumber, 1, count);
         ActiveLine = clamped;
         SyncModelToActiveLine();
-        if (!ReadOnly && MountedArena is { } arena && !_lineInputNode.IsNone && arena.IsAlive(_lineInputNode))
+        if (!ReadOnly && MountedArena is { } arena && !InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            PortalOverlayManager.TryGetForArena(arena)?.FocusManager?.Focus(_lineInputNode);
+            PortalOverlayManager.TryGetForArena(arena)?.FocusManager?.Focus(InputNode);
         }
     }
 
@@ -216,9 +214,9 @@ public partial class ArcCodeEditor
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
 
-        if (!_lineInputNode.IsNone)
+        if (!InputNode.IsNone)
         {
-            var inputNode = _lineInputNode;
+            var inputNode = InputNode;
 
             void OnModelTextChanged()
             {
@@ -372,7 +370,7 @@ public partial class ArcCodeEditor
         if (ReadOnly) return;
 
         SyncModelToActiveLine();
-        if (_lineEditModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (_lineEditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }

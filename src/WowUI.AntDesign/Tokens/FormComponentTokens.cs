@@ -45,9 +45,9 @@ public readonly record struct InputToken(
     /// <summary>Derives Ant Design v5 Input defaults from <paramref name="alias"/> and applies optional overrides.</summary>
     public static InputToken FromAlias(in AliasToken alias, in InputTokenPatch patch = default)
     {
-        var paddingBlock = MathF.Max(0f, MathF.Round((alias.ControlHeight - alias.FontSize * alias.LineHeight) * 0.5f, MidpointRounding.AwayFromZero) - alias.LineWidth);
-        var paddingBlockSM = MathF.Max(0f, MathF.Round((alias.ControlHeightSM - alias.FontSize * alias.LineHeight) * 0.5f, MidpointRounding.AwayFromZero) - alias.LineWidth);
-        var paddingBlockLG = MathF.Max(0f, MathF.Round((alias.ControlHeightLG - alias.FontSizeLG * alias.LineHeightLG) * 0.5f, MidpointRounding.AwayFromZero) - alias.LineWidth);
+        var paddingBlock = MathF.Max(0f, MathF.Round((alias.ControlHeight - (alias.FontSize * alias.LineHeight)) * 0.5f, MidpointRounding.AwayFromZero) - alias.LineWidth);
+        var paddingBlockSM = MathF.Max(0f, MathF.Round((alias.ControlHeightSM - (alias.FontSize * alias.LineHeight)) * 0.5f, MidpointRounding.AwayFromZero) - alias.LineWidth);
+        var paddingBlockLG = MathF.Max(0f, MathF.Round((alias.ControlHeightLG - (alias.FontSizeLG * alias.LineHeightLG)) * 0.5f, MidpointRounding.AwayFromZero) - alias.LineWidth);
 
         var defaults = new InputToken(
             Alias: alias,
@@ -161,7 +161,7 @@ public readonly record struct RadioToken(
     public static RadioToken FromAlias(in AliasToken alias, in RadioTokenPatch patch = default)
     {
         var radioSize = alias.ControlInteractiveSize;
-        var dotSize = MathF.Max(4f, radioSize - (4f + alias.LineWidth) * 2f);
+        var dotSize = MathF.Max(4f, radioSize - ((4f + alias.LineWidth) * 2f));
 
         var defaults = new RadioToken(
             Alias: alias,
@@ -218,8 +218,8 @@ public readonly record struct SwitchToken(
         var trackHeight = MathF.Round(alias.FontSize * alias.LineHeight, MidpointRounding.AwayFromZero);
         var trackHeightSM = alias.ControlHeight * 0.5f;
         const float trackPadding = 2f;
-        var handleSize = MathF.Max(8f, trackHeight - trackPadding * 2f);
-        var handleSizeSM = MathF.Max(6f, trackHeightSM - trackPadding * 2f);
+        var handleSize = MathF.Max(8f, trackHeight - (trackPadding * 2f));
+        var handleSizeSM = MathF.Max(6f, trackHeightSM - (trackPadding * 2f));
 
         var defaults = new SwitchToken(
             Alias: alias,
@@ -237,7 +237,7 @@ public readonly record struct SwitchToken(
             UncheckedBg: alias.ColorTextQuaternary,
             UncheckedHoverBg: alias.ColorTextTertiary,
             InnerMinMargin: handleSize * 0.5f,
-            InnerMaxMargin: handleSize + trackPadding * 3f,
+            InnerMaxMargin: handleSize + (trackPadding * 3f),
             MotionDurationMs: alias.MotionDurationMidMs);
         return patch.HasAnyOverride ? patch.ApplyTo(in defaults) : defaults;
     }
@@ -277,7 +277,7 @@ public readonly record struct SelectToken(
     public static SelectToken FromAlias(in AliasToken alias, in SelectTokenPatch patch = default)
     {
         var optionHeight = alias.ControlHeight;
-        var optionPaddingV = MathF.Max(0f, MathF.Round((optionHeight - alias.FontSize * alias.LineHeight) * 0.5f, MidpointRounding.AwayFromZero));
+        var optionPaddingV = MathF.Max(0f, MathF.Round((optionHeight - (alias.FontSize * alias.LineHeight)) * 0.5f, MidpointRounding.AwayFromZero));
 
         var defaults = new SelectToken(
             Alias: alias,

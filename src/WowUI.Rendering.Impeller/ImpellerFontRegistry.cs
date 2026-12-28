@@ -40,16 +40,15 @@ internal sealed class ImpellerFontRegistry
     // Process-shared native typography singleton (Avalonia.NImpeller 3.50.0.7 workaround; intentionally never disposed).
     // Note: Avalonia.NImpeller.ImpellerTypographyContext.RegisterFont copies source bytes into its own native allocation
     // managed by FreeFontData, so source buffers must be disposed immediately instead of retained in a duplicate static list.
-    private static readonly Lock s_nativeLock = new();
-    internal static Lock NativeTypographyLock => s_nativeLock;
+    internal static Lock NativeTypographyLock { get; } = new();
     private static ImpellerTypographyContext? s_sharedTypography;
     private static int s_nativeRegisteredFontCount;
-    private static readonly HashSet<string> s_nativeRegisteredKeys = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> s_nativeLoadedFamilies = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> s_nativeAssetFamilies = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, string> s_nativeDirectWriteAliases = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, FontScriptCoverage> s_nativeFamilyCoverage = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly List<FontRegistration> s_nativeDeferred = new();
+    private static readonly HashSet<string> s_nativeRegisteredKeys = [with(StringComparer.OrdinalIgnoreCase)];
+    private static readonly HashSet<string> s_nativeLoadedFamilies = [with(StringComparer.OrdinalIgnoreCase)];
+    private static readonly HashSet<string> s_nativeAssetFamilies = [with(StringComparer.OrdinalIgnoreCase)];
+    private static readonly Dictionary<string, string> s_nativeDirectWriteAliases = [with(StringComparer.OrdinalIgnoreCase)];
+    private static readonly Dictionary<string, FontScriptCoverage> s_nativeFamilyCoverage = [with(StringComparer.OrdinalIgnoreCase)];
+    private static readonly List<FontRegistration> s_nativeDeferred = [];
     private static string s_sharedPrimaryFamily = FontRegistryOptions.DefaultSansFamily;
     private static long s_nativeStartupBytes;
     private static int s_nativeStartupFonts;
@@ -58,11 +57,10 @@ internal sealed class ImpellerFontRegistry
 
     // Per-instance headless / configured state
     private readonly Lock _instanceLock = new();
-    private readonly FontRegistryOptions _options;
-    private readonly HashSet<string> _headlessRegisteredKeys = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _headlessLoadedFamilies = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, FontScriptCoverage> _headlessFamilyCoverage = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<FontRegistration> _headlessDeferred = new();
+    private readonly HashSet<string> _headlessRegisteredKeys = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly HashSet<string> _headlessLoadedFamilies = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, FontScriptCoverage> _headlessFamilyCoverage = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly List<FontRegistration> _headlessDeferred = [];
     private bool _headlessCjkLoaded;
     private bool _headlessEmojiLoaded;
     private int _headlessLoadedCount;
@@ -75,13 +73,13 @@ internal sealed class ImpellerFontRegistry
 
     public ImpellerFontRegistry(FontRegistryOptions? options)
     {
-        _options = options ?? FontRegistryOptions.Default;
+        Options = options ?? FontRegistryOptions.Default;
         InitializeHeadlessCatalog();
     }
 
-    public FontRegistryOptions Options => _options;
+    public FontRegistryOptions Options { get; }
 
-    public string PrimaryFamily => _isNativeAttached ? s_sharedPrimaryFamily : _options.PrimaryFamily;
+    public string PrimaryFamily => _isNativeAttached ? s_sharedPrimaryFamily : Options.PrimaryFamily;
 
     public bool IsCjkLoaded
     {
@@ -89,7 +87,7 @@ internal sealed class ImpellerFontRegistry
         {
             if (_isNativeAttached)
             {
-                lock (s_nativeLock) { return s_nativeCjkLoaded; }
+                lock (NativeTypographyLock) { return s_nativeCjkLoaded; }
             }
 
             lock (_instanceLock) { return _headlessCjkLoaded; }
@@ -102,7 +100,7 @@ internal sealed class ImpellerFontRegistry
         {
             if (_isNativeAttached)
             {
-                lock (s_nativeLock) { return s_nativeEmojiLoaded; }
+                lock (NativeTypographyLock) { return s_nativeEmojiLoaded; }
             }
 
             lock (_instanceLock) { return _headlessEmojiLoaded; }
@@ -115,7 +113,7 @@ internal sealed class ImpellerFontRegistry
         {
             if (_isNativeAttached)
             {
-                lock (s_nativeLock) { return s_nativeRegisteredFontCount; }
+                lock (NativeTypographyLock) { return s_nativeRegisteredFontCount; }
             }
 
             lock (_instanceLock) { return _headlessLoadedCount; }
@@ -146,7 +144,7 @@ internal sealed class ImpellerFontRegistry
         {
             if (_isNativeAttached)
             {
-                lock (s_nativeLock) { return s_nativeDeferred.Count; }
+                lock (NativeTypographyLock) { return s_nativeDeferred.Count; }
             }
 
             lock (_instanceLock) { return _headlessDeferred.Count; }
@@ -172,7 +170,7 @@ internal sealed class ImpellerFontRegistry
     {
         if (_isNativeAttached)
         {
-            lock (s_nativeLock)
+            lock (NativeTypographyLock)
             {
                 return s_nativeLoadedFamilies.ToArray();
             }
@@ -190,7 +188,7 @@ internal sealed class ImpellerFontRegistry
 
         if (_isNativeAttached)
         {
-            lock (s_nativeLock)
+            lock (NativeTypographyLock)
             {
                 return s_nativeFamilyCoverage.TryGetValue(family, out var cov) ? cov : FontScriptCoverage.None;
             }
@@ -204,7 +202,7 @@ internal sealed class ImpellerFontRegistry
 
     public (ImpellerTypographyContext Typography, string PrimaryFamily, double FontReadMs, double FontRegisterMs, long FontBytes, int FontsLoaded) AttachNative()
     {
-        lock (s_nativeLock)
+        lock (NativeTypographyLock)
         {
             double readMs = 0.0;
             double regMs = 0.0;
@@ -217,7 +215,7 @@ internal sealed class ImpellerFontRegistry
                 s_sharedTypography = ImpellerTypographyContext.New()
                     ?? throw new InvalidOperationException("ImpellerTypographyContext.New() returned null.");
                 regMs += ElapsedMs(tNew0, Stopwatch.GetTimestamp());
-                s_sharedPrimaryFamily = _options.PrimaryFamily;
+                s_sharedPrimaryFamily = Options.PrimaryFamily;
             }
 
             var registrations = CollectConfiguredRegistrations();
@@ -270,7 +268,7 @@ internal sealed class ImpellerFontRegistry
 
         if (_isNativeAttached)
         {
-            lock (s_nativeLock)
+            lock (NativeTypographyLock)
             {
                 if (s_sharedTypography is null) return false;
                 AddFamilyCoverage(s_nativeFamilyCoverage, registration.FamilyAlias, registration.ScriptCoverage);
@@ -329,7 +327,7 @@ internal sealed class ImpellerFontRegistry
             long addedBytes = 0;
             int addedCount = 0;
 
-            lock (s_nativeLock)
+            lock (NativeTypographyLock)
             {
                 if (s_sharedTypography is null || s_nativeDeferred.Count == 0)
                 {
@@ -403,10 +401,10 @@ internal sealed class ImpellerFontRegistry
     }
 
     public bool EnsureCjkFontsLoaded()
-        => EnsureFontsLoadedFor(ReadOnlySpan<char>.Empty, fallbackChain: null, forceCjk: true, forceEmoji: false) || IsCjkLoaded;
+        => EnsureFontsLoadedFor([], fallbackChain: null, forceCjk: true, forceEmoji: false) || IsCjkLoaded;
 
     public bool EnsureEmojiFontsLoaded()
-        => EnsureFontsLoadedFor(ReadOnlySpan<char>.Empty, fallbackChain: null, forceCjk: false, forceEmoji: true) || IsEmojiLoaded;
+        => EnsureFontsLoadedFor([], fallbackChain: null, forceCjk: false, forceEmoji: true) || IsEmojiLoaded;
 
     private void InitializeHeadlessCatalog()
     {
@@ -642,7 +640,7 @@ internal sealed class ImpellerFontRegistry
             ? Environment.GetFolderPath(Environment.SpecialFolder.Fonts)
             : null;
 
-        return DiscoverSystemFonts(platform, _options, File.Exists, Directory.Exists, windowsFontsDir);
+        return DiscoverSystemFonts(platform, Options, File.Exists, Directory.Exists, windowsFontsDir);
     }
 
     internal static List<FontRegistration> DiscoverSystemFonts(
@@ -1078,7 +1076,7 @@ internal sealed class ImpellerFontRegistry
             if (stream.CanSeek)
             {
                 var remaining = stream.Length - stream.Position;
-                if (remaining <= 0 || remaining > int.MaxValue)
+                if (remaining is <= 0 or > int.MaxValue)
                 {
                     return false;
                 }
@@ -1172,20 +1170,18 @@ internal sealed class ImpellerFontRegistry
     {
         private readonly MemoryMappedFile _mmf;
         private readonly MemoryMappedViewAccessor _view;
-        private byte* _ptr;
-        private readonly ulong _length;
         private bool _disposed;
 
         private MappedImpellerFontMemory(MemoryMappedFile mmf, MemoryMappedViewAccessor view, byte* ptr, ulong length)
         {
             _mmf = mmf;
             _view = view;
-            _ptr = ptr;
-            _length = length;
+            Data = ptr;
+            Length = length;
         }
 
-        public byte* Data => _ptr;
-        public ulong Length => _length;
+        public byte* Data { get; private set; }
+        public ulong Length { get; }
 
         public static MappedImpellerFontMemory? TryOpen(string filePath)
         {
@@ -1239,10 +1235,10 @@ internal sealed class ImpellerFontRegistry
         {
             if (_disposed) return;
             _disposed = true;
-            if (_ptr != null)
+            if (Data != null)
             {
                 _view.SafeMemoryMappedViewHandle.ReleasePointer();
-                _ptr = null;
+                Data = null;
             }
             _view.Dispose();
             _mmf.Dispose();

@@ -144,23 +144,22 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         float BaselineLogical);
 
     private readonly Lock _lock = new();
-    private readonly FontRegistryOptions _options;
-    private readonly HashSet<string> _registeredKeys = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _loadedFamilies = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, FontScriptCoverage> _familyCoverage = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, string> _aliasToCoreTextName = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, List<CustomDescriptorEntry>> _customDescriptorsByFamily = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<nint> _ownedCustomDescriptors = new();
-    private readonly List<FontRegistration> _deferred = new();
+    private readonly HashSet<string> _registeredKeys = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly HashSet<string> _loadedFamilies = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, FontScriptCoverage> _familyCoverage = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, string> _aliasToCoreTextName = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, List<CustomDescriptorEntry>> _customDescriptorsByFamily = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly List<nint> _ownedCustomDescriptors = [];
+    private readonly List<FontRegistration> _deferred = [];
 
-    private readonly Dictionary<FontCacheKey, CtFontInstance> _fontCache = new();
-    private readonly Dictionary<CascadeCacheKey, CascadeResolvedGlyph> _cascadeCache = new();
-    private readonly Dictionary<PhysicalFontKey, CtFontInstance> _physicalFontCache = new();
-    private readonly List<nint> _ownedCachedFonts = new();
+    private readonly Dictionary<FontCacheKey, CtFontInstance> _fontCache = [];
+    private readonly Dictionary<CascadeCacheKey, CascadeResolvedGlyph> _cascadeCache = [];
+    private readonly Dictionary<PhysicalFontKey, CtFontInstance> _physicalFontCache = [];
+    private readonly List<nint> _ownedCachedFonts = [];
 
-    private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = new();
-    private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = new();
-    private readonly Dictionary<ulong, CachedGlyphBearing> _glyphBearings = new();
+    private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = [];
+    private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = [];
+    private readonly Dictionary<ulong, CachedGlyphBearing> _glyphBearings = [];
 
     private byte[] _alphaScratch = new byte[4096];
     private byte[] _rgbaScratch = new byte[16384];
@@ -183,13 +182,13 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
 
     private AppleCoreTextEngine(FontRegistryOptions options, nint grayColorSpace, nint rgbColorSpace)
     {
-        _options = options;
+        FontOptions = options;
         _grayColorSpace = grayColorSpace;
         _rgbColorSpace = rgbColorSpace;
         InitializeCatalogLocked();
     }
 
-    public FontRegistryOptions FontOptions => _options;
+    public FontRegistryOptions FontOptions { get; }
 
     bool ITextMeasurer.IsNativeBacked => IsApplePlatform() && !_disposed;
 
@@ -332,7 +331,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var loaded = EnsureFontsForTextLocked(ReadOnlySpan<char>.Empty, forceCjk: true, forceEmoji: false);
+            var loaded = EnsureFontsForTextLocked([], forceCjk: true, forceEmoji: false);
             return loaded || _isCjkLoaded;
         }
     }
@@ -342,7 +341,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var loaded = EnsureFontsForTextLocked(ReadOnlySpan<char>.Empty, forceCjk: false, forceEmoji: true);
+            var loaded = EnsureFontsForTextLocked([], forceCjk: false, forceEmoji: true);
             return loaded || _isEmojiLoaded;
         }
     }
@@ -357,8 +356,8 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var fontSize = request.FontSize > 0f ? request.FontSize : 14f;
         var text = request.Text ?? string.Empty;
         var family = string.IsNullOrWhiteSpace(request.FontFamily)
-            ? _options.PrimaryFamily
-            : FontFallbackResolver.NormalizeFamilyName(request.FontFamily, _options.PrimaryFamily);
+            ? FontOptions.PrimaryFamily
+            : FontFallbackResolver.NormalizeFamilyName(request.FontFamily, FontOptions.PrimaryFamily);
         var hasMaxWidth = float.IsFinite(request.MaxWidth) && request.MaxWidth > 0f;
         var maxWidthQuarter = hasMaxWidth ? (int)MathF.Round(request.MaxWidth * 4f) : -1;
 
@@ -436,7 +435,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
                     (int)MathF.Round((style?.LineHeight ?? 0f) * 1000f),
                     style?.MaxLines ?? 0u,
                     style?.Ellipsis ?? string.Empty,
-                    style?.FontFamily ?? _options.PrimaryFamily,
+                    style?.FontFamily ?? FontOptions.PrimaryFamily,
                     style?.Alignment ?? TextAlignment.Left,
                     (int)MathF.Round((style?.LetterSpacing ?? 0f) * 4f),
                     style?.WordBreak ?? CssWordBreak.Normal,
@@ -551,7 +550,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
             }
 
             var firstBaselineLogical = lines[0].BaselineLogical;
-            var firstIdeoLogical = MathF.Min(lines[0].HeightLogical, firstBaselineLogical + baseSize * 0.12f);
+            var firstIdeoLogical = MathF.Min(lines[0].HeightLogical, firstBaselineLogical + (baseSize * 0.12f));
             var targetOffsetPhys = style is not null && float.IsFinite(style.TargetBaselineOffset)
                 ? style.TargetBaselineOffset * scale
                 : float.NaN;
@@ -574,7 +573,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
                 var line = lines[lineIdx];
                 var lineWidthPhys = line.WidthLogical * scale;
                 var lineHeightPhys = line.HeightLogical * scale;
-                var lineBaselinePhys = curLineTopPhys + line.BaselineLogical * scale;
+                var lineBaselinePhys = curLineTopPhys + (line.BaselineLogical * scale);
                 var lineLeftPhys = drawBoxPhys.X + EstimatedTextCaretMeasurer.ComputeAlignedLineLeft(
                     lineWidthPhys,
                     drawBoxPhys.Width,
@@ -589,7 +588,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
                         continue;
                     }
 
-                    var advPhys = cl.AdvanceLogical * scale + (k + 1 < line.Count ? letterSpacingPhys : 0f);
+                    var advPhys = (cl.AdvanceLogical * scale) + (k + 1 < line.Count ? letterSpacingPhys : 0f);
                     if ((cl.BackgroundRgba >> 24) != 0u && advPhys > 0f)
                     {
                         outputDecorations.Add(new PositionedDecorationRect(
@@ -641,7 +640,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
                         {
                             outputDecorations.Add(new PositionedDecorationRect(
                                 curXPhys,
-                                lineBaselinePhys - fontSizePhys * 0.30f,
+                                lineBaselinePhys - (fontSizePhys * 0.30f),
                                 advPhys,
                                 thickness,
                                 decColor));
@@ -724,7 +723,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var templateWeight = line.Count > 0 ? clusters[line.StartCluster + line.Count - 1].FontWeight : (style.FontWeight > 0 ? style.FontWeight : 400);
         var templateStyle = line.Count > 0 ? clusters[line.StartCluster + line.Count - 1].FontStyle : style.FontStyle;
         var templateSize = line.Count > 0 ? clusters[line.StartCluster + line.Count - 1].FontSizeLogical : defaultFontSize;
-        var templateFamily = line.Count > 0 ? clusters[line.StartCluster + line.Count - 1].Family : (style.FontFamily ?? _options.PrimaryFamily);
+        var templateFamily = line.Count > 0 ? clusters[line.StartCluster + line.Count - 1].Family : (style.FontFamily ?? FontOptions.PrimaryFamily);
         var templateColor = line.Count > 0 ? clusters[line.StartCluster + line.Count - 1].ColorRgba : defaultColorRgba;
 
         var ellipsisClusters = new List<StyledGlyphCluster>(ellipsisText.Length);
@@ -1114,7 +1113,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var lineHeight = request.LineHeight > 0f
             ? fontSize * request.LineHeight
             : MathF.Max(fontSize * 1.15f, naturalLineH);
-        var baseline = baseFont.Ascent + (lineHeight - (baseFont.Ascent + baseFont.Descent)) * 0.5f;
+        var baseline = baseFont.Ascent + ((lineHeight - (baseFont.Ascent + baseFont.Descent)) * 0.5f);
 
         if (string.IsNullOrEmpty(text))
         {
@@ -1207,14 +1206,14 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var baseWeight = style is { FontWeight: > 0 } ? style.FontWeight : 400;
         var baseFontStyle = style?.FontStyle ?? TextFontStyle.Normal;
         var baseFamily = string.IsNullOrWhiteSpace(style?.FontFamily)
-            ? _options.PrimaryFamily
-            : FontFallbackResolver.NormalizeFamilyName(style.FontFamily, _options.PrimaryFamily);
+            ? FontOptions.PrimaryFamily
+            : FontFallbackResolver.NormalizeFamilyName(style.FontFamily, FontOptions.PrimaryFamily);
         var baseFont = GetOrCreateLogicalFontLocked(baseFamily, baseSize, baseWeight, baseFontStyle);
         var naturalH = baseFont.Ascent + baseFont.Descent + baseFont.Leading;
         var lineMult = style?.LineHeight ?? 0f;
         var singleH = lineMult > 0f ? baseSize * lineMult : MathF.Max(baseSize * 1.15f, naturalH);
-        var singleAlpha = baseFont.Ascent + (singleH - (baseFont.Ascent + baseFont.Descent)) * 0.5f;
-        var singleIdeo = MathF.Min(singleH, singleAlpha + baseSize * 0.12f);
+        var singleAlpha = baseFont.Ascent + ((singleH - (baseFont.Ascent + baseFont.Descent)) * 0.5f);
+        var singleIdeo = MathF.Min(singleH, singleAlpha + (baseSize * 0.12f));
 
         var clusters = new List<StyledGlyphCluster>(Math.Max(16, plainText.Length));
         BuildStyledClustersLocked(plainText, baseSize, 0xFFFF_FFFFu, style, clusters);
@@ -1260,7 +1259,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         }
 
         var alphaBase = visibleCount > 0 ? lines[0].BaselineLogical : singleAlpha;
-        var ideoBase = visibleCount > 0 ? MathF.Min(lines[0].HeightLogical, alphaBase + baseSize * 0.12f) : singleIdeo;
+        var ideoBase = visibleCount > 0 ? MathF.Min(lines[0].HeightLogical, alphaBase + (baseSize * 0.12f)) : singleIdeo;
         return new RichTextMetrics(
             maxLineW,
             totalH > 0f ? totalH : singleH,
@@ -1282,7 +1281,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var baseWeight = style is { FontWeight: > 0 } ? style.FontWeight : 400;
         var baseFontStyle = style?.FontStyle ?? TextFontStyle.Normal;
         var baseLineHeight = style?.LineHeight ?? 0f;
-        var baseFamily = style?.FontFamily ?? _options.PrimaryFamily;
+        var baseFamily = style?.FontFamily ?? FontOptions.PrimaryFamily;
         var baseDec = style?.Decorations ?? TextDecorations.None;
         var baseDecColor = style?.DecorationColorRgba ?? 0u;
 
@@ -1365,14 +1364,14 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var chain = FontFallbackResolver.BuildFallbackChain(
             requestedFamily,
             explicitFallbackChain,
-            _options.DefaultFallbackChain,
-            _options.PrimaryFamily);
+            FontOptions.DefaultFallbackChain,
+            FontOptions.PrimaryFamily);
 
-        var primaryFamily = chain.Count > 0 ? chain[0] : _options.PrimaryFamily;
+        var primaryFamily = chain.Count > 0 ? chain[0] : FontOptions.PrimaryFamily;
         var primaryFont = GetOrCreateLogicalFontLocked(primaryFamily, fontSize, weight, fontStyle);
         var baseNaturalH = primaryFont.Ascent + primaryFont.Descent + primaryFont.Leading;
         var baseLineH = lineHeightMultiplier > 0f ? fontSize * lineHeightMultiplier : MathF.Max(fontSize * 1.15f, baseNaturalH);
-        var baseAscent = primaryFont.Ascent + (baseLineH - (primaryFont.Ascent + primaryFont.Descent)) * 0.5f;
+        var baseAscent = primaryFont.Ascent + ((baseLineH - (primaryFont.Ascent + primaryFont.Descent)) * 0.5f);
 
         ushort* charBuf = stackalloc ushort[2];
         ushort* glyphBuf = stackalloc ushort[2];
@@ -1615,8 +1614,8 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
     private CtFontInstance GetOrCreateLogicalFontLocked(string family, float fontSize, int weight, TextFontStyle style)
     {
         var normalized = string.IsNullOrWhiteSpace(family)
-            ? _options.PrimaryFamily
-            : FontFallbackResolver.NormalizeFamilyName(family, _options.PrimaryFamily);
+            ? FontOptions.PrimaryFamily
+            : FontFallbackResolver.NormalizeFamilyName(family, FontOptions.PrimaryFamily);
         var sizeQuarter = Math.Clamp((int)MathF.Round(fontSize * 4f), 4, 4095);
         var key = new FontCacheKey(normalized, sizeQuarter, weight, style);
         if (_fontCache.TryGetValue(key, out var existing))
@@ -1715,11 +1714,11 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
                     continue;
                 }
 
-                var token = FontFallbackResolver.NormalizeFamilyName(trimmed.ToString(), _options.PrimaryFamily);
+                var token = FontFallbackResolver.NormalizeFamilyName(trimmed.ToString(), FontOptions.PrimaryFamily);
                 if (_customDescriptorsByFamily.ContainsKey(token)
                     || _customDescriptorsByFamily.ContainsKey(trimmed.ToString())
                     || _aliasToCoreTextName.ContainsKey(token)
-                    || string.Equals(token, _options.PrimaryFamily, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(token, FontOptions.PrimaryFamily, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(token, FontRegistryOptions.DefaultSansFamily, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(token, FontRegistryOptions.DefaultMonoFamily, StringComparison.OrdinalIgnoreCase))
                 {
@@ -1731,7 +1730,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
             if (family.Contains(','))
             {
                 var firstComma = family.IndexOf(',', StringComparison.Ordinal);
-                family = FontFallbackResolver.NormalizeFamilyName(family[..firstComma], _options.PrimaryFamily);
+                family = FontFallbackResolver.NormalizeFamilyName(family[..firstComma], FontOptions.PrimaryFamily);
             }
         }
 
@@ -1762,7 +1761,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         // 2. Built-in aliases & named system families
         if (baseFont == 0)
         {
-            if (string.Equals(family, _options.PrimaryFamily, StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(family, FontOptions.PrimaryFamily, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(family, FontRegistryOptions.DefaultSansFamily, StringComparison.OrdinalIgnoreCase))
             {
                 var uiType = weight >= 600 ? kCTFontUIFontEmphasizedSystem : kCTFontUIFontSystem;
@@ -2071,9 +2070,9 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
 
     private void InitializeCatalogLocked()
     {
-        if (_options.IncludeSystemDefaultFonts)
+        if (FontOptions.IncludeSystemDefaultFonts)
         {
-            var primary = _options.PrimaryFamily;
+            var primary = FontOptions.PrimaryFamily;
             _aliasToCoreTextName[primary] = ".AppleSystemUIFont";
             _aliasToCoreTextName[FontRegistryOptions.DefaultMonoFamily] = "Menlo";
             _aliasToCoreTextName[FontRegistryOptions.DefaultCjkFamily] = "PingFang SC";
@@ -2081,11 +2080,11 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
 
             RegisterBuiltInSystemAliasLocked(primary, lazy: false, FontScriptCoverage.Latin);
             RegisterBuiltInSystemAliasLocked(FontRegistryOptions.DefaultMonoFamily, lazy: false, FontScriptCoverage.Monospace | FontScriptCoverage.Latin);
-            RegisterBuiltInSystemAliasLocked(FontRegistryOptions.DefaultCjkFamily, lazy: _options.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin);
-            RegisterBuiltInSystemAliasLocked(FontRegistryOptions.DefaultEmojiFamily, lazy: _options.LazyLoadEmojiFonts, FontScriptCoverage.Emoji);
+            RegisterBuiltInSystemAliasLocked(FontRegistryOptions.DefaultCjkFamily, lazy: FontOptions.LazyLoadCjkFonts, FontScriptCoverage.Cjk | FontScriptCoverage.Latin);
+            RegisterBuiltInSystemAliasLocked(FontRegistryOptions.DefaultEmojiFamily, lazy: FontOptions.LazyLoadEmojiFonts, FontScriptCoverage.Emoji);
         }
 
-        if (_options.CustomFonts is { Count: > 0 } custom)
+        if (FontOptions.CustomFonts is { Count: > 0 } custom)
         {
             for (var i = 0; i < custom.Count; i++)
             {
@@ -2281,7 +2280,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
     {
         if (!_customDescriptorsByFamily.TryGetValue(family, out var list))
         {
-            list = new List<CustomDescriptorEntry>(2);
+            list = [with(2)];
             _customDescriptorsByFamily[family] = list;
         }
         list.Add(new CustomDescriptorEntry(descriptor, weight, style));

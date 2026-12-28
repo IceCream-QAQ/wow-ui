@@ -19,7 +19,7 @@
             onClick={HandleClick}
             onKeyDown={HandleKeyDown}>
       <div class="arc-voice-orb-stage" style:width={ResolvedSize} style:height={ResolvedSize}>
-        <path ref={_orbNode}
+        <path ref={OrbCanvasNode}
               class="arc-voice-orb-canvas"
               style:width={ResolvedSize}
               style:height={ResolvedSize} />

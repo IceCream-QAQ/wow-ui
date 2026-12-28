@@ -41,7 +41,7 @@ public partial class ArcJsonViewer
         EdgeInsets IndentPadding);
 
     private readonly ArcScopedState<int> _toggleRevision = new(0);
-    private readonly Dictionary<string, bool> _overrides = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _overrides = [with(StringComparer.Ordinal)];
     private string? _cachedJson;
     private ParsedJsonNode? _cachedRoot;
     private string? _cachedError;
@@ -70,7 +70,7 @@ public partial class ArcJsonViewer
             EnsureParsed(json);
             if (_cachedRoot is null || !string.IsNullOrEmpty(_cachedError))
             {
-                return Array.Empty<FlatJsonRow>();
+                return [];
             }
 
             var rows = new List<FlatJsonRow>(16);
@@ -227,7 +227,7 @@ public partial class ArcJsonViewer
                     ArcJsonValueKind.JsonString,
                     $"\"{element.GetString()}\"",
                     "string",
-                    Array.Empty<ParsedJsonNode>());
+                    []);
             case JsonValueKind.Number:
                 return new ParsedJsonNode(
                     path,
@@ -235,7 +235,7 @@ public partial class ArcJsonViewer
                     ArcJsonValueKind.Number,
                     element.GetRawText(),
                     "number",
-                    Array.Empty<ParsedJsonNode>());
+                    []);
             case JsonValueKind.True:
             case JsonValueKind.False:
                 return new ParsedJsonNode(
@@ -244,7 +244,7 @@ public partial class ArcJsonViewer
                     ArcJsonValueKind.Boolean,
                     element.ValueKind == JsonValueKind.True ? "true" : "false",
                     "boolean",
-                    Array.Empty<ParsedJsonNode>());
+                    []);
             default:
                 return new ParsedJsonNode(
                     path,
@@ -252,7 +252,7 @@ public partial class ArcJsonViewer
                     ArcJsonValueKind.Null,
                     "null",
                     "null",
-                    Array.Empty<ParsedJsonNode>());
+                    []);
         }
     }
 

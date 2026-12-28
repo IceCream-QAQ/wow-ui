@@ -19,7 +19,7 @@
     <div class="arc-gmesh"
          style:width={ResolvedWidth}
          style:height={ResolvedHeight}>
-      <path ref={_canvasNode}
+      <path ref={CanvasNode}
             class="arc-gmesh-canvas"
             style:width={ResolvedWidth}
             style:height={ResolvedHeight} />

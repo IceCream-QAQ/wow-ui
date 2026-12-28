@@ -16,10 +16,8 @@ public partial class ArcWaveText
 {
     private const float CharacterPhaseStepRad = 0.65f;
 
-    private NodeId _waveNode = NodeId.None;
-
     /// <summary>Root wave container <see cref="NodeId"/>.</summary>
-    public NodeId WaveNode => _waveNode;
+    public NodeId WaveNode { get; private set; } = NodeId.None;
 
     /// <summary>Clamped non-negative vertical wave amplitude in logical pixels.</summary>
     public float SafeAmplitudePx => float.IsFinite(AmplitudePx) && AmplitudePx >= 0f ? AmplitudePx : 0f;
@@ -30,7 +28,7 @@ public partial class ArcWaveText
         get
         {
             var raw = Text ?? string.Empty;
-            if (raw.Length == 0) return Array.Empty<ArcWaveCharacter>();
+            if (raw.Length == 0) return [];
 
             var active = Active;
             var amp = SafeAmplitudePx;
@@ -42,7 +40,7 @@ public partial class ArcWaveText
                 var ch = raw.Substring(i, 1);
                 var isSpace = raw[i] == ' ';
                 var offsetY = active && !isSpace
-                    ? -MathF.Sin(phase + (i + 1) * CharacterPhaseStepRad) * amp
+                    ? -MathF.Sin(phase + ((i + 1) * CharacterPhaseStepRad)) * amp
                     : 0f;
                 chars[i] = new ArcWaveCharacter(i, ch, isSpace, offsetY);
             }
@@ -58,7 +56,7 @@ public partial class ArcWaveText
             return;
         }
 
-        var next = (float.IsFinite(PhaseRadians) ? PhaseRadians : 0f) + (float)(deltaMs * 0.001d) * angularSpeedRadPerSec;
+        var next = (float.IsFinite(PhaseRadians) ? PhaseRadians : 0f) + ((float)(deltaMs * 0.001d) * angularSpeedRadPerSec);
         var twoPi = MathF.PI * 2f;
         PhaseRadians = next % twoPi;
     }

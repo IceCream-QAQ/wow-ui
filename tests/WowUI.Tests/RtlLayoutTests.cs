@@ -24,7 +24,7 @@ public sealed class RtlLayoutTests
 {
     private sealed class RecordingRenderBackend : IRenderBackend
     {
-        public List<DisplayListCommand> LastCommands { get; } = new();
+        public List<DisplayListCommand> LastCommands { get; } = [];
         public string BackendName => "RtlTestRecordingBackend";
         public RenderExecutionMode ExecutionMode => RenderExecutionMode.SingleThreaded;
         public ITextMeasurer TextMeasurer => EstimatedTextMeasurer.Instance;
@@ -857,7 +857,7 @@ public sealed class RtlLayoutTests
             """;
 
         var badEval = HotReloadStyleEvaluator.EvaluateStyle("HotReloadRtl.wowui", badSrc, scopeId, in theme);
-        Assert.Contains(badEval.Diagnostics, d => d.Code == "WOWHR03" || d.Code == "WOW011");
+        Assert.Contains(badEval.Diagnostics, d => d.Code is "WOWHR03" or "WOW011");
     }
 
     // =========================================================================

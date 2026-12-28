@@ -99,12 +99,12 @@ public static class ClipboardPngCodec
     /// </summary>
     public static byte[] EncodeRgbaToPng(ReadOnlySpan<byte> rgba8888, int width, int height)
     {
-        if (width <= 0 || width > MaxImageDimension)
+        if (width is <= 0 or > MaxImageDimension)
         {
             throw new ArgumentOutOfRangeException(nameof(width), $"Image width must be between 1 and {MaxImageDimension}.");
         }
 
-        if (height <= 0 || height > MaxImageDimension)
+        if (height is <= 0 or > MaxImageDimension)
         {
             throw new ArgumentOutOfRangeException(nameof(height), $"Image height must be between 1 and {MaxImageDimension}.");
         }
@@ -154,7 +154,7 @@ public static class ClipboardPngCodec
         var pos = 8;
 
         Span<byte> ihdr = stackalloc byte[13];
-        BinaryPrimitives.WriteInt32BigEndian(ihdr.Slice(0, 4), width);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr[..4], width);
         BinaryPrimitives.WriteInt32BigEndian(ihdr.Slice(4, 4), height);
         ihdr[8] = 8;  // Bit depth: 8 bits per channel
         ihdr[9] = 6;  // Color type: 6 (Truecolor with alpha: RGBA)
@@ -163,7 +163,7 @@ public static class ClipboardPngCodec
         ihdr[12] = 0; // Interlace method: none
         pos += WriteChunk(span[pos..], "IHDR"u8, ihdr);
         pos += WriteChunk(span[pos..], "IDAT"u8, compressedIdat);
-        _ = WriteChunk(span[pos..], "IEND"u8, ReadOnlySpan<byte>.Empty);
+        _ = WriteChunk(span[pos..], "IEND"u8, []);
         return output;
     }
 
@@ -174,7 +174,7 @@ public static class ClipboardPngCodec
         out int width,
         out int height)
     {
-        rgba8888 = Array.Empty<byte>();
+        rgba8888 = [];
         width = 0;
         height = 0;
 
@@ -224,7 +224,7 @@ public static class ClipboardPngCodec
         out string? error)
     {
         ArgumentNullException.ThrowIfNull(image);
-        pngBytes = Array.Empty<byte>();
+        pngBytes = [];
         width = 0;
         height = 0;
         error = null;
@@ -273,7 +273,7 @@ public static class ClipboardPngCodec
 
     private static int WriteChunk(Span<byte> destination, ReadOnlySpan<byte> chunkType, ReadOnlySpan<byte> data)
     {
-        BinaryPrimitives.WriteInt32BigEndian(destination.Slice(0, 4), data.Length);
+        BinaryPrimitives.WriteInt32BigEndian(destination[..4], data.Length);
         chunkType.CopyTo(destination.Slice(4, 4));
         if (!data.IsEmpty)
         {
@@ -360,7 +360,7 @@ public static class Win32DibCodec
         out int height,
         int explicitPixelOffset = -1)
     {
-        rgba8888 = Array.Empty<byte>();
+        rgba8888 = [];
         width = 0;
         height = 0;
 
@@ -369,7 +369,7 @@ public static class Win32DibCodec
             return false;
         }
 
-        var headerSize = BinaryPrimitives.ReadUInt32LittleEndian(dib.Slice(0, 4));
+        var headerSize = BinaryPrimitives.ReadUInt32LittleEndian(dib[..4]);
         if (headerSize < BitmapInfoHeaderSize || headerSize > (uint)dib.Length)
         {
             return false;
@@ -389,12 +389,12 @@ public static class Win32DibCodec
 
         var topDown = rawH < 0;
         var h = topDown ? -rawH : rawH;
-        if (h <= 0 || h > ClipboardPngCodec.MaxImageDimension)
+        if (h is <= 0 or > ClipboardPngCodec.MaxImageDimension)
         {
             return false;
         }
 
-        if (bitCount != 24 && bitCount != 32 && bitCount != 16)
+        if (bitCount is not 24 and not 32 and not 16)
         {
             return false;
         }
@@ -404,7 +404,7 @@ public static class Win32DibCodec
             return false;
         }
 
-        if (compression != BiRgb && compression != BiBitfields && compression != BiAlphaBitfields)
+        if (compression is not BiRgb and not BiBitfields and not BiAlphaBitfields)
         {
             return false;
         }
@@ -415,7 +415,7 @@ public static class Win32DibCodec
             return false;
         }
 
-        var rowStride = (((long)w * bitCount + 31L) / 32L) * 4L;
+        var rowStride = ((((long)w * bitCount) + 31L) / 32L) * 4L;
         var pixelDataBytes = rowStride * h;
         if (pixelDataBytes <= 0L || pixelDataBytes > dib.Length)
         {
@@ -430,7 +430,7 @@ public static class Win32DibCodec
         var readAlpha = bitCount == 32;
         var extraMaskBytes = 0L;
 
-        if (compression == BiBitfields || compression == BiAlphaBitfields)
+        if (compression is BiBitfields or BiAlphaBitfields)
         {
             if (headerSize == BitmapInfoHeaderSize)
             {
@@ -527,7 +527,7 @@ public static class Win32DibCodec
             for (var srcY = 0; srcY < h; srcY++)
             {
                 var dstY = topDown ? srcY : (h - 1 - srcY);
-                var srcRow = dib.Slice((int)(pixelOffset + srcY * rowStride), (int)rowStride);
+                var srcRow = dib.Slice((int)(pixelOffset + (srcY * rowStride)), (int)rowStride);
                 var dstRow = pixels.AsSpan(dstY * dstRowBytes, dstRowBytes);
                 for (var x = 0; x < w; x++)
                 {
@@ -550,7 +550,7 @@ public static class Win32DibCodec
                 for (var srcY = 0; srcY < h; srcY++)
                 {
                     var dstY = topDown ? srcY : (h - 1 - srcY);
-                    var srcRow = dib.Slice((int)(pixelOffset + srcY * rowStride), (int)rowStride);
+                    var srcRow = dib.Slice((int)(pixelOffset + (srcY * rowStride)), (int)rowStride);
                     var dstRow = pixels.AsSpan(dstY * dstRowBytes, dstRowBytes);
                     for (var x = 0; x < w; x++)
                     {
@@ -569,7 +569,7 @@ public static class Win32DibCodec
                 for (var srcY = 0; srcY < h; srcY++)
                 {
                     var dstY = topDown ? srcY : (h - 1 - srcY);
-                    var srcRow = dib.Slice((int)(pixelOffset + srcY * rowStride), (int)rowStride);
+                    var srcRow = dib.Slice((int)(pixelOffset + (srcY * rowStride)), (int)rowStride);
                     var dstRow = pixels.AsSpan(dstY * dstRowBytes, dstRowBytes);
                     for (var x = 0; x < w; x++)
                     {
@@ -599,7 +599,7 @@ public static class Win32DibCodec
             for (var srcY = 0; srcY < h; srcY++)
             {
                 var dstY = topDown ? srcY : (h - 1 - srcY);
-                var srcRow = dib.Slice((int)(pixelOffset + srcY * rowStride), (int)rowStride);
+                var srcRow = dib.Slice((int)(pixelOffset + (srcY * rowStride)), (int)rowStride);
                 var dstRow = pixels.AsSpan(dstY * dstRowBytes, dstRowBytes);
                 for (var x = 0; x < w; x++)
                 {
@@ -636,7 +636,7 @@ public static class Win32DibCodec
         out int width,
         out int height)
     {
-        rgba8888 = Array.Empty<byte>();
+        rgba8888 = [];
         width = 0;
         height = 0;
 
@@ -665,7 +665,7 @@ public static class Win32DibCodec
     {
         if (!TryDecodeDibToRgba(dibBytes, out var rgba, out width, out height))
         {
-            pngBytes = Array.Empty<byte>();
+            pngBytes = [];
             return false;
         }
 
@@ -682,7 +682,7 @@ public static class Win32DibCodec
     {
         if (!TryDecodeBmpToRgba(bmpBytes, out var rgba, out width, out height))
         {
-            pngBytes = Array.Empty<byte>();
+            pngBytes = [];
             return false;
         }
 
@@ -698,12 +698,12 @@ public static class Win32DibCodec
     {
         ValidateRgbaInput(rgba8888, width, height);
 
-        var rowStride = ((width * 3 + 3) / 4) * 4;
+        var rowStride = (((width * 3) + 3) / 4) * 4;
         var imageSize = checked(rowStride * height);
         var dib = new byte[checked(BitmapInfoHeaderSize + imageSize)];
         var span = dib.AsSpan();
 
-        BinaryPrimitives.WriteInt32LittleEndian(span.Slice(0, 4), BitmapInfoHeaderSize);
+        BinaryPrimitives.WriteInt32LittleEndian(span[..4], BitmapInfoHeaderSize);
         BinaryPrimitives.WriteInt32LittleEndian(span.Slice(4, 4), width);
         BinaryPrimitives.WriteInt32LittleEndian(span.Slice(8, 4), height); // positive = bottom-up
         BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(12, 2), 1);
@@ -715,7 +715,7 @@ public static class Win32DibCodec
         for (var y = 0; y < height; y++)
         {
             var srcRow = rgba8888.Slice(y * srcRowBytes, srcRowBytes);
-            var dstRow = span.Slice(BitmapInfoHeaderSize + (height - 1 - y) * rowStride, rowStride);
+            var dstRow = span.Slice(BitmapInfoHeaderSize + ((height - 1 - y) * rowStride), rowStride);
             for (var x = 0; x < width; x++)
             {
                 var si = x * 4;
@@ -739,9 +739,9 @@ public static class Win32DibCodec
                 else
                 {
                     var inv = 255 - a;
-                    dstRow[di] = (byte)((b * a + 255 * inv + 127) / 255);
-                    dstRow[di + 1] = (byte)((g * a + 255 * inv + 127) / 255);
-                    dstRow[di + 2] = (byte)((r * a + 255 * inv + 127) / 255);
+                    dstRow[di] = (byte)(((b * a) + (255 * inv) + 127) / 255);
+                    dstRow[di + 1] = (byte)(((g * a) + (255 * inv) + 127) / 255);
+                    dstRow[di + 2] = (byte)(((r * a) + (255 * inv) + 127) / 255);
                 }
             }
         }
@@ -762,7 +762,7 @@ public static class Win32DibCodec
         var dib = new byte[checked(BitmapV5HeaderSize + imageSize)];
         var span = dib.AsSpan();
 
-        BinaryPrimitives.WriteInt32LittleEndian(span.Slice(0, 4), BitmapV5HeaderSize);
+        BinaryPrimitives.WriteInt32LittleEndian(span[..4], BitmapV5HeaderSize);
         BinaryPrimitives.WriteInt32LittleEndian(span.Slice(4, 4), width);
         BinaryPrimitives.WriteInt32LittleEndian(span.Slice(8, 4), height); // positive = bottom-up
         BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(12, 2), 1);
@@ -779,7 +779,7 @@ public static class Win32DibCodec
         for (var y = 0; y < height; y++)
         {
             var srcRow = rgba8888.Slice(y * rowStride, rowStride);
-            var dstRow = span.Slice(BitmapV5HeaderSize + (height - 1 - y) * rowStride, rowStride);
+            var dstRow = span.Slice(BitmapV5HeaderSize + ((height - 1 - y) * rowStride), rowStride);
             for (var x = 0; x < width; x++)
             {
                 var i = x * 4;
@@ -803,7 +803,7 @@ public static class Win32DibCodec
         var dib = new byte[checked(BitmapInfoHeaderSize + imageSize)];
         var span = dib.AsSpan();
 
-        BinaryPrimitives.WriteInt32LittleEndian(span.Slice(0, 4), BitmapInfoHeaderSize);
+        BinaryPrimitives.WriteInt32LittleEndian(span[..4], BitmapInfoHeaderSize);
         BinaryPrimitives.WriteInt32LittleEndian(span.Slice(4, 4), width);
         BinaryPrimitives.WriteInt32LittleEndian(span.Slice(8, 4), topDown ? -height : height);
         BinaryPrimitives.WriteUInt16LittleEndian(span.Slice(12, 2), 1);
@@ -815,7 +815,7 @@ public static class Win32DibCodec
         {
             var srcRow = rgba8888.Slice(y * rowStride, rowStride);
             var dstY = topDown ? y : (height - 1 - y);
-            var dstRow = span.Slice(BitmapInfoHeaderSize + dstY * rowStride, rowStride);
+            var dstRow = span.Slice(BitmapInfoHeaderSize + (dstY * rowStride), rowStride);
             for (var x = 0; x < width; x++)
             {
                 var i = x * 4;
@@ -831,12 +831,12 @@ public static class Win32DibCodec
 
     private static void ValidateRgbaInput(ReadOnlySpan<byte> rgba8888, int width, int height)
     {
-        if (width <= 0 || width > ClipboardPngCodec.MaxImageDimension)
+        if (width is <= 0 or > ClipboardPngCodec.MaxImageDimension)
         {
             throw new ArgumentOutOfRangeException(nameof(width), $"Image width must be between 1 and {ClipboardPngCodec.MaxImageDimension}.");
         }
 
-        if (height <= 0 || height > ClipboardPngCodec.MaxImageDimension)
+        if (height is <= 0 or > ClipboardPngCodec.MaxImageDimension)
         {
             throw new ArgumentOutOfRangeException(nameof(height), $"Image height must be between 1 and {ClipboardPngCodec.MaxImageDimension}.");
         }
@@ -860,6 +860,6 @@ public static class Win32DibCodec
         if (bits == 8) return (byte)value;
         if (bits > 8) return (byte)(value >> (bits - 8));
         var maxVal = (1u << bits) - 1u;
-        return maxVal == 0u ? (byte)0 : (byte)((value * 255u + (maxVal >> 1)) / maxVal);
+        return maxVal == 0u ? (byte)0 : (byte)(((value * 255u) + (maxVal >> 1)) / maxVal);
     }
 }

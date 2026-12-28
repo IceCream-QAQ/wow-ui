@@ -157,10 +157,10 @@ public readonly record struct ChartPlotBounds(float Left, float Top, float Width
     public float Bottom => Top + Height;
 
     /// <summary>Horizontal center X coordinate.</summary>
-    public float CenterX => Left + Width * 0.5f;
+    public float CenterX => Left + (Width * 0.5f);
 
     /// <summary>Vertical center Y coordinate.</summary>
-    public float CenterY => Top + Height * 0.5f;
+    public float CenterY => Top + (Height * 0.5f);
 }
 
 /// <summary>Primary layout direction for <see cref="FlowDirectionGraph"/>.</summary>

@@ -30,7 +30,7 @@
         <text class="arc-ctxwin-budget">{BudgetSummary}</text>
       </div>
       <div class="arc-ctxwin-bar-wrap" style:width={ResolvedBarWidth} style:height={ResolvedBarHeight}>
-        <path ref={_barCanvasNode}
+        <path ref={BarCanvasNode}
               class="arc-ctxwin-bar-canvas"
               style:width={ResolvedBarWidth}
               style:height={ResolvedBarHeight}

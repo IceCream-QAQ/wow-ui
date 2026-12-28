@@ -8,7 +8,8 @@ namespace WowUI.ArcDesign;
 /// crisp <c>2 px</c> structural edges (<see cref="ArcGlobalToken.EdgeWidth"/>), high-contrast surfaces,
 /// and flat crisp hard-offset shadows (<c>2px 2px 0px</c>) with zero reflection.
 /// </summary>
-public sealed class ArcPixelTheme : IThemeAlgorithm
+/// <remarks>Initializes a new <see cref="ArcPixelTheme"/> algorithm instance.</remarks>
+public sealed class ArcPixelTheme(bool isDark = false, bool isCompact = false) : IThemeAlgorithm
 {
     /// <summary>Pixel light algorithm instance.</summary>
     public static readonly IThemeAlgorithm Light = new ArcPixelTheme(isDark: false, isCompact: false);
@@ -87,15 +88,8 @@ public sealed class ArcPixelTheme : IThemeAlgorithm
     private static readonly ColorRgba DarkBorderSubtle = ColorRgba.FromHex("#64748B");
     private static readonly ColorRgba DarkBorderStrong = ColorRgba.FromHex("#FFFFFF");
 
-    private readonly bool _isDark;
-    private readonly bool _isCompact;
-
-    /// <summary>Initializes a new <see cref="ArcPixelTheme"/> algorithm instance.</summary>
-    public ArcPixelTheme(bool isDark = false, bool isCompact = false)
-    {
-        _isDark = isDark;
-        _isCompact = isCompact;
-    }
+    private readonly bool _isDark = isDark;
+    private readonly bool _isCompact = isCompact;
 
     /// <inheritdoc />
     public string Name => (_isDark, _isCompact) switch

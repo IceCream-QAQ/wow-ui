@@ -10,7 +10,7 @@ namespace WowUI.AntDesign;
 /// </summary>
 public static class AntdFullThemeRegistry
 {
-    private static readonly ConditionalWeakTable<NodeArena, List<Action<ResolvedTheme>>> ThemeListeners = new();
+    private static readonly ConditionalWeakTable<NodeArena, List<Action<ResolvedTheme>>> ThemeListeners = [];
 
     /// <summary>
     /// Subscribes a vector-backed component in <paramref name="arena"/> to refresh theme-dependent
@@ -19,7 +19,7 @@ public static class AntdFullThemeRegistry
     /// </summary>
     internal static IDisposable SubscribeArenaTheme(NodeArena arena, Action<ResolvedTheme> onThemeApplied)
     {
-        var list = ThemeListeners.GetValue(arena, static _ => new List<Action<ResolvedTheme>>(8));
+        var list = ThemeListeners.GetValue(arena, static _ => [with(8)]);
         list.Add(onThemeApplied);
         return new ActionDisposable(() => list.Remove(onThemeApplied));
     }

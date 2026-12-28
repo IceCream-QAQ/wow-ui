@@ -67,7 +67,7 @@ public partial class ArcElasticSlider
         else
         {
             _overDrag.Value = 0.0;
-            CommitValue(EffectiveMin + rawRatio * Span);
+            CommitValue(EffectiveMin + (rawRatio * Span));
         }
     }
 

@@ -26,7 +26,6 @@ public partial class ArcLiquidTabBar
     private float _fromWidth = DefaultSlotWidthPx;
     private float _targetWidth = DefaultSlotWidthPx;
     private double _springElapsed;
-    private bool _springSettled = true;
     private bool _hasInitialized;
 
     /// <summary>Spring preset controlling liquid pill glide feel (default <see cref="ArcSpring.Morph"/>).</summary>
@@ -61,14 +60,14 @@ public partial class ArcLiquidTabBar
     public float IndicatorWidth => _indicatorWidth.Value;
 
     /// <summary>True when the liquid spring has settled at the target tab bounds.</summary>
-    public bool IsSpringSettled => _springSettled;
+    public bool IsSpringSettled { get; private set; } = true;
 
     internal LiquidTabView[] TabViews
     {
         get
         {
             var items = Items;
-            if (items is null || items.Count == 0) return Array.Empty<LiquidTabView>();
+            if (items is null || items.Count == 0) return [];
 
             var active = EffectiveActiveKey;
             var arr = new LiquidTabView[items.Count];
@@ -110,7 +109,7 @@ public partial class ArcLiquidTabBar
     /// <summary>Advances the analytical liquid pill spring by <paramref name="deltaSeconds"/>.</summary>
     public bool StepSpring(double deltaSeconds)
     {
-        if (_springSettled) return false;
+        if (IsSpringSettled) return false;
         if (deltaSeconds <= 0.0 || !double.IsFinite(deltaSeconds)) return true;
 
         var spec = ArcMotionPresets.Get(SpringPreset);
@@ -124,8 +123,8 @@ public partial class ArcLiquidTabBar
             return false;
         }
 
-        _indicatorX.Value = (float)(_fromX + (_targetX - _fromX) * progress);
-        _indicatorWidth.Value = MathF.Max(28f, (float)(_fromWidth + (_targetWidth - _fromWidth) * progress));
+        _indicatorX.Value = (float)(_fromX + ((_targetX - _fromX) * progress));
+        _indicatorWidth.Value = MathF.Max(28f, (float)(_fromWidth + ((_targetWidth - _fromWidth) * progress)));
         return true;
     }
 
@@ -134,7 +133,7 @@ public partial class ArcLiquidTabBar
     {
         _indicatorX.Value = _targetX;
         _indicatorWidth.Value = _targetWidth;
-        _springSettled = true;
+        IsSpringSettled = true;
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -231,12 +230,12 @@ public partial class ArcLiquidTabBar
             return;
         }
 
-        _springSettled = MathF.Abs(_targetX - _fromX) < 0.25f && MathF.Abs(_targetWidth - _fromWidth) < 0.25f;
+        IsSpringSettled = MathF.Abs(_targetX - _fromX) < 0.25f && MathF.Abs(_targetWidth - _fromWidth) < 0.25f;
         _indicatorX.Value = _targetX;
         _indicatorWidth.Value = _targetWidth;
 
         var controller = Animations ?? StyleResolver.GetAnimationController(arena);
-        if (controller is not null && !_pillNode.IsNone && arena.IsAlive(_pillNode) && !_springSettled)
+        if (controller is not null && !_pillNode.IsNone && arena.IsAlive(_pillNode) && !IsSpringSettled)
         {
             var durationMs = MathF.Max(140f, CurrentArcToken.DurationStandardMs);
             _ = controller.StartTransition(
@@ -298,7 +297,7 @@ public partial class ArcLiquidTabBar
             }
         }
 
-        x = TrackInsetPx + targetIndex * DefaultSlotWidthPx;
+        x = TrackInsetPx + (targetIndex * DefaultSlotWidthPx);
         width = DefaultSlotWidthPx;
     }
 
@@ -347,7 +346,7 @@ public partial class ArcLiquidTabBar
         var start = cur < 0 ? (step > 0 ? 0 : items.Count - 1) : (cur + step + items.Count) % items.Count;
         for (var attempt = 0; attempt < items.Count; attempt++)
         {
-            var idx = (start + attempt * step + items.Count * 2) % items.Count;
+            var idx = (start + (attempt * step) + (items.Count * 2)) % items.Count;
             if (!items[idx].Disabled)
             {
                 _ = SelectTab(items[idx].Key);

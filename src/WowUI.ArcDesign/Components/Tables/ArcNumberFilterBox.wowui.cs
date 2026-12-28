@@ -38,23 +38,20 @@ public partial class ArcNumberFilterBox
     private ArcNumberFilterOperator _lastSyncedOp;
     private double? _lastSyncedMin;
     private double? _lastSyncedMax;
-    private NodeId _minInputNode = NodeId.None;
-    private NodeId _maxInputNode = NodeId.None;
-    private IClipboard _clipboard = ArcTablesContentShared.DefaultClipboard;
     private bool _suppressSync;
 
     /// <summary>Clipboard integration for keyboard editing shortcuts.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTablesContentShared.DefaultClipboard;
-    }
+        get;
+        set => field = value ?? ArcTablesContentShared.DefaultClipboard;
+    } = ArcTablesContentShared.DefaultClipboard;
 
     /// <summary>Primary/minimum value input node.</summary>
-    public NodeId MinInputNode => _minInputNode;
+    public NodeId MinInputNode { get; private set; } = NodeId.None;
 
     /// <summary>Maximum value input node (mounted when operator is <see cref="ArcNumberFilterOperator.Between"/>).</summary>
-    public NodeId MaxInputNode => _maxInputNode;
+    public NodeId MaxInputNode { get; private set; } = NodeId.None;
 
     /// <summary>Currently active comparison operator.</summary>
     public ArcNumberFilterOperator CurrentOperator => _localOperator.Value;
@@ -266,19 +263,19 @@ public partial class ArcNumberFilterBox
             var minRaw = _minText.Value;
             var minPh = EffectiveMinPlaceholder;
             var minShowPh = string.IsNullOrEmpty(minRaw) && !string.IsNullOrEmpty(minPh);
-            if (!_minInputNode.IsNone && arena.IsAlive(_minInputNode))
+            if (!MinInputNode.IsNone && arena.IsAlive(MinInputNode))
             {
-                arena.SetText(_minInputNode, minShowPh ? minPh : minRaw);
-                ArcTablesContentShared.SyncTextInputCaret(arena, _minInputNode, _minModel, minShowPh, Disabled);
+                arena.SetText(MinInputNode, minShowPh ? minPh : minRaw);
+                ArcTablesContentShared.SyncTextInputCaret(arena, MinInputNode, _minModel, minShowPh, Disabled);
             }
 
             var maxRaw = _maxText.Value;
             var maxPh = MaxPlaceholder ?? string.Empty;
             var maxShowPh = string.IsNullOrEmpty(maxRaw) && !string.IsNullOrEmpty(maxPh);
-            if (!_maxInputNode.IsNone && arena.IsAlive(_maxInputNode))
+            if (!MaxInputNode.IsNone && arena.IsAlive(MaxInputNode))
             {
-                arena.SetText(_maxInputNode, maxShowPh ? maxPh : maxRaw);
-                ArcTablesContentShared.SyncTextInputCaret(arena, _maxInputNode, _maxModel, maxShowPh, Disabled);
+                arena.SetText(MaxInputNode, maxShowPh ? maxPh : maxRaw);
+                ArcTablesContentShared.SyncTextInputCaret(arena, MaxInputNode, _maxModel, maxShowPh, Disabled);
             }
         }, scheduler));
 
@@ -288,8 +285,8 @@ public partial class ArcNumberFilterBox
             _minModel.SelectionChanged -= OnSelectionChanged;
             _maxModel.TextChanged -= OnMaxModelChanged;
             _maxModel.SelectionChanged -= OnSelectionChanged;
-            if (!_minInputNode.IsNone) TextInputStateTable.TryGetFor(arena)?.Clear(arena, _minInputNode);
-            if (!_maxInputNode.IsNone) TextInputStateTable.TryGetFor(arena)?.Clear(arena, _maxInputNode);
+            if (!MinInputNode.IsNone) TextInputStateTable.TryGetFor(arena)?.Clear(arena, MinInputNode);
+            if (!MaxInputNode.IsNone) TextInputStateTable.TryGetFor(arena)?.Clear(arena, MaxInputNode);
         }));
 
         ApplyRootSemantics(arena, rootNode, role: SemanticsRole.Group, name: "Number Filter", isEnabled: !Disabled);
@@ -344,7 +341,7 @@ public partial class ArcNumberFilterBox
             Clear();
             return;
         }
-        if (model.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (model.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -367,7 +364,7 @@ public partial class ArcNumberFilterBox
         for (var i = 0; i < input.Length; i++)
         {
             var c = input[i];
-            if ((c >= '0' && c <= '9') || c is '.' or '-' or '+')
+            if (c is >= '0' and <= '9' or '.' or '-' or '+')
             {
                 buffer[len++] = c;
             }

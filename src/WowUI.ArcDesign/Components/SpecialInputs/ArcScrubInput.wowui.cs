@@ -15,14 +15,10 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarget
 {
-    private readonly TextEditModel _editModel = new(isMultiline: false);
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<bool> _scrubbing = new(false);
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
-    private NodeId _handleNode = NodeId.None;
-    private NodeId _inputNode = NodeId.None;
     private int _activePointerId = -1;
     private float _dragStartX;
     private double _dragStartValue;
@@ -30,20 +26,16 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
     private bool _suppressModelSync;
 
     /// <summary>Underlying text editing model.</summary>
-    public TextEditModel EditModel => _editModel;
+    public TextEditModel EditModel { get; } = new(isMultiline: false);
 
     /// <summary>Clipboard integration used by editing shortcuts.</summary>
-    public IClipboard Clipboard
-    {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+    public IClipboard Clipboard { get; set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard; } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Inner <see cref="ElementTag.Input"/> node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Pointer-drag scrub handle node.</summary>
-    public NodeId HandleNode => _handleNode;
+    public NodeId HandleNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the text input holds keyboard focus.</summary>
     public bool IsFocused => _focused.Value;
@@ -81,7 +73,7 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
     public bool CommitRawText()
     {
         _isEditingRaw = false;
-        var raw = _editModel.Text.Trim();
+        var raw = EditModel.Text.Trim();
         if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed))
         {
             SetClampedValue(parsed);
@@ -105,8 +97,8 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var inputNode = _inputNode;
-        var handleNode = _handleNode;
+        var inputNode = InputNode;
+        var handleNode = HandleNode;
         var scheduler = ReactiveScheduler.Current;
 
         if (!inputNode.IsNone)
@@ -115,7 +107,7 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
             {
                 if (_suppressModelSync) return;
                 _isEditingRaw = true;
-                var raw = _editModel.Text.Trim();
+                var raw = EditModel.Text.Trim();
                 if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed))
                 {
                     var clamped = ClampAndRound(parsed, Min, Max, Precision);
@@ -133,12 +125,12 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
                 _editVersion.Value = _editVersion.Peek() + 1;
                 if (arena.IsAlive(inputNode))
                 {
-                    ArcTextEditHelper.SyncCaretState(arena, inputNode, _editModel, isShowingPlaceholder: false, isReadOnly: false, forceActivityBump: true);
+                    ArcTextEditHelper.SyncCaretState(arena, inputNode, EditModel, isShowingPlaceholder: false, isReadOnly: false, forceActivityBump: true);
                 }
             }
 
-            _editModel.TextChanged += OnModelTextChanged;
-            _editModel.SelectionChanged += OnModelSelectionChanged;
+            EditModel.TextChanged += OnModelTextChanged;
+            EditModel.SelectionChanged += OnModelSelectionChanged;
 
             disposables.Add(new ReactiveEffect(() =>
             {
@@ -146,7 +138,7 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
                 var currentVal = Value;
                 var precision = Precision;
                 _ = Disabled;
-                _editModel.IsReadOnly = Disabled;
+                EditModel.IsReadOnly = Disabled;
 
                 if (!_isEditingRaw)
                 {
@@ -155,8 +147,8 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
 
                 if (arena.IsAlive(inputNode))
                 {
-                    arena.SetText(inputNode, _editModel.Text);
-                    ArcTextEditHelper.SyncCaretState(arena, inputNode, _editModel, isShowingPlaceholder: false, isReadOnly: false, forceActivityBump: true);
+                    arena.SetText(inputNode, EditModel.Text);
+                    ArcTextEditHelper.SyncCaretState(arena, inputNode, EditModel, isShowingPlaceholder: false, isReadOnly: false, forceActivityBump: true);
                     SyncInputSemantics(arena, inputNode);
                 }
             }, scheduler));
@@ -168,8 +160,8 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
                     _ = arena.ReleasePointerCapture(handleNode, _activePointerId);
                     _activePointerId = -1;
                 }
-                _editModel.TextChanged -= OnModelTextChanged;
-                _editModel.SelectionChanged -= OnModelSelectionChanged;
+                EditModel.TextChanged -= OnModelTextChanged;
+                EditModel.SelectionChanged -= OnModelSelectionChanged;
                 TextInputStateTable.TryGetFor(arena)?.Clear(arena, inputNode);
             }));
         }
@@ -190,9 +182,9 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
 
     protected override void SyncSemantics(NodeArena arena, NodeId rootNode)
     {
-        if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (!InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            SyncInputSemantics(arena, _inputNode);
+            SyncInputSemantics(arena, InputNode);
         }
     }
 
@@ -214,13 +206,13 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
 
     private void SyncModelText(string text)
     {
-        _editModel.IsReadOnly = Disabled;
-        if (string.Equals(_editModel.Text, text, StringComparison.Ordinal)) return;
+        EditModel.IsReadOnly = Disabled;
+        if (string.Equals(EditModel.Text, text, StringComparison.Ordinal)) return;
 
         _suppressModelSync = true;
         try
         {
-            _editModel.SetText(text);
+            EditModel.SetText(text);
         }
         finally
         {
@@ -237,17 +229,17 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
         else if ((modifiers & KeyModifiers.Alt) != 0) mult = 0.1;
 
         var steps = Math.Round(deltaX * sens, MidpointRounding.AwayFromZero);
-        SetClampedValue(origin + steps * step * mult);
+        SetClampedValue(origin + (steps * step * mult));
     }
 
     private void HandleScrubDown(RoutedEvent evt)
     {
-        if (Disabled || MountedArena is not { } arena || _handleNode.IsNone) return;
+        if (Disabled || MountedArena is not { } arena || HandleNode.IsNone) return;
         _dragStartX = evt.PointerX;
         _dragStartValue = Value;
         _activePointerId = evt.PointerId;
         _scrubbing.Value = true;
-        arena.SetPointerCapture(_handleNode, evt.PointerId);
+        arena.SetPointerCapture(HandleNode, evt.PointerId);
         evt.StopPropagation();
     }
 
@@ -272,9 +264,9 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
 
     private void EndScrub()
     {
-        if (MountedArena is { } arena && !_handleNode.IsNone && arena.IsAlive(_handleNode) && _activePointerId >= 0)
+        if (MountedArena is { } arena && !HandleNode.IsNone && arena.IsAlive(HandleNode) && _activePointerId >= 0)
         {
-            _ = arena.ReleasePointerCapture(_handleNode, _activePointerId);
+            _ = arena.ReleasePointerCapture(HandleNode, _activePointerId);
         }
         _activePointerId = -1;
         _scrubbing.Value = false;
@@ -296,7 +288,7 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
     {
         if (Disabled || string.IsNullOrEmpty(evt.Text)) return;
         var filtered = ArcTextEditHelper.FilterChars(evt.Text, ArcTextEditHelper.IsNumericChar);
-        if (filtered.Length > 0 && _editModel.HandleTextInput(filtered))
+        if (filtered.Length > 0 && EditModel.HandleTextInput(filtered))
         {
             evt.PreventDefault();
         }
@@ -311,13 +303,13 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
         if (key == VirtualKey.Up)
         {
             evt.PreventDefault();
-            SetClampedValue(Value + step * mult);
+            SetClampedValue(Value + (step * mult));
             return;
         }
         if (key == VirtualKey.Down)
         {
             evt.PreventDefault();
-            SetClampedValue(Value - step * mult);
+            SetClampedValue(Value - (step * mult));
             return;
         }
         if (key == VirtualKey.Enter)
@@ -335,7 +327,7 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
             return;
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (EditModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -343,8 +335,8 @@ public partial class ArcScrubInput : IArcFormStatusTarget, IArcFormDisabledTarge
 
     private void HandleInputPointerDown(RoutedEvent evt)
     {
-        if (Disabled || MountedArena is not { } arena || _inputNode.IsNone) return;
-        ArcTextEditHelper.MoveCaretFromPointer(arena, _inputNode, _editModel, _textMeasurer, evt, isShowingPlaceholder: false, isReadOnly: false);
+        if (Disabled || MountedArena is not { } arena || InputNode.IsNone) return;
+        ArcTextEditHelper.MoveCaretFromPointer(arena, InputNode, EditModel, _textMeasurer, evt, isShowingPlaceholder: false, isReadOnly: false);
     }
 
     private static double ClampAndRound(double value, double min, double max, int precision)

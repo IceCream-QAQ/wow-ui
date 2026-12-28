@@ -58,8 +58,8 @@ internal sealed unsafe partial class AppleMetalGpuDevice : IGpuDeviceBackend
     private static SharedMetalContext? s_sharedContext;
     private static int s_frameworksLoaded;
 
-    private readonly Dictionary<ulong, MetalTextureEntry> _textures = new();
-    private readonly List<MetalOffscreenEntry> _offscreenLayers = new();
+    private readonly Dictionary<ulong, MetalTextureEntry> _textures = [];
+    private readonly List<MetalOffscreenEntry> _offscreenLayers = [];
     private ulong _nextTextureHandle;
 
     private SharedMetalContext? _shared;
@@ -115,7 +115,7 @@ internal sealed unsafe partial class AppleMetalGpuDevice : IGpuDeviceBackend
         public nint Library;
         public nint VertexFunction;
         public nint FragmentFunction;
-        public readonly Dictionary<nuint, nint> PipelinesByFormat = new();
+        public readonly Dictionary<nuint, nint> PipelinesByFormat = [];
         public nint LinearSampler;
         public nint PointSampler;
         public nint DefaultR8Texture;
@@ -372,7 +372,7 @@ internal sealed unsafe partial class AppleMetalGpuDevice : IGpuDeviceBackend
                 {
                     fixed (byte* pPixels = fullPixels)
                     {
-                        UploadMetalTextureRegion(_r8Texture, x0, y0, x1 - x0, y1 - y0, pPixels + (y0 * width + x0), (nuint)width);
+                        UploadMetalTextureRegion(_r8Texture, x0, y0, x1 - x0, y1 - y0, pPixels + ((y0 * width) + x0), (nuint)width);
                     }
                 }
             }
@@ -446,7 +446,7 @@ internal sealed unsafe partial class AppleMetalGpuDevice : IGpuDeviceBackend
                             y0,
                             x1 - x0,
                             y1 - y0,
-                            pPixels + (y0 * width + x0) * 4,
+                            pPixels + (((y0 * width) + x0) * 4),
                             rowPitch);
                     }
                 }

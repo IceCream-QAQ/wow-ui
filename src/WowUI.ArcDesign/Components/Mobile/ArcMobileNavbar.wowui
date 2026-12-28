@@ -18,7 +18,7 @@
       <div class="arc-mobile-navbar">
         <div class="arc-mobile-navbar-left">
           @if (ShowBack) {
-            <button ref={_backButtonNode}
+            <button ref={BackButtonNode}
                     class="arc-mobile-navbar-btn arc-mobile-navbar-back"
                     tabindex="0"
                     onClick={HandleBackClick}
@@ -41,7 +41,7 @@
         <div class="arc-mobile-navbar-right">
           <slot name="right" />
           @if (TrailingIcon != ArcIconName.None) {
-            <button ref={_trailingButtonNode}
+            <button ref={TrailingButtonNode}
                     class="arc-mobile-navbar-btn"
                     tabindex="0"
                     onClick={HandleTrailingClick}

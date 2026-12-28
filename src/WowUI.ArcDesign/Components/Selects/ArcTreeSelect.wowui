@@ -19,7 +19,7 @@
          class:arc-tree-select-open={Open}
          class:arc-tree-select-disabled={Disabled}
          onKeyDown={HandleKeyDown}>
-      <button ref={_triggerNode}
+      <button ref={TriggerNode}
               class="arc-tree-select-trigger"
               class:arc-tree-select-open={Open}
               state:disabled={Disabled}

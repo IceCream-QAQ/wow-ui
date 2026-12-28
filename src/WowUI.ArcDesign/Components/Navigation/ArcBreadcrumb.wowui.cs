@@ -51,7 +51,7 @@ public partial class ArcBreadcrumb
         get
         {
             var src = Items;
-            if (src is null || src.Count == 0) return Array.Empty<BreadcrumbEntry>();
+            if (src is null || src.Count == 0) return [];
 
             var max = MaxItems;
             if (max >= 2 && src.Count > max && !_expanded.Value)

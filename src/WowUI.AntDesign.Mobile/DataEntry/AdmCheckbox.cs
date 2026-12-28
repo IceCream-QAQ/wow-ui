@@ -213,7 +213,7 @@ public sealed class AdmCheckboxGroup : AdmComponentBase
     private IReadOnlyList<AdmCheckboxOption> _options = EmptyOptions;
     private Signal<IReadOnlyList<AdmCheckboxOption>>? _optionsSig;
 
-    private IReadOnlyList<string> _value = Array.Empty<string>();
+    private IReadOnlyList<string> _value = [];
     private Signal<IReadOnlyList<string>>? _valueSig;
 
     private bool _disabled;
@@ -240,7 +240,7 @@ public sealed class AdmCheckboxGroup : AdmComponentBase
         get => _valueSig is not null ? _valueSig.Value : _value;
         set
         {
-            var next = value ?? Array.Empty<string>();
+            var next = value ?? [];
             if (_valueSig is not null) _valueSig.Value = next;
             _value = next;
         }

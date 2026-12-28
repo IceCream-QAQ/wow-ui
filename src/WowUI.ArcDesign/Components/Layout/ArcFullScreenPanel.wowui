@@ -11,7 +11,7 @@
   Action<bool>? OnFullScreenChange = null
 ) {
   return (
-    <div ref={_panelNode}
+    <div ref={PanelNode}
          class="arc-fullscreen-panel"
          class:arc-fullscreen-active={IsFullScreen}
          data-fullscreen={IsFullScreen ? "true" : "false"}
@@ -28,7 +28,7 @@
           }
         </div>
       }
-      <div ref={_bodyNode} class="arc-fullscreen-body">
+      <div ref={BodyNode} class="arc-fullscreen-body">
         <slot />
       </div>
     </div>

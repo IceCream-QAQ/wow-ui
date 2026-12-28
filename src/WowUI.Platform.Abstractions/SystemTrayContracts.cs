@@ -74,7 +74,7 @@ public sealed class TrayIconImage
                 // Signed distance to rounded square inset by 1px
                 var qx = MathF.Abs(fx - half) - (half - corner - 1f);
                 var qy = MathF.Abs(fy - half) - (half - corner - 1f);
-                var dist = MathF.Sqrt(MathF.Max(qx, 0f) * MathF.Max(qx, 0f) + MathF.Max(qy, 0f) * MathF.Max(qy, 0f))
+                var dist = MathF.Sqrt((MathF.Max(qx, 0f) * MathF.Max(qx, 0f)) + (MathF.Max(qy, 0f) * MathF.Max(qy, 0f)))
                     + MathF.Min(MathF.Max(qx, qy), 0f) - corner;
 
                 var alpha = Math.Clamp(0.5f - dist, 0f, 1f);
@@ -82,9 +82,9 @@ public sealed class TrayIconImage
 
                 // Diagonal gradient: AntD Brand Blue (#1677FF) -> Violet (#722ED1)
                 var t = Math.Clamp((fx + fy) / (2f * dim), 0f, 1f);
-                var r = 22f + (114f - 22f) * t;
-                var g = 119f + (46f - 119f) * t;
-                var b = 255f + (209f - 255f) * t;
+                var r = 22f + ((114f - 22f) * t);
+                var g = 119f + ((46f - 119f) * t);
+                var b = 255f + ((209f - 255f) * t);
 
                 // Draw crisp white 'W' glyph in normalized [0..1] coordinates
                 var u = fx / dim;
@@ -96,7 +96,7 @@ public sealed class TrayIconImage
                     b = 255f;
                 }
 
-                var idx = (y * dim + x) * 4;
+                var idx = ((y * dim) + x) * 4;
                 pixels[idx] = (byte)Math.Clamp((int)MathF.Round(r), 0, 255);
                 pixels[idx + 1] = (byte)Math.Clamp((int)MathF.Round(g), 0, 255);
                 pixels[idx + 2] = (byte)Math.Clamp((int)MathF.Round(b), 0, 255);
@@ -121,11 +121,11 @@ public sealed class TrayIconImage
     {
         var dx = bx - ax;
         var dy = by - ay;
-        var lenSq = dx * dx + dy * dy;
-        var t = lenSq > 1e-6f ? Math.Clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0f, 1f) : 0f;
-        var projX = ax + t * dx;
-        var projY = ay + t * dy;
-        return MathF.Sqrt((px - projX) * (px - projX) + (py - projY) * (py - projY));
+        var lenSq = (dx * dx) + (dy * dy);
+        var t = lenSq > 1e-6f ? Math.Clamp((((px - ax) * dx) + ((py - ay) * dy)) / lenSq, 0f, 1f) : 0f;
+        var projX = ax + (t * dx);
+        var projY = ay + (t * dy);
+        return MathF.Sqrt(((px - projX) * (px - projX)) + ((py - projY) * (py - projY)));
     }
 }
 

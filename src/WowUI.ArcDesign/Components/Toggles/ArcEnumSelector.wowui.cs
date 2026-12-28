@@ -27,7 +27,7 @@ public partial class ArcEnumSelector<TEnum>
     {
         get
         {
-            if (CachedValues.Length == 0) return Array.Empty<EnumOptionView>();
+            if (CachedValues.Length == 0) return [];
             var current = Value;
             var formatter = LabelFormatter;
             var comparer = EqualityComparer<TEnum>.Default;
@@ -126,7 +126,7 @@ public partial class ArcEnumSelector<TEnum>
             if (comparer.Equals(CachedValues[i], cur)) { curIdx = i; break; }
         }
 
-        var nextIdx = (curIdx + step + CachedValues.Length * 2) % CachedValues.Length;
+        var nextIdx = (curIdx + step + (CachedValues.Length * 2)) % CachedValues.Length;
         _ = Select(CachedValues[nextIdx]);
         evt.PreventDefault();
     }

@@ -24,7 +24,7 @@
          class:ant-autocomplete-error={Status == AntFormStatus.Error}
          class:ant-autocomplete-warning={Status == AntFormStatus.Warning}
          state:disabled={Disabled}>
-      <input ref={_inputNode}
+      <input ref={InputNode}
              class="ant-autocomplete-input"
              class:ant-autocomplete-placeholder={IsShowingPlaceholder}
              state:disabled={Disabled}

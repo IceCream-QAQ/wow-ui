@@ -26,19 +26,17 @@ public partial class ArcAiCommandPalette
     private readonly ArcScopedState<int> _editVersion = new(0);
     private readonly ArcScopedState<bool> _inputFocused = new(false);
     private readonly ITextMeasurer _textMeasurer = EstimatedTextMeasurer.Instance;
-    private IClipboard _clipboard = ArcTextEditHelper.DefaultSharedClipboard;
-    private NodeId _inputNode = NodeId.None;
     private bool _suppressModelSync;
 
     /// <summary>Clipboard integration used by the palette search field.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTextEditHelper.DefaultSharedClipboard;
-    }
+        get;
+        set => field = value ?? ArcTextEditHelper.DefaultSharedClipboard;
+    } = ArcTextEditHelper.DefaultSharedClipboard;
 
     /// <summary>Underlying search input node while open, or <see cref="NodeId.None"/>.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>Filtered list of commands matching the active <see cref="Query"/>.</summary>
     public IReadOnlyList<ArcAiCommandItem> FilteredCommands => ComputeFilteredCommands();
@@ -76,7 +74,7 @@ public partial class ArcAiCommandPalette
         get
         {
             var filtered = ComputeFilteredCommands();
-            if (filtered.Length == 0) return Array.Empty<PaletteDisplayRow>();
+            if (filtered.Length == 0) return [];
 
             var groupOrder = new List<string>(4);
             var groupBuckets = new Dictionary<string, List<(ArcAiCommandItem Item, int FlatIndex)>>(StringComparer.Ordinal);
@@ -86,7 +84,7 @@ public partial class ArcAiCommandPalette
                 var grp = string.IsNullOrWhiteSpace(item.Group) ? "Commands" : item.Group.Trim();
                 if (!groupBuckets.TryGetValue(grp, out var bucket))
                 {
-                    bucket = new List<(ArcAiCommandItem, int)>(4);
+                    bucket = [with(4)];
                     groupBuckets[grp] = bucket;
                     groupOrder.Add(grp);
                 }
@@ -154,7 +152,7 @@ public partial class ArcAiCommandPalette
         var current = Math.Clamp(SelectedIndex, 0, ordered.Length - 1);
         for (var i = 1; i <= ordered.Length; i++)
         {
-            var candidate = ((current + step * i) % ordered.Length + ordered.Length) % ordered.Length;
+            var candidate = (((current + (step * i)) % ordered.Length) + ordered.Length) % ordered.Length;
             if (!ordered[candidate].Disabled)
             {
                 SelectedIndex = candidate;
@@ -257,9 +255,9 @@ public partial class ArcAiCommandPalette
         void OnModelSelectionOrCompositionChanged()
         {
             _editVersion.Value = _editVersion.Peek() + 1;
-            if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+            if (!InputNode.IsNone && arena.IsAlive(InputNode))
             {
-                ArcTextEditHelper.SyncCaretState(arena, _inputNode, _editModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
+                ArcTextEditHelper.SyncCaretState(arena, InputNode, _editModel, IsShowingPlaceholder, isReadOnly: false, forceActivityBump: true);
             }
         }
 
@@ -277,7 +275,7 @@ public partial class ArcAiCommandPalette
             _ = _editVersion.Value;
 
             if (!_editModel.IsComposing) SyncModelFromQuery();
-            var inputNode = _inputNode;
+            var inputNode = InputNode;
             if (!inputNode.IsNone && arena.IsAlive(inputNode))
             {
                 var raw = _editModel.IsComposing ? _editModel.DisplayText : (Query ?? string.Empty);
@@ -309,11 +307,11 @@ public partial class ArcAiCommandPalette
             _editModel.TextChanged -= OnModelTextChanged;
             _editModel.SelectionChanged -= OnModelSelectionOrCompositionChanged;
             _editModel.CompositionChanged -= OnModelSelectionOrCompositionChanged;
-            if (!_inputNode.IsNone && arena.IsAlive(_inputNode))
+            if (!InputNode.IsNone && arena.IsAlive(InputNode))
             {
-                TextInputStateTable.TryGetFor(arena)?.Clear(arena, _inputNode);
+                TextInputStateTable.TryGetFor(arena)?.Clear(arena, InputNode);
             }
-            _inputNode = NodeId.None;
+            InputNode = NodeId.None;
         }));
 
         BindConfigThemeIfPresent(arena, rootNode, ref disposables);
@@ -343,7 +341,7 @@ public partial class ArcAiCommandPalette
     private ArcAiCommandItem[] ComputeFilteredCommands()
     {
         var src = Commands;
-        if (src is null || src.Count == 0) return Array.Empty<ArcAiCommandItem>();
+        if (src is null || src.Count == 0) return [];
 
         var q = Query?.Trim();
         if (string.IsNullOrEmpty(q))
@@ -370,7 +368,7 @@ public partial class ArcAiCommandPalette
     private ArcAiCommandItem[] ComputeGroupedOrderedCommands()
     {
         var rows = DisplayRows;
-        if (rows.Length == 0) return Array.Empty<ArcAiCommandItem>();
+        if (rows.Length == 0) return [];
         var list = new List<ArcAiCommandItem>(rows.Length);
         for (var i = 0; i < rows.Length; i++)
         {
@@ -417,7 +415,7 @@ public partial class ArcAiCommandPalette
         if (HandleShortcutKeyDown(evt)) return;
         SyncModelFromQuery();
         var key = (VirtualKey)evt.KeyCode;
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }
@@ -435,8 +433,8 @@ public partial class ArcAiCommandPalette
 
     private void HandleInputPointerDown(RoutedEvent evt)
     {
-        if (MountedArena is not { } arena || _inputNode.IsNone) return;
-        ArcTextEditHelper.MoveCaretFromPointer(arena, _inputNode, _editModel, _textMeasurer, evt, IsShowingPlaceholder, isReadOnly: false);
+        if (MountedArena is not { } arena || InputNode.IsNone) return;
+        ArcTextEditHelper.MoveCaretFromPointer(arena, InputNode, _editModel, _textMeasurer, evt, IsShowingPlaceholder, isReadOnly: false);
     }
 
     private void HandleClearQuery(RoutedEvent evt)

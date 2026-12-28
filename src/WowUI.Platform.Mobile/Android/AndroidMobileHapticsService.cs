@@ -17,7 +17,6 @@ public sealed class AndroidMobileHapticsService : IMobileHapticsService
     private const string LogTag = "WowUI.Haptics";
 
     private readonly Vibrator? _vibrator;
-    private readonly bool _hasVibrator;
 
     /// <summary>Creates a live Android haptic feedback service using <paramref name="context"/>.</summary>
     public AndroidMobileHapticsService(Context context)
@@ -37,18 +36,18 @@ public sealed class AndroidMobileHapticsService : IMobileHapticsService
                 _vibrator = appContext.GetSystemService(Context.VibratorService) as Vibrator;
             }
 
-            _hasVibrator = _vibrator is not null && _vibrator.HasVibrator;
+            IsSupported = _vibrator is not null && _vibrator.HasVibrator;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Log.Warn(LogTag, $"Vibrator probe failed: {ex.Message}");
             _vibrator = null;
-            _hasVibrator = false;
+            IsSupported = false;
         }
     }
 
     /// <inheritdoc />
-    public bool IsSupported => _hasVibrator;
+    public bool IsSupported { get; }
 
     /// <inheritdoc />
     public bool IsEnabled { get; set; } = true;
@@ -56,7 +55,7 @@ public sealed class AndroidMobileHapticsService : IMobileHapticsService
     /// <inheritdoc />
     public bool Trigger(MobileHapticFeedbackKind kind)
     {
-        if (!IsEnabled || !_hasVibrator || _vibrator is null)
+        if (!IsEnabled || !IsSupported || _vibrator is null)
         {
             return false;
         }

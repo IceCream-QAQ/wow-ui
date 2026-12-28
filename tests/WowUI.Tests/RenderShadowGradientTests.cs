@@ -399,7 +399,7 @@ public sealed class RenderShadowGradientTests
                 Assert.Equal(rect.X, sx);
                 Assert.Equal(rect.X + rect.Width, ex);
                 Assert.Equal(sy, ey);
-                Assert.Equal(rect.Y + rect.Height * 0.5f, sy);
+                Assert.Equal(rect.Y + (rect.Height * 0.5f), sy);
             }
         }
 

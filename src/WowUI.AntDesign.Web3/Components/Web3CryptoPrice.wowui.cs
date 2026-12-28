@@ -1,5 +1,4 @@
 using System.Numerics;
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Reactive;
 using WowUI.Style;
@@ -13,18 +12,14 @@ namespace WowUI.AntDesign.Web3;
 /// </summary>
 public partial class Web3CryptoPrice
 {
-    private NodeId _amountNode = NodeId.None;
-    private NodeId _symbolNode = NodeId.None;
-    private NodeId _fiatNode = NodeId.None;
-
     /// <summary>Text node displaying <see cref="FormattedAmount"/>.</summary>
-    public NodeId AmountNode => _amountNode;
+    public NodeId AmountNode { get; private set; } = NodeId.None;
 
     /// <summary>Text node displaying <see cref="EffectiveSymbol"/>.</summary>
-    public NodeId SymbolNode => _symbolNode;
+    public NodeId SymbolNode { get; private set; } = NodeId.None;
 
     /// <summary>Text node displaying the optional fiat conversion.</summary>
-    public NodeId FiatNode => _fiatNode;
+    public NodeId FiatNode { get; private set; } = NodeId.None;
 
     /// <summary>Effective raw base-unit value (taken from <see cref="Balance"/> when provided, otherwise <see cref="Value"/>).</summary>
     public BigInteger EffectiveRawValue => Balance is not null ? Balance.RawValue : Value;

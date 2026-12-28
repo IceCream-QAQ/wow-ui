@@ -26,7 +26,7 @@
          class:arc-window-maximized={IsMaximized}
          class:arc-window-compact={Compact}
          class:arc-window-frameless={Frameless}>
-      <div ref={_titleBarNode}
+      <div ref={TitleBarNode}
            class="arc-window-titlebar"
            class:arc-window-macos={IsMacOsStyle}
            class:arc-window-linux={IsLinuxStyle}

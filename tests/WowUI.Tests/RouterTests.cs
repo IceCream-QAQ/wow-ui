@@ -1,7 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using WowUI.AntDesign;
-using WowUI.Controls;
 using WowUI.Core;
 using WowUI.Desktop;
 using WowUI.Reactive;

@@ -22,7 +22,6 @@ public partial class ArcCombobox
 
     private readonly ArcScopedState<int> _highlightedIndex = new(-1);
     private readonly ArcScopedState<bool> _isEditingQuery = new(false);
-    private NodeId _inputNode = NodeId.None;
     private NodeId _placeholderNode = NodeId.None;
     private string? _lastObservedValue;
     private bool _hasObservedValue;
@@ -38,7 +37,7 @@ public partial class ArcCombobox
     public Action<bool>? OnOpenChange { get; set; }
 
     /// <summary>Underlying input node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     private string InputText
     {
@@ -100,7 +99,7 @@ public partial class ArcCombobox
         get
         {
             var opts = Options;
-            if (opts is null || opts.Count == 0) return Array.Empty<ComboboxRow>();
+            if (opts is null || opts.Count == 0) return [];
             var q = Query.Trim();
             var hasQuery = _isEditingQuery.Value && q.Length > 0;
             var currentVal = Value;
@@ -278,7 +277,7 @@ public partial class ArcCombobox
         var start = current < 0 ? (delta > 0 ? -1 : rows.Count) : current;
         for (var step = 1; step <= rows.Count; step++)
         {
-            var idx = (start + delta * step + rows.Count * 2) % rows.Count;
+            var idx = (start + (delta * step) + (rows.Count * 2)) % rows.Count;
             if (!rows[idx].Option.Disabled)
             {
                 _highlightedIndex.Value = idx;

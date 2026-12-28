@@ -2,9 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using WowUI.AntDesign;
 using WowUI.AntDesign.Web3;
-using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Layout;
 using WowUI.Style;
 
 namespace WowUI.Demo.Gallery;
@@ -51,7 +49,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag cardDisp) =>
                             {
-                                _web3EvmProvider = Track(new Web3ConfigProvider
+                                Web3EvmProvider = Track(new Web3ConfigProvider
                                 {
                                     Adapter = evmAdapter,
                                     InitialChain = Web3Chains.Ethereum,
@@ -75,7 +73,7 @@ public sealed partial class GalleryApp
                                     },
                                     DefaultSlot = (ref ComponentMountContext wctx, NodeId wparent, NodeId wbefore, ref DisposableBag wdisp) =>
                                     {
-                                        _web3EvmConnector = Track(new Web3Connector
+                                        Web3EvmConnector = Track(new Web3Connector
                                         {
                                             ShowBalance = true,
                                             ShowChainSelector = true,
@@ -102,7 +100,7 @@ public sealed partial class GalleryApp
                                                     {
                                                         using (_scheduler.EnterScope())
                                                         {
-                                                            _ = _web3EvmConnector.ConnectWithWalletAsync(Web3Wallets.MetaMask);
+                                                            _ = Web3EvmConnector.ConnectWithWalletAsync(Web3Wallets.MetaMask);
                                                             _scheduler.FlushFrame();
                                                         }
                                                         ThemeChanged?.Invoke();
@@ -117,7 +115,7 @@ public sealed partial class GalleryApp
                                                     {
                                                         using (_scheduler.EnterScope())
                                                         {
-                                                            _ = _web3EvmConnector.SwitchChainAsync(Web3Chains.Polygon.Id);
+                                                            _ = Web3EvmConnector.SwitchChainAsync(Web3Chains.Polygon.Id);
                                                             _scheduler.FlushFrame();
                                                         }
                                                         ThemeChanged?.Invoke();
@@ -132,7 +130,7 @@ public sealed partial class GalleryApp
                                                     {
                                                         using (_scheduler.EnterScope())
                                                         {
-                                                            _ = _web3EvmConnector.DisconnectAsync();
+                                                            _ = Web3EvmConnector.DisconnectAsync();
                                                             _scheduler.FlushFrame();
                                                         }
                                                         ThemeChanged?.Invoke();
@@ -168,7 +166,7 @@ public sealed partial class GalleryApp
                                             Size = AntSpaceSize.Small,
                                             Children =
                                             [
-                                                _web3EvmConnector,
+                                                Web3EvmConnector,
                                                 quickBar,
                                                 Track(new AntDivider { Text = "Web3ConnectButton States", Orientation = AntDividerOrientation.Left, Plain = true }),
                                                 Track(new AntSpace
@@ -183,7 +181,7 @@ public sealed partial class GalleryApp
                                         stack.Mount(wctx.Arena, wparent, wbefore);
                                     }
                                 });
-                                _web3EvmProvider.Mount(ctx.Arena, parent, before);
+                                Web3EvmProvider.Mount(ctx.Arena, parent, before);
                             }
                         })
                     ]
@@ -200,14 +198,14 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag cardDisp) =>
                             {
-                                _web3SolanaProvider = Track(new Web3ConfigProvider
+                                Web3SolanaProvider = Track(new Web3ConfigProvider
                                 {
                                     Adapter = solAdapter,
                                     InitialChain = Web3Chains.Solana,
                                     Locale = Web3Locale.ZhCN,
                                     DefaultSlot = (ref ComponentMountContext sctx, NodeId sparent, NodeId sbefore, ref DisposableBag sdisp) =>
                                     {
-                                        _web3SolanaConnector = Track(new Web3Connector
+                                        Web3SolanaConnector = Track(new Web3Connector
                                         {
                                             ShowBalance = true,
                                             ShowChainSelector = true,
@@ -234,7 +232,7 @@ public sealed partial class GalleryApp
                                             {
                                                 using (_scheduler.EnterScope())
                                                 {
-                                                    _ = _web3SolanaConnector.ConnectWithWalletAsync(Web3Wallets.Phantom);
+                                                    _ = Web3SolanaConnector.ConnectWithWalletAsync(Web3Wallets.Phantom);
                                                     _scheduler.FlushFrame();
                                                 }
                                                 ThemeChanged?.Invoke();
@@ -267,7 +265,7 @@ public sealed partial class GalleryApp
                                                     Text = "Sibling Web3ConfigProvider subtrees are strictly isolated via ConditionalWeakTable: connecting Phantom here never affects the EVM provider on the left.",
                                                     Pipeline = _pipeline
                                                 }),
-                                                _web3SolanaConnector,
+                                                Web3SolanaConnector,
                                                 solConnectBtn,
                                                 Track(new AntDivider { Text = "12 Built-In Chains · 9 Wallets · 10 Tokens", Orientation = AntDividerOrientation.Left, Plain = true }),
                                                 familiesRow
@@ -276,7 +274,7 @@ public sealed partial class GalleryApp
                                         stack.Mount(sctx.Arena, sparent, sbefore);
                                     }
                                 });
-                                _web3SolanaProvider.Mount(ctx.Arena, parent, before);
+                                Web3SolanaProvider.Mount(ctx.Arena, parent, before);
                             }
                         })
                     ]
@@ -305,12 +303,12 @@ public sealed partial class GalleryApp
                             Size = AntButtonSize.Small,
                             OnClick = () =>
                             {
-                                if (_web3StandaloneModal is null) return;
+                                if (Web3StandaloneModal is null) return;
                                 using (_scheduler.EnterScope())
                                 {
-                                    _web3StandaloneModal.Mode = Web3ConnectModalMode.Normal;
-                                    _web3StandaloneModal.Open = true;
-                                    _web3StandaloneModal.SelectWallet(Web3Wallets.WalletConnect);
+                                    Web3StandaloneModal.Mode = Web3ConnectModalMode.Normal;
+                                    Web3StandaloneModal.Open = true;
+                                    Web3StandaloneModal.SelectWallet(Web3Wallets.WalletConnect);
                                     _scheduler.FlushFrame();
                                 }
                                 ApplyCurrentTheme();
@@ -323,11 +321,11 @@ public sealed partial class GalleryApp
                             Size = AntButtonSize.Small,
                             OnClick = () =>
                             {
-                                if (_web3StandaloneModal is null) return;
+                                if (Web3StandaloneModal is null) return;
                                 using (_scheduler.EnterScope())
                                 {
-                                    _web3StandaloneModal.Mode = Web3ConnectModalMode.Simple;
-                                    _web3StandaloneModal.Open = true;
+                                    Web3StandaloneModal.Mode = Web3ConnectModalMode.Simple;
+                                    Web3StandaloneModal.Open = true;
                                     _scheduler.FlushFrame();
                                 }
                                 ApplyCurrentTheme();
@@ -341,11 +339,11 @@ public sealed partial class GalleryApp
                             Size = AntButtonSize.Small,
                             OnClick = () =>
                             {
-                                if (_web3StandaloneModal is null) return;
+                                if (Web3StandaloneModal is null) return;
                                 using (_scheduler.EnterScope())
                                 {
-                                    _web3StandaloneModal.Open = true;
-                                    _web3StandaloneModal.SetError("User rejected WalletConnect pairing request.");
+                                    Web3StandaloneModal.Open = true;
+                                    Web3StandaloneModal.SetError("User rejected WalletConnect pairing request.");
                                     _scheduler.FlushFrame();
                                 }
                                 ThemeChanged?.Invoke();
@@ -357,7 +355,7 @@ public sealed partial class GalleryApp
             },
             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
             {
-                _web3StandaloneModal = Track(new Web3ConnectModal
+                Web3StandaloneModal = Track(new Web3ConnectModal
                 {
                     Adapter = evmAdapter,
                     WalletList = [Web3Wallets.MetaMask, Web3Wallets.WalletConnect, Web3Wallets.OkxWallet, Web3Wallets.CoinbaseWallet, Web3Wallets.Unisat],
@@ -382,7 +380,7 @@ public sealed partial class GalleryApp
                         ThemeChanged?.Invoke();
                     }
                 });
-                _web3StandaloneModal.Mount(ctx.Arena, parent, before);
+                Web3StandaloneModal.Mount(ctx.Arena, parent, before);
             }
         });
         modalCard.Mount(_arena, host);
@@ -406,7 +404,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag cardDisp) =>
                             {
-                                _web3AddressDemo = Track(new Web3Address
+                                Web3AddressDemo = Track(new Web3Address
                                 {
                                     Address = DemoEvmAddress,
                                     Ellipsis = true,
@@ -434,7 +432,7 @@ public sealed partial class GalleryApp
                                     OnCopy = _ => _messageApi?.Success("Copied Bitcoin Bech32 address")
                                 });
 
-                                _web3LinkDemo = Track(new Web3BrowserLink
+                                Web3LinkDemo = Track(new Web3BrowserLink
                                 {
                                     Address = DemoEvmAddress,
                                     Chain = Web3Chains.Ethereum,
@@ -453,7 +451,7 @@ public sealed partial class GalleryApp
                                         {
                                             Size = AntSpaceSize.Small,
                                             Wrap = true,
-                                            Children = [_web3AddressDemo, solAddress, btcAddress]
+                                            Children = [Web3AddressDemo, solAddress, btcAddress]
                                         }),
                                         Track(new AntDivider { Text = "Multi-Chain Block Explorer Links", Orientation = AntDividerOrientation.Left, Plain = true }),
                                         Track(new AntSpace
@@ -462,7 +460,7 @@ public sealed partial class GalleryApp
                                             Wrap = true,
                                             Children =
                                             [
-                                                _web3LinkDemo,
+                                                Web3LinkDemo,
                                                 Track(new Web3BrowserLink { TransactionHash = "5xTxSig9876543210abcdef", Chain = Web3Chains.Solana, Type = Web3BrowserLinkType.Transaction, Name = "Solscan Tx", OnNavigate = url => _messageApi?.Info(url) }),
                                                 Track(new Web3BrowserLink { Address = DemoBitcoinAddress, Chain = Web3Chains.Bitcoin, Name = "Mempool BTC", OnNavigate = url => _messageApi?.Info(url) }),
                                                 Track(new Web3BrowserLink { Address = DemoTonAddress, Chain = Web3Chains.Ton, Name = "Tonviewer", OnNavigate = url => _messageApi?.Info(url) }),
@@ -489,7 +487,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag cardDisp) =>
                             {
-                                _web3PriceDemo = Track(new Web3CryptoPrice
+                                Web3PriceDemo = Track(new Web3CryptoPrice
                                 {
                                     Value = BigInteger.Parse("2500000000000000000", CultureInfo.InvariantCulture),
                                     Decimals = 18,
@@ -499,7 +497,7 @@ public sealed partial class GalleryApp
                                     ShowFiat = true
                                 });
 
-                                _web3TokenSelectDemo = Track(new Web3TokenSelect
+                                Web3TokenSelectDemo = Track(new Web3TokenSelect
                                 {
                                     Tokens = Web3Tokens.All,
                                     Value = Web3Tokens.ETH,
@@ -510,7 +508,7 @@ public sealed partial class GalleryApp
                                     }
                                 });
 
-                                _web3CryptoInputDemo = Track(new Web3CryptoInput
+                                Web3CryptoInputDemo = Track(new Web3CryptoInput
                                 {
                                     Label = "Deposit Amount",
                                     Tokens = Web3Tokens.All,
@@ -534,7 +532,7 @@ public sealed partial class GalleryApp
                                             Wrap = true,
                                             Children =
                                             [
-                                                _web3PriceDemo,
+                                                Web3PriceDemo,
                                                 Track(new Web3CryptoPrice { Balance = Web3Balance.FromDecimal(42.125m, 9, "SOL", 180m), ShowFiat = true }),
                                                 Track(new Web3CryptoPrice { Balance = Web3Balance.FromDecimal(0.35m, 8, "BTC", 96000m), ShowFiat = true })
                                             ]
@@ -547,10 +545,10 @@ public sealed partial class GalleryApp
                                             Children =
                                             [
                                                 Track(new AntText { Text = "TokenSelect:", Type = AntTypographyType.Secondary, Pipeline = _pipeline }),
-                                                _web3TokenSelectDemo
+                                                Web3TokenSelectDemo
                                             ]
                                         }),
-                                        _web3CryptoInputDemo
+                                        Web3CryptoInputDemo
                                     ]
                                 });
                                 stack.Mount(ctx.Arena, parent, before);
@@ -581,7 +579,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag cardDisp) =>
                             {
-                                _web3SwapDemo = Track(new Web3Swap
+                                Web3SwapDemo = Track(new Web3Swap
                                 {
                                     Tokens = Web3Tokens.All,
                                     FromToken = Web3Tokens.ETH,
@@ -596,7 +594,7 @@ public sealed partial class GalleryApp
                                         ThemeChanged?.Invoke();
                                     }
                                 });
-                                _web3SwapDemo.Mount(ctx.Arena, parent, before);
+                                Web3SwapDemo.Mount(ctx.Arena, parent, before);
                             }
                         })
                     ]
@@ -613,7 +611,7 @@ public sealed partial class GalleryApp
                             Size = AntCardSize.Small,
                             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag cardDisp) =>
                             {
-                                _web3PayPanelDemo = Track(new Web3PayPanel
+                                Web3PayPanelDemo = Track(new Web3PayPanel
                                 {
                                     Request = new Web3PaymentRequest(
                                         RecipientAddress: DemoEvmAddress,
@@ -634,7 +632,7 @@ public sealed partial class GalleryApp
                                         ThemeChanged?.Invoke();
                                     }
                                 });
-                                _web3PayPanelDemo.Mount(ctx.Arena, parent, before);
+                                Web3PayPanelDemo.Mount(ctx.Arena, parent, before);
                             }
                         })
                     ]
@@ -658,16 +656,16 @@ public sealed partial class GalleryApp
                     Animations = _animations,
                     OnClick = () =>
                     {
-                        if (_web3NftImageDemo is null) return;
+                        if (Web3NftImageDemo is null) return;
                         using (_scheduler.EnterScope())
                         {
-                            if (_web3NftImageDemo.HasError)
+                            if (Web3NftImageDemo.HasError)
                             {
-                                _web3NftImageDemo.ResetError();
+                                Web3NftImageDemo.ResetError();
                             }
                             else
                             {
-                                _web3NftImageDemo.SimulateLoadError();
+                                Web3NftImageDemo.SimulateLoadError();
                             }
                             _scheduler.FlushFrame();
                         }
@@ -677,7 +675,7 @@ public sealed partial class GalleryApp
             },
             DefaultSlot = (ref ComponentMountContext ctx, NodeId parent, NodeId before, ref DisposableBag _) =>
             {
-                _web3NftCardDemo = Track(new Web3NftCard
+                Web3NftCardDemo = Track(new Web3NftCard
                 {
                     Metadata = new Web3NftMetadata(
                         Name: "WowUI Genesis #777",
@@ -715,7 +713,7 @@ public sealed partial class GalleryApp
                     OnActionClick = m => _messageApi?.Info($"Inspecting {m?.Name ?? "NFT"}")
                 });
 
-                _web3NftImageDemo = Track(new Web3NftImage
+                Web3NftImageDemo = Track(new Web3NftImage
                 {
                     ImageUrl = "https://cdn.wowui.dev/punk-42.png",
                     Name = "Standalone Web3NftImage #42",
@@ -738,7 +736,7 @@ public sealed partial class GalleryApp
                     Size = AntSpaceSize.Middle,
                     Align = AntSpaceAlign.Start,
                     Wrap = true,
-                    Children = [_web3NftCardDemo, nftCardSol, _web3NftImageDemo, loadingNftImage]
+                    Children = [Web3NftCardDemo, nftCardSol, Web3NftImageDemo, loadingNftImage]
                 });
                 row.Mount(ctx.Arena, parent, before);
             }

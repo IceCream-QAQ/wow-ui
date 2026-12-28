@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -209,7 +208,7 @@ public interface IBrowserJsHost : INativeWebGl2GpuBridge
         bool allowMultiple,
         bool selectDirectory,
         CancellationToken cancellationToken = default)
-        => ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>(Array.Empty<SelectedFileInfo>());
+        => ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>([]);
 
     /// <summary>Triggers a browser file download (<c>&lt;a download&gt;</c>) for save-file flows.</summary>
     bool SaveFileDownload(string suggestedFileName, string? contentType = null, byte[]? contentBytes = null) => false;
@@ -221,16 +220,15 @@ public interface IBrowserJsHost : INativeWebGl2GpuBridge
 /// </summary>
 public sealed class InMemoryBrowserJsHost : IBrowserJsHost
 {
-    private readonly Dictionary<int, Action<double>> _pendingRafCallbacks = new();
-    private readonly Dictionary<string, byte[]> _mockFontResponses = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (string Title, string Body, string? IconUrl, bool Silent)> _activeNotifications = new(StringComparer.Ordinal);
-    private readonly List<BrowserAriaPatch[]> _appliedAriaBatches = new();
-    private readonly List<LayoutRect> _imeCaretHistory = new();
+    private readonly Dictionary<int, Action<double>> _pendingRafCallbacks = [];
+    private readonly Dictionary<string, byte[]> _mockFontResponses = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, (string Title, string Body, string? IconUrl, bool Silent)> _activeNotifications = [with(StringComparer.Ordinal)];
+    private readonly List<BrowserAriaPatch[]> _appliedAriaBatches = [];
+    private readonly List<LayoutRect> _imeCaretHistory = [];
     private readonly Queue<IReadOnlyList<SelectedFileInfo>> _queuedFilePickerResults = new();
-    private readonly List<(string FileName, string? ContentType, byte[]? ContentBytes)> _saveDownloads = new();
-    private readonly Dictionary<ulong, (int Width, int Height)> _mockGpuTextures = new();
+    private readonly List<(string FileName, string? ContentType, byte[]? ContentBytes)> _saveDownloads = [];
+    private readonly Dictionary<ulong, (int Width, int Height)> _mockGpuTextures = [];
     private ulong _nextMockGpuTextureHandle;
-    private bool _webGl2PipelineInitialized;
     private byte[] _lastPresentedRgba = [];
     private int _nextRafId = 1;
     private string? _clipboardText;
@@ -339,7 +337,7 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
     public IReadOnlyList<(string FileName, string? ContentType, byte[]? ContentBytes)> SaveDownloads => _saveDownloads;
 
     /// <summary>True once <see cref="INativeWebGl2GpuBridge.InitializeWebGl2Pipeline"/> has succeeded on this mock host.</summary>
-    public bool IsMockWebGl2PipelineInitialized => _webGl2PipelineInitialized;
+    public bool IsMockWebGl2PipelineInitialized { get; private set; }
 
     /// <summary>Most recently presented or synthesized RGBA8888 frame pixels on this mock host.</summary>
     public ReadOnlySpan<byte> LastPresentedRgbaPixels => _lastPresentedRgba;
@@ -352,7 +350,7 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
 
     /// <summary>Queues a deterministic file picker result for the next <see cref="OpenFilePickerAsync"/> call.</summary>
     public void EnqueueFilePickerResult(params SelectedFileInfo[] files)
-        => _queuedFilePickerResults.Enqueue(files ?? Array.Empty<SelectedFileInfo>());
+        => _queuedFilePickerResults.Enqueue(files ?? []);
 
     /// <summary>Configures the simulated <c>Notification.permission</c> value for tests.</summary>
     public void SetMockNotificationPermission(NotificationPermissionStatus status) => _notificationPermission = status;
@@ -557,7 +555,7 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
         {
             return ValueTask.FromResult(_queuedFilePickerResults.Dequeue());
         }
-        return ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>(Array.Empty<SelectedFileInfo>());
+        return ValueTask.FromResult<IReadOnlyList<SelectedFileInfo>>([]);
     }
 
     /// <inheritdoc />
@@ -581,7 +579,7 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
             return false;
         }
 
-        _webGl2PipelineInitialized = true;
+        IsMockWebGl2PipelineInitialized = true;
         return true;
     }
 
@@ -670,7 +668,7 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
         _ = offscreenPassCount;
 
         capturedRgbaPixels = null;
-        if (DisableWebGl2GpuBridge || !_webGl2PipelineInitialized || viewportPhysicalWidth <= 0 || viewportPhysicalHeight <= 0)
+        if (DisableWebGl2GpuBridge || !IsMockWebGl2PipelineInitialized || viewportPhysicalWidth <= 0 || viewportPhysicalHeight <= 0)
         {
             return false;
         }
@@ -762,7 +760,7 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
             {
                 total += (cp >= 0x2E80 ? size : size * 0.60f) * weightScale;
             }
-            else if ((cp >= 0x2E80 && cp <= 0xFFEF) || (cp >= 0x1F000 && cp <= 0x3FFFF))
+            else if (cp is >= 0x2E80 and <= 0xFFEF or >= 0x1F000 and <= 0x3FFFF)
             {
                 total += size;
             }
@@ -819,9 +817,9 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
         var seed = (uint)clusterText[0];
         if (isColor)
         {
-            var r = (byte)(80 + (seed * 53u) % 160u);
-            var g = (byte)(70 + (seed * 97u) % 160u);
-            var b = (byte)(90 + (seed * 131u) % 150u);
+            var r = (byte)(80 + ((seed * 53u) % 160u));
+            var g = (byte)(70 + ((seed * 97u) % 160u));
+            var b = (byte)(90 + ((seed * 131u) % 150u));
             var slice = destinationBuffer[..requiredBytes];
             for (var p = 0; p + 3 < slice.Length; p += 4)
             {
@@ -915,10 +913,10 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
 
             var sx = MathF.Abs(m11) > 1e-4f ? m11 : 1f;
             var sy = MathF.Abs(m22) > 1e-4f ? m22 : 1f;
-            var px0 = lx * sx + tx;
-            var py0 = ly * sy + ty;
-            var px1 = (lx + lw) * sx + tx;
-            var py1 = (ly + lh) * sy + ty;
+            var px0 = (lx * sx) + tx;
+            var py0 = (ly * sy) + ty;
+            var px1 = ((lx + lw) * sx) + tx;
+            var py1 = ((ly + lh) * sy) + ty;
             if (px1 < px0) (px0, px1) = (px1, px0);
             if (py1 < py0) (py0, py1) = (py1, py0);
 
@@ -986,7 +984,7 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
             var b = (byte)Math.Clamp(srcB, 0, 255);
             for (var x = x0; x < x1; x++)
             {
-                var di = rowByteOffset + x * 4;
+                var di = rowByteOffset + (x * 4);
                 pixels[di] = r;
                 pixels[di + 1] = g;
                 pixels[di + 2] = b;
@@ -997,11 +995,11 @@ public sealed class InMemoryBrowserJsHost : IBrowserJsHost
 
         for (var x = x0; x < x1; x++)
         {
-            var di = rowByteOffset + x * 4;
-            pixels[di] = (byte)Math.Min(255, srcR + ((pixels[di] * invA + 127) / 255));
-            pixels[di + 1] = (byte)Math.Min(255, srcG + ((pixels[di + 1] * invA + 127) / 255));
-            pixels[di + 2] = (byte)Math.Min(255, srcB + ((pixels[di + 2] * invA + 127) / 255));
-            pixels[di + 3] = (byte)Math.Min(255, srcA + ((pixels[di + 3] * invA + 127) / 255));
+            var di = rowByteOffset + (x * 4);
+            pixels[di] = (byte)Math.Min(255, srcR + (((pixels[di] * invA) + 127) / 255));
+            pixels[di + 1] = (byte)Math.Min(255, srcG + (((pixels[di + 1] * invA) + 127) / 255));
+            pixels[di + 2] = (byte)Math.Min(255, srcB + (((pixels[di + 2] * invA) + 127) / 255));
+            pixels[di + 3] = (byte)Math.Min(255, srcA + (((pixels[di + 3] * invA) + 127) / 255));
         }
     }
 }
@@ -1016,9 +1014,8 @@ public sealed class BrowserRafScheduler
 {
     private readonly Func<int> _scheduleNative;
     private readonly Action<int> _cancelNative;
-    private readonly Dictionary<int, Action<double>> _callbacks = new();
+    private readonly Dictionary<int, Action<double>> _callbacks = [];
     private int _nextToken = 1;
-    private int _nativeRafId;
 
     /// <summary>Creates a rAF scheduler wrapping native schedule/cancel hooks.</summary>
     public BrowserRafScheduler(Func<int> scheduleNative, Action<int> cancelNative)
@@ -1033,7 +1030,7 @@ public sealed class BrowserRafScheduler
     public int PendingCount => _callbacks.Count;
 
     /// <summary>Current native browser rAF handle, or <c>0</c> when idle.</summary>
-    public int ActiveNativeHandle => _nativeRafId;
+    public int ActiveNativeHandle { get; private set; }
 
     /// <summary>Registers <paramref name="callback"/> under a unique token and ensures one native rAF is scheduled.</summary>
     public int Schedule(Action<double> callback)
@@ -1041,9 +1038,9 @@ public sealed class BrowserRafScheduler
         ArgumentNullException.ThrowIfNull(callback);
         var token = _nextToken++;
         _callbacks[token] = callback;
-        if (_nativeRafId == 0)
+        if (ActiveNativeHandle == 0)
         {
-            _nativeRafId = _scheduleNative();
+            ActiveNativeHandle = _scheduleNative();
         }
         return token;
     }
@@ -1059,10 +1056,10 @@ public sealed class BrowserRafScheduler
             return false;
         }
 
-        if (_callbacks.Count == 0 && _nativeRafId != 0)
+        if (_callbacks.Count == 0 && ActiveNativeHandle != 0)
         {
-            var handle = _nativeRafId;
-            _nativeRafId = 0;
+            var handle = ActiveNativeHandle;
+            ActiveNativeHandle = 0;
             _cancelNative(handle);
         }
         return true;
@@ -1071,7 +1068,7 @@ public sealed class BrowserRafScheduler
     /// <summary>Dispatches all currently active callbacks for the arriving native animation frame.</summary>
     public int DispatchFrame(double timestampMs)
     {
-        _nativeRafId = 0;
+        ActiveNativeHandle = 0;
         if (_callbacks.Count == 0)
         {
             return 0;

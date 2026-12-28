@@ -44,16 +44,15 @@ public sealed class ThemeSwitchCoordinator
         uint TextColorRgba,
         uint BorderColorRgba);
 
-    private readonly List<ComponentTypeEntry> _entries = new();
-    private readonly Dictionary<ushort, int> _scopeToIndex = new();
+    private readonly List<ComponentTypeEntry> _entries = [];
+    private readonly Dictionary<ushort, int> _scopeToIndex = [];
     private List<ThemeNodeColorSnapshot>? _transitionColorScratch;
-    private int _mountedTypeCount;
 
     /// <summary>Total number of registered component types (mounted + unmounted).</summary>
     public int RegisteredComponentTypeCount => _entries.Count;
 
     /// <summary>Number of registered component types with at least one mounted instance.</summary>
-    public int MountedComponentTypeCount => _mountedTypeCount;
+    public int MountedComponentTypeCount { get; private set; }
 
     /// <summary>Registers a component type whose stylesheet depends on <see cref="AliasToken"/>.</summary>
     public void RegisterComponentType(ComponentStyleKey styleKey, TokenStyleFactory<AliasToken> factory)
@@ -146,7 +145,7 @@ public sealed class ThemeSwitchCoordinator
         var entry = _entries[idx];
         if (entry.MountedInstances == 0)
         {
-            _mountedTypeCount++;
+            MountedComponentTypeCount++;
         }
         entry.MountedInstances++;
     }
@@ -168,7 +167,7 @@ public sealed class ThemeSwitchCoordinator
         entry.MountedInstances--;
         if (entry.MountedInstances == 0)
         {
-            _mountedTypeCount--;
+            MountedComponentTypeCount--;
         }
     }
 
@@ -281,7 +280,7 @@ public sealed class ThemeSwitchCoordinator
             return SwitchTheme(arena, root, in theme, cache);
         }
 
-        var scratch = _transitionColorScratch ??= new List<ThemeNodeColorSnapshot>(64);
+        var scratch = _transitionColorScratch ??= [with(64)];
         scratch.Clear();
         CaptureSubtreeColors(arena, root, scratch);
 

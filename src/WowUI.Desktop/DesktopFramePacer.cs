@@ -10,65 +10,61 @@ namespace WowUI.Desktop;
 /// </summary>
 public struct DesktopFramePacer
 {
-    private readonly long _frequency;
-    private int _targetFps;
-    private long _intervalTicks;
-    private long _nextFrameDueTimestamp;
 
     /// <summary>Creates a new pacer configured with <paramref name="targetFps"/> and optional custom tick frequency.</summary>
     public DesktopFramePacer(int targetFps = WowUIDesktopOptions.VSyncFps, long? timestampFrequency = null)
     {
-        _frequency = timestampFrequency is > 0 ? timestampFrequency.Value : Stopwatch.Frequency;
-        _targetFps = WowUIDesktopOptions.NormalizeTargetFps(targetFps);
-        _intervalTicks = ComputeIntervalTicks(_targetFps, _frequency);
-        _nextFrameDueTimestamp = 0;
+        TimestampFrequency = timestampFrequency is > 0 ? timestampFrequency.Value : Stopwatch.Frequency;
+        TargetFps = WowUIDesktopOptions.NormalizeTargetFps(targetFps);
+        IntervalTicks = ComputeIntervalTicks(TargetFps, TimestampFrequency);
+        NextFrameDueTimestamp = 0;
     }
 
     /// <summary>Normalized target FPS (<c>0</c> = VSync, <c>&gt; 0</c> = manual FPS cap, <c>-1</c> = uncapped).</summary>
-    public readonly int TargetFps => _targetFps;
+    public int TargetFps { get; private set; }
 
     /// <summary>True when a positive manual FPS cap is active.</summary>
-    public readonly bool HasManualLimit => _targetFps > 0;
+    public readonly bool HasManualLimit => TargetFps > 0;
 
     /// <summary>True when uncapped rendering is explicitly selected.</summary>
-    public readonly bool IsUncapped => _targetFps < 0;
+    public readonly bool IsUncapped => TargetFps < 0;
 
     /// <summary>True when following display VSync.</summary>
-    public readonly bool IsVSync => _targetFps == 0;
+    public readonly bool IsVSync => TargetFps == 0;
 
     /// <summary>Timer frequency in ticks per second used by this pacer.</summary>
-    public readonly long TimestampFrequency => _frequency;
+    public readonly long TimestampFrequency { get; }
 
     /// <summary>Target interval between consecutive frames in ticks, or <c>0</c> when not manually limited.</summary>
-    public readonly long IntervalTicks => _intervalTicks;
+    public long IntervalTicks { get; private set; }
 
     /// <summary>Target interval between consecutive frames in milliseconds, or <c>0</c> when not manually limited.</summary>
-    public readonly double TargetFrameIntervalMs => _targetFps > 0 ? 1000.0 / _targetFps : 0.0;
+    public readonly double TargetFrameIntervalMs => TargetFps > 0 ? 1000.0 / TargetFps : 0.0;
 
     /// <summary>Next scheduled frame timestamp in ticks, or <c>0</c> if the next frame may render immediately.</summary>
-    public readonly long NextFrameDueTimestamp => _nextFrameDueTimestamp;
+    public long NextFrameDueTimestamp { get; private set; }
 
     /// <summary>Updates <see cref="TargetFps"/> and resets any pending frame deadline so changes take effect immediately.</summary>
     public void SetTargetFps(int targetFps)
     {
         var normalized = WowUIDesktopOptions.NormalizeTargetFps(targetFps);
-        _targetFps = normalized;
-        _intervalTicks = ComputeIntervalTicks(normalized, _frequency);
-        _nextFrameDueTimestamp = 0;
+        TargetFps = normalized;
+        IntervalTicks = ComputeIntervalTicks(normalized, TimestampFrequency);
+        NextFrameDueTimestamp = 0;
     }
 
     /// <summary>Clears the scheduled deadline so the next frame renders immediately.</summary>
-    public void Reset() => _nextFrameDueTimestamp = 0;
+    public void Reset() => NextFrameDueTimestamp = 0;
 
     /// <summary>Returns <see langword="true"/> if a frame is allowed to render at <paramref name="nowTimestamp"/>.</summary>
     public readonly bool IsFrameDue(long nowTimestamp)
-        => _targetFps <= 0 || _nextFrameDueTimestamp == 0 || nowTimestamp >= _nextFrameDueTimestamp;
+        => TargetFps <= 0 || NextFrameDueTimestamp == 0 || nowTimestamp >= NextFrameDueTimestamp;
 
     /// <summary>Returns remaining ticks until the next frame is due, or <c>0</c> if already due or unlimited.</summary>
     public readonly long GetRemainingTicks(long nowTimestamp)
     {
-        if (_targetFps <= 0 || _nextFrameDueTimestamp == 0) return 0;
-        var remaining = _nextFrameDueTimestamp - nowTimestamp;
+        if (TargetFps <= 0 || NextFrameDueTimestamp == 0) return 0;
+        var remaining = NextFrameDueTimestamp - nowTimestamp;
         return remaining > 0 ? remaining : 0;
     }
 
@@ -76,7 +72,7 @@ public struct DesktopFramePacer
     public readonly double GetRemainingMs(long nowTimestamp)
     {
         var remaining = GetRemainingTicks(nowTimestamp);
-        return remaining > 0 ? remaining * 1000.0 / _frequency : 0.0;
+        return remaining > 0 ? remaining * 1000.0 / TimestampFrequency : 0.0;
     }
 
     /// <summary>
@@ -85,24 +81,24 @@ public struct DesktopFramePacer
     /// </summary>
     public void RecordFrameRendered(long frameStartTimestamp)
     {
-        if (_targetFps <= 0)
+        if (TargetFps <= 0)
         {
-            _nextFrameDueTimestamp = 0;
+            NextFrameDueTimestamp = 0;
             return;
         }
 
-        if (_nextFrameDueTimestamp == 0)
+        if (NextFrameDueTimestamp == 0)
         {
-            _nextFrameDueTimestamp = frameStartTimestamp + _intervalTicks;
+            NextFrameDueTimestamp = frameStartTimestamp + IntervalTicks;
             return;
         }
 
-        var next = _nextFrameDueTimestamp + _intervalTicks;
-        if (next <= frameStartTimestamp || frameStartTimestamp - _nextFrameDueTimestamp >= _intervalTicks)
+        var next = NextFrameDueTimestamp + IntervalTicks;
+        if (next <= frameStartTimestamp || frameStartTimestamp - NextFrameDueTimestamp >= IntervalTicks)
         {
-            next = frameStartTimestamp + _intervalTicks;
+            next = frameStartTimestamp + IntervalTicks;
         }
-        _nextFrameDueTimestamp = next;
+        NextFrameDueTimestamp = next;
     }
 
     private static long ComputeIntervalTicks(int targetFps, long frequency)

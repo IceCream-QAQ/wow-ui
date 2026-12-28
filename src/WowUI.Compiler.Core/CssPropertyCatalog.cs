@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
@@ -14,8 +12,9 @@ public static class CssPropertyCatalog
 {
     private const int MaxGridRepeatExpansion = 4096;
 
-    private static readonly HashSet<string> SupportedProperties = new HashSet<string>(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> SupportedProperties =
+    [
+        with(StringComparer.Ordinal),
         // Core Visual & Box properties (WowUI.Style StyleDeclaration / RuleBuilder)
         "width",
         "height",
@@ -156,10 +155,11 @@ public static class CssPropertyCatalog
         "place-content",
         "box-sizing",
         "aspect-ratio"
-    };
+    ];
 
-    private static readonly HashSet<string> ExtendedOnlyProperties = new HashSet<string>(StringComparer.Ordinal)
-    {
+    private static readonly HashSet<string> ExtendedOnlyProperties =
+    [
+        with(StringComparer.Ordinal),
         "display",
         "box-sizing",
         "aspect-ratio",
@@ -203,10 +203,11 @@ public static class CssPropertyCatalog
         "place-items",
         "place-self",
         "place-content"
-    };
+    ];
 
-    private static readonly HashSet<string> BorderStyleKeywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> BorderStyleKeywords =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "none",
         "hidden",
         "dotted",
@@ -217,7 +218,7 @@ public static class CssPropertyCatalog
         "ridge",
         "inset",
         "outset"
-    };
+    ];
 
     /// <summary>Returns all supported CSS property names in deterministic sorted order (used by LSP completions).</summary>
     public static IReadOnlyList<string> AllSupportedPropertyNames { get; } = BuildSortedPropertyList();
@@ -339,7 +340,7 @@ public static class CssPropertyCatalog
 
         var raw = decl.RawValue.Trim();
         var hasVar = ContainsCssVarFunction(raw);
-        if (prop == "flex" || prop == "flex-flow")
+        if (prop is "flex" or "flex-flow")
         {
             return true;
         }
@@ -375,7 +376,7 @@ public static class CssPropertyCatalog
             return hasVar || TryParseMarginAuto(raw, out _, out _);
         }
 
-        if (prop == "margin-top" || prop == "margin-right" || prop == "margin-bottom" || prop == "margin-left")
+        if (prop is "margin-top" or "margin-right" or "margin-bottom" or "margin-left")
         {
             return hasVar || string.Equals(raw, "auto", StringComparison.OrdinalIgnoreCase);
         }
@@ -684,7 +685,7 @@ public static class CssPropertyCatalog
             var seg = segments[i].Trim();
             if (seg.Length == 0) return false;
 
-            if (seg[0] == '"' || seg[0] == '\'')
+            if (seg[0] is '"' or '\'')
             {
                 if (!TryUnescapeQuotedFontName(seg, seg[0], out var inner))
                 {
@@ -698,7 +699,7 @@ public static class CssPropertyCatalog
                 for (var c = 0; c < seg.Length; c++)
                 {
                     var ch = seg[c];
-                    if (ch == '"' || ch == '\'' || ch == ';' || ch == '{' || ch == '}')
+                    if (ch is '"' or '\'' or ';' or '{' or '}')
                     {
                         return false;
                     }
@@ -714,7 +715,7 @@ public static class CssPropertyCatalog
     private static bool TryUnescapeQuotedFontName(string seg, char quote, out string inner)
     {
         inner = string.Empty;
-        if (seg.Length < 2 || seg[0] != quote || seg[seg.Length - 1] != quote)
+        if (seg.Length < 2 || seg[0] != quote || seg[^1] != quote)
         {
             return false;
         }
@@ -822,7 +823,7 @@ public static class CssPropertyCatalog
             return true;
         }
 
-        if (!IsGradientFunction(t) || t[t.Length - 1] != ')')
+        if (!IsGradientFunction(t) || t[^1] != ')')
         {
             return false;
         }
@@ -949,14 +950,14 @@ public static class CssPropertyCatalog
         }
 
         // Strip optional leading/trailing 'auto' keyword (e.g. "auto 16 / 9")
-        if (t.StartsWith("auto ", StringComparison.OrdinalIgnoreCase)) t = t.Substring(5).Trim();
-        else if (t.EndsWith(" auto", StringComparison.OrdinalIgnoreCase)) t = t.Substring(0, t.Length - 5).Trim();
+        if (t.StartsWith("auto ", StringComparison.OrdinalIgnoreCase)) t = t[5..].Trim();
+        else if (t.EndsWith(" auto", StringComparison.OrdinalIgnoreCase)) t = t[..^5].Trim();
 
         var slash = t.IndexOf('/');
         if (slash >= 0)
         {
-            var left = t.Substring(0, slash).Trim();
-            var right = t.Substring(slash + 1).Trim();
+            var left = t[..slash].Trim();
+            var right = t[(slash + 1)..].Trim();
             if (CssValueParser.TryParseNumber(left, out var w) && CssValueParser.TryParseNumber(right, out var h) && w > 0f && h > 0f)
             {
                 ratio = w / h;
@@ -1048,9 +1049,9 @@ public static class CssPropertyCatalog
     /// <summary>Parses CSS <c>border-style</c> shorthand (1 to 4 side styles).</summary>
     public static bool TryParseBorderStyleShorthand(string raw, out List<string> enumExprs)
     {
-        enumExprs = new List<string>(4);
+        enumExprs = [with(4)];
         var parts = SplitTopLevelWhitespace(raw);
-        if (parts.Count < 1 || parts.Count > 4) return false;
+        if (parts.Count is < 1 or > 4) return false;
         for (var i = 0; i < parts.Count; i++)
         {
             if (!TryMapBorderStyle(parts[i], out var e))
@@ -1069,7 +1070,7 @@ public static class CssPropertyCatalog
         directionToken = null;
         wrapToken = null;
         var parts = SplitTopLevelWhitespace(raw);
-        if (parts.Count < 1 || parts.Count > 2) return false;
+        if (parts.Count is < 1 or > 2) return false;
         for (var i = 0; i < parts.Count; i++)
         {
             var tok = parts[i];
@@ -1511,7 +1512,7 @@ public static class CssPropertyCatalog
     {
         var t = raw.Trim().ToLowerInvariant();
         if (t == "normal") { enumExpr = "global::WowUI.Style.CssFontStyle.Normal"; return true; }
-        if (t == "italic" || t == "oblique") { enumExpr = "global::WowUI.Style.CssFontStyle.Italic"; return true; }
+        if (t is "italic" or "oblique") { enumExpr = "global::WowUI.Style.CssFontStyle.Italic"; return true; }
         enumExpr = string.Empty;
         return false;
     }
@@ -1531,7 +1532,7 @@ public static class CssPropertyCatalog
             if (tok == "underline") { lines.Add("global::WowUI.Style.CssTextDecorationLine.Underline"); continue; }
             if (tok == "overline") { lines.Add("global::WowUI.Style.CssTextDecorationLine.Overline"); continue; }
             if (tok == "line-through") { lines.Add("global::WowUI.Style.CssTextDecorationLine.LineThrough"); continue; }
-            if (tok == "solid" || tok == "double" || tok == "dotted" || tok == "dashed" || tok == "wavy") continue;
+            if (tok is "solid" or "double" or "dotted" or "dashed" or "wavy") continue;
             if (TryFormatColorExpr(parts[i], out var col)) { colorExpr = col; continue; }
             return false;
         }
@@ -1583,7 +1584,7 @@ public static class CssPropertyCatalog
         if (string.Equals(t, "none", StringComparison.OrdinalIgnoreCase)) return true;
 
         var parts = SplitTopLevelWhitespace(t);
-        if (parts.Count < 2 || parts.Count > 4) return false;
+        if (parts.Count is < 2 or > 4) return false;
         var nums = new List<float>(3);
         string? colorExpr = null;
         for (var i = 0; i < parts.Count; i++)
@@ -1610,7 +1611,7 @@ public static class CssPropertyCatalog
     {
         var t = raw.Trim().ToLowerInvariant();
         if (t == "visible") { enumExpr = "global::WowUI.Style.CssVisibility.Visible"; return true; }
-        if (t == "hidden" || t == "collapse") { enumExpr = "global::WowUI.Style.CssVisibility.Hidden"; return true; }
+        if (t is "hidden" or "collapse") { enumExpr = "global::WowUI.Style.CssVisibility.Hidden"; return true; }
         enumExpr = string.Empty;
         return false;
     }
@@ -1672,12 +1673,12 @@ public static class CssPropertyCatalog
         {
             while (i < t.Length && char.IsWhiteSpace(t[i])) i++;
             if (i >= t.Length) break;
-            if (t[i] != '"' && t[i] != '\'') return false;
+            if (t[i] is not '"' and not '\'') return false;
             var q = t[i++];
             var start = i;
             while (i < t.Length && t[i] != q) i++;
             if (i >= t.Length) return false;
-            var rowCols = SplitTopLevelWhitespace(t.Substring(start, i - start)).Count;
+            var rowCols = SplitTopLevelWhitespace(t[start..i]).Count;
             i++;
             if (rowCols == 0) return false;
             if (colCount < 0) colCount = rowCols;
@@ -1718,7 +1719,7 @@ public static class CssPropertyCatalog
         }
 
         var parts = t.Split('/');
-        if (parts.Length < 2 || parts.Length > 4) return false;
+        if (parts.Length is < 2 or > 4) return false;
         if (!TryParseGridLinePlacement(parts[0], out var rs)) return false;
         if (!TryParseGridLinePlacement(parts[1], out var cs)) return false;
         rowStart = rs;
@@ -1815,9 +1816,9 @@ public static class CssPropertyCatalog
 
     public static bool TryParseInsetShorthand(string raw, out List<string> exprs)
     {
-        exprs = new List<string>(4);
+        exprs = [with(4)];
         var parts = SplitTopLevelWhitespace(raw);
-        if (parts.Count < 1 || parts.Count > 4) return false;
+        if (parts.Count is < 1 or > 4) return false;
 
         for (var i = 0; i < parts.Count; i++)
         {
@@ -1843,7 +1844,7 @@ public static class CssPropertyCatalog
         autoEdgesExpr = string.Empty;
 
         var parts = SplitTopLevelWhitespace(raw);
-        if (parts.Count < 1 || parts.Count > 4) return false;
+        if (parts.Count is < 1 or > 4) return false;
 
         var hasAuto = false;
         for (var i = 0; i < parts.Count; i++)
@@ -1971,7 +1972,7 @@ public static class CssPropertyCatalog
         }
 
         var parts = SplitTopLevelWhitespace(t);
-        if (parts.Count == 0 || parts.Count > 3) return false;
+        if (parts.Count is 0 or > 3) return false;
 
         var seenStyle = false;
         var seenNoneOrHidden = false;
@@ -2123,7 +2124,7 @@ public static class CssPropertyCatalog
         }
 
         var parts = SplitTopLevelWhitespace(t);
-        if (parts.Count == 0 || parts.Count > 3) return false;
+        if (parts.Count is 0 or > 3) return false;
 
         var seenStyle = false;
         var dynamicTokens = new List<(string Raw, bool AfterStyle)>(2);
@@ -2241,7 +2242,7 @@ public static class CssPropertyCatalog
         }
 
         var layerSpecs = SplitTopLevelCommas(t);
-        if (layerSpecs.Count < 1 || layerSpecs.Count > 3) return false;
+        if (layerSpecs.Count is < 1 or > 3) return false;
 
         var layerExprs = new List<string>(layerSpecs.Count);
         for (var i = 0; i < layerSpecs.Count; i++)
@@ -2442,17 +2443,17 @@ public static class CssPropertyCatalog
     private static bool TryParseGridAutoRepeat(string token)
     {
         var openIdx = token.IndexOf('(');
-        if (openIdx < 0 || token[token.Length - 1] != ')') return false;
+        if (openIdx < 0 || token[^1] != ')') return false;
         var inner = token.Substring(openIdx + 1, token.Length - openIdx - 2).Trim();
         var commaIdx = FindTopLevelChar(inner, ',');
         if (commaIdx <= 0 || commaIdx >= inner.Length - 1) return false;
-        var countStr = inner.Substring(0, commaIdx).Trim();
+        var countStr = inner[..commaIdx].Trim();
         if (!string.Equals(countStr, "auto-fill", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(countStr, "auto-fit", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
-        var patternStr = inner.Substring(commaIdx + 1).Trim();
+        var patternStr = inner[(commaIdx + 1)..].Trim();
         if (patternStr.Length == 0) return false;
         var pos = 0;
         var count = 0;
@@ -2470,13 +2471,13 @@ public static class CssPropertyCatalog
     private static bool TryParseGridRepeat(string token, List<string> target)
     {
         var openIdx = token.IndexOf('(');
-        if (openIdx < 0 || token[token.Length - 1] != ')') return false;
+        if (openIdx < 0 || token[^1] != ')') return false;
         var inner = token.Substring(openIdx + 1, token.Length - openIdx - 2).Trim();
 
         var commaIdx = FindTopLevelChar(inner, ',');
         if (commaIdx <= 0 || commaIdx >= inner.Length - 1) return false;
 
-        var countStr = inner.Substring(0, commaIdx).Trim();
+        var countStr = inner[..commaIdx].Trim();
         if (!int.TryParse(countStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var repeatCount)
             || repeatCount < 1
             || repeatCount > MaxGridRepeatExpansion)
@@ -2484,7 +2485,7 @@ public static class CssPropertyCatalog
             return false;
         }
 
-        var patternStr = inner.Substring(commaIdx + 1).Trim();
+        var patternStr = inner[(commaIdx + 1)..].Trim();
         if (patternStr.Length == 0) return false;
 
         var pattern = new List<string>(4);
@@ -2502,7 +2503,7 @@ public static class CssPropertyCatalog
             pattern.Add(subExpr);
         }
 
-        if (pattern.Count == 0 || (long)target.Count + (long)repeatCount * pattern.Count > MaxGridRepeatExpansion)
+        if (pattern.Count == 0 || (long)target.Count + ((long)repeatCount * pattern.Count) > MaxGridRepeatExpansion)
         {
             return false;
         }
@@ -2527,13 +2528,13 @@ public static class CssPropertyCatalog
         if (StartsWithFunction(s, "minmax"))
         {
             var openIdx = s.IndexOf('(');
-            if (openIdx < 0 || s[s.Length - 1] != ')') return false;
+            if (openIdx < 0 || s[^1] != ')') return false;
             var inner = s.Substring(openIdx + 1, s.Length - openIdx - 2).Trim();
             var commaIdx = FindTopLevelChar(inner, ',');
             if (commaIdx <= 0 || commaIdx >= inner.Length - 1) return false;
 
-            var minStr = inner.Substring(0, commaIdx).Trim();
-            var maxStr = inner.Substring(commaIdx + 1).Trim();
+            var minStr = inner[..commaIdx].Trim();
+            var maxStr = inner[(commaIdx + 1)..].Trim();
             if (!TryParseGridBreadth(minStr, allowFr: false, out var minExpr) ||
                 !TryParseGridBreadth(maxStr, allowFr: true, out var maxExpr))
             {
@@ -2631,8 +2632,8 @@ public static class CssPropertyCatalog
 
         if (t.IndexOf('/', slashIdx + 1) >= 0) return false;
 
-        return TryParseGridLinePlacement(t.Substring(0, slashIdx), out startExpr)
-            && TryParseGridLinePlacement(t.Substring(slashIdx + 1), out endExpr);
+        return TryParseGridLinePlacement(t[..slashIdx], out startExpr)
+            && TryParseGridLinePlacement(t[(slashIdx + 1)..], out endExpr);
     }
 
     public static bool TryParseGridLinePlacement(string raw, out string expr)
@@ -2651,7 +2652,7 @@ public static class CssPropertyCatalog
             s.StartsWith("span", StringComparison.OrdinalIgnoreCase) &&
             char.IsWhiteSpace(s[4]))
         {
-            var countStr = s.Substring(4).Trim();
+            var countStr = s[4..].Trim();
             if (int.TryParse(countStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) && count >= 1)
             {
                 expr = $"global::WowUI.Layout.GridLinePlacement.Span({count.ToString(CultureInfo.InvariantCulture)})";
@@ -2673,41 +2674,24 @@ public static class CssPropertyCatalog
     // Transform, Transition & Animation Parsers (CSS-02)
     // =========================================================================
 
-    public readonly struct ParsedTransform2D
+    public readonly struct ParsedTransform2D(
+        float tx, float ty, float sx, float sy, float rot, float skx, float sky,
+        bool isNone = false,
+        float m11 = 1f, float m12 = 0f, float m21 = 0f, float m22 = 1f, bool hasCustomMatrix = false)
     {
-        public readonly float TranslateX;
-        public readonly float TranslateY;
-        public readonly float ScaleX;
-        public readonly float ScaleY;
-        public readonly float RotationDeg;
-        public readonly float SkewXDeg;
-        public readonly float SkewYDeg;
-        public readonly float M11;
-        public readonly float M12;
-        public readonly float M21;
-        public readonly float M22;
-        public readonly bool HasCustomMatrix;
-        public readonly bool IsNone;
-
-        public ParsedTransform2D(
-            float tx, float ty, float sx, float sy, float rot, float skx, float sky,
-            bool isNone = false,
-            float m11 = 1f, float m12 = 0f, float m21 = 0f, float m22 = 1f, bool hasCustomMatrix = false)
-        {
-            TranslateX = tx;
-            TranslateY = ty;
-            ScaleX = sx;
-            ScaleY = sy;
-            RotationDeg = rot;
-            SkewXDeg = skx;
-            SkewYDeg = sky;
-            M11 = m11;
-            M12 = m12;
-            M21 = m21;
-            M22 = m22;
-            HasCustomMatrix = hasCustomMatrix;
-            IsNone = isNone;
-        }
+        public readonly float TranslateX = tx;
+        public readonly float TranslateY = ty;
+        public readonly float ScaleX = sx;
+        public readonly float ScaleY = sy;
+        public readonly float RotationDeg = rot;
+        public readonly float SkewXDeg = skx;
+        public readonly float SkewYDeg = sky;
+        public readonly float M11 = m11;
+        public readonly float M12 = m12;
+        public readonly float M21 = m21;
+        public readonly float M22 = m22;
+        public readonly bool HasCustomMatrix = hasCustomMatrix;
+        public readonly bool IsNone = isNone;
     }
 
     public static bool TryParseTransform(string raw, out ParsedTransform2D result)
@@ -2730,7 +2714,7 @@ public static class CssPropertyCatalog
 
             var nameStart = pos;
             while (pos < s.Length && s[pos] != '(' && !char.IsWhiteSpace(s[pos])) pos++;
-            var fn = s.Substring(nameStart, pos - nameStart).ToLowerInvariant();
+            var fn = s[nameStart..pos].ToLowerInvariant();
             while (pos < s.Length && char.IsWhiteSpace(s[pos])) pos++;
             if (pos >= s.Length || s[pos] != '(') return false;
             pos++;
@@ -2743,7 +2727,7 @@ public static class CssPropertyCatalog
                 if (depth > 0) pos++;
             }
             if (depth != 0) return false;
-            var argsRaw = s.Substring(argStart, pos - argStart).Trim();
+            var argsRaw = s[argStart..pos].Trim();
             pos++;
 
             var args = SplitTopLevelCommas(argsRaw);
@@ -2836,27 +2820,27 @@ public static class CssPropertyCatalog
             }
 
             // Pre-multiply row-vector affine matrix: next = fn * accum
-            var nm11 = fm11 * am11 + fm12 * am21;
-            var nm12 = fm11 * am12 + fm12 * am22;
-            var nm21 = fm21 * am11 + fm22 * am21;
-            var nm22 = fm21 * am12 + fm22 * am22;
-            var nm31 = fm31 * am11 + fm32 * am21 + am31;
-            var nm32 = fm31 * am12 + fm32 * am22 + am32;
+            var nm11 = (fm11 * am11) + (fm12 * am21);
+            var nm12 = (fm11 * am12) + (fm12 * am22);
+            var nm21 = (fm21 * am11) + (fm22 * am21);
+            var nm22 = (fm21 * am12) + (fm22 * am22);
+            var nm31 = (fm31 * am11) + (fm32 * am21) + am31;
+            var nm32 = (fm31 * am12) + (fm32 * am22) + am32;
             am11 = nm11; am12 = nm12; am21 = nm21; am22 = nm22; am31 = nm31; am32 = nm32;
             any = true;
         }
 
         if (!any) return false;
 
-        var sxOut = Math.Sqrt(am11 * am11 + am12 * am12);
-        var det = am11 * am22 - am12 * am21;
+        var sxOut = Math.Sqrt((am11 * am11) + (am12 * am12));
+        var det = (am11 * am22) - (am12 * am21);
         var rotRad = sxOut > 1e-6 ? Math.Atan2(am12, am11) : 0.0;
         var rotDeg = rotRad * (180.0 / Math.PI);
-        var syOut = sxOut > 1e-6 ? det / sxOut : Math.Sqrt(am21 * am21 + am22 * am22);
+        var syOut = sxOut > 1e-6 ? det / sxOut : Math.Sqrt((am21 * am21) + (am22 * am22));
         var skxDeg = 0.0;
         if (sxOut > 1e-6 && Math.Abs(syOut) > 1e-6)
         {
-            var dot = (am11 * am21 + am12 * am22) / (sxOut * syOut);
+            var dot = ((am11 * am21) + (am12 * am22)) / (sxOut * syOut);
             skxDeg = Math.Atan(dot) * (180.0 / Math.PI);
         }
 
@@ -2867,8 +2851,8 @@ public static class CssPropertyCatalog
         // Scale(sx,sy) * SkewX(k) * Rot(r)
         var r11 = sxOut * cR;
         var r12 = sxOut * sR;
-        var r21 = syOut * (tanK * cR - sR);
-        var r22 = syOut * (tanK * sR + cR);
+        var r21 = syOut * ((tanK * cR) - sR);
+        var r22 = syOut * ((tanK * sR) + cR);
         var needsMatrix = Math.Abs(r11 - am11) > 1e-4
             || Math.Abs(r12 - am12) > 1e-4
             || Math.Abs(r21 - am21) > 1e-4
@@ -2891,7 +2875,7 @@ public static class CssPropertyCatalog
         originXRatio = 0.5f;
         originYRatio = 0.5f;
         var parts = SplitTopLevelWhitespace(raw);
-        if (parts.Count < 1 || parts.Count > 3) return false;
+        if (parts.Count is < 1 or > 3) return false;
         if (parts.Count == 3 && !TryParseTransformPx(parts[2], out _)) return false;
 
         if (parts.Count == 1)
@@ -2929,8 +2913,8 @@ public static class CssPropertyCatalog
     private static bool TryParseOriginRatio(string tok, out float ratio)
     {
         ratio = 0.5f;
-        if (tok.Length > 1 && tok[tok.Length - 1] == '%' &&
-            CssValueParser.TryParseNumber(tok.Substring(0, tok.Length - 1), out var pct))
+        if (tok.Length > 1 && tok[^1] == '%' &&
+            CssValueParser.TryParseNumber(tok[..^1], out var pct))
         {
             ratio = pct * 0.01f;
             return true;
@@ -2948,7 +2932,7 @@ public static class CssPropertyCatalog
         px = 0f;
         var t = raw.Trim();
         if (t.EndsWith("px", StringComparison.OrdinalIgnoreCase))
-            return CssValueParser.TryParseNumber(t.Substring(0, t.Length - 2), out px);
+            return CssValueParser.TryParseNumber(t[..^2], out px);
         if (CssValueParser.TryParseNumber(t, out var z) && z == 0f) { px = 0f; return true; }
         return false;
     }
@@ -2957,7 +2941,7 @@ public static class CssPropertyCatalog
     {
         scale = 1f;
         var t = raw.Trim();
-        if (t.Length > 1 && t[t.Length - 1] == '%' && CssValueParser.TryParseNumber(t.Substring(0, t.Length - 1), out var pct))
+        if (t.Length > 1 && t[^1] == '%' && CssValueParser.TryParseNumber(t[..^1], out var pct))
         {
             scale = pct * 0.01f;
             return true;
@@ -2970,18 +2954,18 @@ public static class CssPropertyCatalog
         deg = 0f;
         var t = raw.Trim();
         if (t.EndsWith("deg", StringComparison.OrdinalIgnoreCase))
-            return CssValueParser.TryParseNumber(t.Substring(0, t.Length - 3), out deg);
-        if (t.EndsWith("rad", StringComparison.OrdinalIgnoreCase) && CssValueParser.TryParseNumber(t.Substring(0, t.Length - 3), out var rad))
+            return CssValueParser.TryParseNumber(t[..^3], out deg);
+        if (t.EndsWith("rad", StringComparison.OrdinalIgnoreCase) && CssValueParser.TryParseNumber(t[..^3], out var rad))
         {
             deg = (float)(rad * (180.0 / Math.PI));
             return true;
         }
-        if (t.EndsWith("grad", StringComparison.OrdinalIgnoreCase) && CssValueParser.TryParseNumber(t.Substring(0, t.Length - 4), out var grad))
+        if (t.EndsWith("grad", StringComparison.OrdinalIgnoreCase) && CssValueParser.TryParseNumber(t[..^4], out var grad))
         {
             deg = grad * 0.9f;
             return true;
         }
-        if (t.EndsWith("turn", StringComparison.OrdinalIgnoreCase) && CssValueParser.TryParseNumber(t.Substring(0, t.Length - 4), out var turn))
+        if (t.EndsWith("turn", StringComparison.OrdinalIgnoreCase) && CssValueParser.TryParseNumber(t[..^4], out var turn))
         {
             deg = turn * 360f;
             return true;
@@ -2996,9 +2980,9 @@ public static class CssPropertyCatalog
         var t = raw.Trim();
         if (t.Length == 0) return false;
         if (t.EndsWith("ms", StringComparison.OrdinalIgnoreCase))
-            return CssValueParser.TryParseNumber(t.Substring(0, t.Length - 2), out ms);
-        if (t.Length > 1 && (t[t.Length - 1] == 's' || t[t.Length - 1] == 'S') &&
-            CssValueParser.TryParseNumber(t.Substring(0, t.Length - 1), out var sec))
+            return CssValueParser.TryParseNumber(t[..^2], out ms);
+        if (t.Length > 1 && (t[^1] == 's' || t[^1] == 'S') &&
+            CssValueParser.TryParseNumber(t[..^1], out var sec))
         {
             ms = sec * 1000f;
             return true;
@@ -3070,7 +3054,7 @@ public static class CssPropertyCatalog
             case "step-end": expr = "global::WowUI.Style.CssEasing.StepEnd"; return true;
         }
 
-        if (StartsWithFunction(t, "cubic-bezier") && t[t.Length - 1] == ')')
+        if (StartsWithFunction(t, "cubic-bezier") && t[^1] == ')')
         {
             var inner = t.Substring("cubic-bezier(".Length, t.Length - "cubic-bezier(".Length - 1);
             var args = SplitTopLevelCommas(inner);
@@ -3086,7 +3070,7 @@ public static class CssPropertyCatalog
             return false;
         }
 
-        if (StartsWithFunction(t, "steps") && t[t.Length - 1] == ')')
+        if (StartsWithFunction(t, "steps") && t[^1] == ')')
         {
             var inner = t.Substring("steps(".Length, t.Length - "steps(".Length - 1);
             var args = SplitTopLevelCommas(inner);
@@ -3252,7 +3236,7 @@ public static class CssPropertyCatalog
     public static bool IsSingleBraceExpression(string raw)
     {
         var t = raw.Trim();
-        if (t.Length < 2 || t[0] != '{' || t[t.Length - 1] != '}') return false;
+        if (t.Length < 2 || t[0] != '{' || t[^1] != '}') return false;
         var pos = 0;
         return WowUiLexer.TrySkipBalancedBraces(t, ref pos, t.Length) && pos == t.Length;
     }
@@ -3260,9 +3244,9 @@ public static class CssPropertyCatalog
     public static string UnwrapBraces(string expr)
     {
         var t = expr.Trim();
-        if (t.Length >= 2 && t[0] == '{' && t[t.Length - 1] == '}')
+        if (t.Length >= 2 && t[0] == '{' && t[^1] == '}')
         {
-            return t.Substring(1, t.Length - 2).Trim();
+            return t[1..^1].Trim();
         }
         return t;
     }
@@ -3290,7 +3274,7 @@ public static class CssPropertyCatalog
                     pos++;
                     continue;
                 }
-                if (c == '"' || c == '\'') quote = c;
+                if (c is '"' or '\'') quote = c;
                 else if (c == '{') brace++;
                 else if (c == '}' && brace > 0) brace--;
                 else if (c == '(') paren++;
@@ -3298,7 +3282,7 @@ public static class CssPropertyCatalog
                 else if (brace == 0 && paren == 0 && char.IsWhiteSpace(c)) break;
                 pos++;
             }
-            parts.Add(raw.Substring(start, pos - start));
+            parts.Add(raw[start..pos]);
         }
         return parts;
     }
@@ -3319,20 +3303,20 @@ public static class CssPropertyCatalog
                 if (c == quote) quote = '\0';
                 continue;
             }
-            if (c == '"' || c == '\'') quote = c;
+            if (c is '"' or '\'') quote = c;
             else if (c == '{') brace++;
             else if (c == '}' && brace > 0) brace--;
             else if (c == '(') paren++;
             else if (c == ')' && paren > 0) paren--;
             else if (c == ',' && brace == 0 && paren == 0)
             {
-                parts.Add(raw.Substring(start, i - start).Trim());
+                parts.Add(raw[start..i].Trim());
                 start = i + 1;
             }
         }
         if (start <= raw.Length)
         {
-            var tail = raw.Substring(start).Trim();
+            var tail = raw[start..].Trim();
             if (tail.Length > 0 || parts.Count > 0)
             {
                 parts.Add(tail);
@@ -3389,7 +3373,7 @@ public static class CssPropertyCatalog
     {
         value = 0f;
         if (s.Length <= unit.Length || !s.EndsWith(unit, StringComparison.OrdinalIgnoreCase)) return false;
-        var num = s.Substring(0, s.Length - unit.Length).Trim();
+        var num = s[..^unit.Length].Trim();
         return float.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
             && !float.IsNaN(value) && !float.IsInfinity(value)
             && value >= 0f;
@@ -3436,7 +3420,7 @@ public static class CssPropertyCatalog
             else pos++;
         }
         if (depth != 0 || pos == start) return false;
-        token = s.Substring(start, pos - start);
+        token = s[start..pos];
         return true;
     }
 
@@ -3468,7 +3452,7 @@ public static class CssPropertyCatalog
             return FormatCssLengthCtor(parsed);
         }
         var stripped = raw.EndsWith("px", StringComparison.OrdinalIgnoreCase)
-            ? raw.Substring(0, raw.Length - 2)
+            ? raw[..^2]
             : raw;
         return float.TryParse(stripped, NumberStyles.Float, CultureInfo.InvariantCulture, out var f)
             ? $"CssLength.Px({FormatFloat(f)})"

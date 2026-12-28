@@ -25,8 +25,8 @@ internal sealed class DevToolsChangeLedger
         public required Action RevertAction;
     }
 
-    private readonly List<LedgerRecord> _records = new(16);
-    private readonly Dictionary<string, LedgerRecord> _byKey = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<LedgerRecord> _records = [with(16)];
+    private readonly Dictionary<string, LedgerRecord> _byKey = [with(StringComparer.OrdinalIgnoreCase)];
     private int _nextId = 1;
     private bool _isReverting;
 
@@ -158,7 +158,7 @@ internal sealed class DevToolsChangeLedger
 
     public DevToolsChangeEntryDto[] SnapshotDtos()
     {
-        if (_records.Count == 0) return Array.Empty<DevToolsChangeEntryDto>();
+        if (_records.Count == 0) return [];
         var arr = new DevToolsChangeEntryDto[_records.Count];
         for (var i = 0; i < _records.Count; i++)
         {

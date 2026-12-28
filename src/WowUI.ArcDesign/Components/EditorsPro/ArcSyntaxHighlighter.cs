@@ -155,7 +155,7 @@ public static class ArcSyntaxHighlighter
     {
         if (string.IsNullOrEmpty(line))
         {
-            return Array.Empty<ArcSyntaxSpan>();
+            return [];
         }
 
         return language switch

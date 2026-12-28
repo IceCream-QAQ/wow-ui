@@ -56,7 +56,7 @@ public sealed class AndroidFileDialogService : IFileDialogService
             _openFileTcs = tcs;
         }
 
-        superseded?.TrySetResult(Array.Empty<SelectedFileInfo>());
+        superseded?.TrySetResult([]);
 
         if (cancellationToken.CanBeCanceled)
         {
@@ -86,7 +86,7 @@ public sealed class AndroidFileDialogService : IFileDialogService
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Log.Warn(LogTag, $"ActionOpenDocument failed: {ex.Message}");
-                CompleteOpenFile(Array.Empty<SelectedFileInfo>());
+                CompleteOpenFile([]);
             }
         });
 
@@ -160,7 +160,7 @@ public sealed class AndroidFileDialogService : IFileDialogService
             _openFolderTcs = tcs;
         }
 
-        superseded?.TrySetResult(Array.Empty<string>());
+        superseded?.TrySetResult([]);
 
         if (cancellationToken.CanBeCanceled)
         {
@@ -177,7 +177,7 @@ public sealed class AndroidFileDialogService : IFileDialogService
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Log.Warn(LogTag, $"ActionOpenDocumentTree failed: {ex.Message}");
-                CompleteOpenFolder(Array.Empty<string>());
+                CompleteOpenFolder([]);
             }
         });
 
@@ -191,7 +191,7 @@ public sealed class AndroidFileDialogService : IFileDialogService
         {
             if (resultCode != Result.Ok || data is null)
             {
-                CompleteOpenFile(Array.Empty<SelectedFileInfo>());
+                CompleteOpenFile([]);
                 return true;
             }
 

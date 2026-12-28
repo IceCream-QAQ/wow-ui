@@ -26,8 +26,8 @@ public sealed record ArcSwipeAction(
 /// </summary>
 public partial class ArcSwipeActions
 {
-    private readonly ArcScopedState<IReadOnlyList<ArcSwipeAction>> _leadingActions = new(Array.Empty<ArcSwipeAction>());
-    private readonly ArcScopedState<IReadOnlyList<ArcSwipeAction>> _trailingActions = new(Array.Empty<ArcSwipeAction>());
+    private readonly ArcScopedState<IReadOnlyList<ArcSwipeAction>> _leadingActions = new([]);
+    private readonly ArcScopedState<IReadOnlyList<ArcSwipeAction>> _trailingActions = new([]);
 
     private bool _isDragging;
     private float _dragStartX;
@@ -37,14 +37,14 @@ public partial class ArcSwipeActions
     public IReadOnlyList<ArcSwipeAction> LeadingActions
     {
         get => _leadingActions.Value;
-        set => _leadingActions.Value = value ?? Array.Empty<ArcSwipeAction>();
+        set => _leadingActions.Value = value ?? [];
     }
 
     /// <summary>Action buttons revealed when swiping left (trailing side).</summary>
     public IReadOnlyList<ArcSwipeAction> TrailingActions
     {
         get => _trailingActions.Value;
-        set => _trailingActions.Value = value ?? Array.Empty<ArcSwipeAction>();
+        set => _trailingActions.Value = value ?? [];
     }
 
     /// <summary>Opens the leading action tray when at least one leading action is configured.</summary>
@@ -202,7 +202,7 @@ public partial class ArcSwipeActions
     private void HandleActionKeyDown(RoutedEvent evt, ArcSwipeAction action)
     {
         var key = (VirtualKey)evt.KeyCode;
-        if (key == VirtualKey.Enter || key == VirtualKey.Space)
+        if (key is VirtualKey.Enter or VirtualKey.Space)
         {
             evt.PreventDefault();
             TriggerAction(action);

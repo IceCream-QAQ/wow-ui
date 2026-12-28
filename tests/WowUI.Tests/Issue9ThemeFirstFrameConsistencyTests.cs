@@ -31,7 +31,7 @@ public sealed class Issue9ThemeFirstFrameConsistencyTests
     private sealed class CountingDesignSystemSpy : IWowUIDesignSystem
     {
         public string Name => "ApplyThemeCounter";
-        public Dictionary<WowUIContext, int> ApplyCounts { get; } = new();
+        public Dictionary<WowUIContext, int> ApplyCounts { get; } = [];
 
         public IDisposable? Attach(WowUIContext context) => null;
 

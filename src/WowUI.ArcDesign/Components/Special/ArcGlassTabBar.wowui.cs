@@ -22,7 +22,7 @@ public partial class ArcGlassTabBar
         get
         {
             var items = Items;
-            if (items is null || items.Count == 0) return Array.Empty<GlassTabView>();
+            if (items is null || items.Count == 0) return [];
 
             var active = EffectiveActiveKey;
             var arr = new GlassTabView[items.Count];
@@ -160,7 +160,7 @@ public partial class ArcGlassTabBar
         var start = cur < 0 ? (step > 0 ? 0 : items.Count - 1) : (cur + step + items.Count) % items.Count;
         for (var attempt = 0; attempt < items.Count; attempt++)
         {
-            var idx = (start + attempt * step + items.Count * 2) % items.Count;
+            var idx = (start + (attempt * step) + (items.Count * 2)) % items.Count;
             if (!items[idx].Disabled)
             {
                 _ = SelectTab(items[idx].Key);

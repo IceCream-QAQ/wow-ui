@@ -32,20 +32,18 @@ public partial class ArcRichTextEditor
     private readonly ArcScopedState<bool> _focused = new(false);
     private readonly ArcScopedState<bool> _showPreview = new(true);
     private readonly ArcScopedState<int> _editVersion = new(0);
-    private NodeId _inputNode = NodeId.None;
-    private IClipboard _clipboard = ArcEditorsProShared.DefaultClipboard;
     private string _lastSyncedMarkdown = string.Empty;
     private bool _suppressModelSync;
 
     /// <summary>Clipboard implementation for copy/cut/paste keyboard shortcuts.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcEditorsProShared.DefaultClipboard;
-    }
+        get;
+        set => field = value ?? ArcEditorsProShared.DefaultClipboard;
+    } = ArcEditorsProShared.DefaultClipboard;
 
     /// <summary>Underlying multiline <see cref="ElementTag.Input"/> node.</summary>
-    public NodeId InputNode => _inputNode;
+    public NodeId InputNode { get; private set; } = NodeId.None;
 
     /// <summary>True while the rich text editor input holds focus.</summary>
     public bool IsFocused => _focused.Value;
@@ -179,9 +177,9 @@ public partial class ArcRichTextEditor
 
     private void RefocusInput()
     {
-        if (MountedArena is { } arena && !_inputNode.IsNone && arena.IsAlive(_inputNode))
+        if (MountedArena is { } arena && !InputNode.IsNone && arena.IsAlive(InputNode))
         {
-            PortalOverlayManager.TryGetForArena(arena)?.FocusManager?.Focus(_inputNode);
+            PortalOverlayManager.TryGetForArena(arena)?.FocusManager?.Focus(InputNode);
         }
     }
 
@@ -199,9 +197,9 @@ public partial class ArcRichTextEditor
         var arena = ctx.Arena;
         var scheduler = ReactiveScheduler.Current;
 
-        if (!_inputNode.IsNone)
+        if (!InputNode.IsNone)
         {
-            var inputNode = _inputNode;
+            var inputNode = InputNode;
 
             void OnModelTextChanged()
             {
@@ -461,7 +459,7 @@ public partial class ArcRichTextEditor
             }
         }
 
-        if (_editModel.HandleKeyDown(key, evt.Modifiers, _clipboard))
+        if (_editModel.HandleKeyDown(key, evt.Modifiers, Clipboard))
         {
             evt.PreventDefault();
         }

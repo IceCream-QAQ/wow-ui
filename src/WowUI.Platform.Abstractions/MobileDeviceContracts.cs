@@ -128,29 +128,23 @@ public interface IMobileDeviceFeatureService : IDisposable
 }
 
 /// <summary>Deterministic headless implementation used on desktop <c>net11.0</c>, fallback hosts, and unit tests.</summary>
-public sealed class HeadlessMobileDeviceFeatureService : IMobileDeviceFeatureService
+/// <remarks>Creates a deterministic headless device feature service optionally wired to <paramref name="notifications"/>.</remarks>
+/// <param name="notifications">Optional notification center receiving simulated alert deliveries.</param>
+public sealed class HeadlessMobileDeviceFeatureService(INotificationCenter? notifications = null) : IMobileDeviceFeatureService
 {
-    private readonly INotificationCenter? _notifications;
+    private readonly INotificationCenter? _notifications = notifications;
     private bool _serviceRunning;
     private int _heartbeatTicks;
-    private bool _audioPlaying;
     private float _audioVolume = 0.7f;
     private MobileLauncherIconPreset _activeIcon = MobileLauncherIconPreset.Blue;
     private int _notificationSeq;
     private int _captureSeq;
 
-    /// <summary>Creates a deterministic headless device feature service optionally wired to <paramref name="notifications"/>.</summary>
-    /// <param name="notifications">Optional notification center receiving simulated alert deliveries.</param>
-    public HeadlessMobileDeviceFeatureService(INotificationCenter? notifications = null)
-    {
-        _notifications = notifications;
-    }
-
     /// <inheritdoc />
     public bool IsNativeRuntime => false;
 
     /// <inheritdoc />
-    public bool IsAudioPlaying => _audioPlaying;
+    public bool IsAudioPlaying { get; private set; }
 
     /// <inheritdoc />
     public event Action<MobileBackgroundServiceSnapshot>? BackgroundServiceChanged;
@@ -221,18 +215,18 @@ public sealed class HeadlessMobileDeviceFeatureService : IMobileDeviceFeatureSer
     public string StartAudio(MobileAudioPreset preset, float volume01)
     {
         _audioVolume = Math.Clamp(volume01, 0f, 1f);
-        _audioPlaying = preset != MobileAudioPreset.Chime;
+        IsAudioPlaying = preset != MobileAudioPreset.Chime;
         var status = preset == MobileAudioPreset.Chime
             ? string.Create(CultureInfo.InvariantCulture, $"Played Chime ({_audioVolume * 100f:F0}%)")
             : string.Create(CultureInfo.InvariantCulture, $"Playing {preset} ({_audioVolume * 100f:F0}%)");
-        AudioStateChanged?.Invoke(_audioPlaying, status);
+        AudioStateChanged?.Invoke(IsAudioPlaying, status);
         return status;
     }
 
     /// <inheritdoc />
     public string StopAudio()
     {
-        _audioPlaying = false;
+        IsAudioPlaying = false;
         AudioStateChanged?.Invoke(false, "Stopped");
         return "Stopped";
     }
@@ -272,6 +266,6 @@ public sealed class HeadlessMobileDeviceFeatureService : IMobileDeviceFeatureSer
     public void Dispose()
     {
         _serviceRunning = false;
-        _audioPlaying = false;
+        IsAudioPlaying = false;
     }
 }

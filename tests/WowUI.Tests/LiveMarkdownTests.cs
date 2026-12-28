@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Text;
 using System.Windows.Input;
 using WowUI.Core;
@@ -31,7 +30,7 @@ public sealed class LiveMarkdownTests
         public RenderExecutionMode ExecutionMode => RenderExecutionMode.SingleThreaded;
         public int SubmitCount { get; private set; }
         public int LastCommandCount { get; private set; }
-        public List<DisplayListCommand> LastCommands { get; } = new();
+        public List<DisplayListCommand> LastCommands { get; } = [];
         public void SubmitFrame(DisplayList displayList, float viewportWidth, float viewportHeight, float scaleFactor)
         {
             SubmitCount++;
@@ -1146,7 +1145,7 @@ public sealed class LiveMarkdownTests
             Assert.Equal(bulletBox.Width, bulletBox.Height, precision: 2);
             Assert.True(arena.GetVisualStyle(bulletNode).BorderRadius >= 2.5f);
             Assert.True(contentBox.X >= bulletBox.X + bulletBox.Width);
-            var bulletCenterY = bulletBox.Y + bulletBox.Height * 0.5f;
+            var bulletCenterY = bulletBox.Y + (bulletBox.Height * 0.5f);
             var line1CenterY = contentBox.Y + (renderer.Theme.BaseFontSize * renderer.Theme.BaseLineHeight * 0.5f);
             Assert.True(MathF.Abs(bulletCenterY - line1CenterY) <= 2.5f,
                 $"Bullet circle center ({bulletCenterY:0.##}) must align vertically with first line center ({line1CenterY:0.##}).");

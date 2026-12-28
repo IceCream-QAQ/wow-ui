@@ -14,16 +14,11 @@ namespace WowUI.Tests;
 
 public sealed class CrossPlatformDesktopTests
 {
-    private sealed class FakeVulkanSurfaceProvider : IVulkanSurfaceProvider
+    private sealed class FakeVulkanSurfaceProvider(string platformLabel = "Linux-Wayland") : IVulkanSurfaceProvider
     {
         private long _nextSurfaceHandle = 0x1000;
 
-        public FakeVulkanSurfaceProvider(string platformLabel = "Linux-Wayland")
-        {
-            PlatformLabel = platformLabel;
-        }
-
-        public string PlatformLabel { get; }
+        public string PlatformLabel { get; } = platformLabel;
         public int CreateSurfaceCalls { get; private set; }
         public int ProcLookupCalls { get; private set; }
         public nint LastVkInstance { get; private set; }

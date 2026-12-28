@@ -18,7 +18,7 @@
   Action<int>? OnItemClick = null
 ) {
   return (
-    <div ref={_viewportNode}
+    <div ref={ViewportNode}
          class="arc-vwrap-viewport"
          style:width={SafeViewportWidth}
          style:height={SafeViewportHeight}
@@ -26,7 +26,7 @@
       @if (TopSpacerHeight > 0f) {
         <div class="arc-vwrap-spacer" style:height={TopSpacerHeight} />
       }
-      <div ref={_gridNode} class="arc-vwrap-grid" style:gap={SafeGapPx}>
+      <div ref={GridNode} class="arc-vwrap-grid" style:gap={SafeGapPx}>
         @for (var item in VisibleItems; key: item.Index) {
           <button class="arc-vwrap-item"
                   style:width={SafeItemWidth}

@@ -19,8 +19,7 @@ public partial class AntBreadcrumb
 {
     internal sealed record IndexedBreadcrumb(string Key, int Index, bool IsLast, AntBreadcrumbItem Item);
 
-    private readonly ScopedState<IReadOnlyList<AntBreadcrumbItem>> _items = new(Array.Empty<AntBreadcrumbItem>());
-    private WowUI.Controls.PortalOverlayManager? _overlayManager;
+    private readonly ScopedState<IReadOnlyList<AntBreadcrumbItem>> _items = new([]);
     private WowUI.Controls.PortalOverlayManager? _activeOverlays;
     private NodeId _ownedPortalRoot = NodeId.None;
     private WowUI.Controls.OverlayEntry? _menuEntry;
@@ -28,10 +27,10 @@ public partial class AntBreadcrumb
     /// <summary>Optional external overlay manager used when clicking breadcrumb items that define <see cref="AntBreadcrumbItem.MenuItems"/>.</summary>
     public WowUI.Controls.PortalOverlayManager? OverlayManager
     {
-        get => _overlayManager;
+        get;
         set
         {
-            _overlayManager = value;
+            field = value;
             if (value is not null) _activeOverlays = value;
         }
     }
@@ -46,7 +45,7 @@ public partial class AntBreadcrumb
     public IReadOnlyList<AntBreadcrumbItem> Items
     {
         get => _items.Value;
-        set => _items.Value = value ?? Array.Empty<AntBreadcrumbItem>();
+        set => _items.Value = value ?? [];
     }
 
     internal IReadOnlyList<IndexedBreadcrumb> IndexedItems
@@ -82,9 +81,9 @@ public partial class AntBreadcrumb
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (_overlayManager is not null)
+        if (OverlayManager is not null)
         {
-            _activeOverlays = _overlayManager;
+            _activeOverlays = OverlayManager;
         }
         else
         {
@@ -122,7 +121,7 @@ public partial class AntBreadcrumb
                 anchorNode: RootNode,
                 viewportRect: ResolveViewportRect(default),
                 popupWidth: 180f,
-                popupHeight: MathF.Max(48f, menuItems.Count * 38f + 8f),
+                popupHeight: MathF.Max(48f, (menuItems.Count * 38f) + 8f),
                 placement: WowUI.Controls.OverlayPlacement.BottomLeft,
                 offset: 4f,
                 renderContent: (ref ComponentMountContext c, NodeId host, NodeId before, ref DisposableBag d) =>

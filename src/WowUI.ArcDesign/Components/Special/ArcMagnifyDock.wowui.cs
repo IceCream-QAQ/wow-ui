@@ -43,7 +43,7 @@ public partial class ArcMagnifyDock
         {
             _ = _themeRev.Value;
             var items = Items;
-            if (items is null || items.Count == 0) return Array.Empty<MagnifyDockEntry>();
+            if (items is null || items.Count == 0) return [];
 
             var activeKey = ActiveKey;
             var g = CurrentArcToken;
@@ -77,7 +77,7 @@ public partial class ArcMagnifyDock
         if (dist > 2) return 1f;
         var peak = EffectiveMagnificationScale;
         var falloff = MathF.Cos(dist * (MathF.PI / 6f));
-        return 1f + (peak - 1f) * falloff * falloff;
+        return 1f + ((peak - 1f) * falloff * falloff);
     }
 
     /// <summary>Updates <see cref="HoveredIndex"/> to focus magnification around <paramref name="index"/>.</summary>

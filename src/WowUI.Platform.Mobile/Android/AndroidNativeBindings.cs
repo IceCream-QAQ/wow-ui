@@ -60,21 +60,20 @@ internal static class AndroidVulkanSurfaceExtentPatcher
     internal const uint UnconstrainedExtentSentinel = 0xFFFFFFFFu;
 
     private static readonly Lock s_lock = new();
-    private static readonly Dictionary<ulong, (int Width, int Height)> s_surfaceExtents = new();
+    private static readonly Dictionary<ulong, (int Width, int Height)> s_surfaceExtents = [];
     private static int s_lastKnownWidth;
     private static int s_lastKnownHeight;
-    private static string s_lastDiagnostics = "none";
 
-    internal static string LastDiagnostics
-    {
-        get
+    internal static string LastDiagnostics { get
         {
             lock (s_lock)
             {
-                return s_lastDiagnostics;
+                return field;
             }
         }
-    }
+
+        private set;
+    } = "none";
 
     internal static void RegisterSurfaceExtent(ulong vkSurface, int width, int height)
     {
@@ -162,7 +161,7 @@ internal static class AndroidVulkanSurfaceExtentPatcher
         {
             lock (s_lock)
             {
-                s_lastDiagnostics =
+                LastDiagnostics =
                     $"caps raw=0x{rawW:X}x0x{rawH:X} min={rawMinW}x{rawMinH} max={rawMaxW}x{rawMaxH} skipped=True";
             }
             return false;
@@ -190,7 +189,7 @@ internal static class AndroidVulkanSurfaceExtentPatcher
 
         lock (s_lock)
         {
-            s_lastDiagnostics =
+            LastDiagnostics =
                 $"caps raw=0x{rawW:X}x0x{rawH:X} rawMin={rawMinW}x{rawMinH} rawMax={rawMaxW}x{rawMaxH} -> pinned={targetW}x{targetH} patched={patched} xform={caps.CurrentTransform}";
         }
 
@@ -790,7 +789,6 @@ public sealed unsafe class LiveAndroidNativeDriver : IAndroidNativeDriver
 public sealed class AndroidVulkanSurfaceProvider : INativeVulkanSurfaceProvider
 {
     private readonly IAndroidNativeDriver _driver;
-    private nint _nativeWindow;
     private bool _disposed;
 
     public AndroidVulkanSurfaceProvider(nint nativeWindow, IAndroidNativeDriver? driver = null)
@@ -801,14 +799,14 @@ public sealed class AndroidVulkanSurfaceProvider : INativeVulkanSurfaceProvider
         }
 
         _driver = driver ?? LiveAndroidNativeDriver.Shared;
-        _nativeWindow = nativeWindow;
+        NativeWindowHandle = nativeWindow;
     }
 
     /// <summary>Human-readable backend surface label.</summary>
     public string PlatformLabel => "Android/ANativeWindow (Vulkan)";
 
     /// <summary>Bound <c>ANativeWindow</c> handle (0 after disposal).</summary>
-    public nint NativeWindowHandle => _nativeWindow;
+    public nint NativeWindowHandle { get; private set; }
 
     /// <summary>
     /// Zero-allocation Vulkan proc address resolver passed to the native Vulkan context.
@@ -822,7 +820,7 @@ public sealed class AndroidVulkanSurfaceProvider : INativeVulkanSurfaceProvider
     public nint CreateVulkanSurface(nint vkInstance)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return _driver.CreateAndroidVulkanSurface(vkInstance, _nativeWindow);
+        return _driver.CreateAndroidVulkanSurface(vkInstance, NativeWindowHandle);
     }
 
     public void Dispose()
@@ -833,7 +831,7 @@ public sealed class AndroidVulkanSurfaceProvider : INativeVulkanSurfaceProvider
         }
 
         _disposed = true;
-        _nativeWindow = 0;
+        NativeWindowHandle = 0;
     }
 }
 
@@ -843,19 +841,13 @@ public sealed class AndroidVulkanSurfaceProvider : INativeVulkanSurfaceProvider
 /// Supports detaching and recreating only the <c>EGLSurface</c> across Android background/foreground transitions
 /// while keeping the <c>EGLContext</c> alive.
 /// </summary>
-public sealed class AndroidOpenGlesSurfaceProvider : INativeOpenGlesFramebufferProvider
+public sealed class AndroidOpenGlesSurfaceProvider(IAndroidNativeDriver? driver = null) : INativeOpenGlesFramebufferProvider
 {
-    private readonly IAndroidNativeDriver _driver;
+    private readonly IAndroidNativeDriver _driver = driver ?? LiveAndroidNativeDriver.Shared;
     private nint _display;
     private nint _config;
     private nint _context;
-    private nint _surface;
     private bool _disposed;
-
-    public AndroidOpenGlesSurfaceProvider(IAndroidNativeDriver? driver = null)
-    {
-        _driver = driver ?? LiveAndroidNativeDriver.Shared;
-    }
 
     /// <summary>Default window-system framebuffer object handle (FBO 0).</summary>
     public ulong FramebufferHandle => 0UL;
@@ -867,10 +859,10 @@ public sealed class AndroidOpenGlesSurfaceProvider : INativeOpenGlesFramebufferP
     public bool HasEglContext => _display != 0 && _context != 0;
 
     /// <summary>True when an <c>EGLSurface</c> is currently bound to an <c>ANativeWindow</c>.</summary>
-    public bool HasWindowSurface => _surface != 0;
+    public bool HasWindowSurface => EglSurfaceHandle != 0;
 
     /// <summary>Current <c>EGLSurface</c> handle (0 when detached).</summary>
-    public nint EglSurfaceHandle => _surface;
+    public nint EglSurfaceHandle { get; private set; }
 
     /// <summary>Initializes the <c>EGLDisplay</c>/<c>EGLContext</c> (if not already initialized) and creates an <c>EGLSurface</c>.</summary>
     public bool AttachWindowSurface(nint nativeWindow)
@@ -890,8 +882,8 @@ public sealed class AndroidOpenGlesSurfaceProvider : INativeOpenGlesFramebufferP
         }
 
         DetachWindowSurfaceKeepContext();
-        _surface = _driver.CreateEglWindowSurface(_display, _config, nativeWindow);
-        if (_surface == AndroidEglConstants.EglNoSurface)
+        EglSurfaceHandle = _driver.CreateEglWindowSurface(_display, _config, nativeWindow);
+        if (EglSurfaceHandle == AndroidEglConstants.EglNoSurface)
         {
             return false;
         }
@@ -912,10 +904,10 @@ public sealed class AndroidOpenGlesSurfaceProvider : INativeOpenGlesFramebufferP
     /// <summary>Destroys only the <c>EGLSurface</c> while preserving the <c>EGLContext</c> across background transitions.</summary>
     public void DetachWindowSurfaceKeepContext()
     {
-        if (_display != 0 && _surface != 0)
+        if (_display != 0 && EglSurfaceHandle != 0)
         {
-            _driver.DestroyEglWindowSurface(_display, _surface);
-            _surface = AndroidEglConstants.EglNoSurface;
+            _driver.DestroyEglWindowSurface(_display, EglSurfaceHandle);
+            EglSurfaceHandle = AndroidEglConstants.EglNoSurface;
         }
     }
 
@@ -928,7 +920,7 @@ public sealed class AndroidOpenGlesSurfaceProvider : INativeOpenGlesFramebufferP
     public bool MakeCurrent()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return HasEglContext && HasWindowSurface && _driver.MakeEglCurrent(_display, _surface, _context);
+        return HasEglContext && HasWindowSurface && _driver.MakeEglCurrent(_display, EglSurfaceHandle, _context);
     }
 
     /// <summary>
@@ -947,7 +939,7 @@ public sealed class AndroidOpenGlesSurfaceProvider : INativeOpenGlesFramebufferP
     {
         if (!_disposed && HasEglContext && HasWindowSurface)
         {
-            _ = _driver.SwapEglBuffers(_display, _surface);
+            _ = _driver.SwapEglBuffers(_display, EglSurfaceHandle);
         }
     }
 

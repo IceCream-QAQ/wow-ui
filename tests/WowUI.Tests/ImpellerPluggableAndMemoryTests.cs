@@ -449,7 +449,7 @@ public sealed class ImpellerPluggableAndMemoryTests
             {
                 var isCenter = x is 1 or 2 && y is 1 or 2;
                 var val = isCenter ? (byte)0 : (byte)200;
-                var idx = (y * 4 + x) * 4;
+                var idx = ((y * 4) + x) * 4;
                 boxPixels[idx] = val;
                 boxPixels[idx + 1] = val;
                 boxPixels[idx + 2] = val;

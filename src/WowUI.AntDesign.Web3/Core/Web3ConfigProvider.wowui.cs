@@ -1,6 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Hosting;
 using WowUI.Reactive;
@@ -14,11 +14,8 @@ namespace WowUI.AntDesign.Web3;
 /// </summary>
 public sealed class Web3Context
 {
-    private static readonly ConditionalWeakTable<NodeArena, Stack<Web3Context>> ArenaStacks = new();
-    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, Web3Context>> SubtreeScopes = new();
-
-    private IReadOnlyList<Web3Chain>? _explicitChains;
-    private IReadOnlyList<Web3WalletMetadata>? _explicitWallets;
+    private static readonly ConditionalWeakTable<NodeArena, Stack<Web3Context>> ArenaStacks = [];
+    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, Web3Context>> SubtreeScopes = [];
 
     /// <summary>Creates a new reactive <see cref="Web3Context"/> attached to <paramref name="scheduler"/> (or <see cref="ReactiveScheduler.Current"/>).</summary>
     public Web3Context(
@@ -32,8 +29,8 @@ public sealed class Web3Context
         var sched = scheduler ?? ReactiveScheduler.Current;
         Adapter = adapter;
         Locale = locale ?? Web3Locale.EnUS;
-        _explicitChains = chains;
-        _explicitWallets = wallets;
+        AvailableChains = chains;
+        AvailableWallets = wallets;
 
         var defaultChain = initialChain
             ?? (chains is { Count: > 0 } ? chains[0] : null)
@@ -79,22 +76,23 @@ public sealed class Web3Context
     public Action<Web3Chain>? OnChainChange { get; set; }
 
     /// <summary>Chains available for switching in this context.</summary>
-    public IReadOnlyList<Web3Chain> AvailableChains
-        => _explicitChains is { Count: > 0 }
-            ? _explicitChains
-            : (Adapter?.SupportedChains is { Count: > 0 } ? Adapter.SupportedChains : Web3Chains.All);
+    [AllowNull]
+    public IReadOnlyList<Web3Chain> AvailableChains { get => field is { Count: > 0 }
+            ? field
+            : (Adapter?.SupportedChains is { Count: > 0 } ? Adapter.SupportedChains : Web3Chains.All); private set; }
 
     /// <summary>Wallets available for selection in this context.</summary>
-    public IReadOnlyList<Web3WalletMetadata> AvailableWallets
-        => _explicitWallets is { Count: > 0 }
-            ? _explicitWallets
-            : (Adapter?.AvailableWallets is { Count: > 0 } ? Adapter.AvailableWallets : Web3Wallets.All);
+    [AllowNull]
+    public IReadOnlyList<Web3WalletMetadata> AvailableWallets { get => field is { Count: > 0 }
+            ? field
+            : (Adapter?.AvailableWallets is { Count: > 0 } ? Adapter.AvailableWallets : Web3Wallets.All); private set;
+    }
 
     /// <summary>Updates the explicit chain/wallet overrides configured on this context.</summary>
     internal void UpdateOverrides(IReadOnlyList<Web3Chain>? chains, IReadOnlyList<Web3WalletMetadata>? wallets)
     {
-        _explicitChains = chains;
-        _explicitWallets = wallets;
+        AvailableChains = chains;
+        AvailableWallets = wallets;
     }
 
     /// <summary>
@@ -272,7 +270,7 @@ public sealed class Web3Context
 
     internal static IDisposable RegisterSubtreeScope(NodeArena arena, NodeId rootNode, Web3Context context)
     {
-        var map = SubtreeScopes.GetValue(arena, static _ => new Dictionary<NodeId, Web3Context>());
+        var map = SubtreeScopes.GetValue(arena, static _ => []);
         map[rootNode] = context;
         return new ActionDisposable(() =>
         {

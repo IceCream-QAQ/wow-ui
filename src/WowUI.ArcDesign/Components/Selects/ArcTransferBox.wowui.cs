@@ -25,8 +25,8 @@ public partial class ArcTransferBox
     private readonly ArcScopedState<string> _sourceSearch = new(string.Empty);
     private readonly ArcScopedState<string> _targetSearch = new(string.Empty);
     private readonly ArcScopedState<int> _checkVersion = new(0);
-    private readonly HashSet<string> _checkedSource = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _checkedTarget = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _checkedSource = [with(StringComparer.Ordinal)];
+    private readonly HashSet<string> _checkedTarget = [with(StringComparer.Ordinal)];
 
     private NodeId _sourceScrollNode = NodeId.None;
     private NodeId _targetScrollNode = NodeId.None;
@@ -167,7 +167,7 @@ public partial class ArcTransferBox
     public void MoveToTarget()
     {
         if (Disabled || _checkedSource.Count == 0) return;
-        var targetSet = new HashSet<string>(TargetKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
+        var targetSet = new HashSet<string>(TargetKeys ?? [], StringComparer.Ordinal);
         foreach (var k in _checkedSource) targetSet.Add(k);
         _checkedSource.Clear();
         CommitTargetKeys(targetSet);
@@ -177,7 +177,7 @@ public partial class ArcTransferBox
     public void MoveToSource()
     {
         if (Disabled || _checkedTarget.Count == 0) return;
-        var targetSet = new HashSet<string>(TargetKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
+        var targetSet = new HashSet<string>(TargetKeys ?? [], StringComparer.Ordinal);
         foreach (var k in _checkedTarget) targetSet.Remove(k);
         _checkedTarget.Clear();
         CommitTargetKeys(targetSet);
@@ -204,12 +204,12 @@ public partial class ArcTransferBox
         OnChange?.Invoke(ordered);
     }
 
-    private IReadOnlyList<TransferRow> BuildPaneRows(bool inTarget, string search, HashSet<string> checkedSet)
+    private List<TransferRow> BuildPaneRows(bool inTarget, string search, HashSet<string> checkedSet)
     {
         _ = _checkVersion.Value;
         var items = Items;
-        if (items is null || items.Count == 0) return Array.Empty<TransferRow>();
-        var targetSet = new HashSet<string>(TargetKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
+        if (items is null || items.Count == 0) return [];
+        var targetSet = new HashSet<string>(TargetKeys ?? [], StringComparer.Ordinal);
         var query = search.Trim();
         var hasQuery = ShowSearch && query.Length > 0;
         var rows = new List<TransferRow>(items.Count);

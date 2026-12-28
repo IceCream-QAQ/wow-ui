@@ -14,14 +14,11 @@ namespace WowUI.ArcDesign;
 /// </summary>
 public partial class ArcMobilePage
 {
-    private NodeId _bodyNode = NodeId.None;
-    private ScrollViewController? _scroller;
-
     /// <summary>Scrollable body <see cref="ElementTag.ScrollView"/> node while mounted, or <see cref="NodeId.None"/>.</summary>
-    public NodeId BodyNode => _bodyNode;
+    public NodeId BodyNode { get; private set; } = NodeId.None;
 
     /// <summary>Active <see cref="ScrollViewController"/> driving the scrollable body, or <see langword="null"/> when unmounted.</summary>
-    public ScrollViewController? ScrollController => _scroller;
+    public ScrollViewController? ScrollController { get; private set; }
 
     private bool HasHeader => HasSlot("header") || !string.IsNullOrEmpty(Title);
 
@@ -35,7 +32,7 @@ public partial class ArcMobilePage
     /// <summary>Scrolls the page body back to the top.</summary>
     public void ScrollToTop(bool animated = false)
     {
-        _scroller?.ScrollTo(0f, 0f, animated);
+        ScrollController?.ScrollTo(0f, 0f, animated);
     }
 
     partial void OnBuilding(ref ComponentMountContext ctx, ref DisposableBag disposables)
@@ -46,7 +43,7 @@ public partial class ArcMobilePage
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        var bodyNode = _bodyNode;
+        var bodyNode = BodyNode;
         var scheduler = ReactiveScheduler.Current;
 
         if (!bodyNode.IsNone && arena.IsAlive(bodyNode))
@@ -58,7 +55,7 @@ public partial class ArcMobilePage
                 OverflowMode.Hidden,
                 OverflowMode.Scroll,
                 attachWheelListener: false);
-            _scroller = scroller;
+            ScrollController = scroller;
             disposables.Add(scroller);
 
             void OnBodyScroll(RoutedEvent evt)
@@ -75,9 +72,9 @@ public partial class ArcMobilePage
                 {
                     arena.RemoveEventListener(bodyNode, EventKind.Scroll, OnBodyScroll);
                 }
-                if (ReferenceEquals(_scroller, scroller))
+                if (ReferenceEquals(ScrollController, scroller))
                 {
-                    _scroller = null;
+                    ScrollController = null;
                 }
             }));
         }

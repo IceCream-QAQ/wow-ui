@@ -5,7 +5,7 @@ namespace WowUI.Core;
 /// </summary>
 public sealed class HotReloadStateBag
 {
-    private readonly Dictionary<string, object?> _entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, object?> _entries = [with(StringComparer.Ordinal)];
 
     /// <summary>Number of stored state entries.</summary>
     public int Count => _entries.Count;

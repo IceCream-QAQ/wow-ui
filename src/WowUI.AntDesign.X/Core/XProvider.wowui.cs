@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using WowUI.AntDesign;
 using WowUI.Core;
 using WowUI.Hosting;
 using WowUI.Reactive;
@@ -11,15 +10,23 @@ namespace WowUI.AntDesign.X;
 /// Ambient Ant Design X configuration context isolated per <see cref="XProvider"/> subtree via
 /// <see cref="ConditionalWeakTable{TKey, TValue}"/>, never leaking across sibling providers.
 /// </summary>
-public sealed class XConfigContext
+/// <remarks>Creates a new subtree-scoped <see cref="XConfigContext"/>.</remarks>
+public sealed class XConfigContext(
+    ConfigProvider provider,
+    XThemeTokenPatch xTokenPatch,
+    XLocale locale,
+    AntDirection direction,
+    string? defaultBubbleAvatar,
+    XShortcutKey shortcutKey,
+    ReactiveScheduler? scheduler = null)
 {
-    private static readonly ConditionalWeakTable<NodeArena, Stack<XConfigContext>> MountStacks = new();
-    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, XConfigContext>> SubtreeScopes = new();
+    private static readonly ConditionalWeakTable<NodeArena, Stack<XConfigContext>> MountStacks = [];
+    private static readonly ConditionalWeakTable<NodeArena, Dictionary<NodeId, XConfigContext>> SubtreeScopes = [];
 
-    private readonly Signal<XThemeTokenPatch> _xTokenPatch;
+    private readonly Signal<XThemeTokenPatch> _xTokenPatch = new Signal<XThemeTokenPatch>(xTokenPatch, scheduler ?? ReactiveScheduler.Current);
 
     /// <summary>Underlying Ant Design <see cref="ConfigProvider"/> holding the reactive <see cref="ResolvedTheme"/>.</summary>
-    public ConfigProvider Provider { get; }
+    public ConfigProvider Provider { get; } = provider ?? throw new ArgumentNullException(nameof(provider));
 
     /// <summary>Reactive signal holding the active <see cref="XThemeTokenPatch"/> overrides for this subtree.</summary>
     public IReadOnlySignal<XThemeTokenPatch> XTokenPatchSignal => _xTokenPatch;
@@ -35,34 +42,16 @@ public sealed class XConfigContext
     public void UpdateTokenPatch(in XThemeTokenPatch patch) => _xTokenPatch.Value = patch;
 
     /// <summary>Active localization strings for Ant Design X components.</summary>
-    public XLocale Locale { get; internal set; }
+    public XLocale Locale { get; internal set; } = locale ?? XLocale.EnUS;
 
     /// <summary>Active inline reading direction (<see cref="AntDirection.Ltr"/> or <see cref="AntDirection.Rtl"/>).</summary>
-    public AntDirection Direction { get; internal set; }
+    public AntDirection Direction { get; internal set; } = direction;
 
     /// <summary>Optional default avatar glyph/initials used by assistant <see cref="XBubble"/> components.</summary>
-    public string? DefaultBubbleAvatar { get; internal set; }
+    public string? DefaultBubbleAvatar { get; internal set; } = defaultBubbleAvatar;
 
     /// <summary>Active submit keyboard shortcut for <see cref="XSender"/> components.</summary>
-    public XShortcutKey ShortcutKey { get; internal set; }
-
-    /// <summary>Creates a new subtree-scoped <see cref="XConfigContext"/>.</summary>
-    public XConfigContext(
-        ConfigProvider provider,
-        XThemeTokenPatch xTokenPatch,
-        XLocale locale,
-        AntDirection direction,
-        string? defaultBubbleAvatar,
-        XShortcutKey shortcutKey,
-        ReactiveScheduler? scheduler = null)
-    {
-        Provider = provider ?? throw new ArgumentNullException(nameof(provider));
-        _xTokenPatch = new Signal<XThemeTokenPatch>(xTokenPatch, scheduler ?? ReactiveScheduler.Current);
-        Locale = locale ?? XLocale.EnUS;
-        Direction = direction;
-        DefaultBubbleAvatar = defaultBubbleAvatar;
-        ShortcutKey = shortcutKey;
-    }
+    public XShortcutKey ShortcutKey { get; internal set; } = shortcutKey;
 
     /// <summary>Resolves the current <see cref="XThemeToken"/> from <see cref="Provider"/> and <see cref="XTokenPatch"/> without establishing reactive dependencies.</summary>
     public XThemeToken ResolveXToken()
@@ -154,7 +143,7 @@ public sealed class XConfigContext
 
     internal static IDisposable RegisterSubtreeScope(NodeArena arena, NodeId rootNode, XConfigContext context)
     {
-        var map = SubtreeScopes.GetValue(arena, static _ => new Dictionary<NodeId, XConfigContext>());
+        var map = SubtreeScopes.GetValue(arena, static _ => []);
         map[rootNode] = context;
         return new ActionDisposable(() =>
         {
@@ -202,25 +191,23 @@ public sealed class XConfigContext
 /// </summary>
 public partial class XProvider
 {
-    private ConfigProvider? _ownedProvider;
-    private XConfigContext? _context;
     private IDisposable? _mountPushScope;
 
     /// <summary>Optional external <see cref="ConfigProvider"/>; created automatically when omitted (inheriting any enclosing <see cref="XProvider"/>).</summary>
     public ConfigProvider? Provider { get; set; }
 
     /// <summary>Active <see cref="ConfigProvider"/> serving this subtree.</summary>
-    public ConfigProvider ActiveProvider => Provider ?? (_ownedProvider ??= new ConfigProvider(Theme));
+    public ConfigProvider ActiveProvider { get => Provider ?? (field ??= new ConfigProvider(Theme)); private set; }
 
     /// <summary>Active <see cref="XConfigContext"/> published for descendants while mounted.</summary>
-    public XConfigContext? ActiveContext => _context;
+    public XConfigContext? ActiveContext { get; private set; }
 
     /// <summary>Current resolved <see cref="XThemeToken"/> for this provider.</summary>
-    public XThemeToken ActiveXToken => _context is not null
-        ? _context.ResolveXToken()
+    public XThemeToken ActiveXToken => ActiveContext is not null
+        ? ActiveContext.ResolveXToken()
         : XThemeToken.FromAlias(XConfigContext.PeekTheme(ActiveProvider).Alias, XToken);
 
-    private XLocale EffectiveLocale => Locale ?? _context?.Locale ?? XLocale.EnUS;
+    private XLocale EffectiveLocale => Locale ?? ActiveContext?.Locale ?? XLocale.EnUS;
 
     /// <summary>Updates theme configuration and optional <see cref="XThemeTokenPatch"/> dynamically, cascading to all mounted X descendants.</summary>
     public void UpdateTheme(ThemeConfig nextTheme, in XThemeTokenPatch xTokenPatch = default)
@@ -228,9 +215,9 @@ public partial class XProvider
         ArgumentNullException.ThrowIfNull(nextTheme);
         Theme = nextTheme;
         XToken = xTokenPatch;
-        if (_context is not null)
+        if (ActiveContext is not null)
         {
-            _context.XTokenPatch = xTokenPatch;
+            ActiveContext.XTokenPatch = xTokenPatch;
         }
         ActiveProvider.UpdateTheme(nextTheme);
         if (IsMountedAlive && MountedArena is { } arena)
@@ -249,7 +236,7 @@ public partial class XProvider
         if (provider is null)
         {
             provider = new ConfigProvider(Theme, parentCtx?.Provider, parentCtx?.Provider.StyleCache);
-            _ownedProvider = provider;
+            ActiveProvider = provider;
         }
         Config = provider;
 
@@ -259,7 +246,7 @@ public partial class XProvider
         var effectiveAvatar = DefaultBubbleAvatar ?? parentCtx?.DefaultBubbleAvatar;
         var effectivePatch = XToken.HasAnyOverride ? XToken : (parentCtx?.XTokenPatch ?? default);
 
-        _context = new XConfigContext(
+        ActiveContext = new XConfigContext(
             provider,
             effectivePatch,
             effectiveLocale,
@@ -270,15 +257,15 @@ public partial class XProvider
 
         // Push during build so slot children read this context, then pop in OnBuilt after registering SubtreeScopes
         // so sibling XProvider subtrees are completely isolated and never leak across each other.
-        _mountPushScope = XConfigContext.PushMountScope(arena, _context);
+        _mountPushScope = XConfigContext.PushMountScope(arena, ActiveContext);
     }
 
     partial void OnBuilt(ref ComponentMountContext ctx, NodeId rootNode, ref DisposableBag disposables)
     {
         var arena = ctx.Arena;
-        if (_context is not null)
+        if (ActiveContext is not null)
         {
-            disposables.Add(XConfigContext.RegisterSubtreeScope(arena, rootNode, _context));
+            disposables.Add(XConfigContext.RegisterSubtreeScope(arena, rootNode, ActiveContext));
         }
 
         _mountPushScope?.Dispose();
@@ -287,27 +274,27 @@ public partial class XProvider
         var scheduler = ReactiveScheduler.Current;
         disposables.Add(new ReactiveEffect(() =>
         {
-            if (_context is null)
+            if (ActiveContext is null)
             {
                 return;
             }
             if (Locale is not null)
             {
-                _context.Locale = Locale;
+                ActiveContext.Locale = Locale;
             }
-            _context.Direction = Direction;
-            _context.DefaultBubbleAvatar = DefaultBubbleAvatar;
-            _context.ShortcutKey = ShortcutKey;
+            ActiveContext.Direction = Direction;
+            ActiveContext.DefaultBubbleAvatar = DefaultBubbleAvatar;
+            ActiveContext.ShortcutKey = ShortcutKey;
             if (XToken.HasAnyOverride)
             {
-                _context.XTokenPatch = XToken;
+                ActiveContext.XTokenPatch = XToken;
             }
         }, scheduler));
 
         // Re-apply own stylesheet whenever XTokenPatch changes in addition to ConfigProvider theme updates.
-        if (_context is not null)
+        if (ActiveContext is not null)
         {
-            var xCtx = _context;
+            var xCtx = ActiveContext;
             disposables.Add(new ReactiveEffect(() =>
             {
                 _ = xCtx.XTokenPatchSignal.Value;
@@ -334,7 +321,7 @@ public partial class XProvider
         StyleSheetCache cache,
         ConfigProvider? config)
     {
-        var patch = _context?.XTokenPatch ?? XToken;
+        var patch = ActiveContext?.XTokenPatch ?? XToken;
         var token = XThemeToken.FromAlias(theme.Alias, in patch);
         ActiveStyleSheet = RegisterGeneratedStyleSheet(arena, in theme, in token, cache, patch.GetHash());
     }
@@ -343,7 +330,7 @@ public partial class XProvider
     {
         _mountPushScope?.Dispose();
         _mountPushScope = null;
-        _context = null;
+        ActiveContext = null;
         base.OnUnmounting();
     }
 }

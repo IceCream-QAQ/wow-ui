@@ -59,7 +59,6 @@ public sealed record ArcMarkdownBlock(
 public partial class ArcMarkdown
 {
     private string? _cachedContent;
-    private IReadOnlyList<ArcMarkdownBlock> _cachedBlocks = Array.Empty<ArcMarkdownBlock>();
 
     /// <summary>Deterministically parsed Markdown blocks for the current <see cref="Content"/>.</summary>
     public IReadOnlyList<ArcMarkdownBlock> Blocks
@@ -70,18 +69,18 @@ public partial class ArcMarkdown
             if (!string.Equals(_cachedContent, raw, StringComparison.Ordinal))
             {
                 _cachedContent = raw;
-                _cachedBlocks = Parse(raw);
+                field = Parse(raw);
             }
-            return _cachedBlocks;
+            return field;
         }
-    }
+    } = [];
 
     /// <summary>Parses Markdown text into immutable <see cref="ArcMarkdownBlock"/> nodes with zero reflection.</summary>
     public static IReadOnlyList<ArcMarkdownBlock> Parse(string? content)
     {
         if (string.IsNullOrEmpty(content))
         {
-            return Array.Empty<ArcMarkdownBlock>();
+            return [];
         }
 
         var normalized = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
@@ -122,7 +121,7 @@ public partial class ArcMarkdown
                         string.Create(inv, $"{blockKey}_c{codeIdx}"),
                         rawLines[i],
                         string.Empty,
-                        Array.Empty<ArcMarkdownInlineRun>()));
+                        []));
                     i++;
                 }
                 blocks.Add(new ArcMarkdownBlock(
@@ -131,7 +130,7 @@ public partial class ArcMarkdown
                     0,
                     string.Empty,
                     lang,
-                    Array.Empty<ArcMarkdownInlineRun>(),
+                    [],
                     codeLines));
                 continue;
             }
@@ -145,8 +144,8 @@ public partial class ArcMarkdown
                     0,
                     string.Empty,
                     string.Empty,
-                    Array.Empty<ArcMarkdownInlineRun>(),
-                    Array.Empty<ArcMarkdownLine>()));
+                    [],
+                    []));
                 i++;
                 continue;
             }
@@ -160,8 +159,8 @@ public partial class ArcMarkdown
                     level,
                     headingText,
                     string.Empty,
-                    Array.Empty<ArcMarkdownInlineRun>(),
-                    Array.Empty<ArcMarkdownLine>()));
+                    [],
+                    []));
                 i++;
                 continue;
             }
@@ -185,8 +184,8 @@ public partial class ArcMarkdown
                     0,
                     quoteSb.ToString(),
                     string.Empty,
-                    Array.Empty<ArcMarkdownInlineRun>(),
-                    Array.Empty<ArcMarkdownLine>()));
+                    [],
+                    []));
                 continue;
             }
 
@@ -206,7 +205,7 @@ public partial class ArcMarkdown
                     0,
                     string.Empty,
                     string.Empty,
-                    Array.Empty<ArcMarkdownInlineRun>(),
+                    [],
                     items));
                 continue;
             }
@@ -227,7 +226,7 @@ public partial class ArcMarkdown
                     0,
                     string.Empty,
                     string.Empty,
-                    Array.Empty<ArcMarkdownInlineRun>(),
+                    [],
                     items));
                 continue;
             }
@@ -260,7 +259,7 @@ public partial class ArcMarkdown
                 paraText,
                 string.Empty,
                 ParseInlineRuns(blockKey, paraText),
-                Array.Empty<ArcMarkdownLine>()));
+                []));
         }
 
         return blocks;
@@ -348,11 +347,11 @@ public partial class ArcMarkdown
         return true;
     }
 
-    private static IReadOnlyList<ArcMarkdownInlineRun> ParseInlineRuns(string keyPrefix, string text)
+    private static List<ArcMarkdownInlineRun> ParseInlineRuns(string keyPrefix, string text)
     {
         if (string.IsNullOrEmpty(text))
         {
-            return Array.Empty<ArcMarkdownInlineRun>();
+            return [];
         }
 
         var runs = new List<ArcMarkdownInlineRun>(4);

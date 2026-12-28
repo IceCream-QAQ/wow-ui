@@ -353,7 +353,7 @@ public sealed partial class AntTag : IAntdThemedComponent
             if (!_closedSignal.Value && custom.HasValue)
             {
                 var bg = custom.Value;
-                var luminance = (0.299f * bg.R + 0.587f * bg.G + 0.114f * bg.B) / 255f;
+                var luminance = ((0.299f * bg.R) + (0.587f * bg.G) + (0.114f * bg.B)) / 255f;
                 var fg = luminance > 0.65f ? new ColorRgba(0, 0, 0, 224) : new ColorRgba(255, 255, 255, 255);
                 var inline = new StyleDeclaration
                 {
@@ -595,7 +595,7 @@ public sealed partial class AntCheckableTag : IAntdThemedComponent
         arena.AddEventListener(root, EventKind.Click, _ => Toggle());
         arena.AddEventListener(root, EventKind.KeyDown, e =>
         {
-            if (e.KeyCode == (ushort)VirtualKey.Enter || e.KeyCode == (ushort)VirtualKey.Space)
+            if (e.KeyCode is ((ushort)VirtualKey.Enter) or ((ushort)VirtualKey.Space))
             {
                 e.PreventDefault();
                 Toggle();

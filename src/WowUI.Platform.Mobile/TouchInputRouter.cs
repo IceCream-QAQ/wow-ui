@@ -54,8 +54,6 @@ public sealed class TouchInputRouter
     private readonly Func<float, float, NodeId>? _hitTester;
     private readonly ActiveTouchSlot[] _slots = new ActiveTouchSlot[MaxPointers];
     private readonly RoutedEvent _reusableEvent = new(EventKind.PointerDown, NodeId.None);
-
-    private int _activeCount;
     private float _initialPinchDistance;
     private float _lastPinchDistance;
     private NodeId _lastTapTarget = NodeId.None;
@@ -98,7 +96,7 @@ public sealed class TouchInputRouter
     public TouchPanAxisLock ActivePanAxis { get; private set; } = TouchPanAxisLock.None;
 
     /// <summary>Current number of live touch contacts being tracked.</summary>
-    public int ActiveTouchCount => _activeCount;
+    public int ActiveTouchCount { get; private set; }
 
     /// <summary>Current recognized gesture state.</summary>
     public TouchGestureState GestureState { get; private set; } = TouchGestureState.Idle;
@@ -162,7 +160,7 @@ public sealed class TouchInputRouter
     /// </summary>
     public void CancelAllActiveTouches()
     {
-        var hadAny = _activeCount > 0 || GestureState != TouchGestureState.Idle;
+        var hadAny = ActiveTouchCount > 0 || GestureState != TouchGestureState.Idle;
         for (var i = 0; i < _slots.Length; i++)
         {
             if (!_slots[i].Occupied)
@@ -172,12 +170,12 @@ public sealed class TouchInputRouter
 
             var slot = _slots[i];
             _slots[i] = default;
-            _activeCount = Math.Max(0, _activeCount - 1);
+            ActiveTouchCount = Math.Max(0, ActiveTouchCount - 1);
             CancelledTouchCount++;
             EmitPointerCancel(in slot, slot.LastX, slot.LastY);
         }
 
-        _activeCount = 0;
+        ActiveTouchCount = 0;
         _initialPinchDistance = 0f;
         _lastPinchDistance = 0f;
         GestureState = TouchGestureState.Idle;
@@ -199,7 +197,7 @@ public sealed class TouchInputRouter
             {
                 return;
             }
-            _activeCount++;
+            ActiveTouchCount++;
         }
 
         var hit = HitTestOrRoot(touch.LogicalX, touch.LogicalY);
@@ -226,14 +224,14 @@ public sealed class TouchInputRouter
             DispatchPointerEvent(EventKind.PointerDown, hit, touch.PointerId, touch.LogicalX, touch.LogicalY, clickCount: 1);
         }
 
-        if (_activeCount == 1)
+        if (ActiveTouchCount == 1)
         {
             GestureState = TouchGestureState.PendingTap;
             ActivePanAxis = TouchPanAxisLock.None;
             _initialPinchDistance = 0f;
             _lastPinchDistance = 0f;
         }
-        else if (_activeCount == 2)
+        else if (ActiveTouchCount == 2)
         {
             BeginPinchGesture();
         }
@@ -288,7 +286,7 @@ public sealed class TouchInputRouter
             DispatchPointerEvent(EventKind.PointerMove, target, touch.PointerId, touch.LogicalX, touch.LogicalY);
         }
 
-        if (_activeCount >= 2)
+        if (ActiveTouchCount >= 2)
         {
             UpdatePinchGesture();
             return;
@@ -325,7 +323,7 @@ public sealed class TouchInputRouter
 
         var slot = _slots[slotIdx];
         _slots[slotIdx] = default;
-        _activeCount = Math.Max(0, _activeCount - 1);
+        ActiveTouchCount = Math.Max(0, ActiveTouchCount - 1);
 
         if (!slot.DownTarget.IsNone && _arena.IsAlive(slot.DownTarget))
         {
@@ -368,7 +366,7 @@ public sealed class TouchInputRouter
                 }
             }
         }
-        else if (wasPanning && _activeCount == 0)
+        else if (wasPanning && ActiveTouchCount == 0)
         {
             var flingVelX = EnablePanAxisLock && slot.LockedAxis == TouchPanAxisLock.Vertical ? 0f : slot.VelocityX;
             var flingVelY = EnablePanAxisLock && slot.LockedAxis == TouchPanAxisLock.Horizontal ? 0f : slot.VelocityY;
@@ -394,14 +392,14 @@ public sealed class TouchInputRouter
             _ = _arena.ReleasePointerCapture(captured, touch.PointerId);
         }
 
-        if (_activeCount == 0)
+        if (ActiveTouchCount == 0)
         {
             GestureState = TouchGestureState.Idle;
             ActivePanAxis = TouchPanAxisLock.None;
             _initialPinchDistance = 0f;
             _lastPinchDistance = 0f;
         }
-        else if (_activeCount == 1 && wasPinching)
+        else if (ActiveTouchCount == 1 && wasPinching)
         {
             GestureState = TouchGestureState.Panning;
             _initialPinchDistance = 0f;
@@ -419,18 +417,18 @@ public sealed class TouchInputRouter
 
         var slot = _slots[slotIdx];
         _slots[slotIdx] = default;
-        _activeCount = Math.Max(0, _activeCount - 1);
+        ActiveTouchCount = Math.Max(0, ActiveTouchCount - 1);
         CancelledTouchCount++;
 
         EmitPointerCancel(in slot, touch.LogicalX, touch.LogicalY);
 
-        if (_activeCount < 2 && GestureState == TouchGestureState.Pinching)
+        if (ActiveTouchCount < 2 && GestureState == TouchGestureState.Pinching)
         {
             _initialPinchDistance = 0f;
             _lastPinchDistance = 0f;
         }
 
-        if (_activeCount == 0)
+        if (ActiveTouchCount == 0)
         {
             GestureState = TouchGestureState.Idle;
             ActivePanAxis = TouchPanAxisLock.None;

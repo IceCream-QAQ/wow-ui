@@ -175,13 +175,11 @@ public interface INativeSystemTypographyBridge
 /// <summary>Process-wide ambient registry for optional platform-native system typography bridges (such as Android NDK/Skia typography).</summary>
 public static class NativeSystemTypographyRegistry
 {
-    private static INativeSystemTypographyBridge? s_defaultBridge;
-
     /// <summary>Gets or sets the process-wide default <see cref="INativeSystemTypographyBridge"/> for live non-headless GPU backends.</summary>
     public static INativeSystemTypographyBridge? DefaultBridge
     {
-        get => Volatile.Read(ref s_defaultBridge);
-        set => Volatile.Write(ref s_defaultBridge, value);
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
     }
 }
 

@@ -1,10 +1,6 @@
-using System.Globalization;
 using WowUI.AntDesign;
 using WowUI.AntDesign.Charts;
-using WowUI.Controls;
 using WowUI.Core;
-using WowUI.Layout;
-using WowUI.Style;
 
 namespace WowUI.Demo.Gallery;
 
@@ -337,10 +333,10 @@ public sealed partial class GalleryApp
                                 var next = useExpandedData ? ChartExpandedMultiSeries : ChartBaselineMultiSeries;
                                 using (_scheduler.EnterScope())
                                 {
-                                    if (_chartLine is not null) _chartLine.Data = next;
-                                    if (_chartColumn is not null) _chartColumn.Data = next;
-                                    if (_chartBar is not null) _chartBar.Data = next;
-                                    if (_chartArea is not null) _chartArea.Data = next;
+                                    if (ChartLine is not null) ChartLine.Data = next;
+                                    if (ChartColumn is not null) ChartColumn.Data = next;
+                                    if (ChartBar is not null) ChartBar.Data = next;
+                                    if (ChartArea is not null) ChartArea.Data = next;
                                     _scheduler.FlushFrame();
                                 }
                                 _messageApi?.Success(useExpandedData ? "Loaded expanded 3-series Q1–Q5 dataset" : "Restored baseline 2-series Q1–Q4 dataset");
@@ -357,8 +353,8 @@ public sealed partial class GalleryApp
                                 smoothEnabled = on;
                                 using (_scheduler.EnterScope())
                                 {
-                                    if (_chartLine is not null) _chartLine.Smooth = on;
-                                    if (_chartArea is not null) _chartArea.Smooth = on;
+                                    if (ChartLine is not null) ChartLine.Smooth = on;
+                                    if (ChartArea is not null) ChartArea.Smooth = on;
                                     _scheduler.FlushFrame();
                                 }
                                 ThemeChanged?.Invoke();
@@ -374,9 +370,9 @@ public sealed partial class GalleryApp
                                 stackedEnabled = on;
                                 using (_scheduler.EnterScope())
                                 {
-                                    if (_chartColumn is not null) _chartColumn.IsStack = on;
-                                    if (_chartBar is not null) _chartBar.IsStack = on;
-                                    if (_chartArea is not null) _chartArea.IsStack = on;
+                                    if (ChartColumn is not null) ChartColumn.IsStack = on;
+                                    if (ChartBar is not null) ChartBar.IsStack = on;
+                                    if (ChartArea is not null) ChartArea.IsStack = on;
                                     _scheduler.FlushFrame();
                                 }
                                 ThemeChanged?.Invoke();
@@ -433,7 +429,7 @@ public sealed partial class GalleryApp
         });
         toolbarCard.Mount(_arena, host);
 
-        _chartsTabs = Track(new AntTabs
+        ChartsTabs = Track(new AntTabs
         {
             TabType = AntTabType.Card,
             ActiveKey = "basic",
@@ -475,7 +471,7 @@ public sealed partial class GalleryApp
                 }
             ]
         });
-        _chartsTabs.Mount(_arena, host);
+        ChartsTabs.Mount(_arena, host);
     }
 
     private void MountChartsBasicTab(NodeArena arena, NodeId parent, NodeId before, Action<ChartTooltipInfo> onClick)
@@ -492,7 +488,7 @@ public sealed partial class GalleryApp
                 Bordered = true,
                 DefaultSlot = (ref ComponentMountContext cctx, NodeId cparent, NodeId cbefore, ref DisposableBag _) =>
                 {
-                    _chartLine = Track(new LineChart
+                    ChartLine = Track(new LineChart
                     {
                         Title = "LineChart · Smooth Multi-Series",
                         Width = 456f,
@@ -502,11 +498,11 @@ public sealed partial class GalleryApp
                         Data = ChartBaselineMultiSeries,
                         OnElementClick = onClick
                     });
-                    _chartLine.Mount(cctx.Arena, cparent, cbefore);
+                    ChartLine.Mount(cctx.Arena, cparent, cbefore);
                 }
             });
 
-            _chartColumn = Track(new ColumnChart
+            ChartColumn = Track(new ColumnChart
             {
                 Title = "ColumnChart · Grouped / Stacked",
                 Width = w,
@@ -516,7 +512,7 @@ public sealed partial class GalleryApp
                 OnElementClick = onClick
             });
 
-            _chartBar = Track(new BarChart
+            ChartBar = Track(new BarChart
             {
                 Title = "BarChart · Horizontal Stacked",
                 Width = w,
@@ -526,7 +522,7 @@ public sealed partial class GalleryApp
                 OnElementClick = onClick
             });
 
-            _chartArea = Track(new AreaChart
+            ChartArea = Track(new AreaChart
             {
                 Title = "AreaChart · Smooth Stacked Area",
                 Width = w,
@@ -623,8 +619,8 @@ public sealed partial class GalleryApp
                 Size = AntSpaceSize.Middle,
                 Children =
                 [
-                    BuildTwoColChartRow(wrappedLine, _chartColumn),
-                    BuildTwoColChartRow(_chartBar, _chartArea),
+                    BuildTwoColChartRow(wrappedLine, ChartColumn),
+                    BuildTwoColChartRow(ChartBar, ChartArea),
                     BuildTwoColChartRow(pie, dualAxes),
                     BuildTwoColChartRow(scatter, funnel),
                     BuildTwoColChartRow(radar, rose),
@@ -753,12 +749,12 @@ public sealed partial class GalleryApp
                                 Size = AntButtonSize.Small,
                                 OnClick = () =>
                                 {
-                                    if (_chartLiquid is not null)
+                                    if (ChartLiquid is not null)
                                     {
                                         using (_scheduler.EnterScope())
                                         {
-                                            _chartLiquid.Percent = Math.Max(0.05, _chartLiquid.Percent - 0.10);
-                                            _chartLiquid.WavePhase += 0.6f;
+                                            ChartLiquid.Percent = Math.Max(0.05, ChartLiquid.Percent - 0.10);
+                                            ChartLiquid.WavePhase += 0.6f;
                                             _scheduler.FlushFrame();
                                         }
                                         ThemeChanged?.Invoke();
@@ -772,12 +768,12 @@ public sealed partial class GalleryApp
                                 Size = AntButtonSize.Small,
                                 OnClick = () =>
                                 {
-                                    if (_chartLiquid is not null)
+                                    if (ChartLiquid is not null)
                                     {
                                         using (_scheduler.EnterScope())
                                         {
-                                            _chartLiquid.Percent = Math.Min(0.95, _chartLiquid.Percent + 0.10);
-                                            _chartLiquid.WavePhase += 0.6f;
+                                            ChartLiquid.Percent = Math.Min(0.95, ChartLiquid.Percent + 0.10);
+                                            ChartLiquid.WavePhase += 0.6f;
                                             _scheduler.FlushFrame();
                                         }
                                         ThemeChanged?.Invoke();
@@ -790,7 +786,7 @@ public sealed partial class GalleryApp
                 },
                 DefaultSlot = (ref ComponentMountContext lctx, NodeId lparent, NodeId lbefore, ref DisposableBag _) =>
                 {
-                    _chartLiquid = Track(new LiquidChart
+                    ChartLiquid = Track(new LiquidChart
                     {
                         Title = "LiquidChart · Storage Capacity Wave",
                         Width = 456f,
@@ -799,7 +795,7 @@ public sealed partial class GalleryApp
                         WavePhase = 0.45f,
                         OnElementClick = onClick
                     });
-                    _chartLiquid.Mount(lctx.Arena, lparent, lbefore);
+                    ChartLiquid.Mount(lctx.Arena, lparent, lbefore);
                 }
             });
 
@@ -1038,7 +1034,7 @@ public sealed partial class GalleryApp
                                 Size = AntCardSize.Small,
                                 DefaultSlot = (ref ComponentMountContext ctx, NodeId p, NodeId b, ref DisposableBag _) =>
                                 {
-                                    _chartTinyUnified = Track(new TinyChart
+                                    ChartTinyUnified = Track(new TinyChart
                                     {
                                         Kind = TinyChartKind.Area,
                                         Width = 340f,
@@ -1062,10 +1058,10 @@ public sealed partial class GalleryApp
                                         ],
                                         OnChange = key =>
                                         {
-                                            if (_chartTinyUnified is null) return;
+                                            if (ChartTinyUnified is null) return;
                                             using (_scheduler.EnterScope())
                                             {
-                                                _chartTinyUnified.Kind = key switch
+                                                ChartTinyUnified.Kind = key switch
                                                 {
                                                     "line" => TinyChartKind.Line,
                                                     "column" => TinyChartKind.Column,
@@ -1083,7 +1079,7 @@ public sealed partial class GalleryApp
                                     {
                                         Direction = AntSpaceDirection.Vertical,
                                         Size = AntSpaceSize.Small,
-                                        Children = [kindSeg, _chartTinyUnified]
+                                        Children = [kindSeg, ChartTinyUnified]
                                     });
                                     col.Mount(ctx.Arena, p, b);
                                 }
@@ -1189,10 +1185,10 @@ public sealed partial class GalleryApp
                         ],
                         OnChange = key =>
                         {
-                            if (_chartFlowDirection is null) return;
+                            if (FlowDirectionChart is null) return;
                             using (_scheduler.EnterScope())
                             {
-                                _chartFlowDirection.Direction = key switch
+                                FlowDirectionChart.Direction = key switch
                                 {
                                     "tb" => ChartFlowDirection.TopToBottom,
                                     "rl" => ChartFlowDirection.RightToLeft,
@@ -1208,7 +1204,7 @@ public sealed partial class GalleryApp
                 },
                 DefaultSlot = (ref ComponentMountContext fctx, NodeId fparent, NodeId fbefore, ref DisposableBag _) =>
                 {
-                    _chartFlowDirection = Track(new FlowDirectionGraph
+                    FlowDirectionChart = Track(new FlowDirectionGraph
                     {
                         Title = "FlowDirectionGraph · Directed Workflow",
                         Width = 456f,
@@ -1219,7 +1215,7 @@ public sealed partial class GalleryApp
                         ShowEdgeLabels = true,
                         OnElementClick = onClick
                     });
-                    _chartFlowDirection.Mount(fctx.Arena, fparent, fbefore);
+                    FlowDirectionChart.Mount(fctx.Arena, fparent, fbefore);
                 }
             });
 
@@ -1234,7 +1230,7 @@ public sealed partial class GalleryApp
                 OnElementClick = onClick
             });
 
-            _chartDotMap = Track(new DotMapChart
+            ChartDotMap = Track(new DotMapChart
             {
                 Title = "DotMapChart · Global Edge PoPs (Equirectangular Projection + Graticule)",
                 Width = 1040f,
@@ -1255,7 +1251,7 @@ public sealed partial class GalleryApp
                     BuildTwoColChartRow(indentedTree, dendrogram),
                     BuildTwoColChartRow(orgChart, flowGraph),
                     BuildTwoColChartRow(flowDirCard, network),
-                    _chartDotMap
+                    ChartDotMap
                 ]
             });
             stack.Mount(arena, parent, before);

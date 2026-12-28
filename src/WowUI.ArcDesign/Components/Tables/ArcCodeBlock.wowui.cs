@@ -14,14 +14,13 @@ public partial class ArcCodeBlock
     internal sealed record CodeLineEntry(int Number, string NumberText, string Text);
 
     private readonly ArcScopedState<bool> _copied = new(false);
-    private IClipboard _clipboard = ArcTablesContentShared.DefaultClipboard;
 
     /// <summary>Clipboard implementation invoked by <see cref="CopyCode"/>.</summary>
     public IClipboard Clipboard
     {
-        get => _clipboard;
-        set => _clipboard = value ?? ArcTablesContentShared.DefaultClipboard;
-    }
+        get;
+        set => field = value ?? ArcTablesContentShared.DefaultClipboard;
+    } = ArcTablesContentShared.DefaultClipboard;
 
     /// <summary>True after <see cref="CopyCode"/> succeeds until reset.</summary>
     public bool IsCopied => _copied.Value;
@@ -58,7 +57,7 @@ public partial class ArcCodeBlock
     public void CopyCode()
     {
         var text = Code ?? string.Empty;
-        _clipboard.SetText(text);
+        Clipboard.SetText(text);
         _copied.Value = true;
         OnCopied?.Invoke(text);
     }

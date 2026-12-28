@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
 
 namespace WowUI.Compiler.Core;
@@ -25,24 +23,14 @@ public enum ParsedCssLengthKind : byte
 /// <summary>
 /// Compile-time parsed CSS length value (netstandard2.0 compatible).
 /// </summary>
-public readonly struct ParsedCssLength
+public readonly struct ParsedCssLength(ParsedCssLengthKind kind, float px, float percent, float em, float rem, string? rawMathExpr = null)
 {
-    public ParsedCssLengthKind Kind { get; }
-    public float Px { get; }
-    public float Percent { get; }
-    public float Em { get; }
-    public float Rem { get; }
-    public string? RawMathExpr { get; }
-
-    public ParsedCssLength(ParsedCssLengthKind kind, float px, float percent, float em, float rem, string? rawMathExpr = null)
-    {
-        Kind = kind;
-        Px = px;
-        Percent = percent;
-        Em = em;
-        Rem = rem;
-        RawMathExpr = rawMathExpr;
-    }
+    public ParsedCssLengthKind Kind { get; } = kind;
+    public float Px { get; } = px;
+    public float Percent { get; } = percent;
+    public float Em { get; } = em;
+    public float Rem { get; } = rem;
+    public string? RawMathExpr { get; } = rawMathExpr;
 
     public static ParsedCssLength FromPx(float v) => new(ParsedCssLengthKind.Px, v, 0f, 0f, 0f);
     public static ParsedCssLength FromPercent(float v) => new(ParsedCssLengthKind.Percent, 0f, v, 0f, 0f);
@@ -68,16 +56,16 @@ public static class CssValueParser
     public static bool TryParseLength(string? input, out ParsedCssLength length)
     {
         length = default;
-        if (string.IsNullOrWhiteSpace(input)) return false;
+        if (input is null || string.IsNullOrWhiteSpace(input)) return false;
 
-        var s = input!.Trim();
+        var s = input.Trim();
         if (string.Equals(s, "auto", StringComparison.OrdinalIgnoreCase))
         {
             length = ParsedCssLength.Auto;
             return true;
         }
 
-        if (s.Length >= 5 && s[s.Length - 1] == ')' &&
+        if (s.Length >= 5 && s[^1] == ')' &&
             (s.StartsWith("calc(", StringComparison.OrdinalIgnoreCase) ||
              s.StartsWith("min(", StringComparison.OrdinalIgnoreCase) ||
              s.StartsWith("max(", StringComparison.OrdinalIgnoreCase) ||
@@ -85,7 +73,7 @@ public static class CssValueParser
         {
             if (s.StartsWith("calc(", StringComparison.OrdinalIgnoreCase))
             {
-                var inner = s.Substring(5, s.Length - 6);
+                var inner = s[5..^1];
                 var pos = 0;
                 if (TryParseCalcExpr(inner, ref pos, out var calcVal))
                 {
@@ -126,7 +114,7 @@ public static class CssValueParser
             return false;
         }
 
-        var unit = s.Substring(idx);
+        var unit = s[idx..];
         if (unit.Length == 0)
         {
             if (num == 0f)
@@ -161,7 +149,7 @@ public static class CssValueParser
             var hadWs = SkipWs(s, ref pos);
             if (pos >= s.Length) break;
             var op = s[pos];
-            if (op != '+' && op != '-') { pos = beforeWs; break; }
+            if (op is not '+' and not '-') { pos = beforeWs; break; }
             if (!hadWs || pos + 1 >= s.Length || !char.IsWhiteSpace(s[pos + 1])) return false;
             pos++;
             SkipWs(s, ref pos);
@@ -182,7 +170,7 @@ public static class CssValueParser
             SkipWs(s, ref pos);
             if (pos >= s.Length) { pos = saved; break; }
             var op = s[pos];
-            if (op != '*' && op != '/') { pos = saved; break; }
+            if (op is not '*' and not '/') { pos = saved; break; }
             pos++;
             SkipWs(s, ref pos);
             var rhsStart = pos;
@@ -195,7 +183,7 @@ public static class CssValueParser
             else
             {
                 if (!rhsScalar) return false;
-                var rhsText = s.Substring(rhsStart, pos - rhsStart).Trim();
+                var rhsText = s[rhsStart..pos].Trim();
                 if (TryParseNumber(rhsText, out var denom) && denom == 0f) return false;
             }
         }
@@ -250,7 +238,7 @@ public static class CssValueParser
         var unitStart = pos;
         if (pos < s.Length && s[pos] == '%') pos++;
         else while (pos < s.Length && char.IsLetter(s[pos])) pos++;
-        var u = s.Substring(unitStart, pos - unitStart);
+        var u = s[unitStart..pos];
         if (u.Length == 0)
         {
             isScalar = true;
@@ -281,7 +269,7 @@ public static class CssValueParser
             if (!ValidateMathExpr(s, ref pos, out var argScalar, depth)) return false;
             if (argScalar)
             {
-                var rawArg = s.Substring(argStart, pos - argStart).Trim();
+                var rawArg = s[argStart..pos].Trim();
                 if (!TryParseNumber(rawArg, out var z) || z != 0f) return false;
             }
             count++;
@@ -299,7 +287,7 @@ public static class CssValueParser
     /// <summary>Splits a CSS box shorthand (1..4 whitespace-separated values, keeping <c>calc(...)</c> intact).</summary>
     public static bool TrySplitLengthTokens(string? input, out List<ParsedCssLength> tokens)
     {
-        tokens = new List<ParsedCssLength>(4);
+        tokens = [with(4)];
         if (string.IsNullOrWhiteSpace(input)) return false;
 
         var s = input!.Trim();
@@ -329,7 +317,7 @@ public static class CssValueParser
             }
 
             if (parenDepth != 0) return false;
-            var part = s.Substring(start, pos - start);
+            var part = s[start..pos];
             if (!TryParseLength(part, out var parsed))
             {
                 return false;
@@ -337,7 +325,7 @@ public static class CssValueParser
             tokens.Add(parsed);
         }
 
-        return tokens.Count >= 1 && tokens.Count <= 4;
+        return tokens.Count is >= 1 and <= 4;
     }
 
     public static bool TryParseColor(string? input, out byte r, out byte g, out byte b, out byte a)
@@ -354,8 +342,8 @@ public static class CssValueParser
         var parenIdx = s.IndexOf('(');
         if (parenIdx > 0)
         {
-            if (s[s.Length - 1] != ')') return false;
-            var fn = s.Substring(0, parenIdx).Trim();
+            if (s[^1] != ')') return false;
+            var fn = s[..parenIdx].Trim();
             var args = s.Substring(parenIdx + 1, s.Length - parenIdx - 2).Trim();
 
             if (string.Equals(fn, "rgb", StringComparison.OrdinalIgnoreCase) ||
@@ -421,7 +409,7 @@ public static class CssValueParser
             if (pos >= s.Length) break;
 
             var op = s[pos];
-            if (op != '+' && op != '-')
+            if (op is not '+' and not '-')
             {
                 pos = beforeWs;
                 break;
@@ -478,7 +466,7 @@ public static class CssValueParser
             }
 
             var op = s[pos];
-            if (op != '*' && op != '/')
+            if (op is not '*' and not '/')
             {
                 pos = saved;
                 break;
@@ -586,7 +574,7 @@ public static class CssValueParser
             return true;
         }
 
-        var unit = s.Substring(unitStart, pos - unitStart);
+        var unit = s[unitStart..pos];
         if (string.Equals(unit, "px", StringComparison.OrdinalIgnoreCase))
         {
             value = CalcValue.FromLength(num, 0f, 0f, 0f);
@@ -613,7 +601,7 @@ public static class CssValueParser
         var start = s[0] == '#' ? 1 : 0;
         var len = s.Length - start;
 
-        if (len == 3 || len == 4)
+        if (len is 3 or 4)
         {
             if (!TryHexNibble(s[start], out var rn) ||
                 !TryHexNibble(s[start + 1], out var gn) ||
@@ -632,7 +620,7 @@ public static class CssValueParser
             return true;
         }
 
-        if (len == 6 || len == 8)
+        if (len is 6 or 8)
         {
             if (!TryHexByte(s[start], s[start + 1], out r) ||
                 !TryHexByte(s[start + 2], s[start + 3], out g) ||
@@ -743,9 +731,9 @@ public static class CssValueParser
         var l = ClampDouble(lightnessPercent, 0.0, 100.0) * 0.01;
         var clAlpha = ClampDouble(alpha, 0.0, 1.0);
 
-        var c = (1.0 - Math.Abs(2.0 * l - 1.0)) * s;
-        var x = c * (1.0 - Math.Abs((h / 60.0) % 2.0 - 1.0));
-        var m = l - c * 0.5;
+        var c = (1.0 - Math.Abs((2.0 * l) - 1.0)) * s;
+        var x = c * (1.0 - Math.Abs(((h / 60.0) % 2.0) - 1.0));
+        var m = l - (c * 0.5);
 
         double r1, g1, b1;
         if (h < 60.0) { r1 = c; g1 = x; b1 = 0.0; }
@@ -809,7 +797,7 @@ public static class CssValueParser
             return true;
         }
 
-        var unit = s.Substring(unitStart, pos - unitStart);
+        var unit = s[unitStart..pos];
         if (string.Equals(unit, "deg", StringComparison.OrdinalIgnoreCase))
         {
             degrees = num;
@@ -931,8 +919,8 @@ public static class CssValueParser
             return true;
         }
 
-        if (s.Length > 1 && s[s.Length - 1] == '%' &&
-            float.TryParse(s.Substring(0, s.Length - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pct) &&
+        if (s.Length > 1 && s[^1] == '%' &&
+            float.TryParse(s[..^1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var pct) &&
             IsFinite(pct) && pct >= 0f)
         {
             multiplierOrPx = pct / 100f;
@@ -940,7 +928,7 @@ public static class CssValueParser
         }
 
         if (s.EndsWith("rem", StringComparison.OrdinalIgnoreCase) &&
-            float.TryParse(s.Substring(0, s.Length - 3).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var rem) &&
+            float.TryParse(s[..^3].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var rem) &&
             IsFinite(rem) && rem >= 0f)
         {
             multiplierOrPx = rem;
@@ -948,7 +936,7 @@ public static class CssValueParser
         }
 
         if (s.EndsWith("em", StringComparison.OrdinalIgnoreCase) &&
-            float.TryParse(s.Substring(0, s.Length - 2).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var em) &&
+            float.TryParse(s[..^2].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var em) &&
             IsFinite(em) && em >= 0f)
         {
             multiplierOrPx = em;
@@ -956,7 +944,7 @@ public static class CssValueParser
         }
 
         if (s.EndsWith("px", StringComparison.OrdinalIgnoreCase) &&
-            float.TryParse(s.Substring(0, s.Length - 2).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var px) &&
+            float.TryParse(s[..^2].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var px) &&
             IsFinite(px) && px >= 0f)
         {
             multiplierOrPx = px;
@@ -1205,7 +1193,7 @@ public static class CssValueParser
             }
         }
 
-        var slice = s.Substring(start, pos - start);
+        var slice = s[start..pos];
         if (!float.TryParse(slice, NumberStyles.Float, CultureInfo.InvariantCulture, out value) || !IsFinite(value))
         {
             pos = start;
@@ -1222,7 +1210,7 @@ public static class CssValueParser
         return pos > start;
     }
 
-    private static bool IsAsciiDigit(char c) => c >= '0' && c <= '9';
+    private static bool IsAsciiDigit(char c) => c is >= '0' and <= '9';
     private static bool IsFinite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
 
     private static double ClampDouble(double v, double min, double max)
@@ -1233,9 +1221,9 @@ public static class CssValueParser
 
     private static bool TryHexNibble(char c, out byte value)
     {
-        if (c >= '0' && c <= '9') { value = (byte)(c - '0'); return true; }
-        if (c >= 'a' && c <= 'f') { value = (byte)(c - 'a' + 10); return true; }
-        if (c >= 'A' && c <= 'F') { value = (byte)(c - 'A' + 10); return true; }
+        if (c is >= '0' and <= '9') { value = (byte)(c - '0'); return true; }
+        if (c is >= 'a' and <= 'f') { value = (byte)(c - 'a' + 10); return true; }
+        if (c is >= 'A' and <= 'F') { value = (byte)(c - 'A' + 10); return true; }
         value = 0;
         return false;
     }
