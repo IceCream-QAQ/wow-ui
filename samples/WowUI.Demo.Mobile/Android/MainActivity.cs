@@ -63,7 +63,7 @@ public sealed class MainActivity : WowUiAndroidActivity
         MobilePlatformHost platformHost,
         AndroidMobilePermissionService permissions)
     {
-        var useGpu = Intent?.HasExtra("use_gpu") == true && Intent.GetBooleanExtra("use_gpu", false);
+        var useGpu = Intent?.HasExtra("use_gpu") != true || Intent.GetBooleanExtra("use_gpu", true);
         _showcase = new MobileShowcaseHost(
             platformHost,
             ownsPlatformHost: true,

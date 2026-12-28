@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using WowUI.AntDesign.Charts;
 using WowUI.AntDesign.Mobile;
@@ -298,10 +299,11 @@ public sealed class MobileShowcaseHost : IDisposable
     private void OnSessionFrameStarting(double _)
     {
         var m = PlatformHost.CurrentMetrics;
+        var runtimeMode = RuntimeFeature.IsDynamicCodeSupported ? "JIT" : "NativeAOT";
         SyncSafeAreaReadout(m.SafeArea);
         SyncChartCanvasWidth(m);
         App.TelemetryLine.Value =
-            $"Mobile ({PlatformHost.Platform}) | {Backend.BackendName} | {m.LogicalWidth:F0}x{m.LogicalHeight:F0} @{m.ScaleFactor:F1}x";
+            $"Mobile ({PlatformHost.Platform}, {runtimeMode}) | {Backend.BackendName} | {m.LogicalWidth:F0}x{m.LogicalHeight:F0} @{m.ScaleFactor:F1}x";
     }
 
     private void OnSessionFrameRendered(FrameMetrics frame)

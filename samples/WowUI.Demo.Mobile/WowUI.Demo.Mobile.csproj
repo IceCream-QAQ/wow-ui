@@ -14,6 +14,7 @@
     <TargetFramework Condition="'$(TargetFrameworks)' == ''">net11.0</TargetFramework>
     <RootNamespace>WowUI.Demo.Mobile</RootNamespace>
     <IsPackable>false</IsPackable>
+    <WowUIDemoMobileDefaultGpu Condition="'$(WowUIDemoMobileDefaultGpu)' == '' and '$(TargetFramework)' == 'net11.0-android' and '$(CI)' != 'true'">true</WowUIDemoMobileDefaultGpu>
     <DefineConstants Condition="'$(WowUIDemoMobileDefaultGpu)' == 'true'">$(DefineConstants);WOWUI_DEMO_MOBILE_GPU_ONLY</DefineConstants>
   </PropertyGroup>
 
@@ -26,9 +27,11 @@
     <AndroidManifest>Platforms\Android\AndroidManifest.xml</AndroidManifest>
     <DefineConstants>$(DefineConstants);ANDROID</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- Opt-in Android NativeAOT probe switch (scoped to net11.0-android so netstandard2.0 analyzer is unaffected) -->
+    <!-- Enable Android NativeAOT by default in Release (pass -p:WowUIAndroidAot=false to opt out; Debug keeps JIT / Fast Deployment) -->
+    <WowUIAndroidAot Condition="'$(WowUIAndroidAot)' == '' and '$(Configuration)' == 'Release' and '$(CI)' != 'true'">true</WowUIAndroidAot>
     <PublishAot Condition="'$(WowUIAndroidAot)' == 'true'">true</PublishAot>
-    <IsAotCompatible Condition="'$(WowUIAndroidAot)' != 'true'">false</IsAotCompatible>
+    <RuntimeIdentifier Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == '' and '$(RuntimeIdentifiers)' == ''">android-arm64</RuntimeIdentifier>
+    <IsAotCompatible Condition="'$(PublishAot)' != 'true'">false</IsAotCompatible>
     <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
   </PropertyGroup>
 
@@ -39,7 +42,8 @@
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <DefineConstants>$(DefineConstants);IOS</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <IsAotCompatible>false</IsAotCompatible>
+    <PublishAot Condition="'$(WowUIIosAot)' == 'true'">true</PublishAot>
+    <IsAotCompatible Condition="'$(PublishAot)' != 'true'">false</IsAotCompatible>
     <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
   </PropertyGroup>
 
