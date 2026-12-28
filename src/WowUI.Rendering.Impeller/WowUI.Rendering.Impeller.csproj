@@ -1,19 +1,19 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>WowUI.Rendering.Impeller</RootNamespace>
-    <Description>Native GPU rendering backend powered by Avalonia.NImpeller (Vulkan/Metal/GLES) with RepaintBoundary caching, LRU textures, and dual-thread rasterization.</Description>
+    <Description>Native GPU rendering backend powered by NImpeller (Vulkan/Metal/GLES) with RepaintBoundary caching, LRU textures, and dual-thread rasterization.</Description>
     <PackageTags>wowui;rendering;impeller;vulkan;metal;gpu;aot;dotnet</PackageTags>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- Enable Avalonia.NImpeller native bindings when ready for GPU surface integration -->
-    <UseAvaloniaNImpeller Condition="'$(UseAvaloniaNImpeller)' == ''">true</UseAvaloniaNImpeller>
+    <!-- Enable NImpeller native bindings when ready for GPU surface integration -->
+    <UseNImpeller Condition="'$(UseNImpeller)' == ''">true</UseNImpeller>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\WowUI.Rendering.Abstractions\WowUI.Rendering.Abstractions.csproj" />
     <ProjectReference Include="..\WowUI.Hosting\WowUI.Hosting.csproj" />
   </ItemGroup>
-  <ItemGroup Condition="'$(UseAvaloniaNImpeller)' == 'true'">
-    <PackageReference Include="Avalonia.NImpeller" />
+  <ItemGroup Condition="'$(UseNImpeller)' == 'true'">
+    <PackageReference Include="NImpeller" />
   </ItemGroup>
   <ItemGroup>
     <None Include="buildTransitive\WowUI.Rendering.Impeller.targets"

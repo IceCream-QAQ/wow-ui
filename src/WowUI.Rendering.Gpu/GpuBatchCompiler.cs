@@ -37,11 +37,21 @@ internal sealed class GpuBatchCompiler
         int ClipMode,
         Vector4 SecondaryRectPhys,
         Vector4 SecondaryRadiiPhys,
-        Vector4 TertiaryDiffRectPhys);
+        Vector4 TertiaryDiffRectPhys,
+        ImageKey ResidentCacheKey);
+
+    private readonly record struct CachedLayerSubBatch(
+        int InstanceOffset,
+        int InstanceCount,
+        GpuBatchTextureKind TextureKind,
+        ulong TextureHandle,
+        ImageKey ResidentCacheKey,
+        bool UseNearestSampling);
 
     private sealed class PassAccumulationBuffer
     {
         public readonly List<GpuDrawBatch> Batches = new(8);
+        public readonly List<ImageKey> BatchResidentKeys = new(8);
         public int PhysWidth;
         public int PhysHeight;
         public bool HasOpenBatch;
@@ -52,6 +62,7 @@ internal sealed class GpuBatchCompiler
         public void Reset(int physWidth, int physHeight)
         {
             Batches.Clear();
+            BatchResidentKeys.Clear();
             PhysWidth = physWidth;
             PhysHeight = physHeight;
             HasOpenBatch = false;
@@ -67,12 +78,16 @@ internal sealed class GpuBatchCompiler
         public DisplayList FrozenIr { get; } = new();
         public GpuPrimitiveInstance[]? CachedLocalInstances;
         public int CachedInstanceCount;
+        public CachedLayerSubBatch[]? CachedSubBatches;
+        public int CachedSubBatchCount;
         public float BuiltScaleX;
         public float BuiltScaleY;
         public int BuiltR8Width;
         public int BuiltR8Height;
+        public uint BuiltR8Epoch;
         public int BuiltRgbaWidth;
         public int BuiltRgbaHeight;
+        public uint BuiltRgbaEpoch;
         public bool CanFastBlitInstances;
     }
 
@@ -154,6 +169,7 @@ internal sealed class GpuBatchCompiler
         {
             layer.CanFastBlitInstances = false;
             layer.CachedInstanceCount = 0;
+            layer.CachedSubBatchCount = 0;
         }
     }
 
@@ -165,6 +181,9 @@ internal sealed class GpuBatchCompiler
             layer.FrozenIr.Clear();
             layer.FrozenIr.TrimExcess();
             layer.CachedLocalInstances = null;
+            layer.CachedSubBatches = null;
+            layer.CachedInstanceCount = 0;
+            layer.CachedSubBatchCount = 0;
         }
         _layerCache.Clear();
         _hasCompiledFrame = false;
@@ -209,92 +228,100 @@ internal sealed class GpuBatchCompiler
         bool isOnRasterThread)
     {
         _atlas.BeginFrame();
+        _textureCache.BeginFrame();
 
-        // If atlas dimensions grew or reset at BeginFrame, invalidate pre-baked UV instance slices on cached layers.
-        CheckLayerAtlasCompatibility();
-
-        RetireLayers(frameDisplayList.RetiredLayerIds);
-
-        _rootInstanceCount = 0;
-        _offscreenInstanceCount = 0;
-        _allBatchCount = 0;
-        _rootBatchStart = 0;
-        _rootBatchCount = 0;
-        _offscreenPassCount = 0;
-        _offscreenBatches.Clear();
-        _offscreenPasses.Clear();
-        _transientTextures.Clear();
-
-        _clearColorRgba = frameDisplayList.ClearColorRgba;
-        _viewportPhysicalWidth = Math.Max(1, viewportPhysicalWidth);
-        _viewportPhysicalHeight = Math.Max(1, viewportPhysicalHeight);
-
-        _rootPassBuffer.Reset(
-            physWidth: _viewportPhysicalWidth,
-            physHeight: _viewportPhysicalHeight);
-
-        var rootTransform = Matrix3x2.CreateScale(scaleX, scaleY);
-        var rootClip = new ClipState(
-            PrimaryAabbPhys: new Vector4(0f, 0f, _viewportPhysicalWidth, _viewportPhysicalHeight),
-            ClipMode: 0,
-            SecondaryRectPhys: Vector4.Zero,
-            SecondaryRadiiPhys: Vector4.Zero,
-            TertiaryDiffRectPhys: Vector4.Zero);
-
-        var nextOffscreenLayerIndex = 0;
-        CompileCommandList(
-            rootFrameList: frameDisplayList,
-            currentList: frameDisplayList,
-            device: device,
-            textEngine: textEngine,
-            targetPass: _rootPassBuffer,
-            isOffscreenTarget: false,
-            baseTransform: rootTransform,
-            baseClip: rootClip,
-            inheritedGroupOpacity: 1f,
-            scaleX: scaleX,
-            scaleY: scaleY,
-            isOnRasterThread: isOnRasterThread,
-            layerRecursionDepth: 0,
-            ref nextOffscreenLayerIndex);
-
-        FlushOpenBatch(_rootPassBuffer);
-
-        var offBatchCount = _offscreenBatches.Count;
-        var rootBatchCount = _rootPassBuffer.Batches.Count;
-        var totalBatches = offBatchCount + rootBatchCount;
-        if (_allBatches.Length < totalBatches)
+        try
         {
-            _allBatches = new GpuDrawBatch[Math.Max(totalBatches, _allBatches.Length * 2)];
-        }
+            // If atlas dimensions grew or reset at BeginFrame, invalidate pre-baked UV instance slices on cached layers.
+            CheckLayerAtlasCompatibility();
 
-        for (var i = 0; i < offBatchCount; i++)
-        {
-            _allBatches[i] = _offscreenBatches[i];
-        }
-        for (var i = 0; i < rootBatchCount; i++)
-        {
-            _allBatches[offBatchCount + i] = _rootPassBuffer.Batches[i];
-        }
+            RetireLayers(frameDisplayList.RetiredLayerIds);
 
-        _allBatchCount = totalBatches;
-        _rootBatchStart = offBatchCount;
-        _rootBatchCount = rootBatchCount;
+            _rootInstanceCount = 0;
+            _offscreenInstanceCount = 0;
+            _allBatchCount = 0;
+            _rootBatchStart = 0;
+            _rootBatchCount = 0;
+            _offscreenPassCount = 0;
+            _offscreenBatches.Clear();
+            _offscreenPasses.Clear();
+            _transientTextures.Clear();
 
-        var passCount = _offscreenPasses.Count;
-        if (passCount > 0)
-        {
-            if (_offscreenPassArray.Length < passCount)
+            _clearColorRgba = frameDisplayList.ClearColorRgba;
+            _viewportPhysicalWidth = Math.Max(1, viewportPhysicalWidth);
+            _viewportPhysicalHeight = Math.Max(1, viewportPhysicalHeight);
+
+            _rootPassBuffer.Reset(
+                physWidth: _viewportPhysicalWidth,
+                physHeight: _viewportPhysicalHeight);
+
+            var rootTransform = Matrix3x2.CreateScale(scaleX, scaleY);
+            var rootClip = new ClipState(
+                PrimaryAabbPhys: new Vector4(0f, 0f, _viewportPhysicalWidth, _viewportPhysicalHeight),
+                ClipMode: 0,
+                SecondaryRectPhys: Vector4.Zero,
+                SecondaryRadiiPhys: Vector4.Zero,
+                TertiaryDiffRectPhys: Vector4.Zero);
+
+            var nextOffscreenLayerIndex = 0;
+            CompileCommandList(
+                rootFrameList: frameDisplayList,
+                currentList: frameDisplayList,
+                device: device,
+                textEngine: textEngine,
+                targetPass: _rootPassBuffer,
+                isOffscreenTarget: false,
+                baseTransform: rootTransform,
+                baseClip: rootClip,
+                inheritedGroupOpacity: 1f,
+                scaleX: scaleX,
+                scaleY: scaleY,
+                isOnRasterThread: isOnRasterThread,
+                layerRecursionDepth: 0,
+                ref nextOffscreenLayerIndex);
+
+            FlushOpenBatch(_rootPassBuffer);
+
+            var offBatchCount = _offscreenBatches.Count;
+            var rootBatchCount = _rootPassBuffer.Batches.Count;
+            var totalBatches = offBatchCount + rootBatchCount;
+            if (_allBatches.Length < totalBatches)
             {
-                _offscreenPassArray = new GpuOffscreenLayerPass[Math.Max(passCount, 4)];
+                _allBatches = new GpuDrawBatch[Math.Max(totalBatches, _allBatches.Length * 2)];
             }
-            for (var i = 0; i < passCount; i++)
+
+            for (var i = 0; i < offBatchCount; i++)
             {
-                _offscreenPassArray[i] = _offscreenPasses[i];
+                _allBatches[i] = _offscreenBatches[i];
             }
+            for (var i = 0; i < rootBatchCount; i++)
+            {
+                _allBatches[offBatchCount + i] = _rootPassBuffer.Batches[i];
+            }
+
+            _allBatchCount = totalBatches;
+            _rootBatchStart = offBatchCount;
+            _rootBatchCount = rootBatchCount;
+
+            var passCount = _offscreenPasses.Count;
+            if (passCount > 0)
+            {
+                if (_offscreenPassArray.Length < passCount)
+                {
+                    _offscreenPassArray = new GpuOffscreenLayerPass[Math.Max(passCount, 4)];
+                }
+                for (var i = 0; i < passCount; i++)
+                {
+                    _offscreenPassArray[i] = _offscreenPasses[i];
+                }
+            }
+            _offscreenPassCount = passCount;
+            _hasCompiledFrame = true;
         }
-        _offscreenPassCount = passCount;
-        _hasCompiledFrame = true;
+        finally
+        {
+            _textureCache.EndFrame();
+        }
     }
 
     private void CompileCommandList(
@@ -707,6 +734,7 @@ internal sealed class GpuBatchCompiler
             cached.FrozenIr.CopyFrom(liveIr);
             cached.CanFastBlitInstances = false;
             cached.CachedInstanceCount = 0;
+            cached.CachedSubBatchCount = 0;
         }
         else if (!hasCached || cached is null)
         {
@@ -734,37 +762,83 @@ internal sealed class GpuBatchCompiler
             childTransform = Matrix3x2.CreateTranslation(cmd.Rect.X, cmd.Rect.Y) * curTransform;
         }
 
-        // Fast-blit cached local instances when the RepaintBoundary is axis-aligned, opaque, and pure AtlasOnly!
+        // Fast-blit cached local instances (including both R8/RGBA atlas quads and resident cached vector/image textures)
+        // when the RepaintBoundary is axis-aligned and opaque so scroll frames execute in O(N) struct copies with zero rasterization!
         if (isPureScaleTranslate
             && layerOpacity >= 0.999f
             && cached.CanFastBlitInstances
-            && cached.CachedLocalInstances is not null
             && MathF.Abs(cached.BuiltScaleX - scaleX) <= 1e-4f
             && MathF.Abs(cached.BuiltScaleY - scaleY) <= 1e-4f)
         {
-            var batchKey = CreateBatchKey(GpuBatchTextureKind.AtlasOnly, 0UL, -1, useNearestSampling: false, in curClip);
-            var src = cached.CachedLocalInstances.AsSpan(0, cached.CachedInstanceCount);
-            var parentClip = curClip.PrimaryAabbPhys;
-            for (var k = 0; k < src.Length; k++)
+            if (cached.CachedInstanceCount == 0 || cached.CachedSubBatchCount == 0)
             {
-                var inst = src[k];
-                inst.V6.X += layerTxPhys;
-                inst.V6.Y += layerTyPhys;
-
-                var cL = MathF.Max(parentClip.X, inst.V7.X + layerTxPhys);
-                var cT = MathF.Max(parentClip.Y, inst.V7.Y + layerTyPhys);
-                var cR = MathF.Min(parentClip.Z, inst.V7.Z + layerTxPhys);
-                var cB = MathF.Min(parentClip.W, inst.V7.W + layerTyPhys);
-                if (cR <= cL || cB <= cT) continue;
-
-                inst.V7 = new Vector4(cL, cT, cR, cB);
-                AppendInstance(targetPass, isOffscreenTarget, in batchKey, in inst);
+                return;
             }
-            return;
+
+            var requiresLive = device is { IsLiveHardware: true };
+            var allResident = cached.CachedLocalInstances is not null && cached.CachedSubBatches is not null;
+            if (allResident)
+            {
+                for (var sb = 0; sb < cached.CachedSubBatchCount; sb++)
+                {
+                    var sub = cached.CachedSubBatches![sb];
+                    if (sub.TextureKind == GpuBatchTextureKind.ExternalImage)
+                    {
+                        if (sub.ResidentCacheKey.IsNone
+                            || !_textureCache.TryGetResident(sub.ResidentCacheKey, requiresLive, out var liveHandle, out _, out _))
+                        {
+                            allResident = false;
+                            break;
+                        }
+
+                        if (liveHandle != sub.TextureHandle)
+                        {
+                            cached.CachedSubBatches[sb] = sub with { TextureHandle = liveHandle };
+                        }
+                    }
+                }
+            }
+
+            if (allResident)
+            {
+                var parentClip = curClip.PrimaryAabbPhys;
+                for (var sb = 0; sb < cached.CachedSubBatchCount; sb++)
+                {
+                    var sub = cached.CachedSubBatches![sb];
+                    var batchKey = CreateBatchKey(
+                        sub.TextureKind,
+                        sub.TextureHandle,
+                        offscreenLayerIndex: -1,
+                        sub.UseNearestSampling,
+                        in curClip,
+                        sub.ResidentCacheKey);
+                    var src = cached.CachedLocalInstances!.AsSpan(sub.InstanceOffset, sub.InstanceCount);
+                    for (var k = 0; k < src.Length; k++)
+                    {
+                        var inst = src[k];
+                        inst.V6.X += layerTxPhys;
+                        inst.V6.Y += layerTyPhys;
+
+                        var cL = MathF.Max(parentClip.X, inst.V7.X + layerTxPhys);
+                        var cT = MathF.Max(parentClip.Y, inst.V7.Y + layerTyPhys);
+                        var cR = MathF.Min(parentClip.Z, inst.V7.Z + layerTxPhys);
+                        var cB = MathF.Min(parentClip.W, inst.V7.W + layerTyPhys);
+                        if (cR <= cL || cB <= cT) continue;
+
+                        inst.V7 = new Vector4(cL, cT, cR, cB);
+                        AppendInstance(targetPass, isOffscreenTarget, in batchKey, in inst);
+                    }
+                }
+                return;
+            }
+
+            cached.CanFastBlitInstances = false;
+            cached.CachedInstanceCount = 0;
+            cached.CachedSubBatchCount = 0;
         }
 
-        // Record layer commands; if eligible (pure AtlasOnly at opacity=1, no secondary clip changes inside layer),
-        // capture the emitted local instances so subsequent scroll/drag frames fast-blit in O(N) struct copies!
+        // Record layer commands; if eligible (opacity=1, no secondary clip changes inside layer),
+        // capture the emitted local instances and sub-batch bindings so subsequent scroll/drag frames fast-blit in O(N) struct copies!
         var canRecordFastSnapshot = !isOffscreenTarget
             && isPureScaleTranslate
             && layerOpacity >= 0.999f
@@ -773,8 +847,11 @@ internal sealed class GpuBatchCompiler
 
         if (canRecordFastSnapshot)
         {
+            FlushOpenBatch(targetPass);
+            var startBatchIdx = targetPass.Batches.Count;
             var startRootIdx = _rootInstanceCount;
             var startOffCount = _offscreenPasses.Count;
+            var startTransientCount = _transientTextures.Count;
             var originTransform = Matrix3x2.CreateScale(scaleX, scaleY);
             var unboundedLocalClip = new ClipState(
                 PrimaryAabbPhys: new Vector4(-1_000_000f, -1_000_000f, 1_000_000f, 1_000_000f),
@@ -799,10 +876,34 @@ internal sealed class GpuBatchCompiler
                 layerRecursionDepth: layerRecursionDepth + 1,
                 ref nextOffscreenLayerIndex);
 
+            FlushOpenBatch(targetPass);
+
             var emitted = _rootInstanceCount - startRootIdx;
-            if (_offscreenPasses.Count == startOffCount && emitted >= 0)
+            var emittedBatches = targetPass.Batches.Count - startBatchIdx;
+            var canCacheSnapshot = _offscreenPasses.Count == startOffCount
+                && _transientTextures.Count == startTransientCount
+                && emitted >= 0
+                && emittedBatches >= 0;
+
+            if (canCacheSnapshot && emittedBatches > 0)
             {
-                if (emitted > 0)
+                for (var b = startBatchIdx; b < targetPass.Batches.Count; b++)
+                {
+                    var batch = targetPass.Batches[b];
+                    var resKey = targetPass.BatchResidentKeys[b];
+                    if ((int)MathF.Round(batch.Uniforms.Options.X) != curClip.ClipMode
+                        || batch.TextureKind == GpuBatchTextureKind.OffscreenLayer
+                        || (batch.TextureKind == GpuBatchTextureKind.ExternalImage && resKey.IsNone))
+                    {
+                        canCacheSnapshot = false;
+                        break;
+                    }
+                }
+            }
+
+            if (emitted > 0)
+            {
+                if (canCacheSnapshot)
                 {
                     if (cached.CachedLocalInstances is null || cached.CachedLocalInstances.Length < emitted)
                     {
@@ -810,27 +911,51 @@ internal sealed class GpuBatchCompiler
                     }
                     _rootInstances.AsSpan(startRootIdx, emitted).CopyTo(cached.CachedLocalInstances);
 
-                    // Fix up the in-place instances just emitted into _rootInstances by adding (layerTxPhys, layerTyPhys) and parent clip!
-                    var parentClip = curClip.PrimaryAabbPhys;
-                    for (var k = startRootIdx; k < _rootInstanceCount; k++)
+                    if (cached.CachedSubBatches is null || cached.CachedSubBatches.Length < emittedBatches)
                     {
-                        ref var inst = ref _rootInstances[k];
-                        inst.V6.X += layerTxPhys;
-                        inst.V6.Y += layerTyPhys;
-                        inst.V7 = new Vector4(
-                            MathF.Max(parentClip.X, inst.V7.X + layerTxPhys),
-                            MathF.Max(parentClip.Y, inst.V7.Y + layerTyPhys),
-                            MathF.Min(parentClip.Z, inst.V7.Z + layerTxPhys),
-                            MathF.Min(parentClip.W, inst.V7.W + layerTyPhys));
+                        cached.CachedSubBatches = new CachedLayerSubBatch[Math.Max(4, emittedBatches)];
+                    }
+                    for (var b = 0; b < emittedBatches; b++)
+                    {
+                        var batch = targetPass.Batches[startBatchIdx + b];
+                        var resKey = targetPass.BatchResidentKeys[startBatchIdx + b];
+                        cached.CachedSubBatches[b] = new CachedLayerSubBatch(
+                            InstanceOffset: batch.InstanceStart - startRootIdx,
+                            InstanceCount: batch.InstanceCount,
+                            TextureKind: batch.TextureKind,
+                            TextureHandle: batch.TextureHandle,
+                            ResidentCacheKey: resKey,
+                            UseNearestSampling: batch.UseNearestSampling);
                     }
                 }
+
+                // Always fix up the in-place instances emitted into _rootInstances by adding (layerTxPhys, layerTyPhys) and parent clip!
+                var parentClip = curClip.PrimaryAabbPhys;
+                for (var k = startRootIdx; k < _rootInstanceCount; k++)
+                {
+                    ref var inst = ref _rootInstances[k];
+                    inst.V6.X += layerTxPhys;
+                    inst.V6.Y += layerTyPhys;
+                    inst.V7 = new Vector4(
+                        MathF.Max(parentClip.X, inst.V7.X + layerTxPhys),
+                        MathF.Max(parentClip.Y, inst.V7.Y + layerTyPhys),
+                        MathF.Min(parentClip.Z, inst.V7.Z + layerTxPhys),
+                        MathF.Min(parentClip.W, inst.V7.W + layerTyPhys));
+                }
+            }
+
+            if (canCacheSnapshot)
+            {
                 cached.CachedInstanceCount = emitted;
+                cached.CachedSubBatchCount = emittedBatches;
                 cached.BuiltScaleX = scaleX;
                 cached.BuiltScaleY = scaleY;
                 cached.BuiltR8Width = _atlas.R8Width;
                 cached.BuiltR8Height = _atlas.R8Height;
+                cached.BuiltR8Epoch = _atlas.R8LayoutEpoch;
                 cached.BuiltRgbaWidth = _atlas.RgbaWidth;
                 cached.BuiltRgbaHeight = _atlas.RgbaHeight;
+                cached.BuiltRgbaEpoch = _atlas.RgbaLayoutEpoch;
                 cached.CanFastBlitInstances = true;
             }
             return;
@@ -888,15 +1013,14 @@ internal sealed class GpuBatchCompiler
             switch (c.Kind)
             {
                 case DisplayListCommandKind.DrawImage:
+                    if (c.Radius > 0f) return false;
+                    break;
                 case DisplayListCommandKind.DrawLayer:
                 case DisplayListCommandKind.PushSaveLayer:
                 case DisplayListCommandKind.PushClipRRect:
                     return false;
                 case DisplayListCommandKind.PushClipRect:
                     if (c.ClipOp == ClipOperation.Difference) return false;
-                    break;
-                case DisplayListCommandKind.DrawPath:
-                    if (c.Rect.Width > 128f || c.Rect.Height > 128f) return false;
                     break;
             }
         }
@@ -908,16 +1032,21 @@ internal sealed class GpuBatchCompiler
         if (_layerCache.Count == 0) return;
         var r8W = _atlas.R8Width;
         var r8H = _atlas.R8Height;
+        var r8Epoch = _atlas.R8LayoutEpoch;
         var rgbaW = _atlas.RgbaWidth;
         var rgbaH = _atlas.RgbaHeight;
+        var rgbaEpoch = _atlas.RgbaLayoutEpoch;
         foreach (var layer in _layerCache.Values)
         {
             if (layer.CanFastBlitInstances
-                && ((layer.BuiltR8Width != 0 && (layer.BuiltR8Width != r8W || layer.BuiltR8Height != r8H))
+                && (layer.BuiltR8Epoch != r8Epoch
+                    || layer.BuiltRgbaEpoch != rgbaEpoch
+                    || (layer.BuiltR8Width != 0 && (layer.BuiltR8Width != r8W || layer.BuiltR8Height != r8H))
                     || (layer.BuiltRgbaWidth != 0 && (layer.BuiltRgbaWidth != rgbaW || layer.BuiltRgbaHeight != rgbaH))))
             {
                 layer.CanFastBlitInstances = false;
                 layer.CachedInstanceCount = 0;
+                layer.CachedSubBatchCount = 0;
             }
         }
     }
@@ -930,6 +1059,7 @@ internal sealed class GpuBatchCompiler
             {
                 removed.FrozenIr.Clear();
                 removed.CachedLocalInstances = null;
+                removed.CachedSubBatches = null;
             }
         }
     }
@@ -1344,7 +1474,8 @@ internal sealed class GpuBatchCompiler
             textureHandle: handle,
             offscreenLayerIndex: -1,
             useNearestSampling: cmd.ImageSampling == ImageSampling.Nearest,
-            in effectiveClip);
+            in effectiveClip,
+            residentCacheKey: cmd.ImageKey);
         AppendInstance(targetPass, isOffscreenTarget, in batchKey, in inst);
     }
 
@@ -1381,8 +1512,35 @@ internal sealed class GpuBatchCompiler
         var physScaleY = MathF.Sqrt(transform.M21 * transform.M21 + transform.M22 * transform.M22);
         if (physScaleX <= 1e-4f || physScaleY <= 1e-4f) return;
 
-        var boxPhysW = Math.Clamp((int)MathF.Round(cmd.Rect.Width * physScaleX), 1, 2048);
-        var boxPhysH = Math.Clamp((int)MathF.Round(cmd.Rect.Height * physScaleY), 1, 2048);
+        var boxPhysW = Math.Clamp((int)MathF.Round(cmd.Rect.Width * physScaleX), 1, 4096);
+        var boxPhysH = Math.Clamp((int)MathF.Round(cmd.Rect.Height * physScaleY), 1, 4096);
+
+        if (!TryComputeTightPathViewBoxBounds(path, out var vbMinX, out var vbMinY, out var vbMaxX, out var vbMaxY))
+        {
+            return;
+        }
+
+        // Fast analytical SDF path for stroke-only independent straight line segments (chart gridlines, dashed lines, ticks, guides):
+        // renders with 0 bytes of atlas/texture memory and 0 CPU scanline rasterization.
+        if (!hasFill
+            && hasStroke
+            && TryEmitAnalyticalStraightLineSegments(
+                targetPass,
+                isOffscreenTarget,
+                path,
+                cmd.Rect,
+                vw,
+                vh,
+                layer.ViewBoxX,
+                layer.ViewBoxY,
+                layer.StrokeWidth,
+                layer.StrokeCap,
+                strokePremul,
+                in transform,
+                in clip))
+        {
+            return;
+        }
 
         var viewBoxHash = HashCode.Combine(
             (int)MathF.Round(layer.ViewBoxX * 4f),
@@ -1402,6 +1560,12 @@ internal sealed class GpuBatchCompiler
                 vh,
                 layer.ViewBoxX,
                 layer.ViewBoxY,
+                vbMinX,
+                vbMinY,
+                vbMaxX,
+                vbMaxY,
+                physScaleX,
+                physScaleY,
                 boxPhysW,
                 boxPhysH,
                 isStroke: false,
@@ -1427,6 +1591,12 @@ internal sealed class GpuBatchCompiler
                 vh,
                 layer.ViewBoxX,
                 layer.ViewBoxY,
+                vbMinX,
+                vbMinY,
+                vbMaxX,
+                vbMaxY,
+                physScaleX,
+                physScaleY,
                 boxPhysW,
                 boxPhysH,
                 isStroke: true,
@@ -1441,6 +1611,145 @@ internal sealed class GpuBatchCompiler
         }
     }
 
+    private static bool TryComputeTightPathViewBoxBounds(
+        VectorPath path,
+        out float minX,
+        out float minY,
+        out float maxX,
+        out float maxY)
+    {
+        minX = float.PositiveInfinity;
+        minY = float.PositiveInfinity;
+        maxX = float.NegativeInfinity;
+        maxY = float.NegativeInfinity;
+
+        var verbs = path.Verbs;
+        var points = path.Points;
+        if (verbs.IsEmpty || points.IsEmpty)
+        {
+            return false;
+        }
+
+        var hasBounds = false;
+        var curX = 0f;
+        var curY = 0f;
+        var startX = 0f;
+        var startY = 0f;
+        var hasSubpath = false;
+        var pendingMoveExpand = false;
+        var pi = 0;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void Expand(float x, float y, ref float x0, ref float y0, ref float x1, ref float y1, ref bool any)
+        {
+            if (!float.IsFinite(x) || !float.IsFinite(y)) return;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+            any = true;
+        }
+
+        for (var i = 0; i < verbs.Length; i++)
+        {
+            switch (verbs[i])
+            {
+                case VectorPathVerb.MoveTo:
+                {
+                    if (pi + 1 >= points.Length) break;
+                    curX = startX = points[pi];
+                    curY = startY = points[pi + 1];
+                    pi += 2;
+                    hasSubpath = true;
+                    pendingMoveExpand = true;
+                    break;
+                }
+
+                case VectorPathVerb.LineTo:
+                {
+                    if (pi + 1 >= points.Length) break;
+                    if (hasSubpath && pendingMoveExpand)
+                    {
+                        Expand(curX, curY, ref minX, ref minY, ref maxX, ref maxY, ref hasBounds);
+                        pendingMoveExpand = false;
+                    }
+                    var nx = points[pi];
+                    var ny = points[pi + 1];
+                    pi += 2;
+                    Expand(nx, ny, ref minX, ref minY, ref maxX, ref maxY, ref hasBounds);
+                    if (!hasSubpath)
+                    {
+                        startX = nx;
+                        startY = ny;
+                        hasSubpath = true;
+                    }
+                    curX = nx;
+                    curY = ny;
+                    break;
+                }
+
+                case VectorPathVerb.QuadTo:
+                {
+                    if (pi + 3 >= points.Length) break;
+                    if (pendingMoveExpand || !hasSubpath)
+                    {
+                        Expand(curX, curY, ref minX, ref minY, ref maxX, ref maxY, ref hasBounds);
+                        pendingMoveExpand = false;
+                        if (!hasSubpath) { startX = curX; startY = curY; hasSubpath = true; }
+                    }
+                    var cx = points[pi];
+                    var cy = points[pi + 1];
+                    var nx = points[pi + 2];
+                    var ny = points[pi + 3];
+                    pi += 4;
+                    Expand(cx, cy, ref minX, ref minY, ref maxX, ref maxY, ref hasBounds);
+                    Expand(nx, ny, ref minX, ref minY, ref maxX, ref maxY, ref hasBounds);
+                    curX = nx;
+                    curY = ny;
+                    break;
+                }
+
+                case VectorPathVerb.CubicTo:
+                {
+                    if (pi + 5 >= points.Length) break;
+                    if (pendingMoveExpand || !hasSubpath)
+                    {
+                        Expand(curX, curY, ref minX, ref minY, ref maxX, ref maxY, ref hasBounds);
+                        pendingMoveExpand = false;
+                        if (!hasSubpath) { startX = curX; startY = curY; hasSubpath = true; }
+                    }
+                    var c1x = points[pi];
+                    var c1y = points[pi + 1];
+                    var c2x = points[pi + 2];
+                    var c2y = points[pi + 3];
+                    var nx = points[pi + 4];
+                    var ny = points[pi + 5];
+                    pi += 6;
+                    Expand(c1x, c1y, ref minX, ref minY, ref maxX, ref maxY, ref hasBounds);
+                    Expand(c2x, c2y, ref minX, ref minY, ref maxX, ref maxY, ref hasBounds);
+                    Expand(nx, ny, ref minX, ref minY, ref maxX, ref maxY, ref hasBounds);
+                    curX = nx;
+                    curY = ny;
+                    break;
+                }
+
+                case VectorPathVerb.Close:
+                {
+                    if (hasSubpath)
+                    {
+                        curX = startX;
+                        curY = startY;
+                        hasSubpath = false;
+                        pendingMoveExpand = false;
+                    }
+                    break;
+                }
+            }
+        }
+
+        return hasBounds && minX <= maxX && minY <= maxY;
+    }
+
     private void EmitSingleVectorMaskPass(
         PassAccumulationBuffer targetPass,
         bool isOffscreenTarget,
@@ -1451,6 +1760,12 @@ internal sealed class GpuBatchCompiler
         float viewBoxH,
         float viewBoxX,
         float viewBoxY,
+        float vbMinX,
+        float vbMinY,
+        float vbMaxX,
+        float vbMaxY,
+        float physScaleX,
+        float physScaleY,
         int boxPhysW,
         int boxPhysH,
         bool isStroke,
@@ -1463,32 +1778,78 @@ internal sealed class GpuBatchCompiler
         in Matrix3x2 transform,
         in ClipState clip)
     {
-        var scaleVbToPhysX = boxPhysW / viewBoxW;
-        var scaleVbToPhysY = boxPhysH / viewBoxH;
+        var exactBoxPhysW = MathF.Max(1e-3f, targetRect.Width * physScaleX);
+        var exactBoxPhysH = MathF.Max(1e-3f, targetRect.Height * physScaleY);
+        var scaleVbToPhysX = exactBoxPhysW / viewBoxW;
+        var scaleVbToPhysY = exactBoxPhysH / viewBoxH;
         var strokePhys = isStroke ? strokeWidthViewBox * MathF.Max(scaleVbToPhysX, scaleVbToPhysY) : 0f;
-        var marginPx = isStroke ? Math.Clamp((int)MathF.Ceiling(strokePhys * 0.5f + 2f), 1, 64) : 1;
 
-        var maskW = boxPhysW + marginPx * 2;
-        var maskH = boxPhysH + marginPx * 2;
-        var marginLocalX = marginPx * (targetRect.Width / boxPhysW);
-        var marginLocalY = marginPx * (targetRect.Height / boxPhysH);
+        // Crop rasterized coverage mask tightly around the path's actual geometry (plus miter/cap stroke pad and 1px AA gutter)
+        // rather than allocating a full-canvas mask for every scatter marker, column bar, or wedge.
+        var padVb = isStroke
+            ? strokeWidthViewBox * (strokeJoin == VectorStrokeJoin.Miter ? 2.1f : 0.8f)
+            : 0f;
+        var minPhysX = (vbMinX - padVb - viewBoxX) * scaleVbToPhysX;
+        var maxPhysX = (vbMaxX + padVb - viewBoxX) * scaleVbToPhysX;
+        var minPhysY = (vbMinY - padVb - viewBoxY) * scaleVbToPhysY;
+        var maxPhysY = (vbMaxY + padVb - viewBoxY) * scaleVbToPhysY;
+
+        var maxBleedPx = isStroke ? Math.Clamp((int)MathF.Ceiling(strokePhys * 2.1f + 2f), 2, 96) : 2;
+        var outerMaxX = (int)MathF.Ceiling(exactBoxPhysW) + maxBleedPx;
+        var outerMaxY = (int)MathF.Ceiling(exactBoxPhysH) + maxBleedPx;
+
+        var cropX0 = Math.Max(-maxBleedPx, (int)MathF.Floor(minPhysX) - 1);
+        var cropY0 = Math.Max(-maxBleedPx, (int)MathF.Floor(minPhysY) - 1);
+        var cropX1 = Math.Min(outerMaxX, (int)MathF.Ceiling(maxPhysX) + 1);
+        var cropY1 = Math.Min(outerMaxY, (int)MathF.Ceiling(maxPhysY) + 1);
+
+        var cropPhysW = cropX1 - cropX0;
+        var cropPhysH = cropY1 - cropY0;
+        if (cropPhysW <= 0 || cropPhysH <= 0)
+        {
+            return;
+        }
+
+        var invPhysScaleX = 1f / physScaleX;
+        var invPhysScaleY = 1f / physScaleY;
         var drawRect = new LayoutRect(
-            targetRect.X - marginLocalX,
-            targetRect.Y - marginLocalY,
-            targetRect.Width + marginLocalX * 2f,
-            targetRect.Height + marginLocalY * 2f);
+            targetRect.X + cropX0 * invPhysScaleX,
+            targetRect.Y + cropY0 * invPhysScaleY,
+            cropPhysW * invPhysScaleX,
+            cropPhysH * invPhysScaleY);
 
         if (!IntersectsPrimaryClip(drawRect, padLocal: 1f, in transform, in clip))
         {
             return;
         }
 
+        var rasterDownscaleX = 1f;
+        var rasterDownscaleY = 1f;
+        var maskW = cropPhysW;
+        var maskH = cropPhysH;
+        if (maskW > 2048)
+        {
+            rasterDownscaleX = 2048f / cropPhysW;
+            maskW = 2048;
+        }
+        if (maskH > 2048)
+        {
+            rasterDownscaleY = 2048f / cropPhysH;
+            maskH = 2048;
+        }
+
+        var effScaleVbX = scaleVbToPhysX * rasterDownscaleX;
+        var effScaleVbY = scaleVbToPhysY * rasterDownscaleY;
+        var offsetMaskX = (-cropX0 - viewBoxX * scaleVbToPhysX) * rasterDownscaleX;
+        var offsetMaskY = (-cropY0 - viewBoxY * scaleVbToPhysY) * rasterDownscaleY;
+
         var strokeQuarterPx = isStroke ? Math.Max(1, (int)MathF.Round(strokePhys * 4f)) : 0;
+        var cropHash = HashCode.Combine(cropX0, cropY0, maskW, maskH);
         var maskKey = new GpuVectorMaskKey(
             PathId: path.PathId,
             PhysWidth: boxPhysW,
             PhysHeight: boxPhysH,
-            MarginPx: marginPx,
+            MarginPx: cropHash,
             StrokeQuarterPx: strokeQuarterPx,
             FillRule: isStroke ? (byte)0 : (byte)fillRule,
             StrokeCap: isStroke ? (byte)strokeCap : (byte)0,
@@ -1496,10 +1857,7 @@ internal sealed class GpuBatchCompiler
             IsStroke: isStroke ? (byte)1 : (byte)0,
             ViewBoxHash: viewBoxHash);
 
-        var offsetMaskX = marginPx - viewBoxX * scaleVbToPhysX;
-        var offsetMaskY = marginPx - viewBoxY * scaleVbToPhysY;
-
-        if (maskW <= GpuShelfAtlas.MaxVectorMaskDimension && maskH <= GpuShelfAtlas.MaxVectorMaskDimension)
+        if (GpuShelfAtlas.CanPackVectorMaskInAtlas(maskW, maskH))
         {
             if (!_atlas.TryGetVectorMask(in maskKey, out var region))
             {
@@ -1509,10 +1867,10 @@ internal sealed class GpuBatchCompiler
                 {
                     var hasCoverage = isStroke
                         ? GpuAnalyticPathRasterizer.RasterizeStroke(
-                            path, maskW, maskH, scaleVbToPhysX, scaleVbToPhysY, offsetMaskX, offsetMaskY,
+                            path, maskW, maskH, effScaleVbX, effScaleVbY, offsetMaskX, offsetMaskY,
                             strokeWidthViewBox, strokeCap, strokeJoin, alphaBuf.AsSpan(0, pixelCount))
                         : GpuAnalyticPathRasterizer.RasterizeFill(
-                            path, maskW, maskH, scaleVbToPhysX, scaleVbToPhysY, offsetMaskX, offsetMaskY,
+                            path, maskW, maskH, effScaleVbX, effScaleVbY, offsetMaskX, offsetMaskY,
                             fillRule, alphaBuf.AsSpan(0, pixelCount));
 
                     if (!hasCoverage) return;
@@ -1548,10 +1906,10 @@ internal sealed class GpuBatchCompiler
             return;
         }
 
-        // Oversized vector path (e.g. 600x360 chart): cache in GpuTextureCache so the 1024x1024 R8 glyph atlas stays compact.
-        var syntheticKey = ComputeSyntheticVectorImageKey(in maskKey);
+        // Wide vector path (>512px or >96 KiB): cache in GpuTextureCache so the R8 glyph/icon atlas stays compact.
+        var syntheticKey = new ImageKey(ComputeSyntheticVectorImageKey(in maskKey));
         var requiresLive = device is { IsLiveHardware: true };
-        if (!_textureCache.TryGetResident(new ImageKey(syntheticKey), requiresLive, out var texHandle, out _, out _))
+        if (!_textureCache.TryGetResident(syntheticKey, requiresLive, out var texHandle, out _, out _))
         {
             var pixelCount = maskW * maskH;
             var alphaBuf = ArrayPool<byte>.Shared.Rent(pixelCount);
@@ -1559,10 +1917,10 @@ internal sealed class GpuBatchCompiler
             {
                 var hasCoverage = isStroke
                     ? GpuAnalyticPathRasterizer.RasterizeStroke(
-                        path, maskW, maskH, scaleVbToPhysX, scaleVbToPhysY, offsetMaskX, offsetMaskY,
+                        path, maskW, maskH, effScaleVbX, effScaleVbY, offsetMaskX, offsetMaskY,
                         strokeWidthViewBox, strokeCap, strokeJoin, alphaBuf.AsSpan(0, pixelCount))
                     : GpuAnalyticPathRasterizer.RasterizeFill(
-                        path, maskW, maskH, scaleVbToPhysX, scaleVbToPhysY, offsetMaskX, offsetMaskY,
+                        path, maskW, maskH, effScaleVbX, effScaleVbY, offsetMaskX, offsetMaskY,
                         fillRule, alphaBuf.AsSpan(0, pixelCount));
 
                 if (!hasCoverage) return;
@@ -1592,8 +1950,154 @@ internal sealed class GpuBatchCompiler
             V7 = clip.PrimaryAabbPhys
         };
 
-        var extBatchKey = CreateBatchKey(GpuBatchTextureKind.ExternalImage, texHandle, -1, useNearestSampling: false, in clip);
+        var extBatchKey = CreateBatchKey(GpuBatchTextureKind.ExternalImage, texHandle, -1, useNearestSampling: false, in clip, syntheticKey);
         AppendInstance(targetPass, isOffscreenTarget, in extBatchKey, in extInst);
+    }
+
+    private bool TryEmitAnalyticalStraightLineSegments(
+        PassAccumulationBuffer targetPass,
+        bool isOffscreenTarget,
+        VectorPath path,
+        LayoutRect targetRect,
+        float viewBoxW,
+        float viewBoxH,
+        float viewBoxX,
+        float viewBoxY,
+        float strokeWidthViewBox,
+        VectorStrokeCap strokeCap,
+        Vector4 strokePremul,
+        in Matrix3x2 transform,
+        in ClipState clip)
+    {
+        if (strokeCap is not (VectorStrokeCap.Butt or VectorStrokeCap.Square) || strokeWidthViewBox <= 0f)
+        {
+            return false;
+        }
+
+        var scaleX = targetRect.Width / viewBoxW;
+        var scaleY = targetRect.Height / viewBoxH;
+        if (scaleX <= 1e-4f || MathF.Abs(scaleX - scaleY) > 1e-3f)
+        {
+            return false;
+        }
+
+        var verbs = path.Verbs;
+        var points = path.Points;
+        if (verbs.Length < 2)
+        {
+            return false;
+        }
+
+        // Verify path is purely independent 2-point MoveTo -> LineTo straight segments (zero joins, zero curves, zero Close).
+        var segmentCount = 0;
+        for (var i = 0; i < verbs.Length; i++)
+        {
+            var v = verbs[i];
+            if (v == VectorPathVerb.MoveTo)
+            {
+                if (i + 1 < verbs.Length && verbs[i + 1] == VectorPathVerb.LineTo)
+                {
+                    segmentCount++;
+                    i++;
+                }
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        if (segmentCount == 0)
+        {
+            return false;
+        }
+
+        var strokeLocal = MathF.Max(0.5f, strokeWidthViewBox * scaleX);
+        var halfStroke = strokeLocal * 0.5f;
+        var batchKey = CreateBatchKey(GpuBatchTextureKind.AtlasOnly, 0UL, -1, useNearestSampling: false, in clip);
+
+        var pi = 0;
+        for (var i = 0; i < verbs.Length; i++)
+        {
+            if (verbs[i] != VectorPathVerb.MoveTo)
+            {
+                break;
+            }
+
+            var p0x = points[pi];
+            var p0y = points[pi + 1];
+            pi += 2;
+
+            if (i + 1 >= verbs.Length || verbs[i + 1] != VectorPathVerb.LineTo)
+            {
+                continue;
+            }
+
+            i++;
+            var p1x = points[pi];
+            var p1y = points[pi + 1];
+            pi += 2;
+
+            var x1 = targetRect.X + (p0x - viewBoxX) * scaleX;
+            var y1 = targetRect.Y + (p0y - viewBoxY) * scaleY;
+            var x2 = targetRect.X + (p1x - viewBoxX) * scaleX;
+            var y2 = targetRect.Y + (p1y - viewBoxY) * scaleY;
+
+            var dx = x2 - x1;
+            var dy = y2 - y1;
+            var len = MathF.Sqrt(dx * dx + dy * dy);
+            if (len <= 1e-4f)
+            {
+                if (strokeCap == VectorStrokeCap.Butt)
+                {
+                    continue;
+                }
+                x1 -= halfStroke;
+                x2 += halfStroke;
+            }
+            else if (strokeCap == VectorStrokeCap.Square)
+            {
+                var ex = (dx / len) * halfStroke;
+                var ey = (dy / len) * halfStroke;
+                x1 -= ex;
+                y1 -= ey;
+                x2 += ex;
+                y2 += ey;
+            }
+
+            float xA, yA, xB, yB;
+            if (x1 <= x2)
+            {
+                xA = x1; yA = y1;
+                xB = x2; yB = y2;
+            }
+            else
+            {
+                xA = x2; yA = y2;
+                xB = x1; yB = y1;
+            }
+
+            var bbox = new LayoutRect(xA, MathF.Min(yA, yB), xB - xA, MathF.Abs(yB - yA));
+            if (!IntersectsPrimaryClip(bbox, padLocal: strokeLocal + 2f, in transform, in clip))
+            {
+                continue;
+            }
+
+            var inst = new GpuPrimitiveInstance
+            {
+                V0 = new Vector4(bbox.X, bbox.Y, bbox.Width, bbox.Height),
+                V1 = Vector4.Zero,
+                V2 = strokePremul,
+                V3 = Vector4.Zero,
+                V4 = new Vector4(strokeLocal, 0f, 5f, yB - yA),
+                V5 = new Vector4(transform.M11, transform.M12, transform.M21, transform.M22),
+                V6 = new Vector4(transform.M31, transform.M32, (float)GpuPrimitiveKind.LineSegment, 0f),
+                V7 = clip.PrimaryAabbPhys
+            };
+            AppendInstance(targetPass, isOffscreenTarget, in batchKey, in inst);
+        }
+
+        return true;
     }
 
     private void EmitOversizedVectorTexture(
@@ -1624,8 +2128,8 @@ internal sealed class GpuBatchCompiler
                 dst[di + 3] = a;
             }
 
-            var syntheticKey = ComputeSyntheticVectorImageKey(in maskKey);
-            var handle = _textureCache.UploadRawPremultiplied(device, new ImageKey(syntheticKey), maskW, maskH, dst, out var isTransient);
+            var syntheticKey = new ImageKey(ComputeSyntheticVectorImageKey(in maskKey));
+            var handle = _textureCache.UploadRawPremultiplied(device, syntheticKey, maskW, maskH, dst, out var isTransient);
             if (isTransient && handle != 0UL)
             {
                 _transientTextures.Add(handle);
@@ -1647,7 +2151,13 @@ internal sealed class GpuBatchCompiler
                 V7 = clip.PrimaryAabbPhys
             };
 
-            var batchKey = CreateBatchKey(GpuBatchTextureKind.ExternalImage, handle, -1, useNearestSampling: false, in clip);
+            var batchKey = CreateBatchKey(
+                GpuBatchTextureKind.ExternalImage,
+                handle,
+                -1,
+                useNearestSampling: false,
+                in clip,
+                isTransient ? ImageKey.None : syntheticKey);
             AppendInstance(targetPass, isOffscreenTarget, in batchKey, in inst);
         }
         finally
@@ -2034,6 +2544,7 @@ internal sealed class GpuBatchCompiler
             OffscreenLayerIndex: k.OffscreenLayerIndex,
             UseNearestSampling: k.UseNearestSampling,
             Uniforms: uniforms));
+        pass.BatchResidentKeys.Add(k.ResidentCacheKey);
         pass.HasOpenBatch = false;
         pass.OpenBatchCount = 0;
     }
@@ -2044,7 +2555,8 @@ internal sealed class GpuBatchCompiler
         ulong textureHandle,
         int offscreenLayerIndex,
         bool useNearestSampling,
-        in ClipState clip)
+        in ClipState clip,
+        ImageKey residentCacheKey = default)
         => new(
             TextureKind: textureKind,
             TextureHandle: textureHandle,
@@ -2053,7 +2565,8 @@ internal sealed class GpuBatchCompiler
             ClipMode: clip.ClipMode,
             SecondaryRectPhys: clip.SecondaryRectPhys,
             SecondaryRadiiPhys: clip.SecondaryRadiiPhys,
-            TertiaryDiffRectPhys: clip.TertiaryDiffRectPhys);
+            TertiaryDiffRectPhys: clip.TertiaryDiffRectPhys,
+            ResidentCacheKey: residentCacheKey);
 
     private static ClipState ApplyClip(
         in ClipState current,

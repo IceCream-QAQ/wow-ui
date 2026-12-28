@@ -17,18 +17,23 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
 {
     private const int MaxAdvanceCacheEntries = 2048;
     private const int MaxMeasureCacheEntries = 2048;
+    private const int MaxVerticalMetricsCacheEntries = 256;
     private const int MaxGlyphMetricsCacheEntries = 8192;
     private const uint CanvasGlyphKeyTag = 0b101u;
+    private const float FallbackAscentRatio = 0.93f;
+    private const float FallbackDescentRatio = 0.24f;
+    private const float DefaultMinLineHeightRatio = 1.35f;
 
     private readonly Lock _lock = new();
-    private readonly INativeWebGl2GpuBridge _bridge;
+    private readonly INativeSystemTypographyBridge _bridge;
     private readonly ManagedFallbackTextEngine _fallback;
-    private readonly HashSet<string> _customByteFamilies = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, ushort> _familyAtoms = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<AdvanceCacheKey, float> _advanceCache = new();
-    private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = new();
-    private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = new();
-    private readonly Dictionary<ulong, CachedCanvasGlyph> _glyphMetricsCache = new();
+    private readonly HashSet<string> _customByteFamilies = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<string, ushort> _familyAtoms = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly Dictionary<AdvanceCacheKey, float> _advanceCache = [];
+    private readonly Dictionary<VerticalMetricsCacheKey, CachedVerticalMetrics> _verticalMetricsCache = [];
+    private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = [];
+    private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = [];
+    private readonly Dictionary<ulong, CachedCanvasGlyph> _glyphMetricsCache = [];
 
     private ushort _nextFamilyAtom;
     private bool _disposed;
@@ -39,6 +44,17 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
         int FontSizeDeciPx,
         int FontWeight,
         bool Italic);
+
+    private readonly record struct VerticalMetricsCacheKey(
+        string Family,
+        int FontSizeQuarterPx,
+        int FontWeight,
+        bool Italic);
+
+    private readonly record struct CachedVerticalMetrics(
+        float AscentLogical,
+        float DescentLogical,
+        float LineGapLogical);
 
     private readonly record struct MeasureCacheKey(
         string Text,
@@ -101,6 +117,14 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
         INativeWebGl2GpuBridge bridge,
         FontRegistryOptions? options = null,
         bool isHeadless = false)
+        : this((INativeSystemTypographyBridge)bridge, options, isHeadless)
+    {
+    }
+
+    public BrowserCanvasTextEngine(
+        INativeSystemTypographyBridge bridge,
+        FontRegistryOptions? options = null,
+        bool isHeadless = false)
     {
         ArgumentNullException.ThrowIfNull(bridge);
         _bridge = bridge;
@@ -118,16 +142,29 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
 
     /// <summary>
     /// Attempts to create a <see cref="BrowserCanvasTextEngine"/> when <paramref name="surface"/> carries a
-    /// <see cref="NativeRenderSurfaceKind.WebGl2"/> bridge.
+    /// <see cref="NativeRenderSurfaceKind.WebGl2"/> or host <see cref="INativeSystemTypographyBridge"/> (such as Android native typography).
     /// </summary>
     public static bool TryCreate(
         in NativeRenderSurface surface,
         FontRegistryOptions? options,
+        bool isHeadless,
         [NotNullWhen(true)] out BrowserCanvasTextEngine? engine)
     {
-        if (surface.Kind == NativeRenderSurfaceKind.WebGl2 && surface.WebGl2Bridge is { } bridge)
+        if (surface.SystemTypographyBridge is { } sysBridge)
         {
-            engine = new BrowserCanvasTextEngine(bridge, options, isHeadless: false);
+            engine = new BrowserCanvasTextEngine(sysBridge, options, isHeadless: false);
+            return true;
+        }
+
+        if (!isHeadless && surface.Kind == NativeRenderSurfaceKind.WebGl2 && surface.WebGl2Bridge is { } webBridge)
+        {
+            engine = new BrowserCanvasTextEngine(webBridge, options, isHeadless: false);
+            return true;
+        }
+
+        if (!isHeadless && NativeSystemTypographyRegistry.DefaultBridge is { SupportsSystemTypography: true } defaultBridge)
+        {
+            engine = new BrowserCanvasTextEngine(defaultBridge, options, isHeadless: false);
             return true;
         }
 
@@ -137,7 +174,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
 
     /// <summary>Attempts to create a <see cref="BrowserCanvasTextEngine"/> directly from <paramref name="bridge"/>.</summary>
     public static bool TryCreate(
-        INativeWebGl2GpuBridge? bridge,
+        INativeSystemTypographyBridge? bridge,
         FontRegistryOptions? options,
         [NotNullWhen(true)] out BrowserCanvasTextEngine? engine)
     {
@@ -154,7 +191,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     /// <inheritdoc />
     public FontRegistryOptions FontOptions => _fallback.FontOptions;
 
-    bool ITextMeasurer.IsNativeBacked => !_disposed && (_bridge.SupportsCanvasTypography || ((ITextMeasurer)_fallback).IsNativeBacked);
+    bool ITextMeasurer.IsNativeBacked => !_disposed && (_bridge.SupportsSystemTypography || ((ITextMeasurer)_fallback).IsNativeBacked);
 
     TextMetrics ITextMeasurer.Measure(in TextMeasureRequest request) => MeasureText(in request);
 
@@ -165,10 +202,10 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     public int DeferredFontCount => _fallback.DeferredFontCount;
 
     /// <inheritdoc />
-    public bool IsCjkLoaded => _bridge.SupportsCanvasTypography || _fallback.IsCjkLoaded;
+    public bool IsCjkLoaded => _bridge.SupportsSystemTypography || _fallback.IsCjkLoaded;
 
     /// <inheritdoc />
-    public bool IsEmojiLoaded => _bridge.SupportsCanvasTypography || _fallback.IsEmojiLoaded;
+    public bool IsEmojiLoaded => _bridge.SupportsSystemTypography || _fallback.IsEmojiLoaded;
 
     /// <inheritdoc />
     public IReadOnlyList<string> GetRegisteredFamilies() => _fallback.GetRegisteredFamilies();
@@ -193,15 +230,15 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     }
 
     /// <inheritdoc />
-    public bool EnsureCjkFontsLoaded() => _fallback.EnsureCjkFontsLoaded() || _bridge.SupportsCanvasTypography;
+    public bool EnsureCjkFontsLoaded() => _fallback.EnsureCjkFontsLoaded() || _bridge.SupportsSystemTypography;
 
     /// <inheritdoc />
-    public bool EnsureEmojiFontsLoaded() => _fallback.EnsureEmojiFontsLoaded() || _bridge.SupportsCanvasTypography;
+    public bool EnsureEmojiFontsLoaded() => _fallback.EnsureEmojiFontsLoaded() || _bridge.SupportsSystemTypography;
 
     /// <inheritdoc />
     public TextMetrics MeasureText(in TextMeasureRequest request)
     {
-        if (!_bridge.SupportsCanvasTypography)
+        if (!_bridge.SupportsSystemTypography)
         {
             return _fallback.MeasureText(in request);
         }
@@ -249,7 +286,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     /// <inheritdoc />
     public RichTextMetrics MeasureRichText(string? plainText, float defaultFontSize, float maxWidth, TextParagraphStyle? style)
     {
-        if (!_bridge.SupportsCanvasTypography)
+        if (!_bridge.SupportsSystemTypography)
         {
             return _fallback.MeasureRichText(plainText, defaultFontSize, maxWidth, style);
         }
@@ -308,7 +345,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     /// <inheritdoc />
     public TextCaretGeometry MeasureCaret(string text, int utf16CaretIndex, float fontSize, float maxWidth, TextParagraphStyle? style)
     {
-        if (!_bridge.SupportsCanvasTypography)
+        if (!_bridge.SupportsSystemTypography)
         {
             return _fallback.MeasureCaret(text, utf16CaretIndex, fontSize, maxWidth, style);
         }
@@ -325,7 +362,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
         TextParagraphStyle? style,
         Span<LayoutRect> destination)
     {
-        if (!_bridge.SupportsCanvasTypography)
+        if (!_bridge.SupportsSystemTypography)
         {
             return _fallback.MeasureSelectionRects(text, utf16Start, utf16End, fontSize, maxWidth, style, destination);
         }
@@ -335,7 +372,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     /// <inheritdoc />
     public int HitTestCaretIndex(string text, float x, float y, float fontSize, float maxWidth, TextParagraphStyle? style)
     {
-        if (!_bridge.SupportsCanvasTypography)
+        if (!_bridge.SupportsSystemTypography)
         {
             return _fallback.HitTestCaretIndex(text, x, y, fontSize, maxWidth, style);
         }
@@ -358,7 +395,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
         ArgumentNullException.ThrowIfNull(outputGlyphs);
         ArgumentNullException.ThrowIfNull(outputDecorations);
 
-        if (!_bridge.SupportsCanvasTypography)
+        if (!_bridge.SupportsSystemTypography)
         {
             _fallback.LayoutAndRasterizeParagraph(
                 text,
@@ -569,6 +606,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
         {
             ClearCanvasCachesLocked();
             _advanceCache.TrimExcess();
+            _verticalMetricsCache.TrimExcess();
             _measureCache.TrimExcess();
             _richMeasureCache.TrimExcess();
             _glyphMetricsCache.TrimExcess();
@@ -596,6 +634,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     private void ClearCanvasCachesLocked()
     {
         _advanceCache.Clear();
+        _verticalMetricsCache.Clear();
         _measureCache.Clear();
         _richMeasureCache.Clear();
         _glyphMetricsCache.Clear();
@@ -620,9 +659,44 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(rawFamily) && _customByteFamilies.Contains(rawFamily))
+        if (!string.IsNullOrWhiteSpace(rawFamily))
         {
-            return true;
+            if (_customByteFamilies.Contains(rawFamily))
+            {
+                return true;
+            }
+
+            if (rawFamily.Contains(','))
+            {
+                var span = rawFamily.AsSpan();
+                var start = 0;
+                while (start <= span.Length)
+                {
+                    var comma = span[start..].IndexOf(',');
+                    ReadOnlySpan<char> part;
+                    if (comma < 0)
+                    {
+                        part = span[start..];
+                        start = span.Length + 1;
+                    }
+                    else
+                    {
+                        part = span.Slice(start, comma);
+                        start += comma + 1;
+                    }
+
+                    var trimmed = part.Trim().Trim("\"'").Trim();
+                    if (!trimmed.IsEmpty)
+                    {
+                        var token = trimmed.ToString();
+                        if (_customByteFamilies.Contains(token)
+                            || _customByteFamilies.Contains(FontFallbackResolver.NormalizeFamilyName(token, _fallback.FontOptions.PrimaryFamily)))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
         }
 
         var norm = normalizedFamily ?? (string.IsNullOrWhiteSpace(rawFamily)
@@ -846,20 +920,70 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
         return measured;
     }
 
+    private void ResolveLineMetricsLocked(
+        string family,
+        float fontSize,
+        int weight,
+        bool isItalic,
+        float lineHeightMultiplier,
+        out float lineHeight,
+        out float baseline)
+    {
+        var key = new VerticalMetricsCacheKey(
+            family,
+            (int)MathF.Round(fontSize * 4f),
+            weight,
+            isItalic);
+
+        if (!_verticalMetricsCache.TryGetValue(key, out var vm))
+        {
+            if (_bridge.TryGetSystemFontVerticalMetrics(family, fontSize, weight, isItalic, out var ascPx, out var descPx, out var gapPx)
+                && ascPx > 0f
+                && float.IsFinite(ascPx)
+                && descPx >= 0f
+                && float.IsFinite(descPx))
+            {
+                vm = new CachedVerticalMetrics(ascPx, descPx, gapPx > 0f && float.IsFinite(gapPx) ? gapPx : 0f);
+            }
+            else
+            {
+                vm = new CachedVerticalMetrics(
+                    fontSize * FallbackAscentRatio,
+                    fontSize * FallbackDescentRatio,
+                    0f);
+            }
+
+            if (_verticalMetricsCache.Count >= MaxVerticalMetricsCacheEntries)
+            {
+                _verticalMetricsCache.Clear();
+            }
+            _verticalMetricsCache[key] = vm;
+        }
+
+        var naturalLineH = MathF.Max(
+            fontSize * DefaultMinLineHeightRatio,
+            vm.AscentLogical + vm.DescentLogical + vm.LineGapLogical);
+        lineHeight = lineHeightMultiplier > 0f
+            ? fontSize * lineHeightMultiplier
+            : naturalLineH;
+        // CSS Inline Layout L3 half-leading: split excess/deficit leading evenly above ascent and below descent.
+        baseline = vm.AscentLogical + (lineHeight - (vm.AscentLogical + vm.DescentLogical)) * 0.5f;
+    }
+
     private TextMetrics MeasureWithCanvasLocked(
         in TextMeasureRequest request,
         string text,
         float fontSize,
         string family)
     {
-        var naturalLineH = fontSize * 1.35f;
-        var asc = fontSize * 0.80f;
-        var lineHeight = request.LineHeight > 0f
-            ? fontSize * request.LineHeight
-            : naturalLineH;
-        var baseline = request.LineHeight > 0f
-            ? asc + (lineHeight - naturalLineH) * 0.5f
-            : asc;
+        ResolveLineMetricsLocked(
+            family,
+            fontSize,
+            request.FontWeight,
+            isItalic: false,
+            request.LineHeight,
+            out var lineHeight,
+            out var baseline);
 
         if (string.IsNullOrEmpty(text))
         {
@@ -1010,11 +1134,15 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             return;
         }
 
-        var naturalH = fontSize * 1.35f;
-        var asc = fontSize * 0.80f;
-        var lineH = lineHeightMultiplier > 0f ? fontSize * lineHeightMultiplier : naturalH;
-        var ascent = lineHeightMultiplier > 0f ? asc + (lineH - naturalH) * 0.5f : asc;
         var isItalic = fontStyle == TextFontStyle.Italic;
+        ResolveLineMetricsLocked(
+            requestedFamily,
+            fontSize,
+            weight,
+            isItalic,
+            lineHeightMultiplier,
+            out var lineH,
+            out var ascent);
         var span = runText.AsSpan();
 
         var idx = 0;
@@ -1191,8 +1319,8 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
 
         var lineStart = 0;
         var curW = 0f;
-        var maxH = baseFontSize * 1.35f;
-        var maxAsc = baseFontSize * 0.80f;
+        var maxH = baseFontSize * DefaultMinLineHeightRatio;
+        var maxAsc = baseFontSize * (FallbackAscentRatio + (DefaultMinLineHeightRatio - (FallbackAscentRatio + FallbackDescentRatio)) * 0.5f);
         var lastBreakCluster = -1;
         var widthAtLastBreak = 0f;
 

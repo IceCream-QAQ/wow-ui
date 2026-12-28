@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>WowUI.Hosting</RootNamespace>
-    <Description>Platform-neutral WowUI application hosting contracts (IWowUIBuilder, IWowUIDesignSystem, WowUIContext) used by WowUI.Desktop and UI libraries such as UseAntDesign() / UseArcDesign().</Description>
+    <Description>Platform-neutral WowUI application hosting contracts (IWowUIBuilder, IWowUIDesignSystem, WowUIContext) shared across WowUI.Desktop, WowUI.Mobile, WowUI.Browser, and UI ecosystem extensions.</Description>
     <PackageTags>wowui;hosting;dependency-injection;design-system;aot;dotnet</PackageTags>
   </PropertyGroup>
   <ItemGroup>

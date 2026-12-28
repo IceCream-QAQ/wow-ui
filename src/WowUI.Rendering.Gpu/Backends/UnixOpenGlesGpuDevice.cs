@@ -783,10 +783,12 @@ internal sealed unsafe class UnixOpenGlesGpuDevice : IGpuDeviceBackend
 
     private void DetachSurfaceLocked()
     {
+        var previousProvider = _provider;
         TeardownGlResourcesLocked();
-        if (_ownsProvider && _provider is not null)
+        previousProvider?.ReleaseCurrent();
+        if (_ownsProvider && previousProvider is not null)
         {
-            _provider.Dispose();
+            previousProvider.Dispose();
         }
         _provider = null;
         _ownsProvider = false;
@@ -1073,23 +1075,26 @@ internal sealed unsafe class UnixOpenGlesGpuDevice : IGpuDeviceBackend
             var activeTex = rgbaTex;
             if (batch.TextureKind == GpuBatchTextureKind.ExternalImage)
             {
-                if (batch.TextureHandle != 0UL
-                    && _textures.TryGetValue(batch.TextureHandle, out var entry)
-                    && entry.Texture != 0u)
+                if (batch.TextureHandle == 0UL
+                    || !_textures.TryGetValue(batch.TextureHandle, out var entry)
+                    || entry.Texture == 0u)
                 {
-                    activeTex = entry.Texture;
+                    continue;
                 }
+                activeTex = entry.Texture;
             }
             else if (batch.TextureKind == GpuBatchTextureKind.OffscreenLayer)
             {
-                if ((uint)batch.OffscreenLayerIndex < (uint)_offscreenLayers.Count)
+                if ((uint)batch.OffscreenLayerIndex >= (uint)_offscreenLayers.Count)
                 {
-                    var layerTex = _offscreenLayers[batch.OffscreenLayerIndex].Texture;
-                    if (layerTex != 0u)
-                    {
-                        activeTex = layerTex;
-                    }
+                    continue;
                 }
+                var layerTex = _offscreenLayers[batch.OffscreenLayerIndex].Texture;
+                if (layerTex == 0u)
+                {
+                    continue;
+                }
+                activeTex = layerTex;
             }
 
             var sampler = batch.UseNearestSampling ? _pointSampler : _linearSampler;

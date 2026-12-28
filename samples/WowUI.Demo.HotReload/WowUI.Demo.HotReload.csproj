@@ -7,9 +7,7 @@
     <PublishAot Condition="'$(WowUICompilationMode)' == 'Aot' and '$(PublishAot)' == ''">true</PublishAot>
   </PropertyGroup>
   <ItemGroup>
-    <AdditionalFiles Include="**\*.wowui" />
-    <!-- Ensure dotnet watch tracks .wowui single-file components and triggers Roslyn source-gen deltas -->
-    <Watch Include="**\*.wowui" />
+    <!-- Track sibling shared .wowui single-file components during dotnet watch -->
     <Watch Include="..\WowUI.Demo.Shared\**\*.wowui" />
   </ItemGroup>
   <ItemGroup>
@@ -17,10 +15,5 @@
     <ProjectReference Include="..\..\src\WowUI.HotReload\WowUI.HotReload.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Desktop\WowUI.Desktop.csproj" />
     <ProjectReference Include="..\..\src\WowUI.DevTools\WowUI.DevTools.csproj" />
-    <!-- Roslyn Incremental Source Generator for local .wowui components -->
-    <ProjectReference Include="..\..\src\WowUI.Compiler\WowUI.Compiler.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false"
-                      PrivateAssets="all" />
   </ItemGroup>
 </Project>

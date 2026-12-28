@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Avalonia.NImpeller;
+using NImpeller;
 using WowUI.Core;
 using WowUI.Platform.Abstractions;
 using WowUI.Platform.Desktop;

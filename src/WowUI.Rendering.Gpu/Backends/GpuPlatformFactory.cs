@@ -58,9 +58,9 @@ internal static class GpuPlatformFactory
 
     public static IGpuTextEngine CreateTextEngine(FontRegistryOptions? options, bool isHeadless, in NativeRenderSurface surface = default)
     {
-        if (!isHeadless && BrowserCanvasTextEngine.TryCreate(in surface, options, out var browserCanvasEngine))
+        if (BrowserCanvasTextEngine.TryCreate(in surface, options, isHeadless, out var systemCanvasEngine))
         {
-            return browserCanvasEngine;
+            return systemCanvasEngine;
         }
 
         if (!isHeadless

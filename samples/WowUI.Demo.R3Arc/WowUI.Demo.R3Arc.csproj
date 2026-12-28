@@ -3,28 +3,14 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>WowUI.Demo.R3Arc</RootNamespace>
-    <IsPackable>false</IsPackable>
     <WowUICompilationMode Condition="'$(WowUICompilationMode)' == '' and '$(PublishAot)' == '' and '$(WowUIVerifyTrimmed)' != 'true'">Aot</WowUICompilationMode>
     <PublishAot Condition="'$(WowUICompilationMode)' == 'Aot' and '$(PublishAot)' == ''">true</PublishAot>
   </PropertyGroup>
   <ItemGroup>
-    <AdditionalFiles Include="**\*.wowui" />
-    <AdditionalFiles Include="**\*.css;**\*.less;**\*.svg" Exclude="bin\**;obj\**" />
-    <Watch Include="**\*.wowui;**\*.css;**\*.less;**\*.svg" Exclude="bin\**;obj\**" />
-    <CompilerVisibleProperty Include="ProjectDir" />
-    <CompilerVisibleProperty Include="MSBuildProjectDirectory" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="..\..\src\WowUI.ArcDesign\WowUI.ArcDesign.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Desktop\WowUI.Desktop.csproj" />
-    <ProjectReference Include="..\..\src\WowUI.Desktop.DevTools\WowUI.Desktop.DevTools.csproj"
-                      Condition="'$(Configuration)' != 'Release' or '$(WowUIEnableDevTools)' == 'true'" />
+    <ProjectReference Include="..\..\src\WowUI.Desktop.DevTools\WowUI.Desktop.DevTools.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Reactive.R3\WowUI.Reactive.R3.csproj" />
-    <ProjectReference Include="..\..\src\WowUI.Compiler\WowUI.Compiler.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false"
-                      PrivateAssets="all" />
   </ItemGroup>
-  <Import Project="..\..\src\WowUI.Desktop.DevTools\buildTransitive\WowUI.Desktop.DevTools.targets"
-          Condition="'$(Configuration)' != 'Release' or '$(WowUIEnableDevTools)' == 'true'" />
+  <Import Project="..\..\src\WowUI.Desktop.DevTools\buildTransitive\WowUI.Desktop.DevTools.targets" />
 </Project>

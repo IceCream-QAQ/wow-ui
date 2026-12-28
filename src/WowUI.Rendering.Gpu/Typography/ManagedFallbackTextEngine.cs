@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using WowUI.Layout;
 using WowUI.Rendering.Abstractions;
 using WowUI.Style;
@@ -130,6 +131,16 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         "/usr/share/fonts/TTF/NotoColorEmoji.ttf"
     ];
 
+    private static readonly string[] s_linuxSymbols =
+    [
+        "/usr/share/fonts/truetype/noto/NotoSansSymbols-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
+        "/usr/share/fonts/noto/NotoSansSymbols-Regular.ttf",
+        "/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf"
+    ];
+
     private static readonly string[] s_androidSansPrimary =
     [
         "/system/fonts/Roboto-Regular.ttf",
@@ -147,9 +158,20 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
 
     private static readonly string[] s_androidCjk =
     [
+        "/system/fonts/MiSansVF.ttf",
+        "/product/fonts/MiSansVF.ttf",
+        "/system/fonts/HarmonyOS_Sans_SC_Regular.ttf",
+        "/system/fonts/SysSans-Hans-Regular.ttf",
         "/system/fonts/NotoSansCJK-Regular.ttc",
+        "/system/fonts/NotoSansCJK-VF.otf.ttc",
         "/system/fonts/NotoSansSC-Regular.otf",
         "/system/fonts/DroidSansFallback.ttf"
+    ];
+
+    private static readonly string[] s_androidSymbols =
+    [
+        "/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf",
+        "/system/fonts/NotoSansSymbols-Regular-Subsetted2.ttf"
     ];
 
     private static readonly string[] s_androidEmoji =
@@ -165,6 +187,8 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
     private readonly Dictionary<string, FontScriptCoverage> _familyCoverage = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<LoadedFaceEntry>> _facesByFamily = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<TrueTypeFontFace> _ownedFaces = new();
+    private readonly List<TrueTypeFontFace> _symbolFallbackFaces = new(4);
+    private bool _symbolFallbackProbed;
     private readonly List<FontRegistration> _deferred = new();
     private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = new();
     private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = new();
@@ -944,14 +968,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
 
             for (var f = 0; f < chain.Count; f++)
             {
-                var candidate = ResolveFaceLocked(chain[f], weight, fontStyle);
-                if (candidate is null)
-                {
-                    continue;
-                }
-
-                var gid = candidate.MapCodePointToGlyphIndex(cp);
-                if (gid != 0)
+                if (TryResolveGlyphInFamilyLocked(chain[f], cp, weight, fontStyle, out var candidate, out var gid))
                 {
                     matchedFace = candidate;
                     glyphIndex = gid;
@@ -960,6 +977,16 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 }
 
                 matchedFace ??= candidate;
+            }
+
+            // Lazy symbol fallback for non-ASCII punctuation, bullets (•), stars (★), checkmarks (✓), arrows (←/→), math, etc.
+            if (glyphIndex == 0 && cp > 0x7F && !IsIgnorableWhitespace(cp))
+            {
+                if (TryResolveSymbolFallbackGlyphLocked(cp, out var symFace, out var symGid))
+                {
+                    matchedFace = symFace;
+                    glyphIndex = symGid;
+                }
             }
 
             float advance;
@@ -983,12 +1010,14 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 var (asc, desc, gap) = matchedFace.GetVerticalMetricsPx(fontSize);
                 var naturalH = asc + desc + gap;
                 lineH = lineHeightMultiplier > 0f ? fontSize * lineHeightMultiplier : MathF.Max(fontSize * 1.15f, naturalH);
-                ascent = lineHeightMultiplier > 0f ? asc + (lineH - naturalH) * 0.5f : asc;
+                ascent = asc + (lineH - (asc + desc)) * 0.5f;
             }
             else
             {
-                lineH = lineHeightMultiplier > 0f ? fontSize * lineHeightMultiplier : fontSize * 1.4f;
-                ascent = fontSize * 0.8f;
+                var fallbackAsc = fontSize * 0.93f;
+                var fallbackDesc = fontSize * 0.24f;
+                lineH = lineHeightMultiplier > 0f ? fontSize * lineHeightMultiplier : fontSize * 1.35f;
+                ascent = fallbackAsc + (lineH - (fallbackAsc + fallbackDesc)) * 0.5f;
             }
 
             destination.Add(new StyledCharCluster(
@@ -1142,9 +1171,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         var lineHeight = request.LineHeight > 0f
             ? fontSize * request.LineHeight
             : MathF.Max(fontSize * 1.15f, naturalLineH);
-        var baseline = request.LineHeight > 0f
-            ? asc + (lineHeight - naturalLineH) * 0.5f
-            : asc;
+        var baseline = asc + (lineHeight - (asc + desc)) * 0.5f;
 
         if (string.IsNullOrEmpty(text))
         {
@@ -1360,6 +1387,132 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         }
 
         return best.Face;
+    }
+
+    private bool TryResolveGlyphInFamilyLocked(
+        string family,
+        int codePoint,
+        int weight,
+        TextFontStyle style,
+        out TrueTypeFontFace? primaryCandidate,
+        out ushort glyphId)
+    {
+        primaryCandidate = ResolveFaceLocked(family, weight, style);
+        if (primaryCandidate is not null)
+        {
+            glyphId = primaryCandidate.MapCodePointToGlyphIndex(codePoint);
+            if (glyphId != 0 && primaryCandidate.HasRasterizableOutlines)
+            {
+                return true;
+            }
+        }
+
+        var normalized = FontFallbackResolver.NormalizeFamilyName(family, _options.PrimaryFamily);
+        if ((_facesByFamily.TryGetValue(normalized, out var list) || _facesByFamily.TryGetValue(family, out list))
+            && list.Count > 1)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                var face = list[i].Face;
+                if (ReferenceEquals(face, primaryCandidate) || !face.HasRasterizableOutlines)
+                {
+                    continue;
+                }
+
+                var gid = face.MapCodePointToGlyphIndex(codePoint);
+                if (gid != 0)
+                {
+                    primaryCandidate = face;
+                    glyphId = gid;
+                    return true;
+                }
+            }
+        }
+
+        glyphId = 0;
+        return false;
+    }
+
+    private bool TryResolveSymbolFallbackGlyphLocked(
+        int codePoint,
+        [NotNullWhen(true)] out TrueTypeFontFace? face,
+        out ushort glyphId)
+    {
+        face = null;
+        glyphId = 0;
+        if (_isHeadless || !_options.IncludeSystemDefaultFonts)
+        {
+            return false;
+        }
+
+        if (!_symbolFallbackProbed)
+        {
+            _symbolFallbackProbed = true;
+            EnsureSymbolFallbackFacesLoadedLocked();
+        }
+
+        for (var i = 0; i < _symbolFallbackFaces.Count; i++)
+        {
+            var candidate = _symbolFallbackFaces[i];
+            var gid = candidate.MapCodePointToGlyphIndex(codePoint);
+            if (gid != 0 && candidate.HasRasterizableOutlines)
+            {
+                face = candidate;
+                glyphId = gid;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void EnsureSymbolFallbackFacesLoadedLocked()
+    {
+        if (OperatingSystem.IsAndroid())
+        {
+            TryLoadSymbolCandidateFilesLocked(s_androidSymbols);
+            return;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            TryLoadSymbolCandidateFilesLocked(s_linuxSymbols);
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            var fontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            if (!string.IsNullOrEmpty(fontsDir))
+            {
+                TryLoadSymbolCandidateFilesLocked([Path.Combine(fontsDir, "seguisym.ttf")]);
+            }
+        }
+    }
+
+    private void TryLoadSymbolCandidateFilesLocked(ReadOnlySpan<string> paths)
+    {
+        for (var i = 0; i < paths.Length; i++)
+        {
+            var path = paths[i];
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                continue;
+            }
+
+            if (TrueTypeFontParser.TryOpenFile(path, ++_nextFaceId, out var parsed, out _) && parsed is not null)
+            {
+                if (parsed.HasRasterizableOutlines)
+                {
+                    _ownedFaces.Add(parsed);
+                    _symbolFallbackFaces.Add(parsed);
+                }
+                else
+                {
+                    parsed.Dispose();
+                }
+            }
+        }
     }
 
     private void InitializeCatalog()

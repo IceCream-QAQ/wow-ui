@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using Avalonia.NImpeller;
+using NImpeller;
 using WowUI.Rendering.Abstractions;
 
 [assembly: InternalsVisibleTo("WowUI.Tests")]

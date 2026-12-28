@@ -1058,6 +1058,15 @@ namespace DesktopSmoke
                     return New-StepResult $false "template $shortName dotnet build failed (exit $($buildRun.ExitCode))" $buildRun.Output
                 }
 
+                if ($Configuration -eq 'Release') {
+                    $tplBinRelease = Join-Path $appDir 'bin\Release'
+                    $tplLeaked = @(Get-ChildItem -Path $tplBinRelease -Recurse -Filter '*.dll' -ErrorAction SilentlyContinue |
+                        Where-Object { $_.Name -match '^(WowUI\.Compiler|Microsoft\.CodeAnalysis|CommunityToolkit\.Mvvm\.SourceGenerators|CommunityToolkit\.Mvvm\.CodeFixers|WowUI\.Desktop\.DevTools|WowUI\.Mobile\.DevTools|WowUI\.DevTools|WowUI\.HotReload)' })
+                    if ($tplLeaked.Count -gt 0) {
+                        return New-StepResult $false ("template $shortName Release output leaked dev/compiler/analyzer DLLs: " + (($tplLeaked | Select-Object -ExpandProperty Name) -join ', ')) $null
+                    }
+                }
+
                 $runArgs = @('run', '--project', $csprojPath, '-c', $Configuration, '--no-build') + $runExtraProps + $tc.RunArgs
                 $execRun = Invoke-Native 'dotnet' $runArgs
                 if ($execRun.ExitCode -ne 0) {

@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Xml.Linq;
-using Avalonia.NImpeller;
+using NImpeller;
 using WowUI.AntDesign.Mobile;
 using WowUI.Core;
 using WowUI.Demo.Mobile;
@@ -24,6 +24,7 @@ namespace WowUI.Tests;
 /// and M9-04 (iOS UIView/CAMetalLayer + Metal + static impeller.framework + CADisplayLink + SafeArea).
 /// All tests execute deterministically without mobile workloads, emulators, or real-time sleeps.
 /// </summary>
+[Collection(nameof(MobileHostStaticStateGroup))]
 public sealed class MobilePlatformTests
 {
     private sealed class FakeTimeProvider : TimeProvider
@@ -589,6 +590,10 @@ public sealed class MobilePlatformTests
     [Fact]
     public void AndroidSurfaceHost_FallsBackToOpenGles3_WhenVulkanUnavailableOrPreferredOrAttachFails()
     {
+        var previousDefaultFactory = MobilePlatformHost.DefaultRenderBackendFactory;
+        MobilePlatformHost.DefaultRenderBackendFactory = null;
+        try
+        {
         // Case A: Vulkan unavailable -> automatic fallback to OpenGL ES 3.0
         var noVkDriver = new FakeAndroidNativeDriver { IsVulkanAvailable = false, IsOpenGlesAvailable = true };
         using (var host = new AndroidSurfaceHost(new AndroidSurfaceHostOptions { NativeDriver = noVkDriver }))
@@ -643,6 +648,11 @@ public sealed class MobilePlatformTests
         }
 
         Assert.Equal(0, fallbackDriver.LiveWindowRefCount);
+        }
+        finally
+        {
+            MobilePlatformHost.DefaultRenderBackendFactory = previousDefaultFactory;
+        }
     }
 
     // =========================================================================

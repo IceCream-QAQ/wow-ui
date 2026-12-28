@@ -975,23 +975,26 @@ internal sealed unsafe partial class AppleMetalGpuDevice : IGpuDeviceBackend
             nint activeTex = rgbaTex;
             if (batch.TextureKind == GpuBatchTextureKind.ExternalImage)
             {
-                if (batch.TextureHandle != 0UL
-                    && _textures.TryGetValue(batch.TextureHandle, out var texEntry)
-                    && texEntry.Texture != 0)
+                if (batch.TextureHandle == 0UL
+                    || !_textures.TryGetValue(batch.TextureHandle, out var texEntry)
+                    || texEntry.Texture == 0)
                 {
-                    activeTex = texEntry.Texture;
+                    continue;
                 }
+                activeTex = texEntry.Texture;
             }
             else if (batch.TextureKind == GpuBatchTextureKind.OffscreenLayer)
             {
-                if ((uint)batch.OffscreenLayerIndex < (uint)_offscreenLayers.Count)
+                if ((uint)batch.OffscreenLayerIndex >= (uint)_offscreenLayers.Count)
                 {
-                    var layerTex = _offscreenLayers[batch.OffscreenLayerIndex].Texture;
-                    if (layerTex != 0)
-                    {
-                        activeTex = layerTex;
-                    }
+                    continue;
                 }
+                var layerTex = _offscreenLayers[batch.OffscreenLayerIndex].Texture;
+                if (layerTex == 0)
+                {
+                    continue;
+                }
+                activeTex = layerTex;
             }
 
             if (activeTex != lastActiveTex)

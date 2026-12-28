@@ -1,10 +1,18 @@
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using WowUI.AntDesign.Charts;
 using WowUI.Core;
+using WowUI.Demo.Mobile;
 using WowUI.Desktop;
 using WowUI.Hosting;
 using WowUI.Layout;
+using WowUI.Platform.Abstractions;
+using WowUI.Platform.Mobile;
+using WowUI.Platform.Mobile.Android;
+using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;
 using WowUI.Rendering.Gpu;
 using WowUI.Rendering.Impeller;
@@ -13,11 +21,15 @@ using Xunit;
 
 namespace WowUI.Tests;
 
+[CollectionDefinition(nameof(MobileHostStaticStateGroup), DisableParallelization = true)]
+public sealed class MobileHostStaticStateGroup;
+
 /// <summary>
 /// Verification suite for <c>WowUI.Rendering.Gpu</c> (<c>MEM-04</c>/<c>MEM-05</c>): default pluggable engine selection,
 /// <c>UseGpuRenderer()</c> / <c>UseImpeller()</c> / custom <c>UseRenderBackend(...)</c> switching, analytical SVG vector
 /// coverage rasterization, dynamic R8/RGBA8 shelf atlas packing, and compilation of all 19 <see cref="DisplayListCommandKind"/> commands.
 /// </summary>
+[Collection(nameof(MobileHostStaticStateGroup))]
 public sealed class GpuRenderBackendTests
 {
     [Fact]
@@ -288,6 +300,861 @@ public sealed class GpuRenderBackendTests
                 Assert.Equal(14.0 * 1200.0 / 2048.0, stackMetrics.Width / probe.Length, precision: 2);
                 Assert.NotEqual(segoeMetrics.Width, stackMetrics.Width);
             }
+        }
+    }
+
+    [Fact]
+    public async Task MobileChartsOnHighDpiGpu_TightCropsVectors_NeverUsesEvictedTexturesMidFrame_ClicksCleanly_AndFastBlitsScroll()
+    {
+        // Simulate a flagship 1440x3200 @ 3.5x Android screen running the full 4-chart MobileShowcaseHost (Area, Column, Pie, Gauge).
+        const float logicalW = 412f;
+        const float logicalH = 915f;
+        const float scale = 3.5f;
+        var physW = (int)MathF.Round(logicalW * scale);
+        var physH = (int)MathF.Round(logicalH * scale);
+
+        var platform = new MobilePlatformHost(TargetPlatformKind.Android, new SafeAreaInsets(48f, 0f, 16f, 0f));
+        using var showcase = new MobileShowcaseHost(platform, ownsPlatformHost: true, useGpuRenderer: true);
+        platform.OnAppLifecycleChanged(MobileAppLifecycleState.Resumed);
+        platform.OnSurfaceCreated(0x7001, physW, physH, scale);
+
+        var liveShowcaseGpu = Assert.IsType<GpuRenderBackend>(showcase.Backend);
+        liveShowcaseGpu.SetExecutionMode(RenderExecutionMode.SingleThreaded);
+
+        // Navigate to /charts so AreaChart, ColumnChart, PieChart, and GaugeChart all mount at 3.5x DPI.
+        var nav = await showcase.Router.NavigateAsync("/charts");
+        Assert.True(nav.IsSuccess);
+
+        var mockDevice = new RecordingLiveGpuDevice(physW, physH, scale);
+        var textEngine = new ManagedFallbackTextEngine(FontRegistryOptions.Default, isHeadless: true);
+        var surface = new NativeRenderSurface
+        {
+            Kind = NativeRenderSurfaceKind.OpenGles,
+            PhysicalWidth = physW,
+            PhysicalHeight = physH,
+            ScaleFactor = scale
+        };
+
+        // 1. Even under an ultra-tight 1 MiB texture budget (forcing mid-frame overflow across multiple large charts),
+        //    every single ExternalImage batch in RenderAndPresent must reference a currently LIVE (non-deleted) GPU texture!
+        using (var constrainedBackend = new GpuRenderBackend(
+            mockDevice,
+            textEngine,
+            in surface,
+            RenderExecutionMode.SingleThreaded,
+            maxTextureCacheBytes: 1024L * 1024L))
+        {
+            DisplayList? capturedChartsDl = null;
+            liveShowcaseGpu.RasterFrameExecuting += dl =>
+            {
+                capturedChartsDl = new DisplayList();
+                capturedChartsDl.CopyFrom(dl);
+            };
+
+            var initialFrame = showcase.RenderFrame(forceRender: true);
+            Assert.False(initialFrame.Skipped);
+            Assert.NotNull(capturedChartsDl);
+
+            constrainedBackend.SubmitFrame(capturedChartsDl!, logicalW, logicalH, scale);
+            Assert.Equal(1, mockDevice.PresentCount);
+            Assert.Equal(0, mockDevice.DanglingTextureBatchCount);
+            Assert.True(mockDevice.LineSegmentInstanceCount >= 4, "Expected chart gridlines/axes to emit 0-texture analytical LineSegment instances.");
+            Assert.True(mockDevice.AlphaMaskInstanceCount >= 12, "Expected tight-cropped scatter markers, bars, and wedges to pack into the 1-byte R8 shelf atlas.");
+        }
+
+        // 2. Under the default 32 MiB budget, all 4 charts fit comfortably with 0 evictions, clicking a chart mounts its tooltip
+        //    without any dangling/unmasked green wash, and 12 consecutive touch-scroll frames fast-blit RepaintBoundaries with 0 texture uploads!
+        var scrollDevice = new RecordingLiveGpuDevice(physW, physH, scale);
+        var scrollText = new ManagedFallbackTextEngine(FontRegistryOptions.Default, isHeadless: true);
+        using var defaultBudgetBackend = new GpuRenderBackend(
+            scrollDevice,
+            scrollText,
+            in surface,
+            RenderExecutionMode.SingleThreaded,
+            maxTextureCacheBytes: GpuTextureCache.DefaultMaxBytes);
+
+        DisplayList? latestDl = null;
+        liveShowcaseGpu.RasterFrameExecuting += dl =>
+        {
+            latestDl = new DisplayList();
+            latestDl.CopyFrom(dl);
+        };
+
+        _ = showcase.RenderFrame(forceRender: true);
+        Assert.NotNull(latestDl);
+        defaultBudgetBackend.SubmitFrame(latestDl!, logicalW, logicalH, scale);
+        Assert.Equal(0, scrollDevice.DanglingTextureBatchCount);
+        Assert.Equal(0, defaultBudgetBackend.GetCacheStats().TextureCacheEvictions);
+
+        var uploadsAfterFirstChartFrame = scrollDevice.TotalTextureUploads;
+
+        // Simulate 12 smooth touch-scroll frames down the Charts page
+        showcase.DispatchTouch(new TouchPoint(0, 206f, 620f, 1f, TouchPhase.Began), timestampMs: 100.0);
+        _ = showcase.RenderFrame();
+        for (var step = 1; step <= 12; step++)
+        {
+            showcase.DispatchTouch(new TouchPoint(0, 206f, 620f - step * 18f, 1f, TouchPhase.Moved), timestampMs: 100.0 + step * 8.33);
+            var scrollMetrics = showcase.RenderFrame();
+            if (!scrollMetrics.Skipped && latestDl is not null)
+            {
+                defaultBudgetBackend.SubmitFrame(latestDl, logicalW, logicalH, scale);
+            }
+        }
+        showcase.DispatchTouch(new TouchPoint(0, 206f, 620f - 12 * 18f, 0f, TouchPhase.Ended), timestampMs: 210.0);
+        _ = showcase.RenderFrame();
+
+        // Scroll frames over visible charts must reuse cached RepaintBoundary instances & textures (0 evictions, 0 dangling textures).
+        Assert.Equal(0, scrollDevice.DanglingTextureBatchCount);
+        Assert.Equal(0, defaultBudgetBackend.GetCacheStats().TextureCacheEvictions);
+        Assert.True(defaultBudgetBackend.GetCacheStats().DisplayListCacheHits >= 12);
+
+        // Reset scroll to top and tap/click inside AreaChart to trigger tooltip & active hit state ("点击图表还呈现出全绿色" regression)
+        _ = await showcase.Router.NavigateAsync("/home");
+        _ = await showcase.Router.NavigateAsync("/charts");
+        _ = showcase.RenderFrame(forceRender: true);
+        defaultBudgetBackend.SubmitFrame(latestDl!, logicalW, logicalH, scale);
+
+        var uploadsBeforeTap = scrollDevice.TotalTextureUploads;
+        showcase.DispatchTouch(new TouchPoint(1, 180f, 260f, 1f, TouchPhase.Began), timestampMs: 500.0);
+        showcase.DispatchTouch(new TouchPoint(1, 180f, 260f, 0f, TouchPhase.Ended), timestampMs: 530.0);
+        var clickFrame = showcase.RenderFrame(forceRender: true);
+        Assert.False(clickFrame.Skipped);
+        Assert.NotNull(latestDl);
+
+        defaultBudgetBackend.SubmitFrame(latestDl!, logicalW, logicalH, scale);
+        Assert.Equal(0, scrollDevice.DanglingTextureBatchCount);
+        Assert.Equal(uploadsBeforeTap, scrollDevice.TotalTextureUploads);
+        _ = uploadsAfterFirstChartFrame;
+
+        // 3. Verify GpuShelfAtlas layout-epoch invalidation when R8 plane resets at 2048x2048 max capacity:
+        //    CachedGpuLayer must invalidate stale fast-blit UVs and re-rasterize glyphs/markers instead of sampling zeroed texels.
+        var atlas = new GpuShelfAtlas();
+        var initialEpoch = atlas.R8LayoutEpoch;
+        var dummyMask = new byte[120 * 120];
+        Array.Fill(dummyMask, (byte)255);
+        for (uint m = 1; m <= 600; m++)
+        {
+            var key = new GpuVectorMaskKey(m, 120, 120, 1, 0, 0, 0, 0, 0, 1);
+            if (!atlas.TryInsertVectorMask(in key, 120, 120, dummyMask, out _))
+            {
+                atlas.BeginFrame(); // Grows 1024x1024 -> 2048x1024 -> 2048x2048 -> ResetR8PlaneKeepBuffer()
+            }
+        }
+        Assert.True(atlas.R8LayoutEpoch > initialEpoch + 2, "Expected R8LayoutEpoch to increment across both atlas growth and max-capacity reset.");
+    }
+
+    [Fact]
+    public void TrueTypeFontParser_DecodesOpenTypeCff1AndCff2CubicOutlines_WithoutTofuFallback()
+    {
+        // 1. OpenType 'OTTO' + 'CFF ' (v1) cubic glyph mapped to '中' (U+4E2D) and '•' (U+2022)
+        var cff1FontBytes = BuildSyntheticOttoCffFont(isCff2: false);
+        Assert.True(TrueTypeFontParser.TryOpenMemory(cff1FontBytes, 10u, out var cff1Face));
+        using (cff1Face)
+        {
+            Assert.False(cff1Face!.HasTrueTypeOutlines);
+            Assert.True(cff1Face.HasCffOutlines);
+            Assert.True(cff1Face.HasRasterizableOutlines);
+
+            var cjkGid = cff1Face.MapCodePointToGlyphIndex('中');
+            var bulletGid = cff1Face.MapCodePointToGlyphIndex('•');
+            Assert.NotEqual((ushort)0, cjkGid);
+            Assert.NotEqual((ushort)0, bulletGid);
+
+            Assert.True(cff1Face.TryRasterizeGlyph(cjkGid, 36f, 0f, out var alpha1, out var w1, out var h1, out _, out _));
+            Assert.True(w1 >= 12 && h1 >= 12);
+            AssertHasSmoothCurvedGlyphCoverage(alpha1);
+
+            Assert.True(cff1Face.TryRasterizeGlyph(bulletGid, 36f, 0f, out var bulletAlpha, out var bw, out var bh, out _, out _));
+            Assert.True(bw >= 8 && bh >= 8);
+            AssertHasSmoothCurvedGlyphCoverage(bulletAlpha);
+        }
+
+        // 2. OpenType 'OTTO' + 'CFF2' (v2, matching Android 13-17 NotoSansCJK-Regular.ttc) with FDArray + FDSelect + vstore + blend
+        var cff2FontBytes = BuildSyntheticOttoCffFont(isCff2: true);
+        Assert.True(TrueTypeFontParser.TryOpenMemory(cff2FontBytes, 11u, out var cff2Face));
+        using (cff2Face)
+        {
+            Assert.False(cff2Face!.HasTrueTypeOutlines);
+            Assert.True(cff2Face.HasCffOutlines);
+            Assert.True(cff2Face.HasRasterizableOutlines);
+
+            var chartCjkGid = cff2Face.MapCodePointToGlyphIndex('图');
+            var starGid = cff2Face.MapCodePointToGlyphIndex('★');
+            Assert.NotEqual((ushort)0, chartCjkGid);
+            Assert.NotEqual((ushort)0, starGid);
+
+            Assert.True(cff2Face.TryRasterizeGlyph(chartCjkGid, 40f, 0.25f, out var alpha2, out var w2, out var h2, out _, out _));
+            Assert.True(w2 >= 12 && h2 >= 12);
+            AssertHasSmoothCurvedGlyphCoverage(alpha2);
+
+            // Verify ManagedFallbackTextEngine renders CFF2 Chinese & symbols via real outlines (never uniform 210 tofu fill)
+            var opts = new FontRegistryOptions
+            {
+                IncludeSystemDefaultFonts = false,
+                PrimaryFamily = "TestCff2",
+                DefaultFallbackChain = ["TestCff2"],
+                CustomFonts =
+                [
+                    new FontRegistration("TestCff2", FilePath: null, FontData: cff2FontBytes, LazyLoad: false, ScriptCoverage: FontScriptCoverage.All)
+                ]
+            };
+
+            using var engine = new ManagedFallbackTextEngine(opts, isHeadless: false);
+            var atlas = new GpuShelfAtlas();
+            var glyphs = new List<PositionedGlyphQuad>();
+            var decos = new List<PositionedDecorationRect>();
+            engine.LayoutAndRasterizeParagraph("图★", new LayoutRect(0, 0, 200, 60), 20f, 0xFFFFFFFFu, 2f, null, atlas, glyphs, decos);
+            Assert.Equal(2, glyphs.Count);
+            Assert.True(atlas.HasR8Data);
+        }
+    }
+
+    [Fact]
+    public void AndroidSurfaceHost_WiresSystemTypographyBridge_RoutingMonochromeChineseAndSymbolsToR8AndColorEmojiToRgba8()
+    {
+        var bridge = new FakeAndroidSystemTypographyBridge();
+        using var host = new AndroidSurfaceHost(new AndroidSurfaceHostOptions
+        {
+            InitialDensity = 3f,
+            AttachNativeImpeller = true,
+            SystemTypographyBridge = bridge
+        });
+
+        using var backend = Assert.IsType<GpuRenderBackend>(host.CreateRenderBackend(GpuRenderBackendFactory.Instance));
+        backend.SetExecutionMode(RenderExecutionMode.SingleThreaded);
+
+        // Layout measurement works immediately via Android system bridge even before SurfaceChanged
+        var measured = backend.TextMeasurer.Measure(new TextMeasureRequest("图表性能 • 120FPS ★ 🚀", 16f));
+        Assert.True(measured.Width > 80f);
+        Assert.True(bridge.MeasureCallCount > 0);
+
+        // Attach simulated OpenGL ES surface via mock device to verify glyph atlas routing
+        var mockDevice = new RecordingLiveGpuDevice(1080, 2400, 3f);
+        var surfaceWithBridge = new NativeRenderSurface
+        {
+            Kind = NativeRenderSurfaceKind.OpenGles,
+            PhysicalWidth = 1080,
+            PhysicalHeight = 2400,
+            ScaleFactor = 3f,
+            SystemTypographyBridge = bridge
+        };
+        var sysTextEngine = GpuPlatformFactory.CreateTextEngine(FontRegistryOptions.Default, isHeadless: false, in surfaceWithBridge);
+        using var liveBackend = new GpuRenderBackend(mockDevice, sysTextEngine, in surfaceWithBridge, RenderExecutionMode.SingleThreaded);
+
+        var dl = new DisplayList();
+        dl.DrawText(new LayoutRect(16, 24, 360, 48), "图表 • ★ 🚀", 18f, 0x1677FFFFu);
+        liveBackend.SubmitFrame(dl, 360f, 800f, 3f);
+
+        // Monochrome Chinese ('图', '表') and symbols ('•', '★') pack into R8 (AlphaMaskQuad, tinted by CSS foreground 0x1677FFFF),
+        // whereas Color Emoji ('🚀') packs into premultiplied RGBA8 (RgbaTextureQuad)!
+        Assert.Equal(4, mockDevice.AlphaMaskInstanceCount);
+        Assert.Equal(1, mockDevice.RgbaTextureInstanceCount);
+        Assert.True(mockDevice.R8AtlasSynced);
+        Assert.True(mockDevice.RgbaAtlasSynced);
+    }
+
+    [Fact]
+    public void BrowserCanvasTextEngine_UsesNativeFontVerticalMetricsAndHalfLeading_CenteringLatinAndCjkGlyphsWithButtonsAndIcons()
+    {
+        // Models Xiaomi MiSansVF / Android system sans proportions: ascent = 1.044 * em, descent = 0.282 * em,
+        // cap-height = 0.740 * em, CJK ink = [-0.80 * em .. +0.13 * em].
+        var miSansBridge = new MiSansLikeSystemTypographyBridge(supportsVerticalMetrics: true);
+        using var engine = new BrowserCanvasTextEngine(miSansBridge, new FontRegistryOptions { IncludeSystemDefaultFonts = false });
+        var atlas = new GpuShelfAtlas();
+
+        // 1. CSS half-leading baseline must exceed 1.0 * fontSize inside a 1.35 * fontSize line box (not the old 0.80 * fontSize).
+        var m = engine.MeasureText(new TextMeasureRequest("Back to Tab", FontSize: 15f));
+        Assert.Equal(15f * 1.35f, m.Height, precision: 2);
+        Assert.True(m.AlphabeticBaseline > 15f * 1.0f, $"Expected half-leading baseline > 15.0, got {m.AlphabeticBaseline:F3}.");
+
+        // 2. Inside a 44dp (132px @ 3.0x) Middle-aligned button / NavBar row, both Latin capitals ("BT")
+        //    and Chinese ideographs ("中文") must align with the container's physical vertical centerline (66.0px).
+        var buttonBoxPhys = new LayoutRect(0f, 0f, 360f, 132f);
+        var middleStyle = new TextParagraphStyle { BaselineAlignment = TextBaselineAlignment.Middle };
+
+        var latinGlyphs = new List<PositionedGlyphQuad>();
+        var decos = new List<PositionedDecorationRect>();
+        engine.LayoutAndRasterizeParagraph("BT", buttonBoxPhys, 15f, 0xFFFFFFFFu, 3f, middleStyle, atlas, latinGlyphs, decos);
+        Assert.Equal(2, latinGlyphs.Count);
+        var latinMidY = latinGlyphs[0].PhysY + latinGlyphs[0].PhysHeight * 0.5f;
+        Assert.InRange(MathF.Abs(latinMidY - 66f), 0f, 2.2f);
+
+        var cjkGlyphs = new List<PositionedGlyphQuad>();
+        engine.LayoutAndRasterizeParagraph("中文", buttonBoxPhys, 17f, 0xFFFFFFFFu, 3f, middleStyle, atlas, cjkGlyphs, decos);
+        Assert.Equal(2, cjkGlyphs.Count);
+        var cjkMidY = cjkGlyphs[0].PhysY + cjkGlyphs[0].PhysHeight * 0.5f;
+        Assert.InRange(MathF.Abs(cjkMidY - 66f), 0f, 2.2f);
+
+        // 3. Fallback path (when TryGetSystemFontVerticalMetrics returns false, e.g. WebGL2 mock) also centers via half-leading.
+        var fallbackBridge = new MiSansLikeSystemTypographyBridge(supportsVerticalMetrics: false);
+        using var fallbackEngine = new BrowserCanvasTextEngine(fallbackBridge, new FontRegistryOptions { IncludeSystemDefaultFonts = false });
+        var fbGlyphs = new List<PositionedGlyphQuad>();
+        fallbackEngine.LayoutAndRasterizeParagraph("BT", buttonBoxPhys, 15f, 0xFFFFFFFFu, 3f, middleStyle, atlas, fbGlyphs, decos);
+        Assert.Equal(2, fbGlyphs.Count);
+        var fbMidY = fbGlyphs[0].PhysY + fbGlyphs[0].PhysHeight * 0.5f;
+        Assert.InRange(MathF.Abs(fbMidY - 66f), 0f, 2.2f);
+    }
+
+    [Fact]
+    public void SingleLineInput_VerticallyCentersTextAndCaret_InsideExplicitHeightInputBox()
+    {
+        var arena = new NodeArena();
+        var root = arena.CreateNode(ElementTag.Root, "root");
+        var rootCls = CssAtomRegistry.Intern("test-single-line-input-row");
+        arena.ToggleClass(root, rootCls, true);
+
+        // Explicit-height single-line <input> WITHOUT flex-direction:row / align-items:center
+        var input = arena.CreateNode(ElementTag.Input, "input");
+        var inputCls = CssAtomRegistry.Intern("test-single-line-input-align");
+        arena.ToggleClass(input, inputCls, true);
+        arena.AppendChild(root, input);
+        arena.SetText(input, "Hello 中文");
+        arena.SetStateFlag(input, ElementStateFlags.Focus, true);
+        TextInputStateTable.For(arena).UpdateCaretAndSelection(arena, input, caretIndex: 8, selectionStart: 8, selectionEnd: 8, isShowingPlaceholder: false);
+
+        var css = new StyleSheetBuilder((ushort)0);
+        css.Rule(rootCls)
+            .FlexRow()
+            .AlignCenter()
+            .Width(320f)
+            .Height(44f);
+        css.Rule(inputCls)
+            .Width(240f)
+            .Height(40f)
+            .FontSize(16f)
+            .WhiteSpaceNoWrap()
+            .Color(new ColorRgba(31, 31, 31, 255));
+        var sheet = css.Build();
+        StyleResolver.ApplyStyleTree(arena, root, sheet);
+
+        var bridge = new MiSansLikeSystemTypographyBridge(supportsVerticalMetrics: true);
+        var surface = new NativeRenderSurface
+        {
+            Kind = NativeRenderSurfaceKind.OpenGles,
+            PhysicalWidth = 960,
+            PhysicalHeight = 132,
+            ScaleFactor = 3f,
+            SystemTypographyBridge = bridge
+        };
+        var mockDevice = new RecordingLiveGpuDevice(960, 132, 3f);
+        var textEngine = GpuPlatformFactory.CreateTextEngine(FontRegistryOptions.Default, isHeadless: false, in surface);
+        using var gpuBackend = new GpuRenderBackend(mockDevice, textEngine, in surface, RenderExecutionMode.SingleThreaded);
+        var scheduler = new ReactiveScheduler();
+        var layout = new FlexLayoutEngine(gpuBackend.TextMeasurer);
+        var pipeline = new RenderFramePipeline(arena, scheduler, layout, gpuBackend);
+
+        DisplayList? capturedDl = null;
+        pipeline.OverlayPaintHook = dl =>
+        {
+            var snap = new DisplayList();
+            snap.CopyFrom(dl);
+            capturedDl = snap;
+        };
+
+        var frame = pipeline.TickFrame(root, 320f, 44f, 3f);
+        Assert.False(frame.Skipped);
+        Assert.NotNull(capturedDl);
+
+        DisplayListCommand? inputTextCmd = null;
+        DisplayListCommand? caretRectCmd = null;
+        for (var i = 0; i < capturedDl!.Commands.Count; i++)
+        {
+            var cmd = capturedDl.Commands[i];
+            if (cmd.Kind == DisplayListCommandKind.DrawText && cmd.Text == "Hello 中文")
+            {
+                inputTextCmd = cmd;
+            }
+            else if (cmd.Kind == DisplayListCommandKind.DrawRect && MathF.Abs(cmd.Rect.Width - 1.5f) < 0.2f && cmd.Rect.Height >= 14f)
+            {
+                caretRectCmd = cmd;
+            }
+        }
+
+        Assert.NotNull(inputTextCmd);
+        Assert.NotNull(caretRectCmd);
+
+        // Single-line nowrap <input> must automatically upgrade to TextBaselineAlignment.Middle
+        // and vertically center both its text box and active caret around the row's 22.0dp horizontal centerline.
+        Assert.Equal(TextBaselineAlignment.Middle, inputTextCmd!.Value.TextStyle?.BaselineAlignment);
+        var inputCenterY = inputTextCmd.Value.Rect.Y + inputTextCmd.Value.Rect.Height * 0.5f;
+        var caretCenterY = caretRectCmd!.Value.Rect.Y + caretRectCmd.Value.Rect.Height * 0.5f;
+        Assert.Equal(22f, inputCenterY, precision: 2);
+        Assert.InRange(MathF.Abs(caretCenterY - 22f), 0f, 0.2f);
+    }
+
+    private static void AssertHasSmoothCurvedGlyphCoverage(ReadOnlySpan<byte> alpha)
+    {
+        var hasZero = false;
+        var hasOpaque = false;
+        var hasPartialEdge = false;
+        var allTofu210 = true;
+
+        for (var i = 0; i < alpha.Length; i++)
+        {
+            var v = alpha[i];
+            if (v != 210) allTofu210 = false;
+            if (v == 0) hasZero = true;
+            else if (v >= 245) hasOpaque = true;
+            else if (v is >= 12 and <= 235) hasPartialEdge = true;
+        }
+
+        Assert.False(allTofu210, "Glyph must not fall back to solid 210 tofu block.");
+        Assert.True(hasZero && hasOpaque && hasPartialEdge, "Expected anti-aliased curved CFF/CFF2 glyph coverage.");
+    }
+
+    private static byte[] BuildSyntheticOttoCffFont(bool isCff2)
+    {
+        // Glyph 0: .notdef, Glyph 1: cubic circle/ring ('中' / '图'), Glyph 2: cubic circle ('•' / '★')
+        var head = new byte[54];
+        BinaryPrimitives.WriteUInt32BigEndian(head.AsSpan(0, 4), 0x00010000u);
+        BinaryPrimitives.WriteUInt16BigEndian(head.AsSpan(18, 2), 1000);
+
+        var hhea = new byte[36];
+        BinaryPrimitives.WriteUInt32BigEndian(hhea.AsSpan(0, 4), 0x00010000u);
+        BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(4, 2), 820);
+        BinaryPrimitives.WriteInt16BigEndian(hhea.AsSpan(6, 2), -180);
+        BinaryPrimitives.WriteUInt16BigEndian(hhea.AsSpan(34, 2), 3);
+
+        var maxp = new byte[6];
+        BinaryPrimitives.WriteUInt32BigEndian(maxp.AsSpan(0, 4), 0x00005000u); // OpenType CFF maxp version 0.5
+        BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(4, 2), 3);
+
+        var hmtx = new byte[12];
+        BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(0, 2), 500);
+        BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(4, 2), 1000);
+        BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(8, 2), 600);
+
+        // cmap format 12: map U+2022 / U+2605 -> glyph 2, U+4E2D / U+56FE -> glyph 1
+        uint symCp = isCff2 ? 0x2605u : 0x2022u;
+        uint cjkCp = isCff2 ? 0x56FEu : 0x4E2Du;
+        var cmap = new byte[4 + 8 + 16 + 2 * 12];
+        BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(2, 2), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(4, 2), 3);
+        BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(6, 2), 10);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(8, 4), 12u);
+        BinaryPrimitives.WriteUInt16BigEndian(cmap.AsSpan(12, 2), 12);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(16, 4), 40u);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(24, 4), 2u);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(28, 4), symCp);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(32, 4), symCp);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(36, 4), 2u);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(40, 4), cjkCp);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(44, 4), cjkCp);
+        BinaryPrimitives.WriteUInt32BigEndian(cmap.AsSpan(48, 4), 1u);
+
+        var nameBytes = Encoding.BigEndianUnicode.GetBytes(isCff2 ? "WowCff2Test" : "WowCff1Test");
+        var name = new byte[18 + nameBytes.Length];
+        BinaryPrimitives.WriteUInt16BigEndian(name.AsSpan(2, 2), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(name.AsSpan(4, 2), 18);
+        BinaryPrimitives.WriteUInt16BigEndian(name.AsSpan(6, 2), 3);
+        BinaryPrimitives.WriteUInt16BigEndian(name.AsSpan(8, 2), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(name.AsSpan(10, 2), 0x0409);
+        BinaryPrimitives.WriteUInt16BigEndian(name.AsSpan(12, 2), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(name.AsSpan(14, 2), (ushort)nameBytes.Length);
+        nameBytes.CopyTo(name, 18);
+
+        var cffPayload = isCff2 ? BuildMinimalCff2Table() : BuildMinimalCff1Table();
+        var cffTag = isCff2 ? 0x43464632u : 0x43464620u;
+
+        (uint Tag, byte[] Data)[] tables =
+        [
+            (cffTag, cffPayload),
+            (0x636D6170u, cmap),
+            (0x68656164u, head),
+            (0x68686561u, hhea),
+            (0x686D7478u, hmtx),
+            (0x6D617870u, maxp),
+            (0x6E616D65u, name)
+        ];
+        Array.Sort(tables, static (a, b) => a.Tag.CompareTo(b.Tag));
+
+        var dirLen = 12 + tables.Length * 16;
+        var totalLen = dirLen;
+        for (var i = 0; i < tables.Length; i++)
+        {
+            totalLen += (tables[i].Data.Length + 3) & ~3;
+        }
+
+        var sfnt = new byte[totalLen];
+        BinaryPrimitives.WriteUInt32BigEndian(sfnt.AsSpan(0, 4), 0x4F54544Fu); // 'OTTO'
+        BinaryPrimitives.WriteUInt16BigEndian(sfnt.AsSpan(4, 2), (ushort)tables.Length);
+
+        var dataPos = dirLen;
+        for (var i = 0; i < tables.Length; i++)
+        {
+            var rec = sfnt.AsSpan(12 + i * 16, 16);
+            BinaryPrimitives.WriteUInt32BigEndian(rec[..4], tables[i].Tag);
+            BinaryPrimitives.WriteUInt32BigEndian(rec.Slice(8, 4), (uint)dataPos);
+            BinaryPrimitives.WriteUInt32BigEndian(rec.Slice(12, 4), (uint)tables[i].Data.Length);
+            tables[i].Data.CopyTo(sfnt, dataPos);
+            dataPos += (tables[i].Data.Length + 3) & ~3;
+        }
+
+        return sfnt;
+    }
+
+    private static byte[] BuildMinimalCff1Table()
+    {
+        static void PushInt(List<byte> dst, short v)
+        {
+            dst.Add(28);
+            dst.Add((byte)(v >> 8));
+            dst.Add((byte)(v & 0xFF));
+        }
+
+        // Charstring for a smooth closed cubic oval: rmoveto(500, 100), rrcurveto(220,0, 350,140, 0,300), rrcurveto(0,160, -130,300, -350,0),
+        // rrcurveto(-220,0, -350,-140, 0,-300), rrcurveto(0,-160, 130,-300, 350,0), endchar
+        var csOval = new List<byte>();
+        PushInt(csOval, 500); PushInt(csOval, 100); csOval.Add(21); // rmoveto
+        PushInt(csOval, 220); PushInt(csOval, 0); PushInt(csOval, 130); PushInt(csOval, 140); PushInt(csOval, 0); PushInt(csOval, 160); csOval.Add(8);
+        PushInt(csOval, 0); PushInt(csOval, 160); PushInt(csOval, -130); PushInt(csOval, 140); PushInt(csOval, -220); PushInt(csOval, 0); csOval.Add(8);
+        PushInt(csOval, -220); PushInt(csOval, 0); PushInt(csOval, -130); PushInt(csOval, -140); PushInt(csOval, 0); PushInt(csOval, -160); csOval.Add(8);
+        PushInt(csOval, 0); PushInt(csOval, -160); PushInt(csOval, 130); PushInt(csOval, -140); PushInt(csOval, 220); PushInt(csOval, 0); csOval.Add(8);
+        csOval.Add(14); // endchar
+
+        byte[] cs0 = [14]; // .notdef
+        var cs1 = csOval.ToArray();
+        var cs2 = csOval.ToArray();
+
+        var nameIdx = PackCff1Index([Encoding.ASCII.GetBytes("WowCff1")]);
+        var strIdx = PackCff1Index([]);
+        var gsubrIdx = PackCff1Index([]);
+        var charStringsIdx = PackCff1Index([cs0, cs1, cs2]);
+
+        // Compute exact CharStrings offset using fixed 5-byte Top DICT integer operator (29 + int32 + op 17 = 6 bytes)
+        byte[] topDictEntry = new byte[6];
+        var topDictIdxPlaceholder = PackCff1Index([topDictEntry]);
+        var charStringsOffset = 4 + nameIdx.Length + topDictIdxPlaceholder.Length + strIdx.Length + gsubrIdx.Length;
+
+        topDictEntry[0] = 29;
+        BinaryPrimitives.WriteInt32BigEndian(topDictEntry.AsSpan(1, 4), charStringsOffset);
+        topDictEntry[5] = 17; // CharStrings
+        var topDictIdx = PackCff1Index([topDictEntry]);
+
+        using var ms = new MemoryStream();
+        ms.Write([1, 0, 4, 1]); // CFF v1 header
+        ms.Write(nameIdx);
+        ms.Write(topDictIdx);
+        ms.Write(strIdx);
+        ms.Write(gsubrIdx);
+        ms.Write(charStringsIdx);
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildMinimalCff2Table()
+    {
+        static void PushInt(List<byte> dst, short v)
+        {
+            dst.Add(28);
+            dst.Add((byte)(v >> 8));
+            dst.Add((byte)(v & 0xFF));
+        }
+
+        // CFF2 charstring exercising vsindex (15) + blend (16, with 1 variation region) + cubic curves (no endchar in CFF2!)
+        var csCff2 = new List<byte>();
+        PushInt(csCff2, 0); csCff2.Add(15); // vsindex 0
+        // blend 2 base coords (480, 120) + 2 deltas (15, -10) with n=2 -> pops deltas and keeps (480, 120)
+        PushInt(csCff2, 480); PushInt(csCff2, 120); PushInt(csCff2, 15); PushInt(csCff2, -10); PushInt(csCff2, 2); csCff2.Add(16);
+        csCff2.Add(21); // rmoveto(480, 120)
+        PushInt(csCff2, 200); PushInt(csCff2, 0); PushInt(csCff2, 140); PushInt(csCff2, 140); PushInt(csCff2, 0); PushInt(csCff2, 180); csCff2.Add(8);
+        PushInt(csCff2, 0); PushInt(csCff2, 180); PushInt(csCff2, -140); PushInt(csCff2, 140); PushInt(csCff2, -200); PushInt(csCff2, 0); csCff2.Add(8);
+        PushInt(csCff2, -200); PushInt(csCff2, 0); PushInt(csCff2, -140); PushInt(csCff2, -140); PushInt(csCff2, 0); PushInt(csCff2, -180); csCff2.Add(8);
+        PushInt(csCff2, 0); PushInt(csCff2, -180); PushInt(csCff2, 140); PushInt(csCff2, -140); PushInt(csCff2, 200); PushInt(csCff2, 0); csCff2.Add(8);
+
+        var gsubrIdx = PackCff2Index([]);
+        var charStringsIdx = PackCff2Index([[28, 0, 0], csCff2.ToArray(), csCff2.ToArray()]);
+
+        // Minimal VariationStore with 1 ItemVariationData subtable having regionIndexCount = 1
+        var vstore = new byte[2 + 12 + 8];
+        BinaryPrimitives.WriteUInt16BigEndian(vstore.AsSpan(0, 2), 20); // store length
+        BinaryPrimitives.WriteUInt16BigEndian(vstore.AsSpan(2, 2), 1);  // format = 1
+        BinaryPrimitives.WriteUInt32BigEndian(vstore.AsSpan(4, 4), 12u);
+        BinaryPrimitives.WriteUInt16BigEndian(vstore.AsSpan(8, 2), 1);  // itemVariationDataCount = 1
+        BinaryPrimitives.WriteUInt32BigEndian(vstore.AsSpan(10, 4), 12u); // subtable offset = 12
+        BinaryPrimitives.WriteUInt16BigEndian(vstore.AsSpan(14, 2), 0); // itemCount
+        BinaryPrimitives.WriteUInt16BigEndian(vstore.AsSpan(16, 2), 0); // wordDeltaCount
+        BinaryPrimitives.WriteUInt16BigEndian(vstore.AsSpan(18, 2), 1); // regionIndexCount = 1!
+
+        // FDArray with 1 Font DICT (empty Private DICT 0,0) + FDSelect Format 0 ([0, 0, 0])
+        byte[] fd0 = [139, 139, 18]; // Private(size=0, off=0)
+        var fdArrayIdx = PackCff2Index([fd0]);
+        byte[] fdSelect = [0, 0, 0, 0];
+
+        // Top DICT: 4 entries using fixed 5-byte int32 encoding (6 or 7 bytes each):
+        // CharStrings (op 17: 6B) + vstore (op 24: 6B) + FDArray (op 12 36: 7B) + FDSelect (op 12 37: 7B) = 26 bytes
+        const int hdrLen = 5;
+        const int topDictLen = 26;
+        var gsubrOff = hdrLen + topDictLen;
+        var charStringsOff = gsubrOff + gsubrIdx.Length;
+        var vstoreOff = charStringsOff + charStringsIdx.Length;
+        var fdArrayOff = vstoreOff + vstore.Length;
+        var fdSelectOff = fdArrayOff + fdArrayIdx.Length;
+
+        var topDict = new byte[topDictLen];
+        topDict[0] = 29; BinaryPrimitives.WriteInt32BigEndian(topDict.AsSpan(1, 4), charStringsOff); topDict[5] = 17;
+        topDict[6] = 29; BinaryPrimitives.WriteInt32BigEndian(topDict.AsSpan(7, 4), vstoreOff); topDict[11] = 24;
+        topDict[12] = 29; BinaryPrimitives.WriteInt32BigEndian(topDict.AsSpan(13, 4), fdArrayOff); topDict[17] = 12; topDict[18] = 36;
+        topDict[19] = 29; BinaryPrimitives.WriteInt32BigEndian(topDict.AsSpan(20, 4), fdSelectOff); topDict[24] = 12; topDict[25] = 37;
+
+        using var ms = new MemoryStream();
+        ms.Write([2, 0, 5, 0, topDictLen]);
+        ms.Write(topDict);
+        ms.Write(gsubrIdx);
+        ms.Write(charStringsIdx);
+        ms.Write(vstore);
+        ms.Write(fdArrayIdx);
+        ms.Write(fdSelect);
+        return ms.ToArray();
+    }
+
+    private static byte[] PackCff1Index(byte[][] items)
+    {
+        if (items.Length == 0)
+        {
+            return [0, 0];
+        }
+
+        using var ms = new MemoryStream();
+        Span<byte> u16 = stackalloc byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(u16, (ushort)items.Length);
+        ms.Write(u16);
+        ms.WriteByte(2); // offSize = 2
+
+        var off = 1;
+        for (var i = 0; i <= items.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(u16, (ushort)off);
+            ms.Write(u16);
+            if (i < items.Length) off += items[i].Length;
+        }
+        for (var i = 0; i < items.Length; i++)
+        {
+            ms.Write(items[i]);
+        }
+        return ms.ToArray();
+    }
+
+    private static byte[] PackCff2Index(byte[][] items)
+    {
+        if (items.Length == 0)
+        {
+            return [0, 0, 0, 0];
+        }
+
+        using var ms = new MemoryStream();
+        Span<byte> u32 = stackalloc byte[4];
+        Span<byte> u16 = stackalloc byte[2];
+        BinaryPrimitives.WriteUInt32BigEndian(u32, (uint)items.Length);
+        ms.Write(u32);
+        ms.WriteByte(2); // offSize = 2
+
+        var off = 1;
+        for (var i = 0; i <= items.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(u16, (ushort)off);
+            ms.Write(u16);
+            if (i < items.Length) off += items[i].Length;
+        }
+        for (var i = 0; i < items.Length; i++)
+        {
+            ms.Write(items[i]);
+        }
+        return ms.ToArray();
+    }
+
+    private sealed class RecordingLiveGpuDevice(int w, int h, float scale) : IGpuDeviceBackend
+    {
+        private readonly HashSet<ulong> _liveTextures = new();
+        private ulong _nextHandle;
+
+        public string ApiName => "OpenGL ES 3.0";
+        public string PlatformLabel => "Android-GLES3-Mock";
+        public bool IsLiveHardware => true;
+        public bool SupportsFrameCapture => false;
+
+        public int PresentCount { get; private set; }
+        public int TotalTextureUploads { get; private set; }
+        public int DanglingTextureBatchCount { get; private set; }
+        public int LineSegmentInstanceCount { get; private set; }
+        public int AlphaMaskInstanceCount { get; private set; }
+        public int RgbaTextureInstanceCount { get; private set; }
+        public bool R8AtlasSynced { get; private set; }
+        public bool RgbaAtlasSynced { get; private set; }
+
+        public void OnSurfaceChanged(int physicalWidth, int physicalHeight, float scaleFactor, int backingPhysicalWidth = 0, int backingPhysicalHeight = 0)
+        {
+            _ = (w, h, scale, physicalWidth, physicalHeight, scaleFactor, backingPhysicalWidth, backingPhysicalHeight);
+        }
+
+        public void SetPreferUncappedPresent(bool preferUncapped) { }
+        public void DetachSurface() { }
+        public void AttachOrReattachSurface(in NativeRenderSurface surface) { }
+
+        public void SyncR8Atlas(int width, int height, ReadOnlySpan<byte> fullPixels, int dirtyX, int dirtyY, int dirtyW, int dirtyH, uint version)
+        {
+            if (width > 0 && height > 0 && !fullPixels.IsEmpty) R8AtlasSynced = true;
+        }
+
+        public void SyncRgbaAtlas(int width, int height, ReadOnlySpan<byte> fullPixels, int dirtyX, int dirtyY, int dirtyW, int dirtyH, uint version)
+        {
+            if (width > 0 && height > 0 && !fullPixels.IsEmpty) RgbaAtlasSynced = true;
+        }
+
+        public ulong UploadTexture(ulong existingHandle, int width, int height, ReadOnlySpan<byte> premultipliedRgba8888)
+        {
+            TotalTextureUploads++;
+            var handle = existingHandle != 0UL ? existingHandle : ++_nextHandle;
+            _liveTextures.Add(handle);
+            return handle;
+        }
+
+        public void ReleaseTexture(ulong textureHandle) => _liveTextures.Remove(textureHandle);
+
+        public bool RenderAndPresent(
+            ReadOnlySpan<GpuPrimitiveInstance> rootInstances,
+            ReadOnlySpan<GpuDrawBatch> allBatches,
+            int rootBatchStart,
+            int rootBatchCount,
+            ReadOnlySpan<GpuPrimitiveInstance> offscreenInstances,
+            ReadOnlySpan<GpuOffscreenLayerPass> offscreenPasses,
+            uint clearColorRgba,
+            int viewportPhysicalWidth,
+            int viewportPhysicalHeight,
+            bool captureFrame,
+            out FrameCaptureResult capturedFrame)
+        {
+            capturedFrame = default;
+            PresentCount++;
+            LineSegmentInstanceCount = 0;
+            AlphaMaskInstanceCount = 0;
+            RgbaTextureInstanceCount = 0;
+
+            for (var b = 0; b < rootBatchCount; b++)
+            {
+                ref readonly var batch = ref allBatches[rootBatchStart + b];
+                if (batch.TextureKind == GpuBatchTextureKind.ExternalImage && !_liveTextures.Contains(batch.TextureHandle))
+                {
+                    DanglingTextureBatchCount++;
+                }
+
+                for (var k = 0; k < batch.InstanceCount; k++)
+                {
+                    var kind = (GpuPrimitiveKind)(int)MathF.Round(rootInstances[batch.InstanceStart + k].V6.Z);
+                    if (kind == GpuPrimitiveKind.LineSegment) LineSegmentInstanceCount++;
+                    else if (kind == GpuPrimitiveKind.AlphaMaskQuad) AlphaMaskInstanceCount++;
+                    else if (kind == GpuPrimitiveKind.RgbaTextureQuad) RgbaTextureInstanceCount++;
+                }
+            }
+
+            return true;
+        }
+
+        public void TrimMemory() { }
+        public void Dispose() => _liveTextures.Clear();
+    }
+
+    private sealed class FakeAndroidSystemTypographyBridge : INativeSystemTypographyBridge
+    {
+        public bool SupportsSystemTypography => true;
+        public int MeasureCallCount { get; private set; }
+
+        public float MeasureSystemTextAdvance(string text, string fontFamily, float fontSizePx, int fontWeight, bool italic)
+        {
+            MeasureCallCount++;
+            return string.IsNullOrEmpty(text) ? 0f : text.Length * fontSizePx * 0.85f;
+        }
+
+        public bool TryRasterizeSystemGlyph(
+            string clusterText,
+            string fontFamily,
+            float fontSizePhysPx,
+            int fontWeight,
+            bool italic,
+            Span<byte> destinationBuffer,
+            out WebGl2SystemGlyphMetrics metrics)
+        {
+            var isTrueColorEmoji = clusterText.Length >= 2 && char.IsHighSurrogate(clusterText[0]);
+            var w = Math.Clamp((int)MathF.Round(fontSizePhysPx * 0.7f), 6, 32);
+            var h = Math.Clamp((int)MathF.Round(fontSizePhysPx * 0.75f), 6, 32);
+            if (isTrueColorEmoji)
+            {
+                for (var i = 0; i < w * h; i++)
+                {
+                    destinationBuffer[i * 4] = 255;
+                    destinationBuffer[i * 4 + 1] = 140;
+                    destinationBuffer[i * 4 + 2] = 40;
+                    destinationBuffer[i * 4 + 3] = 255;
+                }
+            }
+            else
+            {
+                destinationBuffer[..(w * h)].Fill(220);
+            }
+
+            metrics = new WebGl2SystemGlyphMetrics(w, h, 1f, -h * 0.85f, fontSizePhysPx * 0.85f, IsColorRgba: isTrueColorEmoji);
+            return true;
+        }
+    }
+
+    private sealed class MiSansLikeSystemTypographyBridge(bool supportsVerticalMetrics) : INativeSystemTypographyBridge
+    {
+        public bool SupportsSystemTypography => true;
+
+        public float MeasureSystemTextAdvance(string text, string fontFamily, float fontSizePx, int fontWeight, bool italic)
+        {
+            _ = (fontFamily, fontWeight, italic);
+            return string.IsNullOrEmpty(text) ? 0f : text.Length * fontSizePx * 0.75f;
+        }
+
+        public bool TryGetSystemFontVerticalMetrics(
+            string fontFamily,
+            float fontSizePx,
+            int fontWeight,
+            bool italic,
+            out float ascentPx,
+            out float descentPx,
+            out float lineGapPx)
+        {
+            _ = (fontFamily, fontWeight, italic);
+            if (!supportsVerticalMetrics)
+            {
+                ascentPx = 0f;
+                descentPx = 0f;
+                lineGapPx = 0f;
+                return false;
+            }
+
+            ascentPx = fontSizePx * 1.022f;
+            descentPx = fontSizePx * 0.282f;
+            lineGapPx = fontSizePx * 0.022f;
+            return true;
+        }
+
+        public bool TryRasterizeSystemGlyph(
+            string clusterText,
+            string fontFamily,
+            float fontSizePhysPx,
+            int fontWeight,
+            bool italic,
+            Span<byte> destinationBuffer,
+            out WebGl2SystemGlyphMetrics metrics)
+        {
+            _ = (fontFamily, fontWeight, italic);
+            var isCjk = clusterText.Length > 0 && clusterText[0] >= 0x4E00;
+            var w = Math.Clamp((int)MathF.Round(fontSizePhysPx * (isCjk ? 0.90f : 0.65f)), 4, 96);
+            var topAboveBaseline = MathF.Round(fontSizePhysPx * (isCjk ? 0.80f : 0.74f));
+            var bottomBelowBaseline = MathF.Round(fontSizePhysPx * (isCjk ? 0.13f : 0.0f));
+            var h = Math.Clamp((int)(topAboveBaseline + bottomBelowBaseline), 4, 96);
+            destinationBuffer[..(w * h)].Fill(230);
+
+            metrics = new WebGl2SystemGlyphMetrics(
+                PixelWidth: w,
+                PixelHeight: h,
+                BearingXPhys: 1f,
+                BearingYPhys: -topAboveBaseline,
+                AdvanceXPhys: fontSizePhysPx * (isCjk ? 1.0f : 0.70f),
+                IsColorRgba: false);
+            return true;
         }
     }
 

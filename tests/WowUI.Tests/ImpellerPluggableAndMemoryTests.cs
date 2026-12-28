@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Avalonia.NImpeller;
+using NImpeller;
 using Microsoft.Extensions.DependencyInjection;
 using Sdcb.SimdCodecs.Png;
 using WowUI.Core;
@@ -301,7 +301,7 @@ public sealed class ImpellerPluggableAndMemoryTests
     private sealed class ImpellerDerivedGlesProbe : IOpenGlesFramebufferProvider
     {
         public ulong FramebufferHandle => 1UL;
-        public ImpellerPixelFormat PixelFormat { get; init; } = (Avalonia.NImpeller.ImpellerPixelFormat)1;
+        public ImpellerPixelFormat PixelFormat { get; init; } = (NImpeller.ImpellerPixelFormat)1;
         public nint GetProcAddress(string procName) => 0;
         public bool MakeCurrent() => true;
         public void SwapBuffers() { }
@@ -555,7 +555,7 @@ public sealed class ImpellerPluggableAndMemoryTests
     public void UseImpeller_AndImpellerRenderBackendFactory_SupportAllNativeSurfaceKindsFallbackAndSurfaceContracts()
     {
         // 1. PlatformSurfaceContracts inherit INative* contracts and bridge OpenGL ES pixel format
-        IOpenGlesFramebufferProvider glesProbe = new ImpellerDerivedGlesProbe { PixelFormat = (Avalonia.NImpeller.ImpellerPixelFormat)1 };
+        IOpenGlesFramebufferProvider glesProbe = new ImpellerDerivedGlesProbe { PixelFormat = (NImpeller.ImpellerPixelFormat)1 };
         INativeOpenGlesFramebufferProvider nativeGlesView = glesProbe;
         Assert.Equal(NativeSurfacePixelFormat.Bgra8888, nativeGlesView.SurfacePixelFormat);
         Assert.True(typeof(INativeVulkanSurfaceProvider).IsAssignableFrom(typeof(IVulkanSurfaceProvider)));
@@ -665,7 +665,7 @@ public sealed class ImpellerPluggableAndMemoryTests
             frame.DrawRect(new LayoutRect(0, 0, 80, 80), 0xFF52C41Au);
             fbBackend.SubmitFrame(frame, 360f, 800f, 3f);
             Assert.Equal(1, fallbackRuntime.GlesPresents);
-            Assert.Equal((Avalonia.NImpeller.ImpellerPixelFormat)1, fallbackRuntime.LastGlesPixelFormat);
+            Assert.Equal((NImpeller.ImpellerPixelFormat)1, fallbackRuntime.LastGlesPixelFormat);
             Assert.Equal(1, fallbackGles.SwapBuffersCalls);
 
             fbBackend.DetachSurfaceKeepContext();

@@ -110,7 +110,7 @@ dotnet new list wowui
 | `wowui-desktop` | Minimal native GPU desktop app | `WowUI.Desktop` + `WowUI.Desktop.DevTools`, DI, frame-rate cap presets (`--fps`) |
 | `wowui-antd` | Multi-page Ant Design desktop app | `WowUI.Desktop` + `WowUI.Desktop.DevTools` + `WowUI.AntDesign` + `WowUI.Router` |
 | `wowui-arc` | Arc Design desktop app | `WowUI.Desktop` + `WowUI.Desktop.DevTools` + `WowUI.ArcDesign` (OKLCH accents & Compact theme) |
-| `wowui-mobile` | Cross-platform mobile app (Android / iOS) | `WowUI.Mobile` + `WowUI.AntDesign.Mobile` (transitive `.wowui` compiler) |
+| `wowui-mobile` | Cross-platform mobile app (Android / iOS) | `WowUI.Mobile` + `WowUI.Mobile.DevTools` + `WowUI.AntDesign.Mobile` (transitive `.wowui` compiler) |
 | `wowui-wasm` | Browser Skwasm app (WebAssembly) | `WowUI.Browser` + `WowUI.AntDesign` (transitive `.wowui` compiler) |
 
 Scaffold and run a multi-page Ant Design desktop application:

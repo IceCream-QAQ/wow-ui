@@ -109,7 +109,8 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         _batchCompiler = new GpuBatchCompiler(_atlas, _textureCache, _typographyLock);
         _textMeasurer = new GpuTextMeasurerAdapter(this);
 
-        var isHeadless = surface.Kind == NativeRenderSurfaceKind.Headless;
+        var hasLiveSystemTypography = surface.SystemTypographyBridge is { SupportsSystemTypography: true };
+        var isHeadless = surface.Kind == NativeRenderSurfaceKind.Headless && !hasLiveSystemTypography;
         _device = GpuPlatformFactory.CreateDevice(in surface, _preferUncappedPresentMode);
         _textEngine = GpuPlatformFactory.CreateTextEngine(_fontOptions, isHeadless, in surface);
         _textEngineIsHeadless = isHeadless;
@@ -391,8 +392,9 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
     {
         UnregisterWin32CaptureCore();
 
-        var isNewHeadless = surface.Kind == NativeRenderSurfaceKind.Headless;
-        if (_device.IsLiveHardware && !isNewHeadless && _activeSurfaceKind == surface.Kind)
+        var isNewHeadless = surface.Kind == NativeRenderSurfaceKind.Headless
+            && surface.SystemTypographyBridge is not { SupportsSystemTypography: true };
+        if (_device.IsLiveHardware && surface.Kind != NativeRenderSurfaceKind.Headless && _activeSurfaceKind == surface.Kind)
         {
             // Fast surface reattachment preserving live GPU device, textures, fonts, and cached atlases.
             _device.AttachOrReattachSurface(in surface);
@@ -435,7 +437,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         }
 
         ApplyInitialSurfaceMetadata(in surface);
-        if (!isNewHeadless && _device.IsLiveHardware)
+        if (surface.Kind != NativeRenderSurfaceKind.Headless && _device.IsLiveHardware)
         {
             Interlocked.Increment(ref _surfaceReattachCount);
         }

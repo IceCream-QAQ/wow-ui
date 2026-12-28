@@ -6,18 +6,7 @@
     <PackageTags>wowui;antd;ant-design;components;design-tokens;ui;aot;dotnet</PackageTags>
   </PropertyGroup>
   <ItemGroup>
-    <AdditionalFiles Include="**\*.wowui" />
-    <AdditionalFiles Include="**\*.css;**\*.less;**\*.svg" Exclude="bin\**;obj\**" />
-    <Watch Include="**\*.wowui;**\*.css;**\*.less;**\*.svg" Exclude="bin\**;obj\**" />
-    <CompilerVisibleProperty Include="ProjectDir" />
-    <CompilerVisibleProperty Include="MSBuildProjectDirectory" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="..\WowUI.Controls\WowUI.Controls.csproj" />
     <ProjectReference Include="..\WowUI.Hosting\WowUI.Hosting.csproj" />
-    <ProjectReference Include="..\WowUI.Compiler\WowUI.Compiler.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false"
-                      PrivateAssets="all" />
   </ItemGroup>
 </Project>

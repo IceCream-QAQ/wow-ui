@@ -1173,11 +1173,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             MapWordWrapping(hasMaxWidth, style?.WordBreak ?? CssWordBreak.Normal, style?.OverflowWrap ?? CssOverflowWrap.Normal));
 
         var lineHeightMult = style?.LineHeight ?? 0f;
-        if (lineHeightMult > 0f)
-        {
-            var spacing = baseFontSize * lineHeightMult;
-            _ = TextLayoutSetLineSpacing(layout, DWRITE_LINE_SPACING_METHOD_UNIFORM, spacing, spacing * 0.8f);
-        }
+        var maxSpanLineHeightPx = lineHeightMult > 0f ? baseFontSize * lineHeightMult : 0f;
 
         var fullRange = new DWRITE_TEXT_RANGE { StartPosition = 0u, Length = (uint)fullText.Length };
         var baseDecorations = style?.Decorations ?? TextDecorations.None;
@@ -1217,7 +1213,6 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             }
 
             var maxSpanFontSize = baseFontSize;
-            var maxSpanLineHeightPx = lineHeightMult > 0f ? baseFontSize * lineHeightMult : 0f;
             uint cursor = 0u;
 
             for (var i = 0; i < spans.Count; i++)
@@ -1298,11 +1293,12 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
 
                 cursor += len;
             }
+        }
 
-            if (maxSpanLineHeightPx > 0f && lineHeightMult <= 0f)
-            {
-                _ = TextLayoutSetLineSpacing(layout, DWRITE_LINE_SPACING_METHOD_UNIFORM, maxSpanLineHeightPx, maxSpanLineHeightPx * 0.8f);
-            }
+        if (maxSpanLineHeightPx > 0f)
+        {
+            var uniformBaseline = ComputeUniformHalfLeadingBaseline(layout, maxSpanLineHeightPx, baseFontSize);
+            _ = TextLayoutSetLineSpacing(layout, DWRITE_LINE_SPACING_METHOD_UNIFORM, maxSpanLineHeightPx, uniformBaseline);
         }
 
         // Query line metrics for exact first-line alphabetic baseline and optional MaxLines / Ellipsis clamping
@@ -1371,6 +1367,23 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         }
 
         return layout;
+    }
+
+    private static float ComputeUniformHalfLeadingBaseline(nint layout, float targetSpacing, float fallbackFontSize)
+    {
+        DWRITE_LINE_METRICS defaultLm = default;
+        uint actual = 0u;
+        if (TextLayoutGetLineMetrics(layout, &defaultLm, 1u, &actual) >= 0
+            && actual > 0u
+            && defaultLm.Height > 0f
+            && defaultLm.Baseline > 0f)
+        {
+            return defaultLm.Baseline + (targetSpacing - defaultLm.Height) * 0.5f;
+        }
+
+        var estAsc = fallbackFontSize * 0.93f;
+        var estDesc = fallbackFontSize * 0.24f;
+        return estAsc + (targetSpacing - (estAsc + estDesc)) * 0.5f;
     }
 
     private static void EmitSpanBackgroundsAndOverlinesLocked(

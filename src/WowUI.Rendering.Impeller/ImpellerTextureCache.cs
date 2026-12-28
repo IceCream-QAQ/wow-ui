@@ -1,4 +1,4 @@
-using Avalonia.NImpeller;
+using NImpeller;
 using WowUI.Rendering.Abstractions;
 
 namespace WowUI.Rendering.Impeller;
@@ -8,7 +8,7 @@ namespace WowUI.Rendering.Impeller;
 /// into native <see cref="ImpellerTexture"/> instances under a configurable byte budget.
 /// Mirrors the exact same LRU eviction and byte-accounting behavior in headless mode (when <see cref="ImpellerContext"/> is null).
 /// </summary>
-internal sealed class ImpellerTextureCache : IDisposable
+internal sealed class ImpellerTextureCache(long maxBytes = ImpellerTextureCache.DefaultMaxBytes) : IDisposable
 {
     public const long DefaultMaxBytes = 64L * 1024 * 1024; // 64 MiB
 
@@ -28,30 +28,19 @@ internal sealed class ImpellerTextureCache : IDisposable
     private readonly Dictionary<ImageKey, Entry> _map = new();
     private Entry? _head; // Most recently used
     private Entry? _tail; // Least recently used
-    private long _maxBytes;
-    private long _currentBytes;
-    private long _hits;
-    private long _misses;
-    private long _evictions;
-    private long _uploads;
-
-    public ImpellerTextureCache(long maxBytes = DefaultMaxBytes)
-    {
-        _maxBytes = Math.Max(0L, maxBytes);
-    }
 
     public int Count => _map.Count;
-    public long CurrentBytes => _currentBytes;
-    public long MaxBytes => _maxBytes;
-    public long Hits => _hits;
-    public long Misses => _misses;
-    public long Evictions => _evictions;
-    public long Uploads => _uploads;
+    public long CurrentBytes { get; private set; }
+    public long MaxBytes { get; private set; } = Math.Max(0L, maxBytes);
+    public long Hits { get; private set; }
+    public long Misses { get; private set; }
+    public long Evictions { get; private set; }
+    public long Uploads { get; private set; }
 
     /// <summary>Updates the byte budget and immediately evicts least-recently-used textures until within budget.</summary>
     public void SetMaxBytes(long maxBytes)
     {
-        _maxBytes = Math.Max(0L, maxBytes);
+        MaxBytes = Math.Max(0L, maxBytes);
         EvictToFit(0L);
     }
 
@@ -79,7 +68,7 @@ internal sealed class ImpellerTextureCache : IDisposable
                 && existing.Height == image.Height
                 && (context is null || existing.Texture is not null))
             {
-                _hits++;
+                Hits++;
                 MoveToHead(existing);
                 if (context is not null
                     && existing.Texture is not null
@@ -95,14 +84,14 @@ internal sealed class ImpellerTextureCache : IDisposable
             RemoveEntry(existing, countAsEviction: false);
         }
 
-        _misses++;
+        Misses++;
         var byteSize = image.ByteSize;
 
         // If a single texture exceeds the configured cache budget, upload an uncached transient texture
         // WITHOUT wiping existing healthy LRU entries (or evict if budget is explicitly 0).
-        if (_maxBytes == 0L || byteSize > _maxBytes)
+        if (MaxBytes == 0L || byteSize > MaxBytes)
         {
-            if (_maxBytes == 0L)
+            if (MaxBytes == 0L)
             {
                 EvictToFit(0L);
             }
@@ -114,7 +103,7 @@ internal sealed class ImpellerTextureCache : IDisposable
             var transient = UploadNativeTexture(context, image);
             if (transient is not null)
             {
-                _uploads++;
+                Uploads++;
                 isTransient = true;
             }
             return transient;
@@ -135,7 +124,7 @@ internal sealed class ImpellerTextureCache : IDisposable
             }
         }
 
-        _uploads++;
+        Uploads++;
         var entry = new Entry
         {
             Key = key,
@@ -151,7 +140,7 @@ internal sealed class ImpellerTextureCache : IDisposable
         {
             _map[key] = entry;
             InsertAtHead(entry);
-            _currentBytes += byteSize;
+            CurrentBytes += byteSize;
             if (nativeTex is not null && cpuRegistry is { EvictCpuPixelsAfterGpuUpload: true })
             {
                 cpuRegistry.EvictIfUnchanged(key, image.ContentId);
@@ -177,7 +166,7 @@ internal sealed class ImpellerTextureCache : IDisposable
             && existing.Width > 0
             && existing.Height > 0)
         {
-            _hits++;
+            Hits++;
             MoveToHead(existing);
             texture = existing.Texture;
             width = existing.Width;
@@ -219,14 +208,14 @@ internal sealed class ImpellerTextureCache : IDisposable
         _map.Clear();
         _head = null;
         _tail = null;
-        _currentBytes = 0L;
+        CurrentBytes = 0L;
     }
 
     public void Dispose() => Clear();
 
     private void EvictToFit(long incomingBytes)
     {
-        while (_tail is not null && (_currentBytes + incomingBytes > _maxBytes))
+        while (_tail is not null && (CurrentBytes + incomingBytes > MaxBytes))
         {
             RemoveEntry(_tail, countAsEviction: true);
         }
@@ -236,12 +225,12 @@ internal sealed class ImpellerTextureCache : IDisposable
     {
         Unlink(entry);
         _map.Remove(entry.Key);
-        _currentBytes = Math.Max(0L, _currentBytes - entry.ByteSize);
+        CurrentBytes = Math.Max(0L, CurrentBytes - entry.ByteSize);
         entry.Texture?.Dispose();
         entry.Texture = null;
         if (countAsEviction)
         {
-            _evictions++;
+            Evictions++;
         }
     }
 

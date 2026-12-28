@@ -4,7 +4,22 @@
   <Import Project="$(MSBuildThisFileDirectory)src\WowUI.Core\buildTransitive\WowUI.Core.targets"
           Condition="'$(_WowUiIsPackableLibrary)' != 'true'
                  and '$(MSBuildProjectName)' != 'WowUI.LanguageServer'
-                 and '$(TargetFramework)' != 'netstandard2.0'" />
+                 and '$(MSBuildProjectName)' != 'WowUI.VisualStudio'
+                 and '$(TargetFramework)' != 'netstandard2.0'
+                 and '$(TargetFramework)' != 'net472'" />
+
+  <!-- Mirror NuGet buildTransitive/WowUI.Compiler.props + WowUI.Compiler source generator for in-repo samples/
+       and src/ UI component libraries so in-repo ProjectReference projects require zero manual WowUI.Compiler
+       or <AdditionalFiles> boilerplate, matching external NuGet PackageReference consumers 1:1. -->
+  <Import Project="$(MSBuildThisFileDirectory)src\WowUI.Compiler\buildTransitive\WowUI.Compiler.props"
+          Condition="'$(_WowUiIsSampleProject)' == 'true' or '$(_WowUiIsSrcUiComponentLibrary)' == 'true'" />
+
+  <ItemGroup Condition="'$(_WowUiIsSampleProject)' == 'true' or '$(_WowUiUsesSourceGenerator)' == 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)src\WowUI.Compiler\WowUI.Compiler.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+  </ItemGroup>
 
   <!-- 1. Transitive Analyzer & buildTransitive propagation across all packable runtime/UI libraries:
        By default Microsoft.NET.Sdk sets PrivateAssets="contentfiles;analyzers;build" on ProjectReferences,

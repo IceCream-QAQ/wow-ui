@@ -116,7 +116,7 @@ dotnet new list wowui
 | `wowui-desktop` | 最小原生 GPU 桌面应用 | `WowUI.Desktop`（默认 D3D11/Metal/GLES3 `1x` GPU）+ `WowUI.Desktop.DevTools`、DI、FPS 控制（`--fps`） |
 | `wowui-antd` | 多页 Ant Design 桌面应用 | `WowUI.Desktop` + `WowUI.Desktop.DevTools` + `WowUI.AntDesign` + `WowUI.Router` |
 | `wowui-arc` | Arc Design 桌面应用 | `WowUI.Desktop` + `WowUI.Desktop.DevTools` + `WowUI.ArcDesign`（OKLCH 强调色与紧凑主题） |
-| `wowui-mobile` | 跨平台移动应用（Android / iOS） | `WowUI.Mobile`（零样板 `WowUiAndroidActivity` / `WowUiIos*` 宿主基类）+ `WowUI.AntDesign.Mobile` |
+| `wowui-mobile` | 跨平台移动应用（Android / iOS） | `WowUI.Mobile`（零样板 `WowUiAndroidActivity` / `WowUiIos*` 宿主基类）+ `WowUI.Mobile.DevTools` + `WowUI.AntDesign.Mobile` |
 | `wowui-wasm` | 浏览器 WebGL 2.0 应用（WebAssembly） | `WowUI.Browser`（默认 WebGL 2.0 SDF + `Canvas2D` 系统字体，零 `SkiaSharp` / 零 C++ 重链接）+ `WowUI.AntDesign` |
 
 创建一个内置 Ant Design 与声明式路由的桌面应用并立即运行：

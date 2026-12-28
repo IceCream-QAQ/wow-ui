@@ -7,7 +7,7 @@ namespace WowUI.Rendering.Gpu;
 /// into <see cref="IGpuDeviceBackend"/> textures under a configurable byte budget (default <c>32 MiB</c>).
 /// Mirrors identical LRU eviction and byte-accounting semantics in headless mode.
 /// </summary>
-internal sealed class GpuTextureCache
+internal sealed class GpuTextureCache(long maxBytes = GpuTextureCache.DefaultMaxBytes)
 {
     /// <summary>Default GPU texture cache budget (32 MiB).</summary>
     public const long DefaultMaxBytes = 32L * 1024L * 1024L;
@@ -21,6 +21,7 @@ internal sealed class GpuTextureCache
         public int Height;
         public long ByteSize;
         public ulong Handle;
+        public ulong LastUsedFrameId;
         public Entry? Prev;
         public Entry? Next;
     }
@@ -28,30 +29,37 @@ internal sealed class GpuTextureCache
     private readonly Dictionary<ImageKey, Entry> _map = new();
     private Entry? _head;
     private Entry? _tail;
-    private long _maxBytes;
-    private long _currentBytes;
-    private long _hits;
-    private long _misses;
-    private long _evictions;
-    private long _uploads;
-
-    public GpuTextureCache(long maxBytes = DefaultMaxBytes)
-    {
-        _maxBytes = Math.Max(0L, maxBytes);
-    }
+    private ulong _nextFrameId;
+    private ulong _activeFrameId;
 
     public int Count => _map.Count;
-    public long CurrentBytes => _currentBytes;
-    public long MaxBytes => _maxBytes;
-    public long Hits => _hits;
-    public long Misses => _misses;
-    public long Evictions => _evictions;
-    public long Uploads => _uploads;
+    public long CurrentBytes { get; private set; }
+    public long MaxBytes { get; private set; } = Math.Max(0L, maxBytes);
+    public long Hits { get; private set; }
+    public long Misses { get; private set; }
+    public long Evictions { get; private set; }
+    public long Uploads { get; private set; }
+
+    /// <summary>
+    /// Marks the start of a frame compilation pass so textures referenced by earlier batches in the same frame
+    /// are pinned against mid-frame LRU eviction before <see cref="IGpuDeviceBackend.RenderAndPresent"/> executes.
+    /// </summary>
+    public void BeginFrame()
+    {
+        if (++_nextFrameId == 0UL)
+        {
+            _nextFrameId = 1UL;
+        }
+        _activeFrameId = _nextFrameId;
+    }
+
+    /// <summary>Ends the active frame compilation pass, releasing same-frame eviction pins for subsequent maintenance calls.</summary>
+    public void EndFrame() => _activeFrameId = 0UL;
 
     /// <summary>Updates the byte budget and immediately evicts least-recently-used textures until occupancy fits within budget.</summary>
     public void SetMaxBytes(IGpuDeviceBackend? device, long maxBytes)
     {
-        _maxBytes = Math.Max(0L, maxBytes);
+        MaxBytes = Math.Max(0L, maxBytes);
         EvictToFit(device, 0L);
     }
 
@@ -79,20 +87,36 @@ internal sealed class GpuTextureCache
                 && existing.Height == image.Height
                 && (!requiresLiveHandle || existing.Handle != 0UL))
             {
-                _hits++;
+                Hits++;
+                if (_activeFrameId != 0UL)
+                {
+                    existing.LastUsedFrameId = _activeFrameId;
+                }
                 MoveToHead(existing);
                 return existing.Handle;
+            }
+
+            if (_activeFrameId != 0UL && existing.LastUsedFrameId == _activeFrameId && existing.Handle != 0UL)
+            {
+                // Preserve the in-flight GPU texture handle already referenced earlier in this frame; upload replacement transiently.
+                var replacement = device?.UploadTexture(0UL, image.IsPremultiplied ? image.Width : image.ToPremultiplied().Width, image.Height, (image.IsPremultiplied ? image : image.ToPremultiplied()).PixelSpan) ?? 0UL;
+                if (replacement != 0UL)
+                {
+                    Uploads++;
+                    isTransient = true;
+                }
+                return replacement;
             }
 
             RemoveEntry(device, existing, countAsEviction: false);
         }
 
-        _misses++;
+        Misses++;
         var byteSize = image.ByteSize;
 
-        if (_maxBytes == 0L || byteSize > _maxBytes)
+        if (MaxBytes == 0L || byteSize > MaxBytes)
         {
-            if (_maxBytes == 0L)
+            if (MaxBytes == 0L)
             {
                 EvictToFit(device, 0L);
             }
@@ -104,7 +128,7 @@ internal sealed class GpuTextureCache
             var transient = UploadToDevice(device, image);
             if (transient != 0UL)
             {
-                _uploads++;
+                Uploads++;
                 isTransient = true;
             }
             return transient;
@@ -113,6 +137,23 @@ internal sealed class GpuTextureCache
         if (!key.IsNone)
         {
             EvictToFit(device, byteSize);
+            if (CurrentBytes + byteSize > MaxBytes)
+            {
+                // Remaining resident entries are all pinned by earlier batches in the current frame;
+                // upload overflow texture transiently so earlier batches stay valid through RenderAndPresent.
+                if (device is null)
+                {
+                    return 0UL;
+                }
+
+                var overflow = UploadToDevice(device, image);
+                if (overflow != 0UL)
+                {
+                    Uploads++;
+                    isTransient = true;
+                }
+                return overflow;
+            }
         }
 
         var handle = 0UL;
@@ -125,7 +166,7 @@ internal sealed class GpuTextureCache
             }
         }
 
-        _uploads++;
+        Uploads++;
         var entry = new Entry
         {
             Key = key,
@@ -134,14 +175,15 @@ internal sealed class GpuTextureCache
             Width = image.Width,
             Height = image.Height,
             ByteSize = byteSize,
-            Handle = handle
+            Handle = handle,
+            LastUsedFrameId = _activeFrameId
         };
 
         if (!key.IsNone)
         {
             _map[key] = entry;
             InsertAtHead(entry);
-            _currentBytes += byteSize;
+            CurrentBytes += byteSize;
         }
         else if (handle != 0UL)
         {
@@ -163,7 +205,11 @@ internal sealed class GpuTextureCache
             && existing.Height > 0
             && (!requireLiveHandle || existing.Handle != 0UL))
         {
-            _hits++;
+            Hits++;
+            if (_activeFrameId != 0UL)
+            {
+                existing.LastUsedFrameId = _activeFrameId;
+            }
             MoveToHead(existing);
             textureHandle = existing.Handle;
             width = existing.Width;
@@ -194,16 +240,27 @@ internal sealed class GpuTextureCache
 
         if (!key.IsNone && _map.TryGetValue(key, out var existing))
         {
+            if (_activeFrameId != 0UL && existing.LastUsedFrameId == _activeFrameId && existing.Handle != 0UL)
+            {
+                var replacement = device?.UploadTexture(0UL, width, height, premultipliedRgba8888) ?? 0UL;
+                if (replacement != 0UL)
+                {
+                    Uploads++;
+                    isTransient = true;
+                }
+                return replacement;
+            }
+
             RemoveEntry(device, existing, countAsEviction: false);
         }
 
-        _misses++;
+        Misses++;
         var byteSize = (long)width * height * 4L;
         var requiresLiveHandle = device is { IsLiveHardware: true };
 
-        if (_maxBytes == 0L || byteSize > _maxBytes)
+        if (MaxBytes == 0L || byteSize > MaxBytes)
         {
-            if (_maxBytes == 0L)
+            if (MaxBytes == 0L)
             {
                 EvictToFit(device, 0L);
             }
@@ -215,7 +272,7 @@ internal sealed class GpuTextureCache
             var transient = device.UploadTexture(0UL, width, height, premultipliedRgba8888);
             if (transient != 0UL)
             {
-                _uploads++;
+                Uploads++;
                 isTransient = true;
             }
             return transient;
@@ -224,6 +281,21 @@ internal sealed class GpuTextureCache
         if (!key.IsNone)
         {
             EvictToFit(device, byteSize);
+            if (CurrentBytes + byteSize > MaxBytes)
+            {
+                if (device is null)
+                {
+                    return 0UL;
+                }
+
+                var overflow = device.UploadTexture(0UL, width, height, premultipliedRgba8888);
+                if (overflow != 0UL)
+                {
+                    Uploads++;
+                    isTransient = true;
+                }
+                return overflow;
+            }
         }
 
         var handle = 0UL;
@@ -236,7 +308,7 @@ internal sealed class GpuTextureCache
             }
         }
 
-        _uploads++;
+        Uploads++;
         if (!key.IsNone)
         {
             var entry = new Entry
@@ -247,11 +319,12 @@ internal sealed class GpuTextureCache
                 Width = width,
                 Height = height,
                 ByteSize = byteSize,
-                Handle = handle
+                Handle = handle,
+                LastUsedFrameId = _activeFrameId
             };
             _map[key] = entry;
             InsertAtHead(entry);
-            _currentBytes += byteSize;
+            CurrentBytes += byteSize;
         }
         else if (handle != 0UL)
         {
@@ -290,14 +363,20 @@ internal sealed class GpuTextureCache
         _map.Clear();
         _head = null;
         _tail = null;
-        _currentBytes = 0L;
+        CurrentBytes = 0L;
     }
 
     private void EvictToFit(IGpuDeviceBackend? device, long incomingBytes)
     {
-        while (_tail is not null && (_currentBytes + incomingBytes > _maxBytes))
+        var cur = _tail;
+        while (cur is not null && (CurrentBytes + incomingBytes > MaxBytes))
         {
-            RemoveEntry(device, _tail, countAsEviction: true);
+            var prev = cur.Prev;
+            if (_activeFrameId == 0UL || cur.LastUsedFrameId != _activeFrameId)
+            {
+                RemoveEntry(device, cur, countAsEviction: true);
+            }
+            cur = prev;
         }
     }
 
@@ -305,7 +384,7 @@ internal sealed class GpuTextureCache
     {
         Unlink(entry);
         _map.Remove(entry.Key);
-        _currentBytes = Math.Max(0L, _currentBytes - entry.ByteSize);
+        CurrentBytes = Math.Max(0L, CurrentBytes - entry.ByteSize);
         if (entry.Handle != 0UL)
         {
             device?.ReleaseTexture(entry.Handle);
@@ -313,7 +392,7 @@ internal sealed class GpuTextureCache
         }
         if (countAsEviction)
         {
-            _evictions++;
+            Evictions++;
         }
     }
 

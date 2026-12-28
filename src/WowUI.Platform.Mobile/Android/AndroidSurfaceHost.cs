@@ -81,6 +81,9 @@ public sealed class AndroidSurfaceHostOptions
 
     /// <summary>Optional mobile OS share sheet service (defaults to <see cref="HeadlessMobileShareService"/> when omitted).</summary>
     public IMobileShareService? ShareService { get; init; }
+
+    /// <summary>Optional host OS native typography bridge (defaults to <see cref="AndroidSystemTypographyBridge.Shared"/> on live Android).</summary>
+    public INativeSystemTypographyBridge? SystemTypographyBridge { get; init; }
 }
 
 /// <summary>
@@ -132,11 +135,16 @@ public interface IAndroidSurfaceBackendBridge : IDisposable
 public sealed class ImpellerAndroidSurfaceBridge : IAndroidSurfaceBackendBridge
 {
     private IWowUIRenderBackendFactory? _factory;
+    private INativeSystemTypographyBridge? _typographyBridge;
 
-    public ImpellerAndroidSurfaceBridge(bool? attachNativeImpeller = null, IWowUIRenderBackendFactory? factory = null)
+    public ImpellerAndroidSurfaceBridge(
+        bool? attachNativeImpeller = null,
+        IWowUIRenderBackendFactory? factory = null,
+        INativeSystemTypographyBridge? typographyBridge = null)
     {
         AttachNativeImpeller = attachNativeImpeller ?? OperatingSystem.IsAndroid();
         _factory = factory;
+        _typographyBridge = typographyBridge ?? (OperatingSystem.IsAndroid() ? AndroidSystemTypographyBridge.Shared : null);
     }
 
     /// <summary>When true, invokes the active factory's native multi-platform GPU attach/detach/reattach methods directly.</summary>
@@ -190,7 +198,10 @@ public sealed class ImpellerAndroidSurfaceBridge : IAndroidSurfaceBackendBridge
 
         if (AttachNativeImpeller && ResolveCompatibleFactory(backend) is { } factory)
         {
-            var surface = NativeRenderSurface.CreateVulkan(provider, physicalWidth, physicalHeight, scaleFactor);
+            var surface = NativeRenderSurface.CreateVulkan(provider, physicalWidth, physicalHeight, scaleFactor) with
+            {
+                SystemTypographyBridge = _typographyBridge
+            };
             factory.AttachSurface(backend, in surface);
         }
         else
@@ -227,7 +238,10 @@ public sealed class ImpellerAndroidSurfaceBridge : IAndroidSurfaceBackendBridge
 
         if (AttachNativeImpeller && ResolveCompatibleFactory(backend) is { } factory)
         {
-            var surface = NativeRenderSurface.CreateVulkan(provider, physicalWidth, physicalHeight, scaleFactor);
+            var surface = NativeRenderSurface.CreateVulkan(provider, physicalWidth, physicalHeight, scaleFactor) with
+            {
+                SystemTypographyBridge = _typographyBridge
+            };
             factory.AttachSurface(backend, in surface);
         }
         else
@@ -253,7 +267,10 @@ public sealed class ImpellerAndroidSurfaceBridge : IAndroidSurfaceBackendBridge
         var isReattach = IsContextInitialized && !IsSurfaceAttached && AttachedBackendKind == AndroidGraphicsBackendKind.OpenGles3;
         if (AttachNativeImpeller && ResolveCompatibleFactory(backend) is { } factory)
         {
-            var surface = NativeRenderSurface.CreateOpenGles(provider, physicalWidth, physicalHeight, scaleFactor);
+            var surface = NativeRenderSurface.CreateOpenGles(provider, physicalWidth, physicalHeight, scaleFactor) with
+            {
+                SystemTypographyBridge = _typographyBridge
+            };
             factory.AttachSurface(backend, in surface);
         }
         else
@@ -328,6 +345,7 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
     private readonly ImpellerAndroidSurfaceBridge? _defaultBackendBridge;
     private readonly bool _ownsBackendBridge;
     private readonly bool _ownsDeviceFeatures;
+    private readonly INativeSystemTypographyBridge? _typographyBridge;
     private IWowUIRenderBackendFactory? _activeFactory;
     private IRenderBackend? _backend;
     private AndroidVulkanSurfaceProvider? _vulkanProvider;
@@ -345,6 +363,14 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         _options = options ?? new AndroidSurfaceHostOptions();
         _driver = _options.NativeDriver ?? LiveAndroidNativeDriver.Shared;
         _activeFactory = _options.RenderBackendFactory;
+        _typographyBridge = _options.SystemTypographyBridge
+            ?? (OperatingSystem.IsAndroid() ? AndroidSystemTypographyBridge.Shared : null);
+        if (OperatingSystem.IsAndroid()
+            && _options.SystemTypographyBridge is null
+            && _typographyBridge is { SupportsSystemTypography: true })
+        {
+            NativeSystemTypographyRegistry.DefaultBridge ??= _typographyBridge;
+        }
 
         if (_options.BackendBridge is not null)
         {
@@ -354,7 +380,7 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         else
         {
             _ownsBackendBridge = true;
-            _defaultBackendBridge = new ImpellerAndroidSurfaceBridge(_options.AttachNativeImpeller, _activeFactory);
+            _defaultBackendBridge = new ImpellerAndroidSurfaceBridge(_options.AttachNativeImpeller, _activeFactory, _typographyBridge);
             _backendBridge = _defaultBackendBridge;
         }
 
@@ -504,7 +530,10 @@ public sealed class AndroidSurfaceHost : ISurfaceLifecycleHost, IDisposable
         }
         else
         {
-            var headlessSurface = NativeRenderSurface.CreateHeadless(_physicalWidth, _physicalHeight, CurrentMetrics.ScaleFactor);
+            var headlessSurface = NativeRenderSurface.CreateHeadless(_physicalWidth, _physicalHeight, CurrentMetrics.ScaleFactor) with
+            {
+                SystemTypographyBridge = _typographyBridge
+            };
             var creationOptions = new RenderBackendCreationOptions(
                 ExecutionMode: _options.PreferredExecutionMode,
                 EnableValidation: _options.EnableVulkanValidation);

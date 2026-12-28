@@ -21,7 +21,7 @@
     <AndroidApplication>true</AndroidApplication>
     <ApplicationId>dev.wowui.demo.mobile</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.1.19</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <AndroidManifest>Platforms\Android\AndroidManifest.xml</AndroidManifest>
     <DefineConstants>$(DefineConstants);ANDROID</DefineConstants>
@@ -35,7 +35,7 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-ios'">
     <ApplicationId>dev.wowui.demo.mobile</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.1.19</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <DefineConstants>$(DefineConstants);IOS</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -43,34 +43,33 @@
     <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
   </PropertyGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' != 'net11.0-android'">
+    <Compile Remove="Android\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' != 'net11.0-ios'">
+    <Compile Remove="Ios\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-android'">
+    <Compile Remove="Program.cs" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-ios'">
     <None Remove="Platforms\iOS\Info.plist" />
     <None Include="Platforms\iOS\Info.plist" LogicalName="Info.plist" />
   </ItemGroup>
 
   <ItemGroup>
-    <AdditionalFiles Include="**\*.wowui" />
-    <Watch Include="**\*.wowui" />
-    <CompilerVisibleProperty Include="ProjectDir" />
-    <CompilerVisibleProperty Include="MSBuildProjectDirectory" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\src\WowUI.Mobile\WowUI.Mobile.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Rendering.Impeller\WowUI.Rendering.Impeller.csproj"
                       Condition="'$(WowUIDemoMobileDefaultGpu)' != 'true'" />
-    <ProjectReference Include="..\..\src\WowUI.Mobile.DevTools\WowUI.Mobile.DevTools.csproj"
-                      Condition="'$(Configuration)' != 'Release' or '$(WowUIEnableDevTools)' == 'true'" />
+    <ProjectReference Include="..\..\src\WowUI.Mobile.DevTools\WowUI.Mobile.DevTools.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Router\WowUI.Router.csproj" />
     <ProjectReference Include="..\..\src\WowUI.AntDesign.Mobile\WowUI.AntDesign.Mobile.csproj" />
     <ProjectReference Include="..\..\src\WowUI.AntDesign.Charts\WowUI.AntDesign.Charts.csproj" />
-    <ProjectReference Include="..\..\src\WowUI.Compiler\WowUI.Compiler.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false"
-                      PrivateAssets="all" />
   </ItemGroup>
   <Import Project="..\..\src\WowUI.Rendering.Impeller\buildTransitive\WowUI.Rendering.Impeller.targets"
           Condition="'$(WowUIDemoMobileDefaultGpu)' != 'true'" />
-  <Import Project="..\..\src\WowUI.Mobile.DevTools\buildTransitive\WowUI.Mobile.DevTools.targets"
-          Condition="'$(Configuration)' != 'Release' or '$(WowUIEnableDevTools)' == 'true'" />
+  <Import Project="..\..\src\WowUI.Mobile.DevTools\buildTransitive\WowUI.Mobile.DevTools.targets" />
 </Project>

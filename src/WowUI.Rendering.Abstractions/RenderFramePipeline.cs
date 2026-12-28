@@ -181,6 +181,8 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     private bool _caretCacheSingleLineScroll;
     private TextParagraphStyle? _caretCacheStyle;
     private TextCaretGeometry _caretCacheGeom;
+    private float _caretCacheAlphabeticBaseline;
+    private float _caretCacheIdeographicBaseline;
     private float _caretCacheFullLineWidth;
     private int _caretCacheSelCount;
     private readonly LayoutRect[] _cachedSelectionRects = new LayoutRect[16];
@@ -2235,6 +2237,9 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 content.Width,
                 content.Height);
 
+            var hasCssTextStyle = StyleResolver.TryGetComputedTextStyle(_arena, node, out var cssTextAlign, out var cssWhiteSpace, out var cssTextOverflow);
+            var isSingleLineScrollInput = IsSingleLineScrollingInput(node, hasCssTextStyle, cssWhiteSpace, cssTextOverflow, nodeTextStyle);
+
             var effectiveStyle = nodeTextStyle;
             if (float.IsFinite(inheritedBaselineTarget)
                 && (effectiveStyle is null || effectiveStyle.BaselineAlignment == TextBaselineAlignment.Top))
@@ -2249,7 +2254,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             }
             else if (effectiveStyle is null)
             {
-                effectiveStyle = ResolveDirectTextAlignmentStyle(node, layoutExtTable);
+                effectiveStyle = ResolveDirectTextAlignmentStyle(node, layoutExtTable, defaultSingleLineInputMiddle: isSingleLineScrollInput);
             }
 
             if (visual.FontFamilyAtom != 0)
@@ -2261,7 +2266,6 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 }
             }
 
-            var hasCssTextStyle = StyleResolver.TryGetComputedTextStyle(_arena, node, out var cssTextAlign, out var cssWhiteSpace, out var cssTextOverflow);
             if (hasCssTextStyle)
             {
                 effectiveStyle = ApplyCssTextStyle(node, effectiveStyle, nodeTextStyle, cssTextAlign, cssWhiteSpace, cssTextOverflow);
@@ -2320,7 +2324,6 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 }
             }
 
-            var isSingleLineScrollInput = IsSingleLineScrollingInput(node, hasCssTextStyle, cssWhiteSpace, cssTextOverflow, nodeTextStyle);
             var hasInputState = false;
             NodeTextInputState inputState = default;
             var showingPlaceholder = false;
@@ -2370,8 +2373,8 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                         ts.BaselineAlignment,
                         ts.TargetBaselineOffset,
                         _caretCacheGeom.ParagraphHeight,
-                        _caretCacheGeom.Height * 0.8f,
-                        _caretCacheGeom.Height * 0.95f);
+                        _caretCacheAlphabeticBaseline,
+                        _caretCacheIdeographicBaseline);
                 }
             }
             else if (isSingleLineScrollInput)
@@ -2941,7 +2944,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         }
     }
 
-    private TextParagraphStyle? ResolveDirectTextAlignmentStyle(NodeId node, LayoutStyleTable? layoutExtTable)
+    private TextParagraphStyle? ResolveDirectTextAlignmentStyle(
+        NodeId node,
+        LayoutStyleTable? layoutExtTable,
+        bool defaultSingleLineInputMiddle = false)
     {
         if (!_arena.GetTopology(node).FirstChild.IsNone)
         {
@@ -2980,7 +2986,8 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 JustifyContent.End => rowEnd,
                 _ => rowStart
             };
-            vertMiddle = align == AlignItems.Center;
+            vertMiddle = align == AlignItems.Center
+                || (defaultSingleLineInputMiddle && align == AlignItems.Stretch);
         }
         else
         {
@@ -2990,7 +2997,8 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 AlignItems.End => endAlign,
                 _ => startAlign
             };
-            vertMiddle = justify == JustifyContent.Center;
+            vertMiddle = justify == JustifyContent.Center
+                || (defaultSingleLineInputMiddle && !(hasExt && ext.HasJustifyContent) && spec.JustifyContent == 0);
         }
 
         return (horiz, vertMiddle) switch
@@ -3372,6 +3380,22 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         _caretCacheGeom = caretMeasurer is not null
             ? caretMeasurer.MeasureCaret(actualText, caretIndex, fontSize, maxWidth, style)
             : EstimatedTextCaretMeasurer.MeasureCaret(actualText, caretIndex, fontSize, maxWidth, style, _layout.TextMeasurer);
+
+        var lineProbeReq = new TextMeasureRequest(
+            string.Empty,
+            fontSize > 0f ? fontSize : 14f,
+            float.PositiveInfinity,
+            style is { FontWeight: > 0 } ? style.FontWeight : 400,
+            style?.LineHeight ?? 0f,
+            style?.FontFamily);
+        var lineProbeMetrics = _layout.TextMeasurer.Measure(in lineProbeReq);
+        var lineH = _caretCacheGeom.Height > 0f ? _caretCacheGeom.Height : lineProbeMetrics.Height;
+        _caretCacheAlphabeticBaseline = lineProbeMetrics.AlphabeticBaseline > 0f
+            ? lineProbeMetrics.AlphabeticBaseline
+            : lineH * 0.8f;
+        _caretCacheIdeographicBaseline = MathF.Min(
+            MathF.Max(lineH, _caretCacheAlphabeticBaseline),
+            _caretCacheAlphabeticBaseline + (fontSize > 0f ? fontSize : 14f) * 0.12f);
 
         _caretCacheSelCount = selEnd > selStart
             ? (caretMeasurer is not null

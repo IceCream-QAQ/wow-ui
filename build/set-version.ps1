@@ -100,6 +100,13 @@ foreach ($tpl in $templateSpecs) {
         What    = "$($tpl.Dir) WowUI/WowUI.* PackageReference"
         Pattern = '(?<pre><PackageReference\s+Include="WowUI(?:\.[^"]+)?"\s+Version=")(?<val>[^"]+)(?<post>"\s*/>)'
     })
+    if ($tpl.Dir -eq 'wowui-mobile') {
+        $edits.Add(@{
+            RelPath = $csprojRel
+            What    = 'wowui-mobile <ApplicationDisplayVersion>'
+            Pattern = '(?<pre><ApplicationDisplayVersion>)(?<val>[^<]+)(?<post></ApplicationDisplayVersion>)'
+        })
+    }
 }
 
 $changed = New-Object System.Collections.Generic.List[object]

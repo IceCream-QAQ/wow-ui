@@ -42,8 +42,19 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     public const int MaxRgbaWidth = 1024;
     public const int MaxRgbaHeight = 1024;
 
-    /// <summary>Maximum physical dimension for caching a vector path mask inside the shared R8 shelf atlas.</summary>
-    public const int MaxVectorMaskDimension = 256;
+    /// <summary>Maximum physical dimension for caching a compact vector path mask (markers, icons, hubs) inside the shared R8 shelf atlas.</summary>
+    public const int MaxVectorMaskDimension = 160;
+
+    /// <summary>Maximum area in physical pixels (<c>16 KiB</c> in 1-byte R8) for packing a single vector mask into the shared R8 shelf atlas.</summary>
+    public const int MaxVectorMaskAreaPixels = 16 * 1024;
+
+    /// <summary>Returns <see langword="true"/> when a tight-cropped vector mask fits compactly inside the shared R8 shelf atlas.</summary>
+    public static bool CanPackVectorMaskInAtlas(int width, int height)
+        => width > 0
+            && height > 0
+            && width <= MaxVectorMaskDimension
+            && height <= MaxVectorMaskDimension
+            && (long)width * height <= MaxVectorMaskAreaPixels;
 
     /// <summary>Number of interpolated color texels per 1D gradient ramp (+2 border texels = 256 px total width, fitting 2 ramps per 512 px row).</summary>
     private const int GradientRampSampleCount = 254;
@@ -57,18 +68,15 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         public int CursorX;
     }
 
-    private readonly Dictionary<ulong, GpuAtlasRegion> _r8Glyphs = new(256);
-    private readonly Dictionary<ulong, GpuAtlasRegion> _rgbaGlyphs = new(32);
-    private readonly Dictionary<GpuVectorMaskKey, GpuAtlasRegion> _vectorMasks = new(64);
-    private readonly Dictionary<ulong, GpuGradientRampRegion> _gradientRamps = new(32);
+    private readonly Dictionary<ulong, GpuAtlasRegion> _r8Glyphs = [with(256)];
+    private readonly Dictionary<ulong, GpuAtlasRegion> _rgbaGlyphs = [with(32)];
+    private readonly Dictionary<GpuVectorMaskKey, GpuAtlasRegion> _vectorMasks = [with(64)];
+    private readonly Dictionary<ulong, GpuGradientRampRegion> _gradientRamps = [with(32)];
 
     private byte[] _r8Pixels = [];
     private ShelfRow[] _r8Shelves = new ShelfRow[64];
     private int _r8ShelfCount;
     private int _r8NextShelfY;
-    private int _r8Width;
-    private int _r8Height;
-    private uint _r8Version;
     private bool _r8HasDirty;
     private int _r8DirtyMinX;
     private int _r8DirtyMinY;
@@ -80,9 +88,6 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     private ShelfRow[] _rgbaShelves = new ShelfRow[32];
     private int _rgbaShelfCount;
     private int _rgbaNextShelfY;
-    private int _rgbaWidth;
-    private int _rgbaHeight;
-    private uint _rgbaVersion;
     private bool _rgbaHasDirty;
     private int _rgbaDirtyMinX;
     private int _rgbaDirtyMinY;
@@ -90,9 +95,10 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     private int _rgbaDirtyMaxY;
     private bool _rgbaOverflowedInFrame;
 
-    public int R8Width => _r8Width;
-    public int R8Height => _r8Height;
-    public uint R8Version => _r8Version;
+    public int R8Width { get; private set; }
+    public int R8Height { get; private set; }
+    public uint R8Version { get; private set; }
+    public uint R8LayoutEpoch { get; private set; } = 1u;
     public bool HasR8Data => _r8Pixels.Length > 0 && _r8NextShelfY > 0;
     public bool HasR8Dirty => _r8HasDirty && _r8DirtyMaxX > _r8DirtyMinX && _r8DirtyMaxY > _r8DirtyMinY;
     public ReadOnlySpan<byte> R8Pixels => _r8Pixels;
@@ -101,9 +107,10 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     public int R8DirtyW => _r8HasDirty ? (_r8DirtyMaxX - _r8DirtyMinX) : 0;
     public int R8DirtyH => _r8HasDirty ? (_r8DirtyMaxY - _r8DirtyMinY) : 0;
 
-    public int RgbaWidth => _rgbaWidth;
-    public int RgbaHeight => _rgbaHeight;
-    public uint RgbaVersion => _rgbaVersion;
+    public int RgbaWidth { get; private set; }
+    public int RgbaHeight { get; private set; }
+    public uint RgbaVersion { get; private set; }
+    public uint RgbaLayoutEpoch { get; private set; } = 1u;
     public bool HasRgbaData => _rgbaPixels.Length > 0 && _rgbaNextShelfY > 0;
     public bool HasRgbaDirty => _rgbaHasDirty && _rgbaDirtyMaxX > _rgbaDirtyMinX && _rgbaDirtyMaxY > _rgbaDirtyMinY;
     public ReadOnlySpan<byte> RgbaPixels => _rgbaPixels;
@@ -123,15 +130,15 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     /// </summary>
     public void BeginFrame()
     {
-        if (_r8Pixels.Length > 0 && (_r8OverflowedInFrame || _r8NextShelfY > (_r8Height * 88) / 100))
+        if (_r8Pixels.Length > 0 && (_r8OverflowedInFrame || _r8NextShelfY > (R8Height * 88) / 100))
         {
-            if (_r8Width < MaxR8Width || _r8Height < MaxR8Height)
+            if (R8Width < MaxR8Width || R8Height < MaxR8Height)
             {
-                var nextW = _r8Width < MaxR8Width ? _r8Width * 2 : _r8Width;
-                var nextH = nextW == _r8Width && _r8Height < MaxR8Height ? _r8Height * 2 : _r8Height;
-                if (nextW == _r8Width && nextH == _r8Height && _r8Height < MaxR8Height)
+                var nextW = R8Width < MaxR8Width ? R8Width * 2 : R8Width;
+                var nextH = nextW == R8Width && R8Height < MaxR8Height ? R8Height * 2 : R8Height;
+                if (nextW == R8Width && nextH == R8Height && R8Height < MaxR8Height)
                 {
-                    nextH = _r8Height * 2;
+                    nextH = R8Height * 2;
                 }
                 GrowR8Plane(nextW, nextH);
             }
@@ -142,26 +149,26 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             _r8OverflowedInFrame = false;
         }
 
-        if (_rgbaPixels.Length > 0 && (_rgbaOverflowedInFrame || _rgbaNextShelfY > (_rgbaHeight * 88) / 100))
+        if (_rgbaPixels.Length > 0 && (_rgbaOverflowedInFrame || _rgbaNextShelfY > RgbaHeight * 88 / 100))
         {
-            if (_rgbaWidth < MaxRgbaWidth || _rgbaHeight < MaxRgbaHeight)
+            if (RgbaWidth < MaxRgbaWidth || RgbaHeight < MaxRgbaHeight)
             {
                 int nextW;
                 int nextH;
-                if (_rgbaHeight < _rgbaWidth && _rgbaHeight < MaxRgbaHeight)
+                if (RgbaHeight < RgbaWidth && RgbaHeight < MaxRgbaHeight)
                 {
-                    nextW = _rgbaWidth;
-                    nextH = _rgbaHeight * 2;
+                    nextW = RgbaWidth;
+                    nextH = RgbaHeight * 2;
                 }
-                else if (_rgbaWidth < MaxRgbaWidth)
+                else if (RgbaWidth < MaxRgbaWidth)
                 {
-                    nextW = _rgbaWidth * 2;
-                    nextH = _rgbaHeight;
+                    nextW = RgbaWidth * 2;
+                    nextH = RgbaHeight;
                 }
                 else
                 {
-                    nextW = _rgbaWidth;
-                    nextH = Math.Min(MaxRgbaHeight, _rgbaHeight * 2);
+                    nextW = RgbaWidth;
+                    nextH = Math.Min(MaxRgbaHeight, RgbaHeight * 2);
                 }
                 GrowRgbaPlane(nextW, nextH);
             }
@@ -199,9 +206,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             _r8HasDirty = true;
             _r8DirtyMinX = 0;
             _r8DirtyMinY = 0;
-            _r8DirtyMaxX = _r8Width;
-            _r8DirtyMaxY = Math.Min(_r8Height, _r8NextShelfY);
-            _r8Version++;
+            _r8DirtyMaxX = R8Width;
+            _r8DirtyMaxY = Math.Min(R8Height, _r8NextShelfY);
+            R8Version++;
         }
 
         if (HasRgbaData)
@@ -209,9 +216,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             _rgbaHasDirty = true;
             _rgbaDirtyMinX = 0;
             _rgbaDirtyMinY = 0;
-            _rgbaDirtyMaxX = _rgbaWidth;
-            _rgbaDirtyMaxY = Math.Min(_rgbaHeight, _rgbaNextShelfY);
-            _rgbaVersion++;
+            _rgbaDirtyMaxX = RgbaWidth;
+            _rgbaDirtyMaxY = Math.Min(RgbaHeight, _rgbaNextShelfY);
+            RgbaVersion++;
         }
     }
 
@@ -226,46 +233,43 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         _r8ShelfCount = 0;
         _r8NextShelfY = 0;
         _r8OverflowedInFrame = false;
+        R8LayoutEpoch++;
         ClearR8Dirty();
 
         _rgbaShelfCount = 0;
         _rgbaNextShelfY = 0;
         _rgbaOverflowedInFrame = false;
+        RgbaLayoutEpoch++;
         ClearRgbaDirty();
 
         if (releaseBuffers)
         {
             _r8Pixels = [];
-            _r8Width = 0;
-            _r8Height = 0;
+            R8Width = 0;
+            R8Height = 0;
 
             _rgbaPixels = [];
-            _rgbaWidth = 0;
-            _rgbaHeight = 0;
+            RgbaWidth = 0;
+            RgbaHeight = 0;
         }
         else
         {
             if (_r8Pixels.Length > 0)
             {
                 Array.Clear(_r8Pixels);
-                _r8Version++;
+                R8Version++;
             }
             if (_rgbaPixels.Length > 0)
             {
                 Array.Clear(_rgbaPixels);
-                _rgbaVersion++;
+                RgbaVersion++;
             }
         }
     }
 
     public bool TryGetGlyph(ulong glyphCacheKey, out GpuAtlasRegion region)
     {
-        if (_r8Glyphs.TryGetValue(glyphCacheKey, out region))
-        {
-            return true;
-        }
-
-        return _rgbaGlyphs.TryGetValue(glyphCacheKey, out region);
+        return _r8Glyphs.TryGetValue(glyphCacheKey, out region) || _rgbaGlyphs.TryGetValue(glyphCacheKey, out region);
     }
 
     public bool TryInsertAlphaGlyph(ulong glyphCacheKey, int width, int height, ReadOnlySpan<byte> alphaPixels, out GpuAtlasRegion region)
@@ -369,7 +373,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         const int allocW = GradientRampSampleCount + 2; // 256 px total (2 ramps per 512 px row)
         const int allocH = 3;                           // 3 identical rows eliminate vertical bilinear bleed
 
-        if (!TryAllocateShelfRect(ref _rgbaShelves, ref _rgbaShelfCount, ref _rgbaNextShelfY, _rgbaWidth, _rgbaHeight, allocW, allocH, out var allocX, out var allocY))
+        if (!TryAllocateShelfRect(ref _rgbaShelves, ref _rgbaShelfCount, ref _rgbaNextShelfY, RgbaWidth, RgbaHeight, allocW, allocH, out var allocX, out var allocY))
         {
             _rgbaOverflowedInFrame = true;
             ramp = default;
@@ -392,7 +396,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         rowBytes.Slice(4, 4).CopyTo(rowBytes.Slice(0, 4));
         rowBytes.Slice(GradientRampSampleCount * 4, 4).CopyTo(rowBytes.Slice((GradientRampSampleCount + 1) * 4, 4));
 
-        var atlasStride = _rgbaWidth * 4;
+        var atlasStride = RgbaWidth * 4;
         for (var ry = 0; ry < allocH; ry++)
         {
             var dstRowStart = (allocY + ry) * atlasStride + allocX * 4;
@@ -402,9 +406,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         MarkRgbaDirty(allocX, allocY, allocW, allocH);
 
         ramp = new GpuGradientRampRegion(
-            U0: (allocX + 1.5f) / _rgbaWidth,
-            U1: (allocX + GradientRampSampleCount + 0.5f) / _rgbaWidth,
-            V: (allocY + 1.5f) / _rgbaHeight);
+            U0: (allocX + 1.5f) / RgbaWidth,
+            U1: (allocX + GradientRampSampleCount + 0.5f) / RgbaWidth,
+            V: (allocY + 1.5f) / RgbaHeight);
         _gradientRamps[hash] = ramp;
         return true;
     }
@@ -415,9 +419,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
 
         var paddedW = width + GutterPixels * 2;
         var paddedH = height + GutterPixels * 2;
-        if (paddedW > _r8Width || paddedH > _r8Height)
+        if (paddedW > R8Width || paddedH > R8Height)
         {
-            if (_r8Width < MaxR8Width || _r8Height < MaxR8Height)
+            if (R8Width < MaxR8Width || R8Height < MaxR8Height)
             {
                 _r8OverflowedInFrame = true;
             }
@@ -425,7 +429,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             return false;
         }
 
-        if (!TryAllocateShelfRect(ref _r8Shelves, ref _r8ShelfCount, ref _r8NextShelfY, _r8Width, _r8Height, paddedW, paddedH, out var allocX, out var allocY))
+        if (!TryAllocateShelfRect(ref _r8Shelves, ref _r8ShelfCount, ref _r8NextShelfY, R8Width, R8Height, paddedW, paddedH, out var allocX, out var allocY))
         {
             _r8OverflowedInFrame = true;
             region = default;
@@ -435,20 +439,20 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         // Clear the full padded block (including 1px transparent gutter) then copy inner bitmap rows.
         for (var y = 0; y < paddedH; y++)
         {
-            _r8Pixels.AsSpan((allocY + y) * _r8Width + allocX, paddedW).Clear();
+            _r8Pixels.AsSpan((allocY + y) * R8Width + allocX, paddedW).Clear();
         }
 
         var innerX = allocX + GutterPixels;
         var innerY = allocY + GutterPixels;
         for (var y = 0; y < height; y++)
         {
-            alphaPixels.Slice(y * width, width).CopyTo(_r8Pixels.AsSpan((innerY + y) * _r8Width + innerX, width));
+            alphaPixels.Slice(y * width, width).CopyTo(_r8Pixels.AsSpan((innerY + y) * R8Width + innerX, width));
         }
 
         MarkR8Dirty(allocX, allocY, paddedW, paddedH);
 
-        var invW = 1f / _r8Width;
-        var invH = 1f / _r8Height;
+        var invW = 1f / R8Width;
+        var invH = 1f / R8Height;
         region = new GpuAtlasRegion(
             U0: innerX * invW,
             V0: innerY * invH,
@@ -466,9 +470,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
 
         var paddedW = width + GutterPixels * 2;
         var paddedH = height + GutterPixels * 2;
-        if (paddedW > _rgbaWidth || paddedH > _rgbaHeight)
+        if (paddedW > RgbaWidth || paddedH > RgbaHeight)
         {
-            if (_rgbaWidth < MaxRgbaWidth || _rgbaHeight < MaxRgbaHeight)
+            if (RgbaWidth < MaxRgbaWidth || RgbaHeight < MaxRgbaHeight)
             {
                 _rgbaOverflowedInFrame = true;
             }
@@ -476,14 +480,14 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             return false;
         }
 
-        if (!TryAllocateShelfRect(ref _rgbaShelves, ref _rgbaShelfCount, ref _rgbaNextShelfY, _rgbaWidth, _rgbaHeight, paddedW, paddedH, out var allocX, out var allocY))
+        if (!TryAllocateShelfRect(ref _rgbaShelves, ref _rgbaShelfCount, ref _rgbaNextShelfY, RgbaWidth, RgbaHeight, paddedW, paddedH, out var allocX, out var allocY))
         {
             _rgbaOverflowedInFrame = true;
             region = default;
             return false;
         }
 
-        var atlasStride = _rgbaWidth * 4;
+        var atlasStride = RgbaWidth * 4;
         var paddedRowBytes = paddedW * 4;
         for (var y = 0; y < paddedH; y++)
         {
@@ -500,8 +504,8 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
 
         MarkRgbaDirty(allocX, allocY, paddedW, paddedH);
 
-        var invW = 1f / _rgbaWidth;
-        var invH = 1f / _rgbaHeight;
+        var invW = 1f / RgbaWidth;
+        var invH = 1f / RgbaHeight;
         region = new GpuAtlasRegion(
             U0: innerX * invW,
             V0: innerY * invH,
@@ -576,8 +580,8 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     private void EnsureR8Initialized()
     {
         if (_r8Pixels.Length > 0) return;
-        _r8Width = InitialR8Width;
-        _r8Height = InitialR8Height;
+        R8Width = InitialR8Width;
+        R8Height = InitialR8Height;
         _r8Pixels = new byte[InitialR8Width * InitialR8Height];
         _r8ShelfCount = 0;
         _r8NextShelfY = 0;
@@ -586,8 +590,8 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     private void EnsureRgbaInitialized()
     {
         if (_rgbaPixels.Length > 0) return;
-        _rgbaWidth = InitialRgbaWidth;
-        _rgbaHeight = InitialRgbaHeight;
+        RgbaWidth = InitialRgbaWidth;
+        RgbaHeight = InitialRgbaHeight;
         _rgbaPixels = new byte[InitialRgbaWidth * InitialRgbaHeight * 4];
         _rgbaShelfCount = 0;
         _rgbaNextShelfY = 0;
@@ -595,10 +599,10 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
 
     private void GrowR8Plane(int newWidth, int newHeight)
     {
-        if (newWidth <= _r8Width && newHeight <= _r8Height) return;
+        if (newWidth <= R8Width && newHeight <= R8Height) return;
 
-        var oldW = _r8Width;
-        var oldH = _r8Height;
+        var oldW = R8Width;
+        var oldH = R8Height;
         var nextBuf = new byte[newWidth * newHeight];
         var copyRows = Math.Min(oldH, _r8NextShelfY);
         for (var y = 0; y < copyRows; y++)
@@ -607,8 +611,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         }
 
         _r8Pixels = nextBuf;
-        _r8Width = newWidth;
-        _r8Height = newHeight;
+        R8Width = newWidth;
+        R8Height = newHeight;
+        R8LayoutEpoch++;
 
         var scaleU = oldW / (float)newWidth;
         var scaleV = oldH / (float)newHeight;
@@ -620,15 +625,15 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         _r8DirtyMinY = 0;
         _r8DirtyMaxX = newWidth;
         _r8DirtyMaxY = Math.Max(1, copyRows);
-        _r8Version++;
+        R8Version++;
     }
 
     private void GrowRgbaPlane(int newWidth, int newHeight)
     {
-        if (newWidth <= _rgbaWidth && newHeight <= _rgbaHeight) return;
+        if (newWidth <= RgbaWidth && newHeight <= RgbaHeight) return;
 
-        var oldW = _rgbaWidth;
-        var oldH = _rgbaHeight;
+        var oldW = RgbaWidth;
+        var oldH = RgbaHeight;
         var nextBuf = new byte[newWidth * newHeight * 4];
         var copyRows = Math.Min(oldH, _rgbaNextShelfY);
         var oldStride = oldW * 4;
@@ -639,8 +644,9 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         }
 
         _rgbaPixels = nextBuf;
-        _rgbaWidth = newWidth;
-        _rgbaHeight = newHeight;
+        RgbaWidth = newWidth;
+        RgbaHeight = newHeight;
+        RgbaLayoutEpoch++;
 
         var scaleU = oldW / (float)newWidth;
         var scaleV = oldH / (float)newHeight;
@@ -663,7 +669,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         _rgbaDirtyMinY = 0;
         _rgbaDirtyMaxX = newWidth;
         _rgbaDirtyMaxY = Math.Max(1, copyRows);
-        _rgbaVersion++;
+        RgbaVersion++;
     }
 
     private void ResetR8PlaneKeepBuffer()
@@ -672,13 +678,14 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         _vectorMasks.Clear();
         _r8ShelfCount = 0;
         _r8NextShelfY = 0;
+        R8LayoutEpoch++;
         Array.Clear(_r8Pixels);
         _r8HasDirty = true;
         _r8DirtyMinX = 0;
         _r8DirtyMinY = 0;
-        _r8DirtyMaxX = _r8Width;
-        _r8DirtyMaxY = _r8Height;
-        _r8Version++;
+        _r8DirtyMaxX = R8Width;
+        _r8DirtyMaxY = R8Height;
+        R8Version++;
     }
 
     private void ResetRgbaPlaneKeepBuffer()
@@ -687,13 +694,14 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         _gradientRamps.Clear();
         _rgbaShelfCount = 0;
         _rgbaNextShelfY = 0;
+        RgbaLayoutEpoch++;
         Array.Clear(_rgbaPixels);
         _rgbaHasDirty = true;
         _rgbaDirtyMinX = 0;
         _rgbaDirtyMinY = 0;
-        _rgbaDirtyMaxX = _rgbaWidth;
-        _rgbaDirtyMaxY = _rgbaHeight;
-        _rgbaVersion++;
+        _rgbaDirtyMaxX = RgbaWidth;
+        _rgbaDirtyMaxY = RgbaHeight;
+        RgbaVersion++;
     }
 
     private static void RescaleRegions<TKey>(Dictionary<TKey, GpuAtlasRegion> dict, float scaleU, float scaleV)
@@ -718,8 +726,8 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
 
     private void MarkR8Dirty(int x, int y, int w, int h)
     {
-        var maxX = Math.Min(_r8Width, x + w);
-        var maxY = Math.Min(_r8Height, y + h);
+        var maxX = Math.Min(R8Width, x + w);
+        var maxY = Math.Min(R8Height, y + h);
         var minX = Math.Max(0, x);
         var minY = Math.Max(0, y);
 
@@ -738,13 +746,13 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             if (maxX > _r8DirtyMaxX) _r8DirtyMaxX = maxX;
             if (maxY > _r8DirtyMaxY) _r8DirtyMaxY = maxY;
         }
-        _r8Version++;
+        R8Version++;
     }
 
     private void MarkRgbaDirty(int x, int y, int w, int h)
     {
-        var maxX = Math.Min(_rgbaWidth, x + w);
-        var maxY = Math.Min(_rgbaHeight, y + h);
+        var maxX = Math.Min(RgbaWidth, x + w);
+        var maxY = Math.Min(RgbaHeight, y + h);
         var minX = Math.Max(0, x);
         var minY = Math.Max(0, y);
 
@@ -763,7 +771,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             if (maxX > _rgbaDirtyMaxX) _rgbaDirtyMaxX = maxX;
             if (maxY > _rgbaDirtyMaxY) _rgbaDirtyMaxY = maxY;
         }
-        _rgbaVersion++;
+        RgbaVersion++;
     }
 
     private static ulong ComputeStopsHash(ReadOnlySpan<GradientStop> stops)

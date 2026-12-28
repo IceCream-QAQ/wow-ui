@@ -302,6 +302,103 @@ public sealed partial class PackagingVerificationTests
     }
 
     [Fact]
+    public void InRepoSamples_ComponentLibraries_Templates_AndCrossPlatformDevToolsTrimming_FollowUnifiedPackagingInvariants()
+    {
+        var root = FindRepoRoot();
+
+        // 1. Root Directory.Build.props / Directory.Build.targets mirror WowUI.Compiler.props + WowUI.Compiler Analyzer
+        //    and isolate net472 WowUI.VisualStudio from .NET 11 targets.
+        var dirPropsText = File.ReadAllText(Path.Combine(root, "Directory.Build.props"));
+        var dirTargetsText = File.ReadAllText(Path.Combine(root, "Directory.Build.targets"));
+        Assert.Contains("_WowUiIsSampleProject", dirPropsText, StringComparison.Ordinal);
+        Assert.Contains("_WowUiIsSrcUiComponentLibrary", dirPropsText, StringComparison.Ordinal);
+        Assert.Contains("_WowUiUsesSourceGenerator", dirPropsText, StringComparison.Ordinal);
+        Assert.Contains("WowUI.VisualStudio", dirPropsText, StringComparison.Ordinal);
+        Assert.Contains("WowUI.Compiler.props", dirTargetsText, StringComparison.Ordinal);
+        Assert.Contains("OutputItemType=\"Analyzer\"", dirTargetsText, StringComparison.Ordinal);
+        Assert.Contains("net472", dirTargetsText, StringComparison.Ordinal);
+
+        // 2. WowUI.Core.targets injects WowUI.DevTools.IsSupported / WowUI.HotReload.IsSupported Trim="true" switches
+        //    across desktop, mobile (AndroidApplication=true / -ios), and browser app targets.
+        var coreTargetsText = File.ReadAllText(Path.Combine(root, "src", "WowUI.Core", "buildTransitive", "WowUI.Core.targets"));
+        Assert.Contains("_WowUiIsAnyExecutableApp", coreTargetsText, StringComparison.Ordinal);
+        Assert.Contains("AndroidApplication", coreTargetsText, StringComparison.Ordinal);
+
+        // 3. No samples/*.csproj manually references WowUI.Compiler.csproj, declares manual AdditionalFiles,
+        //    or guards *.DevTools with a manual Configuration != Release Condition.
+        var sampleCsprojs = Directory.GetFiles(Path.Combine(root, "samples"), "*.csproj", SearchOption.AllDirectories);
+        Assert.True(sampleCsprojs.Length >= 9, $"Expected at least 9 sample projects, found {sampleCsprojs.Length}.");
+        foreach (var sampleCsproj in sampleCsprojs)
+        {
+            var doc = XDocument.Load(sampleCsproj);
+            var projRefs = doc.Descendants().Where(static e => e.Name.LocalName == "ProjectReference").ToList();
+            Assert.DoesNotContain(
+                projRefs,
+                static r => (r.Attribute("Include")?.Value ?? string.Empty).Contains("WowUI.Compiler.csproj", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(doc.Descendants(), static e => e.Name.LocalName == "AdditionalFiles");
+
+            foreach (var devRef in projRefs.Where(static r => (r.Attribute("Include")?.Value ?? string.Empty).Contains(".DevTools.csproj", StringComparison.OrdinalIgnoreCase)))
+            {
+                Assert.Null(devRef.Attribute("Condition"));
+            }
+
+            foreach (var devImport in doc.Descendants().Where(static e =>
+                         e.Name.LocalName == "Import"
+                         && (e.Attribute("Project")?.Value ?? string.Empty).Contains(".DevTools.targets", StringComparison.OrdinalIgnoreCase)))
+            {
+                Assert.Null(devImport.Attribute("Condition"));
+            }
+        }
+
+        // Demo.Mobile inherits $(Version) rather than hardcoding ApplicationDisplayVersion.
+        var demoMobileDoc = XDocument.Load(Path.Combine(root, "samples", "WowUI.Demo.Mobile", "WowUI.Demo.Mobile.csproj"));
+        var displayVersions = demoMobileDoc.Descendants()
+            .Where(static e => e.Name.LocalName == "ApplicationDisplayVersion")
+            .Select(static e => e.Value.Trim())
+            .ToList();
+        Assert.NotEmpty(displayVersions);
+        Assert.All(displayVersions, static v => Assert.Equal("$(Version)", v));
+
+        // 4. UI component / style / icon libraries in src/ do not duplicate manual WowUI.Compiler analyzer refs or AdditionalFiles.
+        foreach (var libName in new[]
+                 {
+                     "WowUI.AntDesign",
+                     "WowUI.AntDesign.Mobile",
+                     "WowUI.AntDesign.Charts",
+                     "WowUI.AntDesign.Web3",
+                     "WowUI.AntDesign.X",
+                     "WowUI.ArcDesign",
+                     "WowUI.Style",
+                     "WowUI.Lucide.Icons"
+                 })
+        {
+            var libDoc = XDocument.Load(Path.Combine(root, "src", libName, $"{libName}.csproj"));
+            Assert.DoesNotContain(libDoc.Descendants(), static e => e.Name.LocalName == "AdditionalFiles");
+            Assert.DoesNotContain(
+                libDoc.Descendants().Where(static e => e.Name.LocalName == "ProjectReference"),
+                static r => (r.Attribute("Include")?.Value ?? string.Empty).Contains("WowUI.Compiler.csproj", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // 5. All 5 templates rely on WowUI.Core.props for LangVersion, wowui-mobile includes unconditional WowUI.Mobile.DevTools,
+        //    and build/set-version.ps1 synchronizes wowui-mobile <ApplicationDisplayVersion>.
+        foreach (var tplCsproj in Directory.GetFiles(Path.Combine(root, "templates"), "*.csproj", SearchOption.AllDirectories))
+        {
+            var tplDoc = XDocument.Load(tplCsproj);
+            Assert.DoesNotContain(tplDoc.Descendants(), static e => e.Name.LocalName == "LangVersion");
+        }
+
+        var mobileTplDoc = XDocument.Load(Path.Combine(root, "templates", "wowui-mobile", "WowUIMobileApp.csproj"));
+        var mobileTplPkgs = mobileTplDoc.Descendants()
+            .Where(static e => e.Name.LocalName == "PackageReference")
+            .Select(static e => e.Attribute("Include")?.Value ?? string.Empty)
+            .ToList();
+        Assert.Contains("WowUI.Mobile.DevTools", mobileTplPkgs);
+
+        var setVersionText = File.ReadAllText(Path.Combine(root, "build", "set-version.ps1"));
+        Assert.Contains("ApplicationDisplayVersion", setVersionText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WowUiTemplates_ConfiguresPackageTypeAllFiveManifestsAndMatchesRepoVersion()
     {
         var root = FindRepoRoot();

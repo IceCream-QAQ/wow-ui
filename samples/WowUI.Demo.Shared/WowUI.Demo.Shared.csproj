@@ -4,36 +4,7 @@
     <RootNamespace>WowUI.Demo.Shared</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <AdditionalFiles Include="**\*.wowui" />
-    <Watch Include="**\*.wowui" />
-    <AdditionalFiles Include="**\*.css;**\*.less"
-                     Exclude="bin\**;obj\**;wwwroot\**;node_modules\**;$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
-    <Watch Include="**\*.css;**\*.less"
-           Exclude="bin\**;obj\**;wwwroot\**;node_modules\**;$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
-    <AdditionalFiles Include="**\*.svg"
-                     Exclude="bin\**;obj\**;wwwroot\**;node_modules\**;$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
-    <Watch Include="**\*.svg"
-           Exclude="bin\**;obj\**;wwwroot\**;node_modules\**;$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
-    <UpToDateCheckInput Include="**\*.wowui;**\*.css;**\*.less;**\*.svg"
-                        Exclude="bin\**;obj\**;wwwroot\**;node_modules\**;$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)" />
-  </ItemGroup>
-  <ItemGroup>
-    <CompilerVisibleProperty Include="ProjectDir" />
-    <CompilerVisibleProperty Include="MSBuildProjectDirectory" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\WowUI.Core\WowUI.Core.csproj" />
-    <ProjectReference Include="..\..\src\WowUI.Reactive\WowUI.Reactive.csproj" />
-    <ProjectReference Include="..\..\src\WowUI.Mvvm\WowUI.Mvvm.csproj" />
-    <ProjectReference Include="..\..\src\WowUI.Style\WowUI.Style.csproj" />
-    <ProjectReference Include="..\..\src\WowUI.Layout\WowUI.Layout.csproj" />
-    <ProjectReference Include="..\..\src\WowUI.Controls\WowUI.Controls.csproj" />
     <ProjectReference Include="..\..\src\WowUI.AntDesign\WowUI.AntDesign.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Lucide.Icons\WowUI.Lucide.Icons.csproj" />
-    <!-- Roslyn Incremental Source Generator -->
-    <ProjectReference Include="..\..\src\WowUI.Compiler\WowUI.Compiler.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false"
-                      PrivateAssets="all" />
   </ItemGroup>
 </Project>

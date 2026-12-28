@@ -116,7 +116,7 @@ public interface INativeOpenGlesFramebufferProvider : IDisposable
     void SwapBuffers();
 }
 
-/// <summary>Physical-pixel metrics returned when rasterizing a single grapheme cluster via the browser's native OS font stack.</summary>
+/// <summary>Physical-pixel metrics returned when rasterizing a single grapheme cluster via the host OS native font stack.</summary>
 public readonly record struct WebGl2SystemGlyphMetrics(
     int PixelWidth,
     int PixelHeight,
@@ -126,17 +126,79 @@ public readonly record struct WebGl2SystemGlyphMetrics(
     bool IsColorRgba);
 
 /// <summary>
+/// Platform-neutral, Native-AOT-safe host system typography bridge enabling <c>WowUI.Rendering.Gpu</c>
+/// to measure and rasterize monochrome (<c>R8</c>) and color emoji (<c>RGBA8</c>) glyphs using the
+/// operating system's native font shaping and fallback cascade (e.g., Android Minikin/HarfBuzz/Skia or Browser Canvas2D).
+/// </summary>
+public interface INativeSystemTypographyBridge
+{
+    /// <summary>True when native OS font shaping and glyph rasterization are currently available.</summary>
+    bool SupportsSystemTypography { get; }
+
+    /// <summary>Measures single-line text advance width in pixels using the host OS font stack.</summary>
+    float MeasureSystemTextAdvance(string text, string fontFamily, float fontSizePx, int fontWeight, bool italic);
+
+    /// <summary>
+    /// Queries typographic vertical metrics (<paramref name="ascentPx"/> above the alphabetic baseline,
+    /// <paramref name="descentPx"/> below the alphabetic baseline, and inter-line <paramref name="lineGapPx"/>)
+    /// in pixels for <paramref name="fontSizePx"/> using the host OS native font stack.
+    /// </summary>
+    bool TryGetSystemFontVerticalMetrics(
+        string fontFamily,
+        float fontSizePx,
+        int fontWeight,
+        bool italic,
+        out float ascentPx,
+        out float descentPx,
+        out float lineGapPx)
+    {
+        ascentPx = 0f;
+        descentPx = 0f;
+        lineGapPx = 0f;
+        return false;
+    }
+
+    /// <summary>
+    /// Rasterizes a single grapheme cluster (<c>R8</c> coverage mask for monochrome text or premultiplied <c>RGBA8</c> for color emoji)
+    /// at physical pixel resolution using the host OS font engine into <paramref name="destinationBuffer"/>.
+    /// </summary>
+    bool TryRasterizeSystemGlyph(
+        string clusterText,
+        string fontFamily,
+        float fontSizePhysPx,
+        int fontWeight,
+        bool italic,
+        Span<byte> destinationBuffer,
+        out WebGl2SystemGlyphMetrics metrics);
+}
+
+/// <summary>Process-wide ambient registry for optional platform-native system typography bridges (such as Android NDK/Skia typography).</summary>
+public static class NativeSystemTypographyRegistry
+{
+    private static INativeSystemTypographyBridge? s_defaultBridge;
+
+    /// <summary>Gets or sets the process-wide default <see cref="INativeSystemTypographyBridge"/> for live non-headless GPU backends.</summary>
+    public static INativeSystemTypographyBridge? DefaultBridge
+    {
+        get => Volatile.Read(ref s_defaultBridge);
+        set => Volatile.Write(ref s_defaultBridge, value);
+    }
+}
+
+/// <summary>
 /// Platform-neutral, Native-AOT / WASM-safe browser WebGL 2.0 &amp; Canvas2D system typography bridge
 /// enabling <c>WowUI.Rendering.Gpu</c> to drive browser WebGL2 hardware SDF batches and native OS font
 /// rasterization (<c>0 KB</c> font download) without referencing <c>SkiaSharp</c> or <c>WowUI.Platform.Browser</c>.
 /// </summary>
-public interface INativeWebGl2GpuBridge
+public interface INativeWebGl2GpuBridge : INativeSystemTypographyBridge
 {
     /// <summary>True when a live browser WebGL 2.0 context (or deterministic WebGL2 mock) is available for GPU batch execution.</summary>
     bool IsLiveWebGl2Available { get; }
 
     /// <summary>True when native browser <c>OffscreenCanvas</c> / <c>Canvas2D</c> system font shaping and glyph rasterization are available.</summary>
     bool SupportsCanvasTypography => false;
+
+    bool INativeSystemTypographyBridge.SupportsSystemTypography => SupportsCanvasTypography;
 
     /// <summary>True when the active WebGL2 framebuffer supports pixel readback capture.</summary>
     bool SupportsWebGl2Readback => false;
@@ -190,13 +252,58 @@ public interface INativeWebGl2GpuBridge
     void TrimWebGl2Resources() { }
 
     /// <summary>Measures single-line text advance width in pixels using the browser's native OS font stack (<c>Canvas2D.measureText</c>).</summary>
-    float MeasureSystemTextAdvance(string text, string fontFamily, float fontSizePx, int fontWeight, bool italic) => -1f;
+    float INativeSystemTypographyBridge.MeasureSystemTextAdvance(string text, string fontFamily, float fontSizePx, int fontWeight, bool italic)
+        => MeasureSystemTextAdvance(text, fontFamily, fontSizePx, fontWeight, italic);
+
+    /// <summary>Measures single-line text advance width in pixels using the browser's native OS font stack (<c>Canvas2D.measureText</c>).</summary>
+    new float MeasureSystemTextAdvance(string text, string fontFamily, float fontSizePx, int fontWeight, bool italic) => -1f;
+
+    /// <summary>Queries typographic vertical metrics in pixels using the browser's native OS font stack.</summary>
+    bool INativeSystemTypographyBridge.TryGetSystemFontVerticalMetrics(
+        string fontFamily,
+        float fontSizePx,
+        int fontWeight,
+        bool italic,
+        out float ascentPx,
+        out float descentPx,
+        out float lineGapPx)
+        => TryGetSystemFontVerticalMetrics(fontFamily, fontSizePx, fontWeight, italic, out ascentPx, out descentPx, out lineGapPx);
+
+    /// <summary>Queries typographic vertical metrics in pixels using the browser's native OS font stack.</summary>
+    new bool TryGetSystemFontVerticalMetrics(
+        string fontFamily,
+        float fontSizePx,
+        int fontWeight,
+        bool italic,
+        out float ascentPx,
+        out float descentPx,
+        out float lineGapPx)
+    {
+        ascentPx = 0f;
+        descentPx = 0f;
+        lineGapPx = 0f;
+        return false;
+    }
 
     /// <summary>
     /// Rasterizes a single grapheme cluster (<c>R8</c> coverage mask for monochrome text or premultiplied <c>RGBA8</c> for color emoji)
     /// at physical pixel resolution using the browser's native OS font engine into <paramref name="destinationBuffer"/>.
     /// </summary>
-    bool TryRasterizeSystemGlyph(
+    bool INativeSystemTypographyBridge.TryRasterizeSystemGlyph(
+        string clusterText,
+        string fontFamily,
+        float fontSizePhysPx,
+        int fontWeight,
+        bool italic,
+        Span<byte> destinationBuffer,
+        out WebGl2SystemGlyphMetrics metrics)
+        => TryRasterizeSystemGlyph(clusterText, fontFamily, fontSizePhysPx, fontWeight, italic, destinationBuffer, out metrics);
+
+    /// <summary>
+    /// Rasterizes a single grapheme cluster (<c>R8</c> coverage mask for monochrome text or premultiplied <c>RGBA8</c> for color emoji)
+    /// at physical pixel resolution using the browser's native OS font engine into <paramref name="destinationBuffer"/>.
+    /// </summary>
+    new bool TryRasterizeSystemGlyph(
         string clusterText,
         string fontFamily,
         float fontSizePhysPx,
@@ -251,6 +358,7 @@ public readonly struct NativeRenderSurface
     public INativeOpenGlesFramebufferProvider? OpenGlesProvider { get; init; }
     public Func<INativeOpenGlesFramebufferProvider?>? OpenGlesFallbackFactory { get; init; }
     public INativeWebGl2GpuBridge? WebGl2Bridge { get; init; }
+    public INativeSystemTypographyBridge? SystemTypographyBridge { get; init; }
 
     public static NativeRenderSurface CreateHeadless(int physicalWidth = 1280, int physicalHeight = 720, float scaleFactor = 1f) => new()
     {

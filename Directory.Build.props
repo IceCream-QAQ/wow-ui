@@ -28,6 +28,20 @@
     <_WowUiNormalizedProjectDir>$([System.String]::Copy('$(MSBuildProjectDirectory)').Replace('\', '/'))/</_WowUiNormalizedProjectDir>
     <_WowUiIsPackableLibrary>false</_WowUiIsPackableLibrary>
     <_WowUiIsPackableLibrary Condition="$(_WowUiNormalizedProjectDir.StartsWith('$(_WowUiNormalizedRoot)src/', System.StringComparison.OrdinalIgnoreCase)) and '$(MSBuildProjectName)' != 'WowUI.LanguageServer'">true</_WowUiIsPackableLibrary>
+    <_WowUiIsSampleProject>false</_WowUiIsSampleProject>
+    <_WowUiIsSampleProject Condition="$(_WowUiNormalizedProjectDir.StartsWith('$(_WowUiNormalizedRoot)samples/', System.StringComparison.OrdinalIgnoreCase))">true</_WowUiIsSampleProject>
+    <_WowUiIsSrcUiComponentLibrary>false</_WowUiIsSrcUiComponentLibrary>
+    <_WowUiIsSrcUiComponentLibrary Condition="'$(_WowUiIsPackableLibrary)' == 'true'
+                                          and ('$(MSBuildProjectName)' == 'WowUI.AntDesign'
+                                            or '$(MSBuildProjectName)' == 'WowUI.AntDesign.Mobile'
+                                            or '$(MSBuildProjectName)' == 'WowUI.AntDesign.Charts'
+                                            or '$(MSBuildProjectName)' == 'WowUI.AntDesign.Web3'
+                                            or '$(MSBuildProjectName)' == 'WowUI.AntDesign.X'
+                                            or '$(MSBuildProjectName)' == 'WowUI.ArcDesign')">true</_WowUiIsSrcUiComponentLibrary>
+    <_WowUiUsesSourceGenerator>false</_WowUiUsesSourceGenerator>
+    <_WowUiUsesSourceGenerator Condition="'$(_WowUiIsSrcUiComponentLibrary)' == 'true'
+                                      or '$(MSBuildProjectName)' == 'WowUI.Style'
+                                      or '$(MSBuildProjectName)' == 'WowUI.Lucide.Icons'">true</_WowUiUsesSourceGenerator>
     <IsPackable>$(_WowUiIsPackableLibrary)</IsPackable>
   </PropertyGroup>
 
@@ -59,5 +73,6 @@
   <Import Project="$(MSBuildThisFileDirectory)src\WowUI.Core\buildTransitive\WowUI.Core.props"
           Condition="'$(_WowUiIsPackableLibrary)' != 'true'
                  and '$(MSBuildProjectName)' != 'WowUI.LanguageServer'
+                 and '$(MSBuildProjectName)' != 'WowUI.VisualStudio'
                  and '$(MSBuildProjectName)' != 'WowUI.Tests'" />
 </Project>

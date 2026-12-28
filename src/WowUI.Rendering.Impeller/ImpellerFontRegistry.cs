@@ -1,7 +1,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.IO.MemoryMappedFiles;
-using Avalonia.NImpeller;
+using NImpeller;
 using WowUI.Rendering.Abstractions;
 
 namespace WowUI.Rendering.Impeller;

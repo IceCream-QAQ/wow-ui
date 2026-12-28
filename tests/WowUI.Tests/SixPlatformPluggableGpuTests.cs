@@ -31,6 +31,7 @@ namespace WowUI.Tests;
 ///   <item><c>AppleCoreTextEngine</c> non-Apple runtime safety and pure <c>[LibraryImport]</c> AOT source audit</item>
 /// </list>
 /// </summary>
+[Collection(nameof(MobileHostStaticStateGroup))]
 public sealed class SixPlatformPluggableGpuTests
 {
     [Fact]

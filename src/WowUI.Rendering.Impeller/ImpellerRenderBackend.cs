@@ -5,7 +5,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using Avalonia.NImpeller;
+using NImpeller;
 using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Rendering.Abstractions;

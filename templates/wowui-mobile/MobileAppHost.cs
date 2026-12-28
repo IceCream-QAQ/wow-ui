@@ -33,6 +33,7 @@ public sealed class MobileAppHost : IDisposable
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.UseAntDesignMobile(opts => opts.Locale = AdmLocale.EnUS);
+        builder.UseDeveloperTools(opts => opts.RemoteServerPort = (OperatingSystem.IsAndroid() || OperatingSystem.IsIOS()) ? 9229 : -1);
     }
 
     public static WowUIMobileSession CreateSession(__WOWUI_MOBILE_APPLICATION__ app)

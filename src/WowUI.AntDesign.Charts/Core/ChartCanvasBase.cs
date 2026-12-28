@@ -781,7 +781,7 @@ public abstract class ChartCanvasBase : DeclarativeComponent, IThemeableComponen
     /// <summary>Hit-tests a click at (<paramref name="canvasX"/>, <paramref name="canvasY"/>), updates <see cref="ActiveTooltip"/>, and raises <see cref="OnElementClick"/>.</summary>
     public ChartTooltipInfo? HandleCanvasClick(float canvasX, float canvasY)
     {
-        var hit = HitTest(canvasX, canvasY);
+        var hit = HitTest(canvasX, canvasY) ?? FindHoverSnapRegion(canvasX, canvasY);
         var tooltip = hit?.Tooltip;
         ActiveTooltip.Value = tooltip;
         if (tooltip is not null)

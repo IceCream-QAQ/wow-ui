@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>WowUI.Platform.Desktop</RootNamespace>
-    <Description>Native desktop platform host (Win32 HWND/Vulkan, IMM32 IME, Win32 Clipboard, source-generated COM UI Automation) for WowUI.</Description>
-    <PackageTags>wowui;platform;desktop;win32;vulkan;uiautomation;aot;dotnet</PackageTags>
+    <Description>Cross-platform native desktop windowing and OS integration host (Windows Win32, macOS Cocoa, Linux Wayland &amp; X11: GPU surfaces, IME, clipboard, file dialogs, drag-and-drop, and accessibility) for WowUI.</Description>
+    <PackageTags>wowui;platform;desktop;win32;macos;wayland;x11;uiautomation;aot;dotnet</PackageTags>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

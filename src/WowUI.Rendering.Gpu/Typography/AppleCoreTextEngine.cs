@@ -1114,9 +1114,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var lineHeight = request.LineHeight > 0f
             ? fontSize * request.LineHeight
             : MathF.Max(fontSize * 1.15f, naturalLineH);
-        var baseline = request.LineHeight > 0f
-            ? baseFont.Ascent + (lineHeight - naturalLineH) * 0.5f
-            : baseFont.Ascent;
+        var baseline = baseFont.Ascent + (lineHeight - (baseFont.Ascent + baseFont.Descent)) * 0.5f;
 
         if (string.IsNullOrEmpty(text))
         {
@@ -1215,7 +1213,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var naturalH = baseFont.Ascent + baseFont.Descent + baseFont.Leading;
         var lineMult = style?.LineHeight ?? 0f;
         var singleH = lineMult > 0f ? baseSize * lineMult : MathF.Max(baseSize * 1.15f, naturalH);
-        var singleAlpha = lineMult > 0f ? baseFont.Ascent + (singleH - naturalH) * 0.5f : baseFont.Ascent;
+        var singleAlpha = baseFont.Ascent + (singleH - (baseFont.Ascent + baseFont.Descent)) * 0.5f;
         var singleIdeo = MathF.Min(singleH, singleAlpha + baseSize * 0.12f);
 
         var clusters = new List<StyledGlyphCluster>(Math.Max(16, plainText.Length));
@@ -1374,7 +1372,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var primaryFont = GetOrCreateLogicalFontLocked(primaryFamily, fontSize, weight, fontStyle);
         var baseNaturalH = primaryFont.Ascent + primaryFont.Descent + primaryFont.Leading;
         var baseLineH = lineHeightMultiplier > 0f ? fontSize * lineHeightMultiplier : MathF.Max(fontSize * 1.15f, baseNaturalH);
-        var baseAscent = lineHeightMultiplier > 0f ? primaryFont.Ascent + (baseLineH - baseNaturalH) * 0.5f : primaryFont.Ascent;
+        var baseAscent = primaryFont.Ascent + (baseLineH - (primaryFont.Ascent + primaryFont.Descent)) * 0.5f;
 
         ushort* charBuf = stackalloc ushort[2];
         ushort* glyphBuf = stackalloc ushort[2];

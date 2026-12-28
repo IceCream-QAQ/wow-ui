@@ -5,6 +5,7 @@ using System.IO.MemoryMappedFiles;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
+using WowUI.Rendering.Gpu.Typography;
 using WowUI.Style;
 
 namespace WowUI.Rendering.Gpu;
@@ -34,6 +35,8 @@ internal static class TrueTypeFontParser
     private const uint TagPost = 0x706F7374u; // 'post'
     internal const uint TagColr = 0x434F4C52u; // 'COLR'
     internal const uint TagCpal = 0x4350414Cu; // 'CPAL'
+    internal const uint TagCff = 0x43464620u;  // 'CFF '
+    internal const uint TagCff2 = 0x43464632u; // 'CFF2'
 
     internal static readonly byte[] Gamma85Lut = BuildGammaLut();
 
@@ -502,6 +505,12 @@ internal sealed class TrueTypeFontFace : IDisposable
     private readonly int _colrLength;
     private readonly int _cpalOffset;
     private readonly int _cpalLength;
+    private readonly int _cffOffset;
+    private readonly int _cffLength;
+    private readonly int _cff2Offset;
+    private readonly int _cff2Length;
+    private CffFontDirectory? _cachedCffDirectory;
+    private bool _cffDirectoryProbed;
 
     private readonly ushort _unitsPerEm;
     private readonly short _indexToLocFormat;
@@ -550,7 +559,11 @@ internal sealed class TrueTypeFontFace : IDisposable
         int colrOffset,
         int colrLength,
         int cpalOffset,
-        int cpalLength)
+        int cpalLength,
+        int cffOffset = 0,
+        int cffLength = 0,
+        int cff2Offset = 0,
+        int cff2Length = 0)
     {
         FaceId = faceId;
         FamilyName = familyName;
@@ -581,6 +594,10 @@ internal sealed class TrueTypeFontFace : IDisposable
         _colrLength = colrLength;
         _cpalOffset = cpalOffset;
         _cpalLength = cpalLength;
+        _cffOffset = cffOffset;
+        _cffLength = cffLength;
+        _cff2Offset = cff2Offset;
+        _cff2Length = cff2Length;
     }
 
     public uint FaceId { get; }
@@ -608,6 +625,10 @@ internal sealed class TrueTypeFontFace : IDisposable
     public short UnderlineSizeUnits => _underlineSizeUnits;
 
     public bool HasTrueTypeOutlines => _glyfLength > 0 && _locaLength > 0;
+
+    public bool HasCffOutlines => _cff2Length >= 5 || _cffLength >= 4;
+
+    public bool HasRasterizableOutlines => HasTrueTypeOutlines || HasCffOutlines;
 
     private ReadOnlySpan<byte> Data => _disposed
         ? ReadOnlySpan<byte>.Empty
@@ -717,6 +738,8 @@ internal sealed class TrueTypeFontFace : IDisposable
         _ = TrueTypeFontParser.TryFindTable(data, dirOff, 0x676C7966u /* glyf */, out var glyfOff, out var glyfLen);
         _ = TrueTypeFontParser.TryFindTable(data, dirOff, TrueTypeFontParser.TagColr, out var colrOff, out var colrLen);
         _ = TrueTypeFontParser.TryFindTable(data, dirOff, TrueTypeFontParser.TagCpal, out var cpalOff, out var cpalLen);
+        _ = TrueTypeFontParser.TryFindTable(data, dirOff, TrueTypeFontParser.TagCff, out var cffOff, out var cffLen);
+        _ = TrueTypeFontParser.TryFindTable(data, dirOff, TrueTypeFontParser.TagCff2, out var cff2Off, out var cff2Len);
 
         var familyName = "OpenType";
         if (TrueTypeFontParser.TryFindTable(data, dirOff, 0x6E616D65u /* name */, out var nameOff, out var nameLen)
@@ -776,7 +799,11 @@ internal sealed class TrueTypeFontFace : IDisposable
             colrOff,
             colrLen,
             cpalOff,
-            cpalLen);
+            cpalLen,
+            cffOff,
+            cffLen,
+            cff2Off,
+            cff2Len);
         return true;
     }
 
@@ -901,7 +928,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         bearingY = 0f;
         advanceX = 0f;
 
-        if (!HasColorTable || !HasTrueTypeOutlines || glyphId == 0 || glyphId >= _numGlyphs || pixelHeight <= 0.5f)
+        if (!HasColorTable || !HasRasterizableOutlines || glyphId == 0 || glyphId >= _numGlyphs || pixelHeight <= 0.5f)
         {
             return false;
         }
@@ -1207,6 +1234,11 @@ internal sealed class TrueTypeFontFace : IDisposable
         if (depth > MaxCompoundDepth || glyphIndex >= _numGlyphs)
         {
             return false;
+        }
+
+        if (!HasTrueTypeOutlines)
+        {
+            return TryAppendCffGlyphVectorPath(data, glyphIndex, in transform, builder, ref minX, ref minY, ref maxX, ref maxY);
         }
 
         if (!TryGetGlyphSlice(data, glyphIndex, out var glyphData))
@@ -1567,7 +1599,7 @@ internal sealed class TrueTypeFontFace : IDisposable
         bearingLeftPx = 0;
         bearingTopPx = 0;
 
-        if (!HasTrueTypeOutlines || fontSizePhys <= 0.5f || glyphIndex >= _numGlyphs)
+        if (!HasRasterizableOutlines || fontSizePhys <= 0.5f || glyphIndex >= _numGlyphs)
         {
             return false;
         }
@@ -1580,6 +1612,19 @@ internal sealed class TrueTypeFontFace : IDisposable
 
         var scale = fontSizePhys / _unitsPerEm;
         var transform = Matrix3x2.CreateScale(scale, -scale) * Matrix3x2.CreateTranslation(subpixelOffsetX, 0f);
+
+        if (!HasTrueTypeOutlines && HasCffOutlines)
+        {
+            return TryRasterizeCffGlyph(
+                data,
+                glyphIndex,
+                in transform,
+                out alphaPixels,
+                out width,
+                out height,
+                out bearingLeftPx,
+                out bearingTopPx);
+        }
 
         var edges = new List<RasterEdge>(32);
         var scratchPoints = new List<ContourPoint>(64);
@@ -1634,6 +1679,140 @@ internal sealed class TrueTypeFontFace : IDisposable
 
         RasterizeScanlines4x(edges, x0, y0, bmpW, bmpH, alphaPixels);
         return true;
+    }
+
+    private bool TryAppendCffGlyphVectorPath(
+        ReadOnlySpan<byte> fontData,
+        ushort glyphIndex,
+        in Matrix3x2 transform,
+        VectorPathBuilder builder,
+        ref float minX,
+        ref float minY,
+        ref float maxX,
+        ref float maxY)
+    {
+        if (!TryGetCffDirectory(fontData, out var dir, out var cffSlice))
+        {
+            return false;
+        }
+
+        return dir.TryAppendGlyphVectorPath(cffSlice, glyphIndex, in transform, builder, ref minX, ref minY, ref maxX, ref maxY);
+    }
+
+    private bool TryRasterizeCffGlyph(
+        ReadOnlySpan<byte> fontData,
+        ushort glyphIndex,
+        in Matrix3x2 transform,
+        out byte[] alphaPixels,
+        out int width,
+        out int height,
+        out int bearingLeftPx,
+        out int bearingTopPx)
+    {
+        alphaPixels = [];
+        width = 0;
+        height = 0;
+        bearingLeftPx = 0;
+        bearingTopPx = 0;
+
+        var minX = float.PositiveInfinity;
+        var minY = float.PositiveInfinity;
+        var maxX = float.NegativeInfinity;
+        var maxY = float.NegativeInfinity;
+        var pathBuilder = new VectorPathBuilder(24);
+
+        if (!TryAppendCffGlyphVectorPath(fontData, glyphIndex, in transform, pathBuilder, ref minX, ref minY, ref maxX, ref maxY))
+        {
+            return false;
+        }
+
+        var path = pathBuilder.Build();
+        if (path.VerbCount == 0 || !float.IsFinite(minX) || !float.IsFinite(minY) || maxX <= minX || maxY <= minY)
+        {
+            // Legitimate empty-ink glyph
+            return true;
+        }
+
+        var x0 = (int)MathF.Floor(minX);
+        var y0 = (int)MathF.Floor(minY);
+        var x1 = (int)MathF.Ceiling(maxX);
+        var y1 = (int)MathF.Ceiling(maxY);
+
+        var bmpW = x1 - x0;
+        var bmpH = y1 - y0;
+        if (bmpW <= 0 || bmpH <= 0)
+        {
+            return true;
+        }
+
+        if (bmpW > MaxGlyphBitmapDimension) bmpW = MaxGlyphBitmapDimension;
+        if (bmpH > MaxGlyphBitmapDimension) bmpH = MaxGlyphBitmapDimension;
+
+        var buf = new byte[bmpW * bmpH];
+        if (!GpuAnalyticPathRasterizer.RasterizeFill(
+                path,
+                bmpW,
+                bmpH,
+                scaleX: 1f,
+                scaleY: 1f,
+                offsetX: -x0,
+                offsetY: -y0,
+                VectorFillRule.NonZero,
+                buf))
+        {
+            return true;
+        }
+
+        var lut = TrueTypeFontParser.Gamma85Lut;
+        for (var i = 0; i < buf.Length; i++)
+        {
+            var cov = buf[i];
+            if (cov is > 0 and < 255)
+            {
+                buf[i] = lut[cov];
+            }
+        }
+
+        alphaPixels = buf;
+        width = bmpW;
+        height = bmpH;
+        bearingLeftPx = x0;
+        bearingTopPx = y0;
+        return true;
+    }
+
+    private bool TryGetCffDirectory(
+        ReadOnlySpan<byte> fontData,
+        [NotNullWhen(true)] out CffFontDirectory? directory,
+        out ReadOnlySpan<byte> cffTable)
+    {
+        if (_cff2Length >= 5 && _cff2Offset >= 0 && _cff2Offset + _cff2Length <= fontData.Length)
+        {
+            cffTable = fontData.Slice(_cff2Offset, _cff2Length);
+            if (!_cffDirectoryProbed)
+            {
+                _cffDirectoryProbed = true;
+                _ = CffFontDirectory.TryParse(cffTable, isCff2: true, out _cachedCffDirectory);
+            }
+            directory = _cachedCffDirectory;
+            return directory is not null;
+        }
+
+        if (_cffLength >= 4 && _cffOffset >= 0 && _cffOffset + _cffLength <= fontData.Length)
+        {
+            cffTable = fontData.Slice(_cffOffset, _cffLength);
+            if (!_cffDirectoryProbed)
+            {
+                _cffDirectoryProbed = true;
+                _ = CffFontDirectory.TryParse(cffTable, isCff2: false, out _cachedCffDirectory);
+            }
+            directory = _cachedCffDirectory;
+            return directory is not null;
+        }
+
+        cffTable = ReadOnlySpan<byte>.Empty;
+        directory = null;
+        return false;
     }
 
     public void Dispose()

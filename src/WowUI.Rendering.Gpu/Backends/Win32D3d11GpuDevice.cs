@@ -986,23 +986,26 @@ internal sealed unsafe partial class Win32D3d11GpuDevice : IGpuDeviceBackend
             nint activeSrv = rgbaSrv;
             if (batch.TextureKind == GpuBatchTextureKind.ExternalImage)
             {
-                if (batch.TextureHandle != 0UL
-                    && _textures.TryGetValue(batch.TextureHandle, out var texEntry)
-                    && texEntry.Srv != 0)
+                if (batch.TextureHandle == 0UL
+                    || !_textures.TryGetValue(batch.TextureHandle, out var texEntry)
+                    || texEntry.Srv == 0)
                 {
-                    activeSrv = texEntry.Srv;
+                    continue;
                 }
+                activeSrv = texEntry.Srv;
             }
             else if (batch.TextureKind == GpuBatchTextureKind.OffscreenLayer)
             {
-                if ((uint)batch.OffscreenLayerIndex < (uint)_offscreenLayers.Count)
+                if ((uint)batch.OffscreenLayerIndex >= (uint)_offscreenLayers.Count)
                 {
-                    var layerSrv = _offscreenLayers[batch.OffscreenLayerIndex].Srv;
-                    if (layerSrv != 0)
-                    {
-                        activeSrv = layerSrv;
-                    }
+                    continue;
                 }
+                var layerSrv = _offscreenLayers[batch.OffscreenLayerIndex].Srv;
+                if (layerSrv == 0)
+                {
+                    continue;
+                }
+                activeSrv = layerSrv;
             }
 
             if (r8Srv != lastT1 || rgbaSrv != lastT2 || activeSrv != lastT3)

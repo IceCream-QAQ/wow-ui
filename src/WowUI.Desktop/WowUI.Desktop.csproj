@@ -11,7 +11,7 @@
     <ProjectReference Include="..\WowUI.Rendering.Gpu\WowUI.Rendering.Gpu.csproj" />
     <!-- Flows the .wowui source generator (analyzers + buildTransitive props) to WowUI.Desktop package consumers.
          A normal (non-copied) reference keeps it in the restore graph so pack emits the dependency; the WowUI.Compiler
-         package has no lib/ assets. In-repo projects referencing WowUI.Desktop still add the analyzer ProjectReference themselves. -->
+         package has no lib/ assets. In-repo samples/ and UI libraries receive the analyzer via Directory.Build.targets. -->
     <ProjectReference Include="..\WowUI.Compiler\WowUI.Compiler.csproj"
                       Private="false"
                       PrivateAssets="none" />
