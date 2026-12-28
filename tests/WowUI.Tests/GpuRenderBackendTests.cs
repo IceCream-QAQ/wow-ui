@@ -303,6 +303,44 @@ public sealed class GpuRenderBackendTests
     }
 
     [Fact]
+    public void InvalidateTextCaches_ClearsGlyphAtlasBeforeRerasterizingCjkText()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Assert.True(Win32DirectWriteTextEngine.TryCreate(FontRegistryOptions.Default, out var textEngine));
+        var surface = new NativeRenderSurface
+        {
+            Kind = NativeRenderSurfaceKind.OpenGles,
+            PhysicalWidth = 1200,
+            PhysicalHeight = 600,
+            ScaleFactor = 1.5f
+        };
+        var device = new RecordingLiveGpuDevice(1200, 600, 1.5f);
+        using var backend = new GpuRenderBackend(device, textEngine!, in surface, RenderExecutionMode.SingleThreaded);
+        var displayList = new DisplayList();
+        displayList.DrawText(
+            new LayoutRect(3.25f, 0f, 360f, 40f),
+            "启动应用后连接已保存的设备",
+            14f,
+            0xFFFFFFFFu,
+            new TextParagraphStyle { FontWeight = 600 });
+
+        backend.SubmitFrame(displayList, 800f, 400f, 1.5f);
+        var firstSyncCount = device.R8AtlasSyncCount;
+        Assert.True(firstSyncCount > 0);
+
+        backend.InvalidateTextCaches();
+        backend.SubmitFrame(displayList, 800f, 400f, 1.5f);
+
+        Assert.True(
+            device.R8AtlasSyncCount > firstSyncCount,
+            "Invalidating typography must clear the glyph atlas; otherwise stale CJK UVs/bearings can survive a font change.");
+    }
+
+    [Fact]
     public async Task MobileChartsOnHighDpiGpu_TightCropsVectors_NeverUsesEvictedTexturesMidFrame_ClicksCleanly_AndFastBlitsScroll()
     {
         // Simulate a flagship 1440x3200 @ 3.5x Android screen running the full 4-chart MobileShowcaseHost (Area, Column, Pie, Gauge).
@@ -1412,6 +1450,7 @@ public sealed class GpuRenderBackendTests
         public int AlphaMaskInstanceCount { get; private set; }
         public int RgbaTextureInstanceCount { get; private set; }
         public bool R8AtlasSynced { get; private set; }
+        public int R8AtlasSyncCount { get; private set; }
         public bool RgbaAtlasSynced { get; private set; }
         public long TotalR8DirtyAlphaSum { get; private set; }
 
@@ -1430,6 +1469,7 @@ public sealed class GpuRenderBackendTests
             if (width > 0 && !fullPixels.IsEmpty)
             {
                 R8AtlasSynced = true;
+                R8AtlasSyncCount++;
                 for (var row = 0; row < dirtyH; row++)
                 {
                     var rowOffset = ((dirtyY + row) * width) + dirtyX;

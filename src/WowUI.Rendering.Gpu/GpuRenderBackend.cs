@@ -293,7 +293,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         {
             _textEngine.TrimCaches();
         }
-        InvalidateLayerGlyphSnapshotsSafe();
+        InvalidateTextAndGlyphCachesSafe();
     }
 
     /// <summary>Registers a custom font face and invalidates cached layer glyph snapshots when loaded eagerly.</summary>
@@ -307,7 +307,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         }
         if (ok && !registration.LazyLoad)
         {
-            InvalidateLayerGlyphSnapshotsSafe();
+            InvalidateTextAndGlyphCachesSafe();
         }
         return ok;
     }
@@ -326,7 +326,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         }
         if (changed)
         {
-            InvalidateLayerGlyphSnapshotsSafe();
+            InvalidateTextAndGlyphCachesSafe();
         }
         return loaded;
     }
@@ -345,7 +345,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         }
         if (changed)
         {
-            InvalidateLayerGlyphSnapshotsSafe();
+            InvalidateTextAndGlyphCachesSafe();
         }
         return loaded;
     }
@@ -1368,16 +1368,25 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         }
     }
 
-    private void InvalidateLayerGlyphSnapshotsSafe()
+    private void InvalidateTextAndGlyphCachesSafe()
     {
+        void InvalidateOnRasterThread()
+        {
+            // Font registration/materialization can change the glyph outlines behind an existing cache key.
+            // Clear atlas pixels and layer instances together so no cached UV or bearing can survive the font change.
+            _atlas.Clear(releaseBuffers: false);
+            _lastAtlasSyncedDevice = null;
+            _batchCompiler.InvalidateLayerInstanceSnapshots();
+        }
+
         var raster = Volatile.Read(ref _rasterThread);
         if (raster is not null && Environment.CurrentManagedThreadId != raster.ThreadId)
         {
-            raster.InvokeBarrier(_batchCompiler.InvalidateLayerInstanceSnapshots);
+            raster.InvokeBarrier(InvalidateOnRasterThread);
         }
         else
         {
-            _batchCompiler.InvalidateLayerInstanceSnapshots();
+            InvalidateOnRasterThread();
         }
     }
 

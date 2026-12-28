@@ -98,6 +98,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
     private nint _systemFontCollection;
     private nint _mergedCustomFontCollection;
     private bool _customCollectionDirty;
+    private uint _glyphCacheGeneration = 1u;
 
     private double _startupReadMs;
     private double _startupRegisterMs;
@@ -1618,7 +1619,6 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         var fontFace = glyphRun->FontFace;
         var fontSizePhys = MathF.Max(1f, glyphRun->FontEmSize * scale);
         var sizeQuarterPx = (uint)Math.Clamp((int)MathF.Round(fontSizePhys * 4f), 4, 4095);
-        var faceHash = (ulong)(((nuint)fontFace >> 4) & 0x3F_FFFFu);
 
         var isRtl = (glyphRun->BidiLevel & 1u) != 0u;
         var curPhysX = session.OriginPhysX + (baselineOriginLogicalX * scale);
@@ -1659,10 +1659,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             var subBin = (uint)(((int)(fracX * 4f)) & 3);
             var intY = (int)MathF.Round(glyphOriginPhysY);
 
-            var cacheKey = (faceHash << 42)
-                | ((ulong)glyphIndex << 26)
-                | ((ulong)sizeQuarterPx << 4)
-                | subBin;
+            var cacheKey = ComputeGlyphCacheKey(fontFace, glyphIndex, sizeQuarterPx, subBin);
 
             if (atlas.TryGetGlyph(cacheKey, out var cachedRegion)
                 && _glyphBearings.TryGetValue(cacheKey, out var cachedBearing))
@@ -1717,6 +1714,19 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
                 }
             }
         }
+    }
+
+    private ulong ComputeGlyphCacheKey(nint fontFace, ushort glyphIndex, uint sizeQuarterPx, uint subBin)
+    {
+        // Include the full DirectWrite face identity and typography generation. A truncated pointer hash can
+        // alias two fallback faces, while lazy font materialization can change the outline behind one face key.
+        var hash = 14695981039346656037UL;
+        hash = (hash ^ unchecked((ulong)(nuint)fontFace)) * 1099511628211UL;
+        hash = (hash ^ glyphIndex) * 1099511628211UL;
+        hash = (hash ^ sizeQuarterPx) * 1099511628211UL;
+        hash = (hash ^ subBin) * 1099511628211UL;
+        hash = (hash ^ _glyphCacheGeneration) * 1099511628211UL;
+        return hash;
     }
 
     private bool TryRasterizeSingleGlyphLocked(
@@ -2512,6 +2522,11 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         _measureCache.Clear();
         _richMeasureCache.Clear();
         _resolvedFontStackCache.Clear();
+        _glyphBearings.Clear();
+        if (++_glyphCacheGeneration == 0u)
+        {
+            _glyphCacheGeneration = 1u;
+        }
         ReleaseCachedTextFormatsLocked();
     }
 
