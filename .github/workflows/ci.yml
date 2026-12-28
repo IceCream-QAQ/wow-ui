@@ -154,11 +154,19 @@ jobs:
           .\build\check-aot-budget.ps1 -SkipGpu
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Install .NET Android and iOS workloads for multi-target NuGet packaging
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet workload install android ios --skip-manifest-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet workload list
+
       - name: Pack NuGet packages and run external consumer smoke test
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          .\build\pack.ps1 -Configuration Release -OutputDir artifacts/nupkgs
+          .\build\pack.ps1 -Configuration Release -OutputDir artifacts/nupkgs -RequireMobileTargets
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload NuGet packages artifact

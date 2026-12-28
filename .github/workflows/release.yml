@@ -80,6 +80,14 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
           dotnet-quality: preview
 
+      - name: Install .NET Android and iOS workloads for multi-target NuGet packaging
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet workload install android ios --skip-manifest-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet workload list
+
       - name: Resolve Release tag and NuGet version
         id: version
         shell: pwsh
@@ -115,7 +123,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          .\build\pack.ps1 -Configuration Release -OutputDir artifacts/nupkgs
+          .\build\pack.ps1 -Configuration Release -OutputDir artifacts/nupkgs -RequireMobileTargets
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $expectedCount = @(Get-ChildItem -Path 'src' -Recurse -Filter '*.csproj' | Where-Object { $_.BaseName -ne 'WowUI.LanguageServer' }).Count

@@ -1161,6 +1161,41 @@ public sealed partial class PackagingVerificationTests
         Assert.False(string.IsNullOrWhiteSpace(metadata.Element(vsxNs + "Tags")?.Value));
     }
 
+    [Fact]
+    public void MobileNuGetPackaging_EnablesMultiTargetPacking_MetadataInspection_AndExternalAndroidConsumerSmoke()
+    {
+        var root = FindRepoRoot();
+        var packScriptPath = Path.Combine(root, "build", "pack.ps1");
+        var packBytes = File.ReadAllBytes(packScriptPath);
+        Assert.False(
+            packBytes.Length >= 3 && packBytes[0] == 0xEF && packBytes[1] == 0xBB && packBytes[2] == 0xBF,
+            "build/pack.ps1 must not contain a UTF-8 BOM.");
+        Assert.True(
+            Array.FindIndex(packBytes, static b => b > 127) < 0,
+            "build/pack.ps1 must remain pure ASCII for Windows PowerShell 5.1 compatibility.");
+
+        var packText = Encoding.ASCII.GetString(packBytes);
+        Assert.Contains("RequireMobileTargets", packText, StringComparison.Ordinal);
+        Assert.Contains("src/WowUI.Platform.Mobile/WowUI.Platform.Mobile.csproj", packText, StringComparison.Ordinal);
+        Assert.Contains("src/WowUI.Mobile/WowUI.Mobile.csproj", packText, StringComparison.Ordinal);
+        Assert.Contains("WowUiAndroidActivity", packText, StringComparison.Ordinal);
+        Assert.Contains("DefaultConfigurationChanges", packText, StringComparison.Ordinal);
+        Assert.Contains("AndroidSurfaceHost", packText, StringComparison.Ordinal);
+        Assert.Contains("WowUiAndroidSurfaceView", packText, StringComparison.Ordinal);
+        Assert.Contains("WowUiIosViewController", packText, StringComparison.Ordinal);
+        Assert.Contains("Mobile consumer smoke test", packText, StringComparison.Ordinal);
+        Assert.Contains("<TargetFramework>net11.0-android</TargetFramework>", packText, StringComparison.Ordinal);
+        Assert.Contains("<TargetFramework>net11.0-ios</TargetFramework>", packText, StringComparison.Ordinal);
+
+        var (_, _, releaseYml) = ParseAndValidateAsciiWorkflow(Path.Combine(root, ".github", "workflows", "release.yml"));
+        Assert.Contains("dotnet workload install android ios --skip-manifest-update", releaseYml, StringComparison.Ordinal);
+        Assert.Contains("-RequireMobileTargets", releaseYml, StringComparison.Ordinal);
+
+        var (_, _, ciYml) = ParseAndValidateAsciiWorkflow(Path.Combine(root, ".github", "workflows", "ci.yml"));
+        Assert.Contains("dotnet workload install android ios --skip-manifest-update", ciYml, StringComparison.Ordinal);
+        Assert.Contains("-RequireMobileTargets", ciYml, StringComparison.Ordinal);
+    }
+
     private static (HashSet<string> TopLevelKeys, HashSet<string> JobKeys, string Content) ParseAndValidateAsciiWorkflow(string filePath)
     {
         var bytes = File.ReadAllBytes(filePath);

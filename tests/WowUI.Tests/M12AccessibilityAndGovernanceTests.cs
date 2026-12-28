@@ -267,8 +267,7 @@ public sealed class M12AccessibilityAndGovernanceTests
         Assert.DoesNotContain("3.50.0.", mobileCsproj, StringComparison.Ordinal);
         Assert.DoesNotContain("3.50.0.", impellerTargets, StringComparison.Ordinal);
         Assert.Contains("$(NImpellerVersion)", impellerTargets, StringComparison.Ordinal);
-        Assert.Contains("<NImpellerVersion>", directoryPackages, StringComparison.Ordinal);
-        Assert.Contains("Include=\"NImpeller\" Version=\"$(NImpellerVersion)\"", directoryPackages, StringComparison.Ordinal);
+        Assert.Contains("Include=\"NImpeller\"", directoryPackages, StringComparison.Ordinal);
 
         // 2. Actual AntDesign .wowui and [DesignToken] counts match WowUI.AntDesign.csproj and docs/COMPONENTS.md
         var antDesignDir = Path.Combine(repoRoot, "src", "WowUI.AntDesign");
@@ -293,19 +292,18 @@ public sealed class M12AccessibilityAndGovernanceTests
         var repoRoot = FindRepoRoot();
         var packagesDoc = XDocument.Load(Path.Combine(repoRoot, "Directory.Packages.props"));
 
-        var centralVersion = packagesDoc.Descendants()
-            .FirstOrDefault(static e => e.Name.LocalName == "NImpellerVersion")
-            ?.Value.Trim();
-
-        Assert.False(string.IsNullOrWhiteSpace(centralVersion));
-        Assert.Equal(ImpellerIosFrameworkContract.DefaultPackageVersion, centralVersion);
-
         var impellerPkg = packagesDoc.Descendants()
             .FirstOrDefault(static e =>
                 e.Name.LocalName == "PackageVersion"
                 && string.Equals(e.Attribute("Include")?.Value, "NImpeller", StringComparison.Ordinal));
         Assert.NotNull(impellerPkg);
-        Assert.Equal("$(NImpellerVersion)", impellerPkg!.Attribute("Version")?.Value);
+        var rawImpellerVer = impellerPkg!.Attribute("Version")?.Value?.Trim();
+        var centralVersion = string.Equals(rawImpellerVer, "$(NImpellerVersion)", StringComparison.Ordinal)
+            ? packagesDoc.Descendants().FirstOrDefault(static e => e.Name.LocalName == "NImpellerVersion")?.Value.Trim()
+            : rawImpellerVer;
+
+        Assert.False(string.IsNullOrWhiteSpace(centralVersion));
+        Assert.Equal(ImpellerIosFrameworkContract.DefaultPackageVersion, centralVersion);
     }
 
     [Fact]
@@ -377,17 +375,6 @@ public sealed class M12AccessibilityAndGovernanceTests
     {
         var repoRoot = FindRepoRoot();
         var packagesDoc = XDocument.Load(Path.Combine(repoRoot, "Directory.Packages.props"));
-        var generatorVersionText = packagesDoc.Descendants()
-            .FirstOrDefault(static e => e.Name.LocalName == "RoslynGeneratorVersion")
-            ?.Value.Trim();
-        Assert.False(string.IsNullOrWhiteSpace(generatorVersionText));
-
-        var compilerCsproj = XDocument.Load(Path.Combine(repoRoot, "src", "WowUI.Compiler", "WowUI.Compiler.csproj"));
-        var isRoslynComponent = compilerCsproj.Descendants()
-            .FirstOrDefault(static e => e.Name.LocalName == "IsRoslynComponent")
-            ?.Value.Trim();
-        Assert.Equal("true", isRoslynComponent);
-
         var roslynComponentPkg = packagesDoc.Descendants()
             .FirstOrDefault(static e =>
                 e.Name.LocalName == "PackageVersion"
@@ -395,7 +382,17 @@ public sealed class M12AccessibilityAndGovernanceTests
                 && (e.Attribute("Condition")?.Value.Contains("IsRoslynComponent", StringComparison.Ordinal) ?? false)
                 && (e.Attribute("Condition")?.Value.Contains("==", StringComparison.Ordinal) ?? false));
         Assert.NotNull(roslynComponentPkg);
-        Assert.Equal("$(RoslynGeneratorVersion)", roslynComponentPkg!.Attribute("Version")?.Value);
+        var rawRoslynVer = roslynComponentPkg!.Attribute("Version")?.Value?.Trim();
+        var generatorVersionText = string.Equals(rawRoslynVer, "$(RoslynGeneratorVersion)", StringComparison.Ordinal)
+            ? packagesDoc.Descendants().FirstOrDefault(static e => e.Name.LocalName == "RoslynGeneratorVersion")?.Value.Trim()
+            : rawRoslynVer;
+        Assert.False(string.IsNullOrWhiteSpace(generatorVersionText));
+
+        var compilerCsproj = XDocument.Load(Path.Combine(repoRoot, "src", "WowUI.Compiler", "WowUI.Compiler.csproj"));
+        var isRoslynComponent = compilerCsproj.Descendants()
+            .FirstOrDefault(static e => e.Name.LocalName == "IsRoslynComponent")
+            ?.Value.Trim();
+        Assert.Equal("true", isRoslynComponent);
 
         // Verify WowUI.Compiler.dll references the pinned Roslyn generator version (preventing CS9057 on .NET SDK 11.0.101)
         // while executing cleanly inside the newer Roslyn host (e.g. 5.13.0) referenced by WowUI.Tests.

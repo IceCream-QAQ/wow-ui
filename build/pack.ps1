@@ -51,7 +51,8 @@ param(
     [string]$Configuration = 'Release',
     [string]$OutputDir = 'artifacts/nupkgs',
     [switch]$SkipSmokeTest,
-    [switch]$KeepTempDir
+    [switch]$KeepTempDir,
+    [switch]$RequireMobileTargets
 )
 
 $ErrorActionPreference = 'Continue'
@@ -106,11 +107,57 @@ function Get-ExpectedPackableIds {
 }
 
 function Get-CentralPackageProperty {
-    param([string]$Root, [string]$Name)
+    param([string]$Root, [string]$Name, [string]$PackageId = '')
     [xml]$xml = Get-Content -Path (Join-Path $Root 'Directory.Packages.props') -Raw
     $node = $xml.SelectSingleNode("/Project/PropertyGroup/$Name")
-    if (-not $node) { throw "Could not read <$Name> from Directory.Packages.props" }
-    return $node.InnerText.Trim()
+    if ($node -and -not [string]::IsNullOrWhiteSpace($node.InnerText)) {
+        return $node.InnerText.Trim()
+    }
+    $lookupId = if (-not [string]::IsNullOrWhiteSpace($PackageId)) { $PackageId } elseif ($Name -eq 'NImpellerVersion') { 'NImpeller' } else { '' }
+    if ($lookupId) {
+        $pkgNode = $xml.SelectSingleNode("/Project/ItemGroup/PackageVersion[@Include='$lookupId']")
+        if ($pkgNode -and -not [string]::IsNullOrWhiteSpace($pkgNode.Version)) {
+            return $pkgNode.Version.Trim()
+        }
+    }
+    throw "Could not read <$Name> or PackageVersion '$lookupId' from Directory.Packages.props"
+}
+
+function Get-CliMobileWorkloads {
+    $wlRun = Invoke-Native 'dotnet' @('workload', 'list')
+    $hasAndroid = $false
+    $hasIos = $false
+    if ($wlRun.ExitCode -eq 0) {
+        foreach ($line in $wlRun.Output) {
+            if ($line -match '^\s*android\s+.*\bSDK\b') { $hasAndroid = $true }
+            if ($line -match '^\s*ios\s+.*\bSDK\b') { $hasIos = $true }
+        }
+    }
+    return [pscustomobject]@{
+        HasAndroid = $hasAndroid
+        HasIos     = $hasIos
+        RawOutput  = $wlRun.Output
+    }
+}
+
+function Test-ZipEntryContainsAsciiToken {
+    param($ZipEntry, [string[]]$Tokens)
+    $stream = $ZipEntry.Open()
+    $ms = New-Object System.IO.MemoryStream
+    try {
+        $stream.CopyTo($ms)
+        $ascii = [System.Text.Encoding]::ASCII.GetString($ms.ToArray())
+        foreach ($tok in $Tokens) {
+            if ($ascii.IndexOf($tok, [System.StringComparison]::Ordinal) -lt 0) {
+                return $tok
+            }
+        }
+        return $null
+    }
+    finally {
+        $ms.Dispose()
+        $stream.Dispose()
+    }
 }
 
 # Creates the isolated consumer feed: seeds cached third-party packages (never WowUI.*) from the host global
@@ -175,10 +222,15 @@ function Initialize-SmokeWorkspace {
 
 $version = Get-RepoPackageVersion -Root $repoRoot
 $expectedIds = Get-ExpectedPackableIds -Root $repoRoot
+$mobileWorkloads = Get-CliMobileWorkloads
 
 $steps = New-Object System.Collections.Generic.List[object]
 
 $steps.Add(@{ Name = 'Pack'; Action = {
+    if ($RequireMobileTargets -and (-not $mobileWorkloads.HasAndroid -or -not $mobileWorkloads.HasIos)) {
+        return New-StepResult $false "-RequireMobileTargets requires both 'android' and 'ios' CLI SDK workloads (HasAndroid=$($mobileWorkloads.HasAndroid), HasIos=$($mobileWorkloads.HasIos))" $mobileWorkloads.RawOutput
+    }
+
     if (Test-Path $outputFullPath) {
         Remove-Item -Path $outputFullPath -Recurse -Force
     }
@@ -198,9 +250,37 @@ $steps.Add(@{ Name = 'Pack'; Action = {
         return New-StepResult $false "dotnet pack failed (exit $($run.ExitCode))" $run.Output
     }
 
+    # Re-pack WowUI.Platform.Mobile and WowUI.Mobile with all installed CLI mobile workloads enabled
+    # so their .nupkg/.snupkg ship lib/net11.0-android*/ (and lib/net11.0-ios*/ when ios CLI workload is installed)
+    # alongside lib/net11.0/ without forcing non-packable sample apps in WowUI.slnx to build APKs/IPAs.
+    if ($mobileWorkloads.HasAndroid -or $mobileWorkloads.HasIos) {
+        $enableAndroidProp = if ($mobileWorkloads.HasAndroid) { 'true' } else { 'false' }
+        $enableIosProp = if ($mobileWorkloads.HasIos) { 'true' } else { 'false' }
+        foreach ($mobileProj in @(
+            'src/WowUI.Platform.Mobile/WowUI.Platform.Mobile.csproj',
+            'src/WowUI.Mobile/WowUI.Mobile.csproj'
+        )) {
+            $mRun = Invoke-Native 'dotnet' @(
+                'pack', $mobileProj,
+                '-c', $Configuration,
+                "-p:EnableAndroidTarget=$enableAndroidProp",
+                "-p:EnableIosTarget=$enableIosProp",
+                '-p:RestoreForceEvaluate=true',
+                '-o', $outputFullPath,
+                '-warnaserror',
+                '-nologo',
+                '-v', 'q'
+            )
+            if ($mRun.ExitCode -ne 0) {
+                return New-StepResult $false "Multi-target mobile dotnet pack failed for $mobileProj (exit $($mRun.ExitCode))" $mRun.Output
+            }
+        }
+    }
+
     $nupkgs = @(Get-ChildItem -Path $outputFullPath -Filter '*.nupkg')
     $snupkgs = @(Get-ChildItem -Path $outputFullPath -Filter '*.snupkg')
-    return New-StepResult $true "$($nupkgs.Count) .nupkg, $($snupkgs.Count) .snupkg ($Configuration, v$version)" $null
+    $mobTargetsSummary = "net11.0" + ($(if ($mobileWorkloads.HasAndroid) { '+android' } else { '' })) + ($(if ($mobileWorkloads.HasIos) { '+ios' } else { '' }))
+    return New-StepResult $true "$($nupkgs.Count) .nupkg, $($snupkgs.Count) .snupkg ($Configuration, v$version, mobile=$mobTargetsSummary)" $null
 } })
 
 $steps.Add(@{ Name = 'Verify nupkg layout'; Action = {
@@ -355,6 +435,59 @@ $steps.Add(@{ Name = 'Verify nupkg layout'; Action = {
                 }
                 if ($entries -notcontains 'buildTransitive/WowUI.Mobile.DevTools.targets') {
                     return New-StepResult $false "WowUI.Mobile.DevTools.$version.nupkg missing buildTransitive/WowUI.Mobile.DevTools.targets" $entries
+                }
+            }
+
+            # Multi-target mobile library invariant (Issue #27 / FIX-26):
+            # WowUI.Platform.Mobile and WowUI.Mobile must ship lib/net11.0/ plus platform-specific
+            # lib/net11.0-android*/ (exporting WowUiAndroidActivity / DefaultConfigurationChanges / AndroidSurfaceHost)
+            # and lib/net11.0-ios*/ (exporting WowUiIosViewController / IosSurfaceHost) whenever the workloads are present.
+            if ($id -eq 'WowUI.Platform.Mobile' -or $id -eq 'WowUI.Mobile') {
+                $netLibPath = "lib/net11.0/$id.dll"
+                if ($entries -notcontains $netLibPath) {
+                    return New-StepResult $false "$id.$version.nupkg missing $netLibPath" $entries
+                }
+
+                if ($mobileWorkloads.HasAndroid -or $RequireMobileTargets) {
+                    $androidEntry = $zip.Entries | Where-Object {
+                        ($_.FullName -replace '\\', '/') -match "^lib/net11\.0-android[^/]*/$([regex]::Escape($id))\.dll$"
+                    } | Select-Object -First 1
+                    if (-not $androidEntry) {
+                        return New-StepResult $false "$id.$version.nupkg missing lib/net11.0-android*/$id.dll" $entries
+                    }
+                    if ($nuspecText -notmatch '<group targetFramework="net11\.0-android[^"]*"') {
+                        return New-StepResult $false "$id.$version.nupkg nuspec missing net11.0-android dependency group" @($nuspecText)
+                    }
+                    $expectedAndroidTokens = if ($id -eq 'WowUI.Mobile') {
+                        @('WowUiAndroidActivity', 'DefaultConfigurationChanges')
+                    } else {
+                        @('AndroidSurfaceHost', 'WowUiAndroidSurfaceView')
+                    }
+                    $missingTok = Test-ZipEntryContainsAsciiToken -ZipEntry $androidEntry -Tokens $expectedAndroidTokens
+                    if ($missingTok) {
+                        return New-StepResult $false "$($androidEntry.FullName) in $id.$version.nupkg does not export '$missingTok'" $entries
+                    }
+                }
+
+                if ($mobileWorkloads.HasIos -or $RequireMobileTargets) {
+                    $iosEntry = $zip.Entries | Where-Object {
+                        ($_.FullName -replace '\\', '/') -match "^lib/net11\.0-ios[^/]*/$([regex]::Escape($id))\.dll$"
+                    } | Select-Object -First 1
+                    if (-not $iosEntry) {
+                        return New-StepResult $false "$id.$version.nupkg missing lib/net11.0-ios*/$id.dll" $entries
+                    }
+                    if ($nuspecText -notmatch '<group targetFramework="net11\.0-ios[^"]*"') {
+                        return New-StepResult $false "$id.$version.nupkg nuspec missing net11.0-ios dependency group" @($nuspecText)
+                    }
+                    $expectedIosTokens = if ($id -eq 'WowUI.Mobile') {
+                        @('WowUiIosViewController', 'WowUiIosApplicationDelegate')
+                    } else {
+                        @('IosSurfaceHost', 'WowUiIosMetalView')
+                    }
+                    $missingIosTok = Test-ZipEntryContainsAsciiToken -ZipEntry $iosEntry -Tokens $expectedIosTokens
+                    if ($missingIosTok) {
+                        return New-StepResult $false "$($iosEntry.FullName) in $id.$version.nupkg does not export '$missingIosTok'" $entries
+                    }
                 }
             }
 
@@ -1083,6 +1216,170 @@ namespace DesktopSmoke
             }
         }
     } })
+
+    if ($mobileWorkloads.HasAndroid -or $mobileWorkloads.HasIos) {
+        $steps.Add(@{ Name = 'Mobile consumer smoke test'; Action = {
+            $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('wowui-mobile-smoke-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+            $packagesDir = Join-Path $tempRoot 'packages'
+            New-Item -Path $packagesDir -ItemType Directory -Force | Out-Null
+
+            try {
+                Initialize-SmokeWorkspace -TempRoot $tempRoot -PackagesDir $packagesDir -Seeds @(
+                    @('communitytoolkit.mvvm', $null),
+                    @('sdcb.simdcodecs.', $null),
+                    @('microsoft.extensions.', $null))
+
+                $verifiedMobileTargets = New-Object System.Collections.Generic.List[string]
+
+                if ($mobileWorkloads.HasAndroid) {
+                    $androidDir = Join-Path $tempRoot 'RelayAndroidSmoke'
+                    New-Item -Path $androidDir -ItemType Directory -Force | Out-Null
+                    $androidCsproj = Join-Path $androidDir 'RelayAndroidSmoke.csproj'
+                    [System.IO.File]::WriteAllText($androidCsproj, @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WowUI.Mobile" Version="$version" />
+    <PackageReference Include="WowUI.AntDesign.Mobile" Version="$version" />
+  </ItemGroup>
+</Project>
+"@, [System.Text.UTF8Encoding]::new($false))
+
+                    [System.IO.File]::WriteAllText((Join-Path $androidDir 'RelaySmokeView.wowui'), @'
+@namespace RelayAndroidSmoke;
+@using WowUI.AntDesign.Mobile;
+
+@component RelaySmokeView() {
+  return (
+    <div class="smoke-page">
+      <AdmSystemBars BottomImmersive={true} />
+      <AdmNavBar Title="Relay Android" />
+    </div>
+  );
+}
+
+<style scoped lang="css">
+.smoke-page {
+  flex-direction: column;
+  width: 100%;
+}
+</style>
+'@, [System.Text.UTF8Encoding]::new($false))
+
+                    [System.IO.File]::WriteAllText((Join-Path $androidDir 'RelayMainActivity.cs'), @'
+using Android.App;
+using Android.Content.PM;
+using WowUI.AntDesign.Mobile;
+using WowUI.Mobile;
+using WowUI.Mobile.Android;
+using WowUI.Platform.Mobile.Android;
+
+namespace RelayAndroidSmoke;
+
+[Activity(
+    Name = "com.relay.smoke.RelayMainActivity",
+    Label = "RelaySmoke",
+    MainLauncher = true,
+    Exported = true,
+    ConfigurationChanges = DefaultConfigurationChanges)]
+public sealed class RelayMainActivity : WowUiAndroidActivity
+{
+    public static ConfigChanges VerifyInheritedChanges => DefaultConfigurationChanges;
+
+    public AndroidSurfaceHost? InspectHost => AndroidHost;
+
+    public WowUiAndroidSurfaceView? InspectView => SurfaceView;
+
+    protected override void ConfigureApplication(WowUIMobileApplicationBuilder builder)
+    {
+        builder.UseAntDesignMobile();
+    }
+
+    protected override WowUIMobileSession CreateSession(WowUIMobileApplication app)
+        => app.CreateSession<RelaySmokeView>();
+}
+'@, [System.Text.UTF8Encoding]::new($false))
+
+                    $aBuild = Invoke-Native 'dotnet' @(
+                        'build', $androidCsproj,
+                        '-c', $Configuration,
+                        "-p:RestorePackagesPath=$packagesDir",
+                        '-warnaserror',
+                        '-nologo',
+                        '-v', 'q'
+                    )
+                    if ($aBuild.ExitCode -ne 0) {
+                        return New-StepResult $false "External net11.0-android consumer build failed (exit $($aBuild.ExitCode))" $aBuild.Output
+                    }
+                    $verifiedMobileTargets.Add('net11.0-android')
+                }
+
+                if ($mobileWorkloads.HasIos) {
+                    $iosDir = Join-Path $tempRoot 'RelayIosSmoke'
+                    New-Item -Path $iosDir -ItemType Directory -Force | Out-Null
+                    $iosCsproj = Join-Path $iosDir 'RelayIosSmoke.csproj'
+                    [System.IO.File]::WriteAllText($iosCsproj, @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WowUI.Mobile" Version="$version" />
+    <PackageReference Include="WowUI.AntDesign.Mobile" Version="$version" />
+  </ItemGroup>
+</Project>
+"@, [System.Text.UTF8Encoding]::new($false))
+
+                    [System.IO.File]::WriteAllText((Join-Path $iosDir 'RelayIosDelegate.cs'), @'
+using Foundation;
+using WowUI.Mobile;
+using WowUI.Mobile.Ios;
+using WowUI.Platform.Mobile.Ios;
+
+namespace RelayIosSmoke;
+
+[Register("RelayAppDelegate")]
+public sealed class RelayAppDelegate : WowUiIosApplicationDelegate
+{
+    public static System.Type SceneControllerType => typeof(WowUiIosViewController);
+    public static System.Type MetalViewType => typeof(WowUiIosMetalView);
+    public static System.Type HostType => typeof(IosSurfaceHost);
+}
+'@, [System.Text.UTF8Encoding]::new($false))
+
+                    $iBuild = Invoke-Native 'dotnet' @(
+                        'build', $iosCsproj,
+                        '-c', $Configuration,
+                        "-p:RestorePackagesPath=$packagesDir",
+                        '-warnaserror',
+                        '-nologo',
+                        '-v', 'q'
+                    )
+                    if ($iBuild.ExitCode -ne 0) {
+                        return New-StepResult $false "External net11.0-ios consumer build failed (exit $($iBuild.ExitCode))" $iBuild.Output
+                    }
+                    $verifiedMobileTargets.Add('net11.0-ios')
+                }
+
+                return New-StepResult $true ("[MobileNuGetSmoke] PASS | Targets=" + ($verifiedMobileTargets -join ',')) $null
+            }
+            finally {
+                if (-not $KeepTempDir -and (Test-Path $tempRoot)) {
+                    Remove-Item -Path $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+                }
+            }
+        } })
+    }
 }
 
 Push-Location $repoRoot
