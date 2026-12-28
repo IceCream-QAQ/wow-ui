@@ -68,7 +68,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     private bool _backCallbackRegistered;
     private SafeAreaInsets _lastReportedInsets;
     private bool _hasReportedInsets;
-    private bool _isRendering;
+    private readonly MobileRenderRequestGate _renderGate = new();
     private bool _suppressCoalescedSchedule;
     private int _coalescedRenderPending;
     private int _coalescedRenderForce;
@@ -267,12 +267,12 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
     private void RenderAndFlushWithDelta(string reason, bool forceRender, double deltaMs, bool waitForGpuFlush = true)
     {
-        if (_destroying || _isRendering || !IsSurfaceAttached || Session is null)
+        if (_destroying || !IsSurfaceAttached || Session is null || !_renderGate.TryEnter())
         {
             return;
         }
 
-        _isRendering = true;
+        bool deferredRequest;
         try
         {
             var frame = deltaMs < 0.0
@@ -295,12 +295,21 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         }
         finally
         {
-            _isRendering = false;
+            deferredRequest = _renderGate.ExitAndConsumeDeferred();
         }
 
-        if (!_destroying && IsSurfaceAttached && Session.Scheduler.HasPendingFrameActions)
+        if (!_destroying && IsSurfaceAttached && Session is not null)
         {
-            ScheduleCoalescedRender("PendingFrameActions", forceRender: false);
+            if (deferredRequest)
+            {
+                // RequestRender() raised during this pass (e.g. from OnFrameRendered) would otherwise be lost until the next input.
+                // Pace it to the next VSync; RunOnUiThread would re-enter synchronously on the UI thread.
+                ScheduleDeferredRender();
+            }
+            else if (Session.Scheduler.HasPendingFrameActions)
+            {
+                ScheduleCoalescedRender("PendingFrameActions", forceRender: false);
+            }
         }
 
         EnsureContinuousVsyncIfNeeded();
@@ -889,14 +898,19 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
     }
 
     private void OnSessionRenderRequested()
-        => ScheduleCoalescedRender("RenderRequested", forceRender: false);
+    {
+        if (_renderGate.OnRenderRequested())
+        {
+            ScheduleCoalescedRender("RenderRequested", forceRender: false);
+        }
+    }
 
     private void OnImeInputDelivered()
         => ScheduleCoalescedRender("ImeInput", forceRender: true);
 
     private void ScheduleCoalescedRender(string reason, bool forceRender)
     {
-        if (_destroying || !IsSurfaceAttached || _isRendering || _suppressCoalescedSchedule)
+        if (_destroying || !IsSurfaceAttached || _renderGate.IsRendering || _suppressCoalescedSchedule)
         {
             return;
         }
@@ -924,6 +938,21 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
         }
 
         RenderAndFlush(reason, forceRender: force);
+    }
+
+    private void ScheduleDeferredRender()
+    {
+        if (ScheduleVsyncFrameIfAvailable())
+        {
+            return;
+        }
+
+        if (_mainHandler is { } handler
+            && Interlocked.CompareExchange(ref _coalescedRenderPending, 1, 0) == 0)
+        {
+            Volatile.Write(ref _coalescedRenderReason, "DeferredRenderRequested");
+            _ = handler.Post(_coalescedRenderAction);
+        }
     }
 
     private void EnsureContinuousVsyncIfNeeded()
@@ -974,7 +1003,7 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
 
     private void ExecuteCaretBlink()
     {
-        if (_destroying || !IsSurfaceAttached || _isRendering || Session is null)
+        if (_destroying || !IsSurfaceAttached || _renderGate.IsRendering || Session is null)
         {
             return;
         }
@@ -1081,7 +1110,8 @@ public abstract class WowUiAndroidActivity : Activity, ISurfaceHolderCallback, V
             waitForGpuFlush: false);
 
         if (Session is { NeedsContinuousFrames: true }
-            || Volatile.Read(ref _touchMoveVsyncPending) != 0)
+            || Volatile.Read(ref _touchMoveVsyncPending) != 0
+            || Volatile.Read(ref _vsyncFrameScheduled) != 0)
         {
             EnsureContinuousVsyncIfNeeded();
         }

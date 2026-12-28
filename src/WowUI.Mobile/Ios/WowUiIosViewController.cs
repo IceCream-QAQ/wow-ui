@@ -34,7 +34,7 @@ public sealed class WowUiIosViewController : UIViewController
     private NSObject? _keyboardChangeObserver;
     private NSObject? _keyboardHideObserver;
     private bool _surfaceAttached;
-    private bool _isRendering;
+    private readonly MobileRenderRequestGate _renderGate = new();
     private bool _suppressRenderRequests;
     private int _renderPending;
     private int _vsyncFrameScheduled;
@@ -370,12 +370,11 @@ public sealed class WowUiIosViewController : UIViewController
 
     private FrameMetrics RenderAndFlushWithDelta(string reason, bool forceRender, double deltaMs, bool waitForGpuFlush = true)
     {
-        if (_disposed || _isRendering || !IsForegroundActive)
+        if (_disposed || !IsForegroundActive || !_renderGate.TryEnter())
         {
             return default;
         }
 
-        _isRendering = true;
         try
         {
             var frame = deltaMs < 0.0
@@ -395,13 +394,29 @@ public sealed class WowUiIosViewController : UIViewController
         }
         finally
         {
-            _isRendering = false;
-            if (IsForegroundActive && _session.Scheduler.HasPendingFrameActions)
+            var deferredRequest = _renderGate.ExitAndConsumeDeferred();
+            if (IsForegroundActive)
             {
-                ScheduleCoalescedRender("PendingFrameActions");
+                if (deferredRequest)
+                {
+                    // RequestRender() raised during this pass (e.g. from the frame-rendered callback) would otherwise be lost until the next input.
+                    ScheduleDeferredRender();
+                }
+                else if (_session.Scheduler.HasPendingFrameActions)
+                {
+                    ScheduleCoalescedRender("PendingFrameActions");
+                }
             }
             EnsureContinuousVsyncIfNeeded();
             ScheduleCaretBlinkIfNeeded();
+        }
+    }
+
+    private void ScheduleDeferredRender()
+    {
+        if (!ScheduleDisplayLinkFrameIfAvailable())
+        {
+            ScheduleCoalescedRender("DeferredRenderRequested");
         }
     }
 
@@ -457,7 +472,7 @@ public sealed class WowUiIosViewController : UIViewController
 
     private void ExecuteCaretBlinkOnMainThread()
     {
-        if (_disposed || _isRendering || !IsForegroundActive)
+        if (_disposed || _renderGate.IsRendering || !IsForegroundActive)
         {
             CancelCaretBlink();
             return;
@@ -516,7 +531,9 @@ public sealed class WowUiIosViewController : UIViewController
             waitForGpuFlush: false);
 
         if (IsForegroundActive
-            && (_session.NeedsContinuousFrames || Volatile.Read(ref _touchMoveVsyncPending) != 0))
+            && (_session.NeedsContinuousFrames
+                || Volatile.Read(ref _touchMoveVsyncPending) != 0
+                || Volatile.Read(ref _vsyncFrameScheduled) != 0))
         {
             EnsureContinuousVsyncIfNeeded();
         }
@@ -927,7 +944,7 @@ public sealed class WowUiIosViewController : UIViewController
 
     private void OnSessionRenderRequested()
     {
-        if (_disposed || _isRendering || _suppressRenderRequests || !IsForegroundActive)
+        if (_disposed || _suppressRenderRequests || !IsForegroundActive || !_renderGate.OnRenderRequested())
         {
             return;
         }

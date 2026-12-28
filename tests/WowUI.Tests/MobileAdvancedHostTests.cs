@@ -39,6 +39,60 @@ public sealed class MobileAdvancedHostTests
     }
 
     [Fact]
+    public void RenderRequestedDuringHostRenderPass_IsRetained_AndSchedulesFollowUpFrame()
+    {
+        // GitHub Issue #30: RequestRender() issued from the host frame-rendered callback must not be dropped.
+        var builder = WowUIMobileApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.ConfigureMobile(m => m.Platform = TargetPlatformKind.Android);
+
+        using var app = builder.Build();
+        using var session = app.CreateSession<DualZoneHeaderRoot>();
+        session.Platform.OnAppLifecycleChanged(MobileAppLifecycleState.Resumed);
+        session.Platform.OnSurfaceCreated(0x3001, physicalWidth: 1080, physicalHeight: 2400, scaleFactor: 2.75f);
+
+        var gate = new MobileRenderRequestGate();
+        var immediateSchedules = 0;
+        session.RenderRequested += () =>
+        {
+            if (gate.OnRenderRequested())
+            {
+                immediateSchedules++;
+            }
+        };
+
+        Assert.True(gate.TryEnter());
+        Assert.False(gate.TryEnter());
+        var first = session.RenderFrame(forceRender: true);
+        Assert.False(first.Skipped);
+        session.RequestRender();
+        Assert.Equal(0, immediateSchedules);
+        Assert.True(gate.HasDeferredRequest);
+        Assert.False(session.NeedsContinuousFrames);
+        Assert.True(gate.ExitAndConsumeDeferred());
+        Assert.False(gate.HasDeferredRequest);
+
+        Assert.True(gate.TryEnter());
+        Assert.False(session.RenderFrame().Skipped);
+        Assert.False(gate.ExitAndConsumeDeferred());
+        Assert.True(session.RenderFrame().Skipped);
+
+        session.RequestRender();
+        Assert.Equal(1, immediateSchedules);
+
+        var repoRoot = FindRepoRoot();
+        var androidSrc = File.ReadAllText(Path.Combine(repoRoot, "src", "WowUI.Mobile", "Android", "WowUiAndroidActivity.cs"));
+        var iosSrc = File.ReadAllText(Path.Combine(repoRoot, "src", "WowUI.Mobile", "Ios", "WowUiIosViewController.cs"));
+        foreach (var src in new[] { androidSrc, iosSrc })
+        {
+            Assert.DoesNotContain("_isRendering", src, StringComparison.Ordinal);
+            Assert.Contains("_renderGate.OnRenderRequested()", src, StringComparison.Ordinal);
+            Assert.Contains("_renderGate.ExitAndConsumeDeferred()", src, StringComparison.Ordinal);
+            Assert.Contains("ScheduleDeferredRender()", src, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void DualZoneTopGradient_AutoTopScrim_DetectsLuminanceConflict_DrawsScrim_AndPinsWhiteStatusBarIcons()
     {
         var builder = WowUIMobileApplication.CreateBuilder();
