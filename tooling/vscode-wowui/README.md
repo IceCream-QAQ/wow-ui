@@ -33,7 +33,7 @@ bun run scripts/package-vsix.js --bundle-lsp ..\..\artifacts\aot-lsp\win-x64\wow
 
 # 可选：打固定正式版（保留 package.json 原始版本或显式指定三段式版本号，用于发布）
 bun run scripts/package-vsix.js --no-auto-version
-bun run scripts/package-vsix.js --version 0.4.0
+bun run scripts/package-vsix.js --version 0.4.1
 ```
 
 > 注：语法文件唯一真源为 `tooling/grammars/wowui.tmLanguage.json`，`syntaxes/wowui.tmLanguage.json` 必须与其保持字节一致（由 `bun test` 与 `dotnet test` 双重校验）。

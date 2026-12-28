@@ -16,7 +16,7 @@ public static class PreviewStdioServer
 
     private static readonly PreviewInitializeResult InitResult = new(
         Name: "wowui-preview-host",
-        Version: "0.4.0",
+        Version: "0.4.1",
         Renderer: "SkiaCpuRaster + HotReload + StaticAST",
         SupportsLiveMode: true,
         SupportsStaticFallback: true,

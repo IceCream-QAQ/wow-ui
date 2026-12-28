@@ -29,7 +29,7 @@ Visual Studio 2022 / 2026（`[17.0,19.0)` `amd64`）VSIX 扩展工程，与 VS C
 
 ```powershell
 .\tooling\vs-wowui\build-vsix.ps1 -NoAutoRevision
-.\tooling\vs-wowui\build-vsix.ps1 -VsixVersion 0.4.0
+.\tooling\vs-wowui\build-vsix.ps1 -VsixVersion 0.4.1
 ```
 
 打开任意 `.wowui` 文件后，点击编辑器右侧顶部精简 **Preview** 栏（或快捷 **左右分屏** / **上下分屏** 图标，右键可直选四向停靠）即可展开实时交互分栏预览；拖动分隔条即可无抖动调整宽度或高度（双击分隔条重置 50/50），点击预览工具栏右上角的 **左右分屏 / 上下分屏 / 互换视图 / 关闭 (`×`)** 按钮可随时切换布局或独立关闭预览并归还编辑器焦点。`tooling/vs-wowui/server/`、`preview/`、`bin/`、`obj/` 均已由 `.gitignore` 忽略不入库。

@@ -5,6 +5,31 @@ All notable changes to **WowUI** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.1.20] - 2026-12-28
+
+Cross-platform Android & iOS edge-to-edge system-bar adaptation (`MOB-09`: zero-config `Auto` header/gradient color sampling, WCAG 2.1 luminance status/navigation icon contrast switching, custom colors, and full-bleed `BottomImmersive` floating-dock penetration), mobile GPU vector chart rendering & 120 FPS scroll optimizations (`FIX-24`), cross-platform CSS half-leading text & single-line `<input>` vertical centering (`FIX-25`), unified in-repo/template source-generator & DevTools pruning (`PKG-02`), default Release Android NativeAOT showcase configuration (`MOB-05`), and synchronized **Visual Studio & VS Code extensions `v0.4.1`**.
+
+### Added
+
+- **Android & iOS Adaptive System Bars & `<AdmSystemBars />` (`MOB-09`)**:
+  - Added `MobileSystemBarColorMode` (`Auto`, `Custom`, `Immersive`), `MobileSystemBarIconBrightness` (`Auto`, `Light`, `Dark`), `MobileSystemBarsStyle`, `ResolvedMobileSystemBars`, `MobileSystemBarLuminance` (WCAG 2.1 linearized sRGB relative luminance & alpha compositing), `IMobileSystemBarsController` (stackable page-scoped handles resilient to out-of-order transition unmounts), and `MobileSystemBarsAmbient` in `WowUI.Platform.Abstractions`, plus `RenderFramePipeline.UnderlayPaintHook`.
+  - `WowUIMobileSession` now samples top/bottom full-width chrome background colors and CSS horizontal/edge gradients at zero steady-state allocation in `Auto` mode (reading target `ComputedStyle.Opacity` during `RouterOutlet` enter fades to prevent first-frame tint flash), extends them seamlessly into the OS status-bar/cutout and gesture-bar SafeAreas, automatically flips OS status/navigation icons between light and dark contrast, and zeroes root SafeArea edge padding in `Immersive` mode (while preserving soft-keyboard lift).
+  - Updated `WowUiAndroidActivity` (disabling API 29+ forced translucent system-bar contrast scrims and independently driving status/navigation bar icon brightness) and `WowUiIosViewController` (live `PreferredStatusBarStyle` & `SetNeedsStatusBarAppearanceUpdate`), added the zero-footprint `<AdmSystemBars />` component and inner-edge-only `AdmNavBar`/`AdmTabBar` borders in `WowUI.AntDesign.Mobile`, and added the interactive `/immersive` showcase route in `WowUI.Demo.Mobile`.
+- **Android Native System Typography Bridge & OpenType `CFF`/`CFF2` Outline Decoder (`FIX-24`)**:
+  - Added `INativeSystemTypographyBridge` (`TryGetSystemFontVerticalMetrics`, `MeasureSystemTextAdvance`, `TryRasterizeSystemGlyph`), zero-reflection `AndroidSystemTypographyBridge` (`libjnigraphics.so` `AndroidBitmap_lockPixels` routing monochrome CJK & symbols to `R8` and Color Emoji to `RGBA8`), and pure-C# `CffOutlineDecoder` (`CFF ` v1 & `CFF2` v2 cubic curves, `FDArray`/`FDSelect`, `vstore`/`blend`) in `TrueTypeFontParser`.
+
+### Changed
+
+- **Unified In-Repo & Template Packaging Hygiene & Release Android NativeAOT (`PKG-02` / `MOB-05` / `DOC-01`)**:
+  - Mirrored transitive `WowUI.Compiler` source-generator props across all in-repo samples and UI libraries in `Directory.Build.props`/`.targets`, unified cross-platform `DevTools`/`HotReload` `Release` trimming across desktop, mobile, and browser executable targets, removed `global.json`, and enabled default `Release` Android NativeAOT (`5.56 MB` signed single-`.so` APK) on `WowUI.Demo.Mobile`.
+  - Synchronized **Visual Studio (`WowUI.VisualStudio.vsix`)** and **VS Code (`wowui-vscode`)** extensions, `wowui-lsp`, and `wowui-preview-host` to **`v0.4.1`**.
+
+### Fixed
+
+- **Mobile GPU Chart Rendering, 120 FPS Scroll Fast-Blit & Stale-Texture Guard (`FIX-24`)** — tight geometric path bounding-box clipping, zero-texture analytical SDF straight-line segments, multi-batch `ExternalImage` `RepaintBoundary` fast scroll translation, `GpuTextureCache` intra-frame eviction pinning, and invalid-texture batch skipping across OpenGL ES 3.0, Direct3D 11, Metal, and WebGL 2.0 (eliminating unrendered mobile charts and solid-green fallback blocks).
+- **Cross-Platform GPU Text & Single-Line `<input>` Vertical Baseline Alignment (`FIX-25`)** — unified CSS Inline Layout L3 half-leading (`baseline = ascent + (lineHeight - (ascent + descent)) * 0.5f`) with optical cap-height anchoring for tall-ascent OEM fonts (e.g. Xiaomi `MiSansVF`), and centered single-line `<input>` text, placeholder, selection, and caret vertically.
+- **Trailing Wide-Character Line-Wrapping & Cross-Thread OpenGL ES Surface Detach (`MOB-09`)** — fixed an out-of-range cluster index when a trailing CJK/full-width punctuation character triggered line wrapping in `BrowserCanvasTextEngine` and `ManagedFallbackTextEngine`, and ensured `UnixOpenGlesGpuDevice.DetachSurface()` releases the `EGLContext` on the Raster thread before UI-thread `EGLSurface` recreation.
+
 ## [0.1.19] - 2026-12-27
 
 Browser-grade F12 DevTools v2 workbench (`DEV-02`–`DEV-04`), dual-IDE Live Preview & Designer v2 (`PRV-02`–`PRV-03`, Visual Studio & VS Code extensions `v0.4.0`) featuring stateful in-process Roslyn incremental hot compilation and interactive Props & Signal control panels, and standard Avalonia-style `<PackageReference>` package convergence (`SDK-04`).

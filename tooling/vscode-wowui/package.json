@@ -2,7 +2,7 @@
   "name": "wowui-vscode",
   "displayName": "WowUI (.wowui) Language, Live Preview & DevTools",
   "description": "Syntax highlighting, incremental LSP v2 Token-CSS/LESS/C# IntelliSense, auto-@using, full/range/on-type formatting (; } \\n), F2 rename, folding, highlights, in-process Roslyn hot-compiled Live Preview with interactive Props panel, and F12 DevTools integration for WowUI .wowui files.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "wowui",
   "license": "MIT",
   "repository": {

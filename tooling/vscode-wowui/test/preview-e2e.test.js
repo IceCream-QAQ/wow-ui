@@ -129,7 +129,7 @@ function createMockVscode(options = {}) {
 describe('WowUI VS Code Live Preview (M19-03)', () => {
   test('package.json contributes preview commands, split/close actions, editor title icons, and configuration', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(EXT_DIR, 'package.json'), 'utf8'));
-    expect(pkg.version).toBe('0.4.0');
+    expect(pkg.version).toBe('0.4.1');
     const cmdIds = pkg.contributes.commands.map((c) => c.command);
     expect(cmdIds).toContain('wowui.openPreviewToSide');
     expect(cmdIds).toContain('wowui.openPreviewBelow');

@@ -2,6 +2,16 @@
 
 All notable changes to the **WowUI VS Code Extension (`wowui-vscode`)** are documented in this file.
 
+## [0.4.1] - 2026-12-28
+
+Aligned with the **WowUI `0.1.20`** release.
+
+### Added
+- **Mobile System-Bar Adaptation & `<AdmSystemBars />` Live Preview Support (`MOB-09`)**: bundled `wowui-lsp` (`0.4.1`) and `wowui-preview-host` (`0.4.1`) incorporate `<AdmSystemBars />` contract IntelliSense, `MobileSystemBarsStyle` / `UnderlayPaintHook` runtime preview support, seamless single-edge `AdmNavBar` / `AdmTabBar` rendering, and unified CSS half-leading text & single-line `<input>` vertical centering (`FIX-25`).
+
+### Fixed
+- Hardened `DesignTokenCatalog` static initialization ordering in `wowui-lsp` and multi-line CJK + Latin + trailing full-width punctuation line-wrapping (`FIX-24` / `MOB-09`).
+
 ## [0.4.0] - 2026-12-27
 
 Aligned with the **WowUI `0.1.19`** release.
