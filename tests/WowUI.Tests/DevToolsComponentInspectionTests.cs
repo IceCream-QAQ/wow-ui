@@ -20,6 +20,10 @@ using WowUiSourceGenerator = WowUiCompiler::WowUI.Compiler.WowUiSourceGenerator;
 
 namespace WowUI.Tests;
 
+[CollectionDefinition(nameof(DevToolsFeatureSwitchGroup))]
+public sealed class DevToolsFeatureSwitchGroup;
+
+[Collection(nameof(DevToolsFeatureSwitchGroup))]
 public sealed class DevToolsComponentInspectionTests
 {
     private sealed class InMemoryAdditionalText(string path, string text) : AdditionalText

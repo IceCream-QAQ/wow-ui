@@ -73,13 +73,37 @@ public readonly record struct TextSpanRun(
 public sealed class TextParagraphStyle
 {
     private bool _isFrozen;
+    private readonly int _fontWeight = 400;
+    private readonly float _lineHeight;
 
     /// <summary>Shared immutable default paragraph style instance.</summary>
     public static TextParagraphStyle Default { get; } = new TextParagraphStyle().CreateImmutableSnapshot();
 
-    public int FontWeight { get; init; } = 400;
+    internal bool HasExplicitFontWeight { get; init; }
+    internal bool HasExplicitLineHeight { get; init; }
+
+    public int FontWeight
+    {
+        get => _fontWeight;
+        init
+        {
+            _fontWeight = value;
+            HasExplicitFontWeight = true;
+        }
+    }
+
     public TextFontStyle FontStyle { get; init; } = TextFontStyle.Normal;
-    public float LineHeight { get; init; }
+
+    public float LineHeight
+    {
+        get => _lineHeight;
+        init
+        {
+            _lineHeight = value;
+            HasExplicitLineHeight = true;
+        }
+    }
+
     public uint MaxLines { get; init; }
     public string? Ellipsis { get; init; }
     public string? FontFamily { get; init; }
@@ -122,8 +146,10 @@ public sealed class TextParagraphStyle
         {
             _isFrozen = true,
             FontWeight = FontWeight,
+            HasExplicitFontWeight = HasExplicitFontWeight,
             FontStyle = FontStyle,
             LineHeight = LineHeight,
+            HasExplicitLineHeight = HasExplicitLineHeight,
             MaxLines = MaxLines,
             Ellipsis = Ellipsis,
             FontFamily = FontFamily,
@@ -146,8 +172,10 @@ public sealed class TextParagraphStyle
     {
         _isFrozen = _isFrozen,
         FontWeight = FontWeight,
+        HasExplicitFontWeight = HasExplicitFontWeight,
         FontStyle = FontStyle,
         LineHeight = LineHeight,
+        HasExplicitLineHeight = HasExplicitLineHeight,
         MaxLines = MaxLines,
         Ellipsis = Ellipsis,
         FontFamily = FontFamily,
@@ -168,8 +196,10 @@ public sealed class TextParagraphStyle
     public TextParagraphStyle WithSpans(IReadOnlyList<TextSpanRun> spans) => new()
     {
         FontWeight = FontWeight,
+        HasExplicitFontWeight = HasExplicitFontWeight,
         FontStyle = FontStyle,
         LineHeight = LineHeight,
+        HasExplicitLineHeight = HasExplicitLineHeight,
         MaxLines = MaxLines,
         Ellipsis = Ellipsis,
         FontFamily = FontFamily,

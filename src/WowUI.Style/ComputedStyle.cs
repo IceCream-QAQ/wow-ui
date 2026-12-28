@@ -2815,6 +2815,57 @@ internal sealed class ArenaStyleState
             : CssCursor.Auto;
     }
 
+    public bool TryGetComputedFontWeightAndLineHeight(
+        NodeArena arena,
+        NodeId node,
+        out int fontWeight,
+        out float lineHeight,
+        out bool hasFontWeight,
+        out bool hasLineHeight)
+    {
+        var idx = node.Index;
+        if (idx < _generations.Length && _generations[idx] == node.Generation && _hasComputed[idx])
+        {
+            ref var c = ref _computed[idx];
+            fontWeight = c.FontWeight > 0 ? c.FontWeight : ComputedStyle.DefaultFontWeight;
+            hasFontWeight = fontWeight != ComputedStyle.DefaultFontWeight;
+            hasLineHeight = false;
+
+            var cur = node;
+            var guard = 0;
+            while (!cur.IsNone && guard++ < 256)
+            {
+                var cIdx = cur.Index;
+                if (cIdx < _generations.Length && _generations[cIdx] == cur.Generation)
+                {
+                    var exp = _explicitInherited[cIdx];
+                    if ((exp & InheritedPropertyFlags.FontWeight) != 0)
+                    {
+                        hasFontWeight = true;
+                    }
+                    if ((exp & InheritedPropertyFlags.LineHeight) != 0)
+                    {
+                        hasLineHeight = true;
+                    }
+                    if (hasFontWeight && hasLineHeight)
+                    {
+                        break;
+                    }
+                }
+                cur = arena.GetTopology(cur).Parent;
+            }
+
+            lineHeight = hasLineHeight && c.LineHeight > 0f ? c.LineHeight : 0f;
+            return hasFontWeight || hasLineHeight;
+        }
+
+        fontWeight = ComputedStyle.DefaultFontWeight;
+        lineHeight = 0f;
+        hasFontWeight = false;
+        hasLineHeight = false;
+        return false;
+    }
+
     public bool TryGetComputedTypographyExtras(
         NodeId node,
         out CssFontStyle fontStyle,

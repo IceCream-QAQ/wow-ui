@@ -2709,6 +2709,14 @@ public sealed class FlexLayoutEngine(ITextMeasurer? textMeasurer = null)
                 text = ApplyTextTransformForMeasure(text, textTransform);
             }
         }
+        StyleResolver.TryGetComputedFontWeightAndLineHeight(
+            arena,
+            node,
+            out var cssFontWeight,
+            out var cssLineHeight,
+            out _,
+            out _);
+
         if (NodeTextMeasurer is { } nodeMeasurer
             && nodeMeasurer.TryMeasureNodeText(
                 arena,
@@ -2729,6 +2737,8 @@ public sealed class FlexLayoutEngine(ITextMeasurer? textMeasurer = null)
             text,
             visual.FontSize,
             effectiveMaxWidth,
+            FontWeight: cssFontWeight,
+            LineHeight: cssLineHeight,
             FontFamily: fontFamily,
             LetterSpacing: letterSpacing,
             WordBreak: wordBreak,

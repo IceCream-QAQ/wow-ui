@@ -5448,6 +5448,32 @@ public static class StyleResolver
     public static CssCursor GetComputedCursor(NodeArena arena, NodeId node)
         => ArenaStyleState.TryGet(arena, out var state) && state is not null ? state.GetComputedCursor(node) : CssCursor.Auto;
 
+    /// <summary>
+    /// Zero-allocation lookup returning resolved CSS <c>font-weight</c> and <c>line-height</c> on <paramref name="node"/>
+    /// (including values inherited from ancestor rules or inline styles). When neither <paramref name="node"/> nor any ancestor
+    /// explicitly declared <c>line-height</c>, <paramref name="hasLineHeight"/> is <see langword="false"/> and <paramref name="lineHeight"/> is <c>0f</c>
+    /// so unstyled text preserves natural font metrics.
+    /// </summary>
+    public static bool TryGetComputedFontWeightAndLineHeight(
+        NodeArena arena,
+        NodeId node,
+        out int fontWeight,
+        out float lineHeight,
+        out bool hasFontWeight,
+        out bool hasLineHeight)
+    {
+        if (ArenaStyleState.TryGet(arena, out var state) && state is not null)
+        {
+            return state.TryGetComputedFontWeightAndLineHeight(arena, node, out fontWeight, out lineHeight, out hasFontWeight, out hasLineHeight);
+        }
+
+        fontWeight = ComputedStyle.DefaultFontWeight;
+        lineHeight = 0f;
+        hasFontWeight = false;
+        hasLineHeight = false;
+        return false;
+    }
+
     /// <summary>Zero-allocation lookup returning non-default CSS-04 typography extras on <paramref name="node"/>.</summary>
     public static bool TryGetComputedTypographyExtras(
         NodeArena arena,

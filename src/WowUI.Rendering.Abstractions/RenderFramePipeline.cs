@@ -98,8 +98,30 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     private readonly Dictionary<uint, TextParagraphStyle> _nodeTextStyles = [];
     private readonly Dictionary<string, TextParagraphStyle> _fontFamilyStyleCache = [with(StringComparer.Ordinal)];
     private readonly Dictionary<(string FontFamily, TextParagraphStyle BaseStyle), TextParagraphStyle> _fontFamilyAlignedStyleCache = [];
+    private Dictionary<CssFontMetricsStyleKey, TextParagraphStyle>? _cssFontMetricsStyleCache;
     private List<CssTextStyleCacheEntry>? _cssTextStyleCache;
     private List<CssGradientCacheEntry>? _cssGradientCache;
+
+    private readonly struct CssFontMetricsStyleKey(TextParagraphStyle? baseStyle, int fontWeight, int lineHeightBits)
+        : IEquatable<CssFontMetricsStyleKey>
+    {
+        public readonly TextParagraphStyle? BaseStyle = baseStyle;
+        public readonly int FontWeight = fontWeight;
+        public readonly int LineHeightBits = lineHeightBits;
+
+        public bool Equals(CssFontMetricsStyleKey other)
+            => ReferenceEquals(BaseStyle, other.BaseStyle)
+               && FontWeight == other.FontWeight
+               && LineHeightBits == other.LineHeightBits;
+
+        public override bool Equals(object? obj) => obj is CssFontMetricsStyleKey other && Equals(other);
+
+        public override int GetHashCode()
+            => HashCode.Combine(
+                BaseStyle is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(BaseStyle),
+                FontWeight,
+                LineHeightBits);
+    }
 
     private readonly struct CssGradientCacheEntry(string css, GradientBrush? brush)
     {
@@ -447,6 +469,17 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         if (hasCssTextStyle)
         {
             effectiveStyle = ApplyCssTextStyle(node, effectiveStyle, nodeTextStyle, cssTextAlign, cssWhiteSpace, cssTextOverflow);
+        }
+
+        if (StyleResolver.TryGetComputedFontWeightAndLineHeight(
+                _arena, node,
+                out var cssFontWeight, out var cssLineHeight,
+                out var hasCssFontWeight, out var hasCssLineHeight))
+        {
+            effectiveStyle = ApplyCssFontWeightAndLineHeight(
+                effectiveStyle, nodeTextStyle,
+                cssFontWeight, hasCssFontWeight,
+                cssLineHeight, hasCssLineHeight);
         }
 
         var isSingleLineScroll = IsSingleLineScrollingInput(node, hasCssTextStyle, cssWhiteSpace, cssTextOverflow, nodeTextStyle);
@@ -1059,6 +1092,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         if (_cssTextStyleCache is { Count: > 64 })
         {
             _cssTextStyleCache.Clear();
+        }
+        if (_cssFontMetricsStyleCache is { Count: > 64 })
+        {
+            _cssFontMetricsStyleCache.Clear();
         }
     }
 
@@ -2289,6 +2326,17 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 effectiveStyle = ApplyCssTextStyle(node, effectiveStyle, nodeTextStyle, cssTextAlign, cssWhiteSpace, cssTextOverflow);
             }
 
+            if (StyleResolver.TryGetComputedFontWeightAndLineHeight(
+                    _arena, node,
+                    out var cssFontWeight, out var cssLineHeight,
+                    out var hasCssFontWeight, out var hasCssLineHeight))
+            {
+                effectiveStyle = ApplyCssFontWeightAndLineHeight(
+                    effectiveStyle, nodeTextStyle,
+                    cssFontWeight, hasCssFontWeight,
+                    cssLineHeight, hasCssLineHeight);
+            }
+
             if (StyleResolver.TryGetComputedTypographyExtras(
                     _arena, node,
                     out var cssFontStyle, out var cssDecoLine, out var cssDecoColor,
@@ -2322,8 +2370,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                     effectiveStyle = new TextParagraphStyle
                     {
                         FontWeight = effectiveStyle?.FontWeight ?? 400,
+                        HasExplicitFontWeight = effectiveStyle?.HasExplicitFontWeight ?? false,
                         FontStyle = targetFontStyle,
                         LineHeight = effectiveStyle?.LineHeight ?? 0f,
+                        HasExplicitLineHeight = effectiveStyle?.HasExplicitLineHeight ?? false,
                         MaxLines = effectiveStyle?.MaxLines ?? 0,
                         Ellipsis = effectiveStyle?.Ellipsis,
                         FontFamily = effectiveStyle?.FontFamily,
@@ -3050,6 +3100,18 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             return false;
         }
 
+        var explicitStyle = style;
+        if (StyleResolver.TryGetComputedFontWeightAndLineHeight(
+                _arena, node,
+                out var cssFontWeight, out var cssLineHeight,
+                out var hasCssFontWeight, out var hasCssLineHeight))
+        {
+            style = ApplyCssFontWeightAndLineHeight(
+                style, explicitStyle,
+                cssFontWeight, hasCssFontWeight,
+                cssLineHeight, hasCssLineHeight) ?? style;
+        }
+
         var affectsMetrics = (style.Spans is { Count: > 0 })
             || style.LineHeight > 0f
             || style.FontWeight > 0
@@ -3070,9 +3132,33 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             style = ApplyNodeFontFamily(style, fontFamily);
         }
 
-        _ = letterSpacing;
-        _ = wordBreak;
-        _ = overflowWrap;
+        if ((letterSpacing != 0f && style.LetterSpacing == 0f)
+            || (wordBreak != CssWordBreak.Normal && style.WordBreak == CssWordBreak.Normal)
+            || (overflowWrap != CssOverflowWrap.Normal && style.OverflowWrap == CssOverflowWrap.Normal))
+        {
+            style = new TextParagraphStyle
+            {
+                FontWeight = style.FontWeight,
+                HasExplicitFontWeight = style.HasExplicitFontWeight,
+                FontStyle = style.FontStyle,
+                LineHeight = style.LineHeight,
+                HasExplicitLineHeight = style.HasExplicitLineHeight,
+                MaxLines = style.MaxLines,
+                Ellipsis = style.Ellipsis,
+                FontFamily = style.FontFamily,
+                FontFallbackChain = style.FontFallbackChain,
+                Alignment = style.Alignment,
+                BaselineAlignment = style.BaselineAlignment,
+                TargetBaselineOffset = style.TargetBaselineOffset,
+                Decorations = style.Decorations,
+                DecorationColorRgba = style.DecorationColorRgba,
+                LetterSpacing = style.LetterSpacing != 0f ? style.LetterSpacing : letterSpacing,
+                TextShadow = style.TextShadow,
+                WordBreak = style.WordBreak != CssWordBreak.Normal ? style.WordBreak : wordBreak,
+                OverflowWrap = style.OverflowWrap != CssOverflowWrap.Normal ? style.OverflowWrap : overflowWrap,
+                Spans = style.Spans
+            }.CreateImmutableSnapshot();
+        }
         var effectiveMaxW = float.IsFinite(maxWidth) && maxWidth > 0f ? MathF.Ceiling(maxWidth) : float.PositiveInfinity;
         var rich = _backend.RichTextMeasurer is { } richMeasurer
             ? richMeasurer.MeasureRichText(text, fontSize, effectiveMaxW, style)
@@ -3091,7 +3177,8 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     private bool TryMeasureNodeAlphabeticBaseline(NodeId node, out float alphabeticBaseline)
     {
         var text = _arena.GetText(node);
-        _nodeTextStyles.TryGetValue(node.RawValue, out var style);
+        _nodeTextStyles.TryGetValue(node.RawValue, out var explicitStyle);
+        var style = explicitStyle;
         var hasSpans = style?.Spans is { Count: > 0 };
         if (!hasSpans && string.IsNullOrEmpty(text))
         {
@@ -3108,6 +3195,16 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             {
                 style = ApplyNodeFontFamily(style, nodeFontFamily);
             }
+        }
+        if (StyleResolver.TryGetComputedFontWeightAndLineHeight(
+                _arena, node,
+                out var cssFontWeight, out var cssLineHeight,
+                out var hasCssFontWeight, out var hasCssLineHeight))
+        {
+            style = ApplyCssFontWeightAndLineHeight(
+                style, explicitStyle,
+                cssFontWeight, hasCssFontWeight,
+                cssLineHeight, hasCssLineHeight);
         }
         var maxWidth = box.ContentBox.Width > 0f ? MathF.Ceiling(box.ContentBox.Width) : float.PositiveInfinity;
         var metrics = _backend.RichTextMeasurer is { } richMeasurer
@@ -3500,8 +3597,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         => new TextParagraphStyle
         {
             FontWeight = source.FontWeight,
+            HasExplicitFontWeight = source.HasExplicitFontWeight,
             FontStyle = source.FontStyle,
             LineHeight = source.LineHeight,
+            HasExplicitLineHeight = source.HasExplicitLineHeight,
             MaxLines = source.MaxLines,
             Ellipsis = source.Ellipsis,
             FontFamily = fontFamily,
@@ -3511,8 +3610,101 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             TargetBaselineOffset = source.TargetBaselineOffset,
             Decorations = source.Decorations,
             DecorationColorRgba = source.DecorationColorRgba,
+            LetterSpacing = source.LetterSpacing,
+            TextShadow = source.TextShadow,
+            WordBreak = source.WordBreak,
+            OverflowWrap = source.OverflowWrap,
             Spans = source.Spans
         }.CreateImmutableSnapshot();
+
+    private TextParagraphStyle? ApplyCssFontWeightAndLineHeight(
+        TextParagraphStyle? effectiveStyle,
+        TextParagraphStyle? explicitNodeTextStyle,
+        int cssFontWeight,
+        bool hasCssFontWeight,
+        float cssLineHeight,
+        bool hasCssLineHeight)
+    {
+        var useCssWeight = hasCssFontWeight && (explicitNodeTextStyle is null || !explicitNodeTextStyle.HasExplicitFontWeight);
+        var useCssLineHeight = hasCssLineHeight && (explicitNodeTextStyle is null || !explicitNodeTextStyle.HasExplicitLineHeight);
+        if (!useCssWeight && !useCssLineHeight)
+        {
+            return effectiveStyle;
+        }
+
+        var targetWeight = useCssWeight
+            ? (cssFontWeight > 0 ? cssFontWeight : 400)
+            : (effectiveStyle?.FontWeight ?? 400);
+        var targetLineHeight = useCssLineHeight
+            ? (cssLineHeight > 0f ? cssLineHeight : 0f)
+            : (effectiveStyle?.LineHeight ?? 0f);
+
+        if (effectiveStyle is null && targetWeight == 400 && targetLineHeight == 0f)
+        {
+            return null;
+        }
+
+        var targetLineHeightBits = BitConverter.SingleToInt32Bits(targetLineHeight);
+        if (effectiveStyle is not null
+            && effectiveStyle.FontWeight == targetWeight
+            && BitConverter.SingleToInt32Bits(effectiveStyle.LineHeight) == targetLineHeightBits)
+        {
+            return effectiveStyle;
+        }
+
+        var key = new CssFontMetricsStyleKey(effectiveStyle, targetWeight, targetLineHeightBits);
+        var cache = _cssFontMetricsStyleCache;
+        if (cache is not null && cache.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        TextParagraphStyle created;
+        if (effectiveStyle is null)
+        {
+            created = new TextParagraphStyle
+            {
+                FontWeight = targetWeight,
+                HasExplicitFontWeight = useCssWeight,
+                LineHeight = targetLineHeight,
+                HasExplicitLineHeight = useCssLineHeight
+            }.CreateImmutableSnapshot();
+        }
+        else
+        {
+            created = new TextParagraphStyle
+            {
+                FontWeight = targetWeight,
+                HasExplicitFontWeight = useCssWeight || effectiveStyle.HasExplicitFontWeight,
+                FontStyle = effectiveStyle.FontStyle,
+                LineHeight = targetLineHeight,
+                HasExplicitLineHeight = useCssLineHeight || effectiveStyle.HasExplicitLineHeight,
+                MaxLines = effectiveStyle.MaxLines,
+                Ellipsis = effectiveStyle.Ellipsis,
+                FontFamily = effectiveStyle.FontFamily,
+                FontFallbackChain = effectiveStyle.FontFallbackChain,
+                Alignment = effectiveStyle.Alignment,
+                BaselineAlignment = effectiveStyle.BaselineAlignment,
+                TargetBaselineOffset = effectiveStyle.TargetBaselineOffset,
+                Decorations = effectiveStyle.Decorations,
+                DecorationColorRgba = effectiveStyle.DecorationColorRgba,
+                LetterSpacing = effectiveStyle.LetterSpacing,
+                TextShadow = effectiveStyle.TextShadow,
+                WordBreak = effectiveStyle.WordBreak,
+                OverflowWrap = effectiveStyle.OverflowWrap,
+                Spans = effectiveStyle.Spans
+            }.CreateImmutableSnapshot();
+        }
+
+        cache ??= new Dictionary<CssFontMetricsStyleKey, TextParagraphStyle>(16);
+        _cssFontMetricsStyleCache = cache;
+        if (cache.Count >= 256)
+        {
+            cache.Clear();
+        }
+        cache[key] = created;
+        return created;
+    }
 
     private GradientBrush? ResolveCachedCssGradient(string cssGradient)
     {
@@ -3833,8 +4025,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             created = new TextParagraphStyle
             {
                 FontWeight = effectiveStyle.FontWeight,
+                HasExplicitFontWeight = effectiveStyle.HasExplicitFontWeight,
                 FontStyle = effectiveStyle.FontStyle,
                 LineHeight = effectiveStyle.LineHeight,
+                HasExplicitLineHeight = effectiveStyle.HasExplicitLineHeight,
                 MaxLines = maxLines,
                 Ellipsis = wantsEllipsis ? "…" : effectiveStyle.Ellipsis,
                 FontFamily = effectiveStyle.FontFamily,
@@ -3844,6 +4038,10 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 TargetBaselineOffset = effectiveStyle.TargetBaselineOffset,
                 Decorations = effectiveStyle.Decorations,
                 DecorationColorRgba = effectiveStyle.DecorationColorRgba,
+                LetterSpacing = effectiveStyle.LetterSpacing,
+                TextShadow = effectiveStyle.TextShadow,
+                WordBreak = effectiveStyle.WordBreak,
+                OverflowWrap = effectiveStyle.OverflowWrap,
                 Spans = effectiveStyle.Spans
             }.CreateImmutableSnapshot();
         }

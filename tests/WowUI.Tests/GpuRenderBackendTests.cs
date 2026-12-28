@@ -1046,6 +1046,324 @@ public sealed class GpuRenderBackendTests
         return ms.ToArray();
     }
 
+    [Fact]
+    public void CssFontWeightAndLineHeight_DirectAndParentInherited_PropagateToLayoutAndDrawText_WithExplicitOverridePrecedence()
+    {
+        var arena = new NodeArena();
+        var root = arena.CreateNode(ElementTag.Root, "Root");
+
+        var unstyledBox = arena.CreateNode(ElementTag.Div, "UnstyledBox");
+        var unstyledText = arena.CreateNode(ElementTag.Text, "UnstyledText");
+        arena.SetText(unstyledText, "Plain Regular");
+        arena.AppendChild(unstyledBox, unstyledText);
+        arena.AppendChild(root, unstyledBox);
+
+        var direct500 = arena.CreateNode(ElementTag.Text, "Direct500");
+        arena.SetText(direct500, "Medium 500");
+        arena.AppendChild(root, direct500);
+
+        var direct600 = arena.CreateNode(ElementTag.Text, "Direct600");
+        arena.SetText(direct600, "Semibold 600");
+        arena.AppendChild(root, direct600);
+
+        var direct650Extras = arena.CreateNode(ElementTag.Text, "Direct650Extras");
+        arena.SetText(direct650Extras, "Bold 650 Italic");
+        arena.AppendChild(root, direct650Extras);
+
+        var direct700Compact = arena.CreateNode(ElementTag.Text, "Direct700Compact");
+        arena.SetText(direct700Compact, "Heading Compact\nSecond Line");
+        arena.AppendChild(root, direct700Compact);
+
+        var inheritedSection = arena.CreateNode(ElementTag.Div, "InheritedSection");
+        var inheritedWrapper = arena.CreateNode(ElementTag.Div, "InheritedWrapper");
+        var inheritedChildText = arena.CreateNode(ElementTag.Text, "InheritedChildText");
+        arena.SetText(inheritedChildText, "Inherited Bold\nSecond Line");
+        var resetGrandchildText = arena.CreateNode(ElementTag.Text, "ResetGrandchildText");
+        arena.SetText(resetGrandchildText, "Reset Normal");
+        var partialOverrideText = arena.CreateNode(ElementTag.Text, "PartialOverrideText");
+        arena.SetText(partialOverrideText, "Ellipsis Inherits Weight");
+        var explicitOverrideText = arena.CreateNode(ElementTag.Text, "ExplicitOverrideText");
+        arena.SetText(explicitOverrideText, "Explicit 400 Override");
+
+        arena.AppendChild(inheritedWrapper, inheritedChildText);
+        arena.AppendChild(inheritedWrapper, resetGrandchildText);
+        arena.AppendChild(inheritedWrapper, partialOverrideText);
+        arena.AppendChild(inheritedWrapper, explicitOverrideText);
+        arena.AppendChild(inheritedSection, inheritedWrapper);
+        arena.AppendChild(root, inheritedSection);
+
+        var clsRoot = CssAtomRegistry.Intern("fix28-root");
+        var clsPlainBox = CssAtomRegistry.Intern("fix28-plain-box");
+        var clsW500 = CssAtomRegistry.Intern("fix28-w500");
+        var clsW600 = CssAtomRegistry.Intern("fix28-w600");
+        var clsW650Extras = CssAtomRegistry.Intern("fix28-w650-extras");
+        var clsW700Compact = CssAtomRegistry.Intern("fix28-w700-compact");
+        var clsInherited = CssAtomRegistry.Intern("fix28-inherited");
+        var clsReset = CssAtomRegistry.Intern("fix28-reset");
+
+        arena.ToggleClass(root, clsRoot, true);
+        arena.ToggleClass(unstyledBox, clsPlainBox, true);
+        arena.ToggleClass(direct500, clsW500, true);
+        arena.ToggleClass(direct600, clsW600, true);
+        arena.ToggleClass(direct650Extras, clsW650Extras, true);
+        arena.ToggleClass(direct700Compact, clsW700Compact, true);
+        arena.ToggleClass(inheritedSection, clsInherited, true);
+        arena.ToggleClass(resetGrandchildText, clsReset, true);
+
+        var css = new StyleSheetBuilder(scopeId: 0);
+        css.Rule(clsRoot).FlexColumn().Width(420f);
+        css.Rule(clsPlainBox).Background(new ColorRgba(250, 250, 250, 255)).Color(new ColorRgba(34, 34, 34, 255));
+        css.Rule(clsW500).FontSize(16f).FontWeight(500).LineHeight(1.5f);
+        css.Rule(clsW600).FontSize(16f).FontWeight(600).LineHeight(1.75f);
+        css.Rule(clsW650Extras)
+            .FontSize(16f)
+            .FontWeight(650)
+            .LineHeight(1.6f)
+            .FontStyle(CssFontStyle.Italic)
+            .TextDecoration(CssTextDecorationLine.Underline)
+            .LetterSpacing(1f);
+        css.Rule(clsW700Compact).FontSize(16f).FontWeight(700).LineHeight(1.2f);
+        css.Rule(clsInherited).FontSize(16f).FontWeight(700).LineHeight(2.0f);
+        css.Rule(clsReset).FontWeight(400).LineHeight(0f); // CSS `line-height: normal`
+
+        StyleResolver.ApplyStyleTree(arena, root, css.Build());
+
+        using var backend = new CustomMockBackend(RenderExecutionMode.SingleThreaded, 420, 600);
+        var scheduler = new ReactiveScheduler();
+        var layout = new FlexLayoutEngine(EstimatedTextMeasurer.Instance);
+        var pipeline = new RenderFramePipeline(arena, scheduler, layout, backend);
+
+        // Partial SetNodeTextStyle (no FontWeight/LineHeight specified) must still inherit CSS FontWeight=700 & LineHeight=2.0
+        pipeline.SetNodeTextStyle(partialOverrideText, new TextParagraphStyle
+        {
+            MaxLines = 1,
+            Ellipsis = "…"
+        });
+
+        // Explicit SetNodeTextStyle FontWeight/LineHeight must take precedence over CSS
+        pipeline.SetNodeTextStyle(explicitOverrideText, new TextParagraphStyle
+        {
+            FontWeight = 400,
+            LineHeight = 1.15f
+        });
+
+        DisplayList? capturedFirst = null;
+        pipeline.OverlayPaintHook = dl =>
+        {
+            var copy = new DisplayList();
+            copy.CopyFrom(dl);
+            capturedFirst = copy;
+        };
+
+        var frame1 = pipeline.TickFrame(root, 420f, 600f, 1f);
+        Assert.False(frame1.Skipped);
+        Assert.NotNull(capturedFirst);
+
+        static TextParagraphStyle? FindDrawTextStyle(DisplayList dl, string text)
+        {
+            for (var i = 0; i < dl.Commands.Count; i++)
+            {
+                var cmd = dl.Commands[i];
+                if (cmd.Kind == DisplayListCommandKind.DrawText && cmd.Text == text)
+                {
+                    return cmd.TextStyle;
+                }
+            }
+
+            throw new Xunit.Sdk.XunitException($"DrawText command for '{text}' was not recorded.");
+        }
+
+        // 1. Unstyled text inside a box without font-weight/line-height preserves default null paragraph style (natural line-height)
+        Assert.Null(FindDrawTextStyle(capturedFirst!, "Plain Regular"));
+
+        // 2. Direct CSS rules (including 1.5f == DefaultLineHeight when explicitly declared) propagate to DrawText
+        var style500 = FindDrawTextStyle(capturedFirst!, "Medium 500");
+        Assert.NotNull(style500);
+        Assert.Equal(500, style500!.FontWeight);
+        Assert.Equal(1.5f, style500.LineHeight, precision: 3);
+
+        var style600 = FindDrawTextStyle(capturedFirst!, "Semibold 600");
+        Assert.NotNull(style600);
+        Assert.Equal(600, style600!.FontWeight);
+        Assert.Equal(1.75f, style600.LineHeight, precision: 3);
+
+        var style650 = FindDrawTextStyle(capturedFirst!, "Bold 650 Italic");
+        Assert.NotNull(style650);
+        Assert.Equal(650, style650!.FontWeight);
+        Assert.Equal(1.6f, style650.LineHeight, precision: 3);
+        Assert.Equal(TextFontStyle.Italic, style650.FontStyle);
+        Assert.True((style650.Decorations & TextDecorations.Underline) != 0);
+        Assert.Equal(1f, style650.LetterSpacing, precision: 3);
+
+        var style700Compact = FindDrawTextStyle(capturedFirst!, "Heading Compact\nSecond Line");
+        Assert.NotNull(style700Compact);
+        Assert.Equal(700, style700Compact!.FontWeight);
+        Assert.Equal(1.2f, style700Compact.LineHeight, precision: 3);
+
+        // 3. Parent-inherited font-weight: 700 and line-height: 2.0 propagate through intermediate wrapper to child text
+        var styleInherited = FindDrawTextStyle(capturedFirst!, "Inherited Bold\nSecond Line");
+        Assert.NotNull(styleInherited);
+        Assert.Equal(700, styleInherited!.FontWeight);
+        Assert.Equal(2.0f, styleInherited.LineHeight, precision: 3);
+
+        // Layout height reflects CSS line-height (2 lines * 16px * 2.0 = 64px vs 2 lines * 16px * 1.2 = 38.4px)
+        var compactHeight = arena.GetBoxModel(direct700Compact).ContentBox.Height;
+        var inheritedHeight = arena.GetBoxModel(inheritedChildText).ContentBox.Height;
+        Assert.Equal(38.4f, compactHeight, precision: 1);
+        Assert.Equal(64.0f, inheritedHeight, precision: 1);
+
+        // 4. Grandchild CSS reset (`font-weight: 400; line-height: normal`) restores default regular/normal style
+        var styleReset = FindDrawTextStyle(capturedFirst!, "Reset Normal");
+        Assert.Null(styleReset);
+
+        // 5. SetNodeTextStyle precedence: partial style inherits CSS FontWeight/LineHeight; explicit style overrides CSS
+        var stylePartial = FindDrawTextStyle(capturedFirst!, "Ellipsis Inherits Weight");
+        Assert.NotNull(stylePartial);
+        Assert.Equal(700, stylePartial!.FontWeight);
+        Assert.Equal(2.0f, stylePartial.LineHeight, precision: 3);
+        Assert.Equal(1u, stylePartial.MaxLines);
+        Assert.Equal("…", stylePartial.Ellipsis);
+        Assert.Equal(32.0f, arena.GetBoxModel(partialOverrideText).ContentBox.Height, precision: 1);
+
+        var styleExplicit = FindDrawTextStyle(capturedFirst!, "Explicit 400 Override");
+        Assert.NotNull(styleExplicit);
+        Assert.Equal(400, styleExplicit!.FontWeight);
+        Assert.Equal(1.15f, styleExplicit.LineHeight, precision: 3);
+        Assert.Equal(18.4f, arena.GetBoxModel(explicitOverrideText).ContentBox.Height, precision: 1);
+
+        // 6. Second repaint reuses the exact cached immutable TextParagraphStyle instances
+        DisplayList? capturedSecond = null;
+        pipeline.OverlayPaintHook = dl =>
+        {
+            var copy = new DisplayList();
+            copy.CopyFrom(dl);
+            capturedSecond = copy;
+        };
+        arena.MarkDirty(root, DirtyFlags.Paint);
+        var frame2 = pipeline.TickFrame(root, 420f, 600f, 1f);
+        Assert.False(frame2.Skipped);
+        Assert.NotNull(capturedSecond);
+        Assert.Same(style500, FindDrawTextStyle(capturedSecond!, "Medium 500"));
+        Assert.Same(style600, FindDrawTextStyle(capturedSecond!, "Semibold 600"));
+        Assert.Same(styleInherited, FindDrawTextStyle(capturedSecond!, "Inherited Bold\nSecond Line"));
+        Assert.Same(stylePartial, FindDrawTextStyle(capturedSecond!, "Ellipsis Inherits Weight"));
+    }
+
+    [Fact]
+    public void CssFontWeightAndLineHeight_LiveGpuTextEngine_RendersHeavierBoldGlyphsAndTallerLineBoxesWithoutSetNodeTextStyle()
+    {
+        static (long AtlasAlphaSum, float TextBoxWidth, float MultiLineHeight, int RecordedWeight, float RecordedLineHeight) RenderSample(
+            int cssFontWeight,
+            float cssLineHeight,
+            bool setOnParentContainer)
+        {
+            var arena = new NodeArena();
+            var root = arena.CreateNode(ElementTag.Root, "Root");
+            var container = arena.CreateNode(ElementTag.Div, "Container");
+            var headline = arena.CreateNode(ElementTag.Text, "Headline");
+            arena.SetText(headline, "AudioRelaySharp 音频中继 Bold");
+            var paragraph = arena.CreateNode(ElementTag.Text, "Paragraph");
+            arena.SetText(paragraph, "First line\nSecond line");
+
+            arena.AppendChild(container, headline);
+            arena.AppendChild(container, paragraph);
+            arena.AppendChild(root, container);
+
+            var clsRoot = CssAtomRegistry.Intern("fix28-gpu-root");
+            var clsTarget = CssAtomRegistry.Intern("fix28-gpu-target");
+            arena.ToggleClass(root, clsRoot, true);
+            arena.ToggleClass(setOnParentContainer ? container : headline, clsTarget, true);
+            if (!setOnParentContainer)
+            {
+                arena.ToggleClass(paragraph, clsTarget, true);
+            }
+
+            var css = new StyleSheetBuilder(scopeId: 0);
+            css.Rule(clsRoot)
+                .FlexColumn()
+                .Width(520f)
+                .Background(new ColorRgba(255, 255, 255, 255));
+            css.Rule(clsTarget)
+                .FontFamily("Segoe UI")
+                .FontSize(22f)
+                .FontWeight(cssFontWeight)
+                .LineHeight(cssLineHeight)
+                .Color(new ColorRgba(20, 20, 20, 255));
+
+            StyleResolver.ApplyStyleTree(arena, root, css.Build());
+
+            var surface = new NativeRenderSurface
+            {
+                Kind = NativeRenderSurfaceKind.OpenGles,
+                PhysicalWidth = 520,
+                PhysicalHeight = 220,
+                ScaleFactor = 1f
+            };
+            var mockDevice = new RecordingLiveGpuDevice(520, 220, 1f);
+            var textEngine = GpuPlatformFactory.CreateTextEngine(FontRegistryOptions.Default, isHeadless: false, in surface);
+            using var gpuBackend = new GpuRenderBackend(mockDevice, textEngine, in surface, RenderExecutionMode.SingleThreaded);
+            var scheduler = new ReactiveScheduler();
+            var layout = new FlexLayoutEngine(gpuBackend.TextMeasurer);
+            var pipeline = new RenderFramePipeline(arena, scheduler, layout, gpuBackend);
+
+            int recordedWeight = 400;
+            float recordedLh = 0f;
+            pipeline.OverlayPaintHook = dl =>
+            {
+                for (var i = 0; i < dl.Commands.Count; i++)
+                {
+                    var cmd = dl.Commands[i];
+                    if (cmd.Kind == DisplayListCommandKind.DrawText && cmd.Text == "AudioRelaySharp 音频中继 Bold")
+                    {
+                        recordedWeight = cmd.TextStyle?.FontWeight ?? 400;
+                        recordedLh = cmd.TextStyle?.LineHeight ?? 0f;
+                    }
+                }
+            };
+
+            var frame = pipeline.TickFrame(root, 520f, 220f, 1f);
+            Assert.False(frame.Skipped);
+            Assert.True(mockDevice.R8AtlasSynced);
+
+            return (
+                AtlasAlphaSum: mockDevice.TotalR8DirtyAlphaSum,
+                TextBoxWidth: arena.GetBoxModel(headline).ContentBox.Width,
+                MultiLineHeight: arena.GetBoxModel(paragraph).ContentBox.Height,
+                RecordedWeight: recordedWeight,
+                RecordedLineHeight: recordedLh);
+        }
+
+        var regular400 = RenderSample(cssFontWeight: 400, cssLineHeight: 1.2f, setOnParentContainer: false);
+        var semibold600 = RenderSample(cssFontWeight: 600, cssLineHeight: 1.5f, setOnParentContainer: false);
+        var inheritedBold700 = RenderSample(cssFontWeight: 700, cssLineHeight: 2.0f, setOnParentContainer: true);
+
+        Assert.Equal(400, regular400.RecordedWeight);
+        Assert.Equal(1.2f, regular400.RecordedLineHeight, precision: 3);
+        Assert.Equal(600, semibold600.RecordedWeight);
+        Assert.Equal(1.5f, semibold600.RecordedLineHeight, precision: 3);
+        Assert.Equal(700, inheritedBold700.RecordedWeight);
+        Assert.Equal(2.0f, inheritedBold700.RecordedLineHeight, precision: 3);
+
+        // Line-height multiplier must expand multi-line layout height across both native DirectWrite and fallback engines
+        Assert.True(
+            semibold600.MultiLineHeight > regular400.MultiLineHeight + 8f,
+            $"Expected line-height 1.5 ({semibold600.MultiLineHeight:F2}px) > line-height 1.2 ({regular400.MultiLineHeight:F2}px).");
+        Assert.True(
+            inheritedBold700.MultiLineHeight > semibold600.MultiLineHeight + 14f,
+            $"Expected inherited line-height 2.0 ({inheritedBold700.MultiLineHeight:F2}px) > line-height 1.5 ({semibold600.MultiLineHeight:F2}px).");
+
+        if (OperatingSystem.IsWindows())
+        {
+            // On Windows DirectWrite, Segoe UI / Microsoft YaHei Bold (700) and Semibold (600) rasterize strictly heavier R8 ink coverage than Regular (400)
+            Assert.True(
+                semibold600.AtlasAlphaSum > regular400.AtlasAlphaSum,
+                $"Expected CSS font-weight 600 R8 ink ({semibold600.AtlasAlphaSum}) > Regular 400 ({regular400.AtlasAlphaSum}).");
+            Assert.True(
+                inheritedBold700.AtlasAlphaSum > regular400.AtlasAlphaSum,
+                $"Expected parent-inherited CSS font-weight 700 R8 ink ({inheritedBold700.AtlasAlphaSum}) > Regular 400 ({regular400.AtlasAlphaSum}).");
+        }
+    }
+
     private sealed class RecordingLiveGpuDevice(int w, int h, float scale) : IGpuDeviceBackend
     {
         private readonly HashSet<ulong> _liveTextures = [];
@@ -1064,6 +1382,7 @@ public sealed class GpuRenderBackendTests
         public int RgbaTextureInstanceCount { get; private set; }
         public bool R8AtlasSynced { get; private set; }
         public bool RgbaAtlasSynced { get; private set; }
+        public long TotalR8DirtyAlphaSum { get; private set; }
 
         public void OnSurfaceChanged(int physicalWidth, int physicalHeight, float scaleFactor, int backingPhysicalWidth = 0, int backingPhysicalHeight = 0)
         {
@@ -1076,7 +1395,21 @@ public sealed class GpuRenderBackendTests
 
         public void SyncR8Atlas(int width, int height, ReadOnlySpan<byte> fullPixels, int dirtyX, int dirtyY, int dirtyW, int dirtyH, uint version)
         {
-            if (width > 0 && height > 0 && !fullPixels.IsEmpty) R8AtlasSynced = true;
+            _ = (height, version);
+            if (width > 0 && !fullPixels.IsEmpty)
+            {
+                R8AtlasSynced = true;
+                for (var row = 0; row < dirtyH; row++)
+                {
+                    var rowOffset = ((dirtyY + row) * width) + dirtyX;
+                    if (rowOffset < 0 || rowOffset + dirtyW > fullPixels.Length) continue;
+                    var rowSpan = fullPixels.Slice(rowOffset, dirtyW);
+                    for (var col = 0; col < rowSpan.Length; col++)
+                    {
+                        TotalR8DirtyAlphaSum += rowSpan[col];
+                    }
+                }
+            }
         }
 
         public void SyncRgbaAtlas(int width, int height, ReadOnlySpan<byte> fullPixels, int dirtyX, int dirtyY, int dirtyW, int dirtyH, uint version)

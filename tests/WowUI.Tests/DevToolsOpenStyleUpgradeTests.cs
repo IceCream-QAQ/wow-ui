@@ -23,6 +23,7 @@ namespace WowUI.Tests;
 ///          Hybrid/Components/Nodes tree modes, and zero-reflection <c>AntButton</c> <c>@param</c> live editing.
 /// Stage 3: Pick Mode wheel layer cycling, Popup Freeze, Animation Clock speed/freeze/step, and coalescing Change Ledger.
 /// </summary>
+[Collection(nameof(DevToolsFeatureSwitchGroup))]
 public sealed class DevToolsOpenStyleUpgradeTests
 {
     [Fact]

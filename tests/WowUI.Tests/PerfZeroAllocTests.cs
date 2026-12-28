@@ -133,6 +133,56 @@ public sealed class PerfZeroAllocTests(ITestOutputHelper output)
         Assert.Equal(DirtyFlags.None, arena.GetDirty(root));
     }
 
+    /// <summary>Steady-state layout and DisplayList recording with direct and inherited CSS font-weight/line-height must allocate 0 bytes.</summary>
+    [Fact]
+    public void TickFrame_CssFontWeightAndLineHeightRepaint_AllocatesNothing()
+    {
+        var arena = new NodeArena();
+        var root = arena.CreateNode(ElementTag.Root, "Root");
+        var section = arena.CreateNode(ElementTag.Div, "Section");
+        var inheritedTitle = arena.CreateNode(ElementTag.Text, "InheritedTitle");
+        var directButtonText = arena.CreateNode(ElementTag.Text, "DirectButtonText");
+        arena.AppendChild(root, section);
+        arena.AppendChild(section, inheritedTitle);
+        arena.AppendChild(section, directButtonText);
+        arena.SetText(inheritedTitle, "Heading Bold");
+        arena.SetText(directButtonText, "Action Semibold");
+        arena.ToggleClass(section, CssAtomRegistry.Intern("perf-typo-section"), true);
+        arena.ToggleClass(directButtonText, CssAtomRegistry.Intern("perf-typo-btn"), true);
+
+        var builder = new StyleSheetBuilder(scopeId: 0);
+        builder.Rule(".perf-typo-section").FlexColumn().FontSize(18f).FontWeight(700).LineHeight(1.6f);
+        builder.Rule(".perf-typo-btn").FontSize(14f).FontWeight(600).LineHeight(1.45f);
+        StyleResolver.AddGlobalStyleSheet(arena, builder.Build());
+        StyleResolver.ResolveTree(arena, root);
+
+        using var backend = new CountingBackend();
+        var layout = new FlexLayoutEngine();
+        var pipeline = new RenderFramePipeline(arena, new ReactiveScheduler(), layout, backend);
+        Assert.False(pipeline.TickFrame(root, 800, 600).Skipped);
+
+        for (var i = 0; i < Warmup; i++)
+        {
+            arena.MarkDirty(inheritedTitle, DirtyFlags.Layout | DirtyFlags.Paint);
+            arena.MarkDirty(directButtonText, DirtyFlags.Layout | DirtyFlags.Paint);
+            pipeline.TickFrame(root, 800, 600);
+        }
+
+        long frameBytes = 0;
+        var before = Counters.Read();
+        for (var i = 0; i < Frames; i++)
+        {
+            arena.MarkDirty(inheritedTitle, DirtyFlags.Layout | DirtyFlags.Paint);
+            arena.MarkDirty(directButtonText, DirtyFlags.Layout | DirtyFlags.Paint);
+            var frame = pipeline.TickFrame(root, 800, 600);
+            frameBytes += frame.ManagedAllocatedBytesDelta;
+        }
+        var after = Counters.Read();
+
+        AssertSteady("CSS FontWeight + LineHeight layout & repaint", Frames, before, after);
+        Assert.Equal(0L, frameBytes);
+    }
+
     private static (NodeArena Arena, NodeId Root) CreateTree()
     {
         var arena = new NodeArena();
