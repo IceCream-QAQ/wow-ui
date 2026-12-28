@@ -77,6 +77,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
     private readonly Dictionary<string, string> _resolvedFontStackCache = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly List<FontRegistration> _deferred = [];
     private readonly List<nint> _customFontFiles = [];
+    private readonly List<ScriptFontRun> _scriptRuns = [];
 
     private readonly Dictionary<TextFormatKey, nint> _textFormatCache = [];
     private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = [];
@@ -1172,6 +1173,8 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             layout,
             MapWordWrapping(hasMaxWidth, style?.WordBreak ?? CssWordBreak.Normal, style?.OverflowWrap ?? CssOverflowWrap.Normal));
 
+        ApplyScriptFallbackRangesLocked(layout, fullText, style, activeCollection, rootDWriteFamily);
+
         var lineHeightMult = style?.LineHeight ?? 0f;
         var maxSpanLineHeightPx = lineHeightMult > 0f ? baseFontSize * lineHeightMult : 0f;
 
@@ -2154,6 +2157,62 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             return DWRITE_WORD_WRAPPING_WRAP;
         }
         return DWRITE_WORD_WRAPPING_EMERGENCY_BREAK;
+    }
+
+    private void ApplyScriptFallbackRangesLocked(
+        nint layout,
+        string fullText,
+        TextParagraphStyle? style,
+        nint activeCollection,
+        string rootDWriteFamily)
+    {
+        if (fullText.Length == 0)
+        {
+            return;
+        }
+
+        var fallbackChain = FontFallbackResolver.BuildFallbackChain(
+            style?.FontFamily,
+            style?.FontFallbackChain,
+            FontOptions.DefaultFallbackChain,
+            FontOptions.PrimaryFamily);
+        _scriptRuns.Clear();
+        FontFallbackResolver.SegmentTextByScript(
+            fullText.AsSpan(),
+            fallbackChain,
+            family => _familyCoverage.TryGetValue(family, out var coverage) ? coverage : FontScriptCoverage.None,
+            _scriptRuns,
+            FontOptions.PrimaryFamily);
+
+        for (var i = 0; i < _scriptRuns.Count; i++)
+        {
+            var run = _scriptRuns[i];
+            if (run.Length <= 0)
+            {
+                continue;
+            }
+
+            var directWriteFamily = ResolveDirectWriteFamilyNameLocked(run.FontFamily);
+            if (string.Equals(directWriteFamily, rootDWriteFamily, StringComparison.OrdinalIgnoreCase)
+                || !FontCollectionHasFamilyLocked(activeCollection, directWriteFamily))
+            {
+                continue;
+            }
+
+            var range = new DWRITE_TEXT_RANGE
+            {
+                StartPosition = (uint)run.Start,
+                Length = (uint)run.Length
+            };
+            if (activeCollection != 0)
+            {
+                _ = TextLayoutSetFontCollection(layout, activeCollection, range);
+            }
+            fixed (char* pFamily = directWriteFamily)
+            {
+                _ = TextLayoutSetFontFamilyName(layout, pFamily, range);
+            }
+        }
     }
 
     private void InitializeFontCatalogLocked()

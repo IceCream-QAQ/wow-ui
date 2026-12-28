@@ -303,6 +303,55 @@ public sealed class GpuRenderBackendTests
     }
 
     [Fact]
+    public void Win32DirectWrite_UsesScriptAwareFallbackChainForRegisteredCjkFamily()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var cjkBytes = BuildSyntheticOttoCffFont(isCff2: false, cjkAdvance: 250);
+        var options = new FontRegistryOptions
+        {
+            PrimaryFamily = FontRegistryOptions.DefaultSansFamily,
+            IncludeSystemDefaultFonts = false,
+            DefaultFallbackChain = [FontRegistryOptions.DefaultSansFamily, "Issue33Cjk"],
+            CustomFonts =
+            [
+                new FontRegistration(
+                    FamilyAlias: "Issue33Cjk",
+                    FontData: cjkBytes,
+                    LazyLoad: false,
+                    ScriptCoverage: FontScriptCoverage.Cjk)
+            ]
+        };
+
+        Assert.True(Win32DirectWriteTextEngine.TryCreate(options, out var engine));
+        using (engine!)
+        {
+            var atlas = new GpuShelfAtlas();
+            var glyphs = new List<PositionedGlyphQuad>();
+            var decorations = new List<PositionedDecorationRect>();
+            engine.LayoutAndRasterizeParagraph(
+                "中A",
+                new LayoutRect(0f, 0f, 200f, 40f),
+                16f,
+                0xFFFFFFFFu,
+                1f,
+                style: null,
+                atlas,
+                glyphs,
+                decorations);
+
+            Assert.Equal(2, glyphs.Count);
+            Assert.InRange(
+                glyphs[1].PhysX,
+                3f,
+                8f);
+        }
+    }
+
+    [Fact]
     public void InvalidateTextCaches_ClearsGlyphAtlasBeforeRerasterizingCjkText()
     {
         if (!OperatingSystem.IsWindows())
@@ -855,7 +904,7 @@ public sealed class GpuRenderBackendTests
         provider.ReleaseCurrent();
     }
 
-    private static byte[] BuildSyntheticOttoCffFont(bool isCff2)
+    private static byte[] BuildSyntheticOttoCffFont(bool isCff2, ushort cjkAdvance = 1000)
     {
         // Glyph 0: .notdef, Glyph 1: cubic circle/ring ('中' / '图'), Glyph 2: cubic circle ('•' / '★')
         var head = new byte[54];
@@ -874,7 +923,7 @@ public sealed class GpuRenderBackendTests
 
         var hmtx = new byte[12];
         BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(0, 2), 500);
-        BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(4, 2), 1000);
+        BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(4, 2), cjkAdvance);
         BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(8, 2), 600);
 
         // cmap format 12: map U+2022 / U+2605 -> glyph 2, U+4E2D / U+56FE -> glyph 1
