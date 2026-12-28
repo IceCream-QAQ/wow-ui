@@ -6486,21 +6486,40 @@ public sealed partial class ImpellerRenderBackend : IRenderBackend, IRichTextMea
         {
             // Insert U+2060 (WORD JOINER) between adjacent CJK characters so Impeller suppresses mid-word ideographic breaks.
             StringBuilder? sb = null;
-            for (var i = 0; i < text.Length; i++)
+            var pos = 0;
+            while (pos < text.Length)
             {
-                var c = text[i];
-                sb?.Append(c);
-                if (i + 1 < text.Length
-                    && FontFallbackResolver.IsCjkOrWideChar(c)
-                    && FontFallbackResolver.IsCjkOrWideChar(text[i + 1]))
+                var currentLength = char.IsHighSurrogate(text[pos])
+                    && pos + 1 < text.Length
+                    && char.IsLowSurrogate(text[pos + 1])
+                    ? 2
+                    : 1;
+                var currentCodePoint = currentLength == 2
+                    ? char.ConvertToUtf32(text[pos], text[pos + 1])
+                    : text[pos];
+                var nextPos = pos + currentLength;
+                var nextLength = nextPos < text.Length
+                    && char.IsHighSurrogate(text[nextPos])
+                    && nextPos + 1 < text.Length
+                    && char.IsLowSurrogate(text[nextPos + 1])
+                    ? 2
+                    : 1;
+                var nextCodePoint = nextPos < text.Length
+                    ? nextLength == 2 ? char.ConvertToUtf32(text[nextPos], text[nextPos + 1]) : text[nextPos]
+                    : 0;
+                sb?.Append(text.AsSpan(pos, currentLength));
+                if (nextPos < text.Length
+                    && FontFallbackResolver.IsCjkOrWideCodePoint(currentCodePoint)
+                    && FontFallbackResolver.IsCjkOrWideCodePoint(nextCodePoint))
                 {
                     if (sb is null)
                     {
                         sb = new StringBuilder(text.Length + 16);
-                        sb.Append(text, 0, i + 1);
+                        sb.Append(text.AsSpan(0, nextPos));
                     }
                     sb.Append('\u2060');
                 }
+                pos = nextPos;
             }
             return sb is not null ? sb.ToString() : text;
         }

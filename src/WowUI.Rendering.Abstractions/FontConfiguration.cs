@@ -141,18 +141,41 @@ public readonly record struct ScriptFontRun(int Start, int Length, string FontFa
 /// </summary>
 public static class FontFallbackResolver
 {
-    /// <summary>Returns true if <paramref name="ch"/> belongs to CJK, Kana, Hangul, CJK punctuation, or fullwidth forms.</summary>
-    public static bool IsCjkOrWideChar(char ch)
+    /// <summary>Returns true if <paramref name="ch"/> belongs to the BMP CJK, Kana, Hangul, punctuation, or fullwidth ranges.</summary>
+    public static bool IsCjkOrWideChar(char ch) => IsCjkOrWideCodePoint(ch);
+
+    /// <summary>Returns true if <paramref name="codepoint"/> belongs to a CJK/wide Unicode range, including supplementary ideographs.</summary>
+    public static bool IsCjkOrWideCodePoint(int codepoint)
     {
-        return ch is >= '\u3000' and <= '\u30FF' or >= '\u3100' and <= '\u31FF' or >= '\u3200' and <= '\u4DBF' or >= '\u4E00' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7AF' or >= '\uF900' and <= '\uFAFF' or >= '\uFE30' and <= '\uFE4F' or >= '\uFF00' and <= '\uFFEF';  // Halfwidth and Fullwidth Forms
+        return codepoint is >= 0x3000 and <= 0x30FF
+            or >= 0x3100 and <= 0x31FF
+            or >= 0x3200 and <= 0x4DBF
+            or >= 0x4E00 and <= 0x9FFF
+            or >= 0xAC00 and <= 0xD7AF
+            or >= 0xF900 and <= 0xFAFF
+            or >= 0xFE30 and <= 0xFE4F
+            or >= 0xFF00 and <= 0xFFEF
+            or >= 0x20000 and <= 0x2FA1F;
     }
 
-    /// <summary>Returns true if any character in <paramref name="text"/> requires a CJK/wide font.</summary>
+    /// <summary>Returns true if any Unicode code point in <paramref name="text"/> requires a CJK/wide font.</summary>
     public static bool ContainsCjkOrWideGlyph(ReadOnlySpan<char> text)
     {
-        for (var i = 0; i < text.Length; i++)
+        var index = 0;
+        while (index < text.Length)
         {
-            if (IsCjkOrWideChar(text[i])) return true;
+            var codepoint = (int)text[index];
+            var length = 1;
+            if (char.IsHighSurrogate(text[index])
+                && index + 1 < text.Length
+                && char.IsLowSurrogate(text[index + 1]))
+            {
+                codepoint = char.ConvertToUtf32(text[index], text[index + 1]);
+                length = 2;
+            }
+
+            if (IsCjkOrWideCodePoint(codepoint)) return true;
+            index += length;
         }
         return false;
     }
@@ -618,16 +641,28 @@ public static class FontFallbackResolver
         }
 
         var runStart = 0;
-        var runIsCjkStd = IsCjkOrWideChar(text[0]);
-        for (var i = 1; i < text.Length; i++)
+        if (!TryDecodeCodePoint(text, 0, out var firstCodePoint, out var firstLength))
         {
-            var charIsCjk = IsCjkOrWideChar(text[i]);
-            if (charIsCjk != runIsCjkStd)
+            firstCodePoint = text[0];
+            firstLength = 1;
+        }
+        var runIsCjkStd = IsCjkOrWideCodePoint(firstCodePoint);
+        var index = firstLength;
+        while (index < text.Length)
+        {
+            if (!TryDecodeCodePoint(text, index, out var codePoint, out var codePointLength))
             {
-                destination.Add(new ScriptFontRun(runStart, i - runStart, runIsCjkStd ? cjkFamily : latinFamily, runIsCjkStd));
-                runStart = i;
-                runIsCjkStd = charIsCjk;
+                codePoint = text[index];
+                codePointLength = 1;
             }
+            var codePointIsCjk = IsCjkOrWideCodePoint(codePoint);
+            if (codePointIsCjk != runIsCjkStd)
+            {
+                destination.Add(new ScriptFontRun(runStart, index - runStart, runIsCjkStd ? cjkFamily : latinFamily, runIsCjkStd));
+                runStart = index;
+                runIsCjkStd = codePointIsCjk;
+            }
+            index += codePointLength;
         }
 
         destination.Add(new ScriptFontRun(runStart, text.Length - runStart, runIsCjkStd ? cjkFamily : latinFamily, runIsCjkStd));
@@ -684,7 +719,12 @@ public static class FontFallbackResolver
         }
 
         var ch = text[index];
+        var codepoint = (int)ch;
         length = char.IsHighSurrogate(ch) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]) ? 2 : 1;
+        if (length == 2)
+        {
+            codepoint = char.ConvertToUtf32(ch, text[index + 1]);
+        }
 
         if (hasIconGlyph && IsPrivateUseOrIconGlyph(ch))
         {
@@ -692,7 +732,7 @@ public static class FontFallbackResolver
             requiresCjk = false;
             requiresEmoji = false;
         }
-        else if (IsCjkOrWideChar(ch))
+        else if (IsCjkOrWideCodePoint(codepoint))
         {
             family = cjkFamily;
             requiresCjk = true;

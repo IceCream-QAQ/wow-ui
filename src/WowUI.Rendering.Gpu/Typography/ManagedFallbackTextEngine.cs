@@ -1083,8 +1083,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
 
             var isSpace = cl.CodePoint <= 0xFFFF && char.IsWhiteSpace((char)cl.CodePoint);
             var isWide = FontFallbackResolver.IsEmojiCodePoint(cl.CodePoint)
-                || (cl.CodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)cl.CodePoint))
-                || cl.CodePoint >= 0x20000;
+                || FontFallbackResolver.IsCjkOrWideCodePoint(cl.CodePoint);
             if (!breakAll && isWide && i > lineStart && !prevWasSpace)
             {
                 lastBreakCount = i - lineStart;
@@ -1121,8 +1120,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                     var rc = clusters[r];
                     var rSpace = rc.CodePoint <= 0xFFFF && char.IsWhiteSpace((char)rc.CodePoint);
                     var rWide = FontFallbackResolver.IsEmojiCodePoint(rc.CodePoint)
-                        || (rc.CodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)rc.CodePoint))
-                        || rc.CodePoint >= 0x20000;
+                        || FontFallbackResolver.IsCjkOrWideCodePoint(rc.CodePoint);
                     if (!breakAll && rWide && r > lineStart && !prevWasSpace)
                     {
                         lastBreakCount = r - lineStart;
@@ -1315,7 +1313,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 continue;
             }
 
-            if (cp <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)cp))
+            if (FontFallbackResolver.IsCjkOrWideCodePoint(cp))
             {
                 if (curWord > maxWord) maxWord = curWord;
                 curWord = 0f;
@@ -1342,7 +1340,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         {
             return 0f;
         }
-        if (FontFallbackResolver.IsEmojiCodePoint(cp) || (cp >= 0x2E80 && cp <= 0xFFEF) || (cp >= 0x20000 && cp <= 0x3FFFF))
+        if (FontFallbackResolver.IsEmojiCodePoint(cp) || FontFallbackResolver.IsCjkOrWideCodePoint(cp))
         {
             return fontSize;
         }

@@ -1902,7 +1902,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
             }
 
             var isSpace = cl.CodePoint <= 0xFFFF && char.IsWhiteSpace((char)cl.CodePoint);
-            var isWide = (cl.CodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)cl.CodePoint)) || cl.IsColorGlyph;
+            var isWide = FontFallbackResolver.IsCjkOrWideCodePoint(cl.CodePoint) || cl.IsColorGlyph;
             if (isSpace || isWide)
             {
                 lastBreakCluster = i;
@@ -2018,7 +2018,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
                 continue;
             }
 
-            if ((cp <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)cp)) || clusters[i].IsColorGlyph)
+            if (FontFallbackResolver.IsCjkOrWideCodePoint(cp) || clusters[i].IsColorGlyph)
             {
                 if (curWord > maxWord)
                 {
@@ -2050,7 +2050,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         {
             return 0f;
         }
-        if (FontFallbackResolver.IsEmojiCodePoint(cp) || (cp >= 0x2E80 && cp <= 0xFFEF) || (cp >= 0x20000 && cp <= 0x3FFFF))
+        if (FontFallbackResolver.IsEmojiCodePoint(cp) || FontFallbackResolver.IsCjkOrWideCodePoint(cp))
         {
             return fontSize;
         }

@@ -95,6 +95,38 @@ public sealed class ColorEmojiFallbackTests
     }
 
     [Fact]
+    public void FontFallbackResolver_DetectsSupplementaryCjkAndPreservesSurrogatePairRunBoundaries()
+    {
+        const string supplementaryCjk = "𠀀"; // U+20000, CJK Unified Ideograph Extension B.
+        Assert.True(FontFallbackResolver.IsCjkOrWideCodePoint(0x20000));
+        Assert.True(FontFallbackResolver.IsCjkOrWideCodePoint(0x2FA1F));
+        Assert.False(FontFallbackResolver.IsCjkOrWideCodePoint(0x2FA20));
+        Assert.True(FontFallbackResolver.ContainsCjkOrWideGlyph($"A{supplementaryCjk}B"));
+        Assert.False(FontFallbackResolver.ContainsCjkOrWideGlyph("A😀B"));
+
+        static FontScriptCoverage Coverage(string family) => family switch
+        {
+            FontRegistryOptions.DefaultSansFamily => FontScriptCoverage.Latin,
+            FontRegistryOptions.DefaultCjkFamily => FontScriptCoverage.Cjk,
+            _ => FontScriptCoverage.None
+        };
+
+        var runs = new List<ScriptFontRun>();
+        FontFallbackResolver.SegmentTextByScript(
+            $"A{supplementaryCjk}B".AsSpan(),
+            [FontRegistryOptions.DefaultSansFamily, FontRegistryOptions.DefaultCjkFamily],
+            Coverage,
+            runs);
+
+        Assert.Equal(3, runs.Count);
+        Assert.Equal("A", $"A{supplementaryCjk}B".Substring(runs[0].Start, runs[0].Length));
+        Assert.Equal(supplementaryCjk, $"A{supplementaryCjk}B".Substring(runs[1].Start, runs[1].Length));
+        Assert.Equal(2, runs[1].Length);
+        Assert.True(runs[1].RequiresCjk);
+        Assert.Equal("B", $"A{supplementaryCjk}B".Substring(runs[2].Start, runs[2].Length));
+    }
+
+    [Fact]
     public void FontFallbackResolver_NormalizesEmojiFamiliesAndSegmentsMixedLatinCjkEmojiText()
     {
         Assert.Equal(FontRegistryOptions.DefaultEmojiFamily, FontFallbackResolver.NormalizeFamilyName("emoji"));

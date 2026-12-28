@@ -1347,7 +1347,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             }
 
             var isSpace = cl.FirstCodePoint <= 0xFFFF && char.IsWhiteSpace((char)cl.FirstCodePoint);
-            var isWide = cl.IsEmoji || (cl.FirstCodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)cl.FirstCodePoint));
+            var isWide = cl.IsEmoji || FontFallbackResolver.IsCjkOrWideCodePoint(cl.FirstCodePoint);
             if (!breakAll && isWide && i > lineStart && !prevWasSpace)
             {
                 lastBreakCount = i - lineStart;
@@ -1384,7 +1384,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                 {
                     var rc = clusters[r];
                     var rSpace = rc.FirstCodePoint <= 0xFFFF && char.IsWhiteSpace((char)rc.FirstCodePoint);
-                    var rWide = rc.IsEmoji || (rc.FirstCodePoint <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)rc.FirstCodePoint));
+                    var rWide = rc.IsEmoji || FontFallbackResolver.IsCjkOrWideCodePoint(rc.FirstCodePoint);
                     if (!breakAll && rWide && r > lineStart && !prevWasSpace)
                     {
                         lastBreakCount = r - lineStart;
@@ -1500,7 +1500,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                 continue;
             }
 
-            if (cl.IsEmoji || (cp <= 0xFFFF && FontFallbackResolver.IsCjkOrWideChar((char)cp)))
+            if (cl.IsEmoji || FontFallbackResolver.IsCjkOrWideCodePoint(cp))
             {
                 if (curWord > maxWord) maxWord = curWord;
                 curWord = 0f;
@@ -1609,7 +1609,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             {
                 continue;
             }
-            if (FontFallbackResolver.IsEmojiCodePoint(cp) || (cp >= 0x2E80 && cp <= 0xFFEF) || (cp >= 0x20000 && cp <= 0x3FFFF))
+            if (FontFallbackResolver.IsEmojiCodePoint(cp) || FontFallbackResolver.IsCjkOrWideCodePoint(cp))
             {
                 total += fontSize;
             }

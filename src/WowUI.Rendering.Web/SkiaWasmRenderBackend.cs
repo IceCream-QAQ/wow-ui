@@ -2479,10 +2479,17 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                     continue;
                 }
 
-                if (!keepAll && FontFallbackResolver.IsCjkOrWideChar(c))
+                var codePoint = (int)c;
+                var codePointLength = char.IsHighSurrogate(c) && pos + 1 < span.Length && char.IsLowSurrogate(span[pos + 1]) ? 2 : 1;
+                if (codePointLength == 2)
+                {
+                    codePoint = char.ConvertToUtf32(c, span[pos + 1]);
+                }
+
+                if (!keepAll && FontFallbackResolver.IsCjkOrWideCodePoint(codePoint))
                 {
                     // CJK characters break individually so line-wrap matches CSS/Impeller ideographic wrapping.
-                    var chLen = char.IsHighSurrogate(c) && pos + 1 < span.Length ? 2 : 1;
+                    var chLen = codePointLength;
                     var chStr = span.Slice(pos, chLen).ToString();
                     var glyphTf = EnsureGlyphTypeface(tf, seg.FontFamily, fontWeight, fontStyle, chStr);
                     destination.Add(new StyledToken(chStr, glyphTf, fontSize, colorRgba, backgroundRgba, lineHeightMultiplier, decorations, decorationColorRgba, IsNewline: false));
@@ -2506,7 +2513,10 @@ public sealed class SkiaWasmRenderBackend : IRenderBackend, IRichTextMeasurer, I
                     && span[pos] != '\r'
                     && span[pos] != '\n'
                     && !char.IsWhiteSpace(span[pos])
-                    && (keepAll || !FontFallbackResolver.IsCjkOrWideChar(span[pos])))
+                    && (keepAll || !FontFallbackResolver.IsCjkOrWideCodePoint(
+                        char.IsHighSurrogate(span[pos]) && pos + 1 < span.Length && char.IsLowSurrogate(span[pos + 1])
+                            ? char.ConvertToUtf32(span[pos], span[pos + 1])
+                            : span[pos])))
                 {
                     pos++;
                 }
