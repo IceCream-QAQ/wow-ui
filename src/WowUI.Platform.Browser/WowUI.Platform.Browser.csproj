@@ -16,6 +16,13 @@
     <None Include="wwwroot\wowui-skwasm.js"
           Pack="true"
           PackagePath="contentFiles\any\any\wwwroot\wowui-skwasm.js"
+          PackageCopyToOutput="true"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="buildTransitive\WowUI.Platform.Browser.targets"
+          Pack="true"
+          PackagePath="buildTransitive\WowUI.Platform.Browser.targets" />
+    <None Include="buildTransitive\WowUI.Platform.Browser.targets"
+          Pack="true"
+          PackagePath="build\WowUI.Platform.Browser.targets" />
   </ItemGroup>
 </Project>

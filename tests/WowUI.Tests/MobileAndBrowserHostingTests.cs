@@ -254,6 +254,42 @@ public sealed class MobileAndBrowserHostingTests
     }
 
     [Fact]
+    public void BrowserPlatformAssembly_UnconditionallyExportsWasmBrowserJsHostAndAllJsExportCallbacks()
+    {
+        var wasmHostType = typeof(WowUI.Platform.Browser.WasmBrowserJsHost);
+        var jsNativeType = typeof(WowUI.Platform.Browser.BrowserWasmJsNative);
+
+        Assert.True(wasmHostType.IsPublic);
+        Assert.True(typeof(WowUI.Platform.Browser.IBrowserJsHost).IsAssignableFrom(wasmHostType));
+        Assert.NotNull(wasmHostType.GetMethod("ReadInitialViewport"));
+        Assert.NotNull(wasmHostType.GetMethod("SetHostStatusText"));
+
+        Assert.True(jsNativeType.IsPublic);
+        string[] requiredJsExports =
+        [
+            "OnAnimationFrame",
+            "OnViewportResize",
+            "OnPointerEvent",
+            "OnWheelEvent",
+            "OnKeyEvent",
+            "OnImeCompositionStart",
+            "OnImeCompositionUpdate",
+            "OnImeCompositionEnd",
+            "OnImeDirectInput",
+            "OnAriaInvoke",
+            "OnNotificationActivated",
+            "OnNotificationDismissed",
+            "OnDragDropEvent"
+        ];
+
+        foreach (var exportName in requiredJsExports)
+        {
+            var method = jsNativeType.GetMethod(exportName);
+            Assert.True(method is { IsPublic: true, IsStatic: true }, $"BrowserWasmJsNative must export public static {exportName} for getAssemblyExports('WowUI.Platform.Browser').");
+        }
+    }
+
+    [Fact]
     public void MobileHost_DiResolvesDeviceFeaturesAndClipboard_ForDefaultAndInjectedServices()
     {
         // 1. Default DI resolves HeadlessMobileDeviceFeatureService and AndroidClipboard once session starts.

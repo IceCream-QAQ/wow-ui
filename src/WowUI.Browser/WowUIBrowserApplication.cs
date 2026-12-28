@@ -125,12 +125,10 @@ public sealed class WowUIBrowserApplication : IDisposable
         var width = Options.Width;
         var height = Options.Height;
         var dpr = Options.DevicePixelRatio;
-#if BROWSER
         if (OperatingSystem.IsBrowser() && Options.UseLiveBrowserViewport && Options.JsHost is null)
         {
             (width, height, dpr) = WasmBrowserJsHost.ReadInitialViewport();
         }
-#endif
 
         var platform = new BrowserPlatformHost(width, height, dpr, Options.JsHost, Options.Fonts);
         var scheduler = new ReactiveScheduler();

@@ -127,15 +127,18 @@ function Get-CliMobileWorkloads {
     $wlRun = Invoke-Native 'dotnet' @('workload', 'list')
     $hasAndroid = $false
     $hasIos = $false
+    $hasWasm = $false
     if ($wlRun.ExitCode -eq 0) {
         foreach ($line in $wlRun.Output) {
             if ($line -match '^\s*android\s+.*\bSDK\b') { $hasAndroid = $true }
             if ($line -match '^\s*ios\s+.*\bSDK\b') { $hasIos = $true }
+            if ($line -match '^\s*wasm-tools\s+.*\bSDK\b') { $hasWasm = $true }
         }
     }
     return [pscustomobject]@{
         HasAndroid = $hasAndroid
         HasIos     = $hasIos
+        HasWasm    = $hasWasm
         RawOutput  = $wlRun.Output
     }
 }
@@ -435,6 +438,37 @@ $steps.Add(@{ Name = 'Verify nupkg layout'; Action = {
                 }
                 if ($entries -notcontains 'buildTransitive/WowUI.Mobile.DevTools.targets') {
                     return New-StepResult $false "WowUI.Mobile.DevTools.$version.nupkg missing buildTransitive/WowUI.Mobile.DevTools.targets" $entries
+                }
+            }
+
+            # Browser WebAssembly JS interop invariant (Issue #28 / FIX-27):
+            # WowUI.Platform.Browser must ship contentFiles/any/any/wwwroot/wowui-skwasm.js AND its standard
+            # lib/net11.0/WowUI.Platform.Browser.dll must unconditionally export WasmBrowserJsHost and
+            # BrowserWasmJsNative ([JSExport]/[JSImport] callbacks consumed by getAssemblyExports('WowUI.Platform.Browser')).
+            if ($id -eq 'WowUI.Platform.Browser') {
+                $jsRuntimeEntry = 'contentFiles/any/any/wwwroot/wowui-skwasm.js'
+                if ($entries -notcontains $jsRuntimeEntry) {
+                    return New-StepResult $false "WowUI.Platform.Browser.$version.nupkg missing $jsRuntimeEntry" $entries
+                }
+                $browserDllEntry = $zip.Entries | Where-Object {
+                    ($_.FullName -replace '\\', '/') -eq 'lib/net11.0/WowUI.Platform.Browser.dll'
+                } | Select-Object -First 1
+                if (-not $browserDllEntry) {
+                    return New-StepResult $false "WowUI.Platform.Browser.$version.nupkg missing lib/net11.0/WowUI.Platform.Browser.dll" $entries
+                }
+                $expectedBrowserTokens = @(
+                    'WasmBrowserJsHost',
+                    'BrowserWasmJsNative',
+                    'OnAnimationFrame',
+                    'OnViewportResize',
+                    'OnPointerEvent',
+                    'OnDragDropEvent',
+                    'SubmitGpuSdfFrame',
+                    'wowuiSkwasm'
+                )
+                $missingBrowserTok = Test-ZipEntryContainsAsciiToken -ZipEntry $browserDllEntry -Tokens $expectedBrowserTokens
+                if ($missingBrowserTok) {
+                    return New-StepResult $false "lib/net11.0/WowUI.Platform.Browser.dll in WowUI.Platform.Browser.$version.nupkg does not export '$missingBrowserTok'" $entries
                 }
             }
 
@@ -1204,6 +1238,29 @@ namespace DesktopSmoke
                 $execRun = Invoke-Native 'dotnet' $runArgs
                 if ($execRun.ExitCode -ne 0) {
                     return New-StepResult $false "template $shortName headless run failed (exit $($execRun.ExitCode))" $execRun.Output
+                }
+
+                if ($shortName -eq 'wowui-wasm' -and $mobileWorkloads.HasWasm) {
+                    $wasmPublishDir = Join-Path $appDir 'publish-wasm'
+                    $wasmBuildRun = Invoke-Native 'dotnet' @(
+                        'publish', $csprojPath,
+                        '-c', $Configuration,
+                        '-p:EnableWasmTarget=true',
+                        '-p:RestoreForceEvaluate=true',
+                        "-p:RestorePackagesPath=$packagesDir",
+                        '-o', $wasmPublishDir,
+                        '-warnaserror',
+                        '-nologo',
+                        '-v', 'q'
+                    )
+                    if ($wasmBuildRun.ExitCode -ne 0) {
+                        return New-StepResult $false "template wowui-wasm browser-wasm publish failed (exit $($wasmBuildRun.ExitCode))" $wasmBuildRun.Output
+                    }
+                    $wasmDotnetJs = Join-Path $wasmPublishDir 'wwwroot\_framework\dotnet.js'
+                    $wasmRuntimeJs = Join-Path $wasmPublishDir 'wwwroot\wowui-skwasm.js'
+                    if (-not (Test-Path $wasmDotnetJs) -or -not (Test-Path $wasmRuntimeJs)) {
+                        return New-StepResult $false "template wowui-wasm browser-wasm publish missing $wasmDotnetJs or $wasmRuntimeJs" $wasmBuildRun.Output
+                    }
                 }
             }
 

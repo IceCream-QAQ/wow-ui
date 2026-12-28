@@ -59,12 +59,10 @@ public sealed class BrowserPlatformHost : IPlatformHost
         _dispatcher = new UiDispatcher(wakeUiLoop: ScheduleBrowserDispatcherDrain);
 
         JsHost.ConfigureCanvas(safeWidth, safeHeight, safeDpr);
-#if BROWSER
         if (OperatingSystem.IsBrowser())
         {
             BrowserWasmJsNative.ActiveHost = this;
         }
-#endif
     }
 
     /// <inheritdoc />
@@ -191,15 +189,13 @@ public sealed class BrowserPlatformHost : IPlatformHost
         JsHost.CancelAnimationFrame(requestId);
     }
 
-#if BROWSER
     internal void DispatchAnimationFrameFromJs(double timestampMs)
     {
-        if (OperatingSystem.IsBrowser() && _jsHost is WasmBrowserJsHost wasmHost)
+        if (OperatingSystem.IsBrowser() && JsHost is WasmBrowserJsHost wasmHost)
         {
             wasmHost.DispatchAnimationFrame(timestampMs);
         }
     }
-#endif
 
     /// <inheritdoc />
     public void Dispose()
@@ -211,12 +207,10 @@ public sealed class BrowserPlatformHost : IPlatformHost
         AriaBridge.Dispose();
         Notifications.Dispose();
         Events.DetachScene();
-#if BROWSER
         if (OperatingSystem.IsBrowser() && ReferenceEquals(BrowserWasmJsNative.ActiveHost, this))
         {
             BrowserWasmJsNative.ActiveHost = null;
         }
-#endif
     }
 
     private void ScheduleBrowserDispatcherDrain()
@@ -231,12 +225,8 @@ public sealed class BrowserPlatformHost : IPlatformHost
         });
     }
 
-#if BROWSER
     private static IBrowserJsHost CreateDefaultJsHost()
         => OperatingSystem.IsBrowser() ? new WasmBrowserJsHost() : new InMemoryBrowserJsHost();
-#else
-    private static InMemoryBrowserJsHost CreateDefaultJsHost() => new();
-#endif
 
     private sealed class MinimalHeadlessBrowserRenderBackend(IBrowserJsHost jsHost, int physicalWidth, int physicalHeight, float scaleFactor) : IRenderBackend
     {

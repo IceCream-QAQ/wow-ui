@@ -1186,6 +1186,9 @@ public sealed partial class PackagingVerificationTests
         Assert.Contains("Mobile consumer smoke test", packText, StringComparison.Ordinal);
         Assert.Contains("<TargetFramework>net11.0-android</TargetFramework>", packText, StringComparison.Ordinal);
         Assert.Contains("<TargetFramework>net11.0-ios</TargetFramework>", packText, StringComparison.Ordinal);
+        Assert.Contains("WasmBrowserJsHost", packText, StringComparison.Ordinal);
+        Assert.Contains("BrowserWasmJsNative", packText, StringComparison.Ordinal);
+        Assert.Contains("-p:EnableWasmTarget=true", packText, StringComparison.Ordinal);
 
         var (_, _, releaseYml) = ParseAndValidateAsciiWorkflow(Path.Combine(root, ".github", "workflows", "release.yml"));
         Assert.Contains("dotnet workload install android ios --skip-manifest-update", releaseYml, StringComparison.Ordinal);

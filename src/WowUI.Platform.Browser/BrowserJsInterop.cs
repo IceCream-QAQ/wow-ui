@@ -1,13 +1,12 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.JavaScript;
+using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using WowUI.Core;
 using WowUI.Platform.Abstractions;
 using WowUI.Rendering.Abstractions;
-#if BROWSER
-using System.Runtime.InteropServices.JavaScript;
-using System.Runtime.Versioning;
-#endif
 
 namespace WowUI.Platform.Browser;
 
@@ -1084,7 +1083,6 @@ public sealed class BrowserRafScheduler
     }
 }
 
-#if BROWSER
 /// <summary>
 /// Live WebAssembly [JSImport] / [JSExport] bridge binding managed <see cref="BrowserPlatformHost"/>
 /// directly to the <c>wowuiSkwasm</c> ES module (<c>wwwroot/wowui-skwasm.js</c>).
@@ -1811,4 +1809,3 @@ public sealed class WasmBrowserJsHost : IBrowserJsHost
         _ => "default"
     };
 }
-#endif

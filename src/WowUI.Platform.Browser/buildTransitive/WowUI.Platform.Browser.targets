@@ -1,0 +1,29 @@
+<Project Condition="'$(_WowUiPlatformBrowserTargetsImported)' != 'true'">
+  <PropertyGroup>
+    <_WowUiPlatformBrowserTargetsImported>true</_WowUiPlatformBrowserTargetsImported>
+    <_WowUiSkwasmJsAsset>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\contentFiles\any\any\wwwroot\wowui-skwasm.js'))</_WowUiSkwasmJsAsset>
+  </PropertyGroup>
+
+  <!-- Ensure external NuGet consumers (including Microsoft.NET.Sdk.WebAssembly apps referencing WowUI.Browser transitively)
+       receive wwwroot/wowui-skwasm.js in both build output and published wwwroot/ unless overridden by an app-local file. -->
+  <ItemGroup Condition="Exists('$(_WowUiSkwasmJsAsset)') and !Exists('$(MSBuildProjectDirectory)\wwwroot\wowui-skwasm.js')">
+    <None Include="$(_WowUiSkwasmJsAsset)"
+          Link="wwwroot\wowui-skwasm.js"
+          TargetPath="wwwroot\wowui-skwasm.js"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest"
+          Visible="false" />
+  </ItemGroup>
+
+  <Target Name="_WowUiEnsurePublishedSkwasmJs"
+          AfterTargets="Publish"
+          Condition="Exists('$(_WowUiSkwasmJsAsset)') and '$(PublishDir)' != ''">
+    <PropertyGroup>
+      <_WowUiPublishedWwwroot>$([MSBuild]::EnsureTrailingSlash('$(PublishDir)'))wwwroot\</_WowUiPublishedWwwroot>
+    </PropertyGroup>
+    <Copy SourceFiles="$(_WowUiSkwasmJsAsset)"
+          DestinationFiles="$(_WowUiPublishedWwwroot)wowui-skwasm.js"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_WowUiPublishedWwwroot)') and !Exists('$(_WowUiPublishedWwwroot)wowui-skwasm.js')" />
+  </Target>
+</Project>
