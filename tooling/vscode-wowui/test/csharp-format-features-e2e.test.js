@@ -145,7 +145,7 @@ describe('WowUI LSP C# IntelliSense, Formatting (; } \\n), Rename, Folding & Qui
         rootUri: pathToFileURL(REPO_ROOT).href,
         capabilities: {}
       });
-      expect(init.serverInfo?.version).toBe('0.4.1');
+      expect(init.serverInfo?.version).toBe('0.4.2');
       expect(init.capabilities.documentFormattingProvider).toBe(true);
       expect(init.capabilities.documentRangeFormattingProvider).toBe(true);
       expect(init.capabilities.documentOnTypeFormattingProvider?.firstTriggerCharacter).toBe(';');

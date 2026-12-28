@@ -32,7 +32,7 @@ public static class Program
             SemanticTokensProvider: new LspSemanticTokensOptions(
                 new LspSemanticTokensLegend(WowUiSemanticTokensProvider.TokenTypesArray, WowUiSemanticTokensProvider.TokenModifiersArray),
                 Full: true)),
-        new LspServerInfo("wowui-lsp", "0.4.1"));
+        new LspServerInfo("wowui-lsp", "0.4.2"));
 
     /// <summary>Entry point running the stdio JSON-RPC 2.0 LSP server.</summary>
     public static async Task<int> Main(string[] args)

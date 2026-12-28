@@ -2,6 +2,16 @@
 
 All notable changes to the **WowUI VS Code Extension (`wowui-vscode`)** are documented in this file.
 
+## [0.4.2] - 2026-12-28
+
+Aligned with the **WowUI `0.1.21`** release.
+
+### Added
+- **Hardware Frosted-Glass `backdrop-filter: blur(<px>)` & `<AdmVirtualList />` Support (`MOB-10`)**: bundled `wowui-lsp` (`0.4.2`) and `wowui-preview-host` (`0.4.2`) add CSS `backdrop-filter` / `-webkit-backdrop-filter` completion, hover documentation, diagnostics, hot-reload evaluation, and live frosted-glass preview rendering.
+
+### Fixed
+- **Automatic CSS `font-weight` & `line-height` Live Preview Rendering (`FIX-28`, #29)**: `wowui-preview-host` now propagates direct and parent-inherited CSS `ComputedStyle.FontWeight` (`100..900`) and `ComputedStyle.LineHeight` into layout measurement and rendered paragraphs without requiring explicit `SetNodeTextStyle` calls.
+
 ## [0.4.1] - 2026-12-28
 
 Aligned with the **WowUI `0.1.20`** release.

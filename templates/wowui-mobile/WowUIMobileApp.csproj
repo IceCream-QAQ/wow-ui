@@ -20,7 +20,7 @@
     <AndroidApplication>true</AndroidApplication>
     <ApplicationId>com.example.wowuimobileapp</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.1.20</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>0.1.21</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <AndroidManifest>Platforms\Android\AndroidManifest.xml</AndroidManifest>
     <DefineConstants>$(DefineConstants);ANDROID</DefineConstants>
@@ -33,7 +33,7 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-ios'">
     <ApplicationId>com.example.wowuimobileapp</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.1.20</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>0.1.21</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <DefineConstants>$(DefineConstants);IOS</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -59,8 +59,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="WowUI.Mobile" Version="0.1.20" />
-    <PackageReference Include="WowUI.Mobile.DevTools" Version="0.1.20" />
-    <PackageReference Include="WowUI.AntDesign.Mobile" Version="0.1.20" />
+    <PackageReference Include="WowUI.Mobile" Version="0.1.21" />
+    <PackageReference Include="WowUI.Mobile.DevTools" Version="0.1.21" />
+    <PackageReference Include="WowUI.AntDesign.Mobile" Version="0.1.21" />
   </ItemGroup>
 </Project>

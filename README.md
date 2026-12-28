@@ -3,7 +3,7 @@
 **简体中文** | [English](README.en.md)
 
 [![.NET 11](https://img.shields.io/badge/.NET-11%20%7C%20C%23%2015-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
-[![Version](https://img.shields.io/badge/version-0.1.20-1677FF)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.1.21-1677FF)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22C55E)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-Win%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20%7C%20iOS%20%7C%20WASM-0EA5E9)](docs/CROSS_PLATFORM.md)
 [![Online Playground](https://img.shields.io/badge/Playground-WASM%20Live-F59E0B)](https://joesdu.github.io/wow-ui/playground/)
@@ -18,7 +18,7 @@
 - [核心特点](#核心特点)
 - [快速入门](#快速入门)
   - [1. 环境准备](#1-环境准备)
-  - [2. 安装 IDE 插件（Visual Studio / VS Code `v0.4.1`）](#2-安装-ide-插件visual-studio--vs-code-v041)
+  - [2. 安装 IDE 插件（Visual Studio / VS Code `v0.4.2`）](#2-安装-ide-插件visual-studio--vs-code-v042)
   - [3. 安装项目模板并创建应用](#3-安装项目模板并创建应用)
   - [4. 引用 NuGet 包与切换渲染引擎（类 Avalonia 标准模式）](#4-引用-nuget-包与切换渲染引擎类-avalonia-标准模式)
   - [5. 开发调试、热重载与发布事项](#5-开发调试热重载与发布事项)
@@ -47,8 +47,8 @@
 - **纯 C# 数据导向布局引擎与紧凑 `NodeArena`（SoA）**：内置 W3C Flexbox L1、CSS Grid L1（含 `grid-template-areas`、`auto-fit`/`auto-fill`、`dense`）、Positioned L3（含 `sticky` 与滚动裁剪容器内 `fixed` 浮层逃逸）、`align-items: baseline`、`RelayoutBoundary`、9-slot 测量缓存、`direction: rtl` 镜像及自顶向下逆层叠剪枝 `HitTest`（2,375 节点单次命中 `~20.9 μs / 0 B`），全六端零 FFI 跨界文本测量乒乓开销。
 - **单核多前端响应式体系**：底层基于 Glitch-Free Push-Pull Signal DAG，同时原生兼容 **R3（`WowUI.Reactive.R3` + `builder.UseR3()`，按窗口隔离帧驱动、空载 0% CPU，AOT / 单线程 WASM 官方首选）**、**编译期零反射 MVVM（`CommunityToolkit.Mvvm`）** 与 **Rx.NET（`WowUI.Reactive.Rx`）**。
 - **完整组件生态与 38 个锁步 NuGet 包（类 Avalonia 单包开箱编译）**：安装顶层核心聚合包 **`WowUI`**、一站式宿主包（`WowUI.Desktop` / `WowUI.Mobile` / `WowUI.Browser`）或任意 UI 组件库均自底向上自动传递编译期源生成器（`WowUI.Compiler` + `CommunityToolkit.Mvvm`），跨平台类库或插件仅需安装 **1 个包** 即可编译 `.wowui`，且 `WowUI.Desktop.DevTools` / `WowUI.Mobile.DevTools` 在 Release 构建与发布时自动剥离至 **0 个编译期/开发期 DLL**；内置 8 大原生 GPU 组件与图标库（`WowUI.Controls`、`WowUI.AntDesign` 70 组件 / 102 文件、`WowUI.ArcDesign` 276 组件、`WowUI.AntDesign.Mobile` 69 组件、`WowUI.AntDesign.Charts` 42 图表、`WowUI.AntDesign.X` 16 AI 组件、`WowUI.AntDesign.Web3` 12 多链组件、`WowUI.Lucide.Icons` 2,199 矢量图标 + 325 别名）、流式原生 GPU Markdown/LaTeX/Mermaid 引擎（`WowUI.LiveMarkdown`，27 语言高亮、流式同步提速 `52x–116x`）、零反射声明式路由（`WowUI.Router`）与 5 套官方 `dotnet new` 模板（`WowUI.Templates`）。
-- **双 IDE 进程内 Roslyn 实时设计器（`v0.4.1`）与浏览器级 F12 DevTools v2 工作台**：
-  - **Visual Studio 2022/2026 & VS Code 扩展 `v0.4.1`**：共享 Native AOT 语言服务器（`wowui-lsp`，`4.84 MB`）与集成**进程内有状态 Roslyn 增量热编译器**的实时预览宿主（`WowUI.PreviewHost`）——未保存的 `<template>` / `<script>` / `@param` / `.wowui.cs` 编辑无需落盘或启动 `dotnet build`，直接内存热编译进入可交互 `LIVE` 模式（中位 `~243 ms`，提速 `26.1x`，零 `bin/*.dll` 文件锁，支持无 `.csproj` 独立 `.wowui` 直编），配备双端保留焦点的交互式 **`Props (N · M*)` 控制面板**（`0.57 ms` 实时更新 `Signal<T>`）、设计时智能注水与零 PNG 四层矢量盒模型。
+- **双 IDE 进程内 Roslyn 实时设计器（`v0.4.2`）与浏览器级 F12 DevTools v2 工作台**：
+  - **Visual Studio 2022/2026 & VS Code 扩展 `v0.4.2`**：共享 Native AOT 语言服务器（`wowui-lsp`，`4.84 MB`）与集成**进程内有状态 Roslyn 增量热编译器**的实时预览宿主（`WowUI.PreviewHost`）——未保存的 `<template>` / `<script>` / `@param` / `.wowui.cs` 编辑无需落盘或启动 `dotnet build`，直接内存热编译进入可交互 `LIVE` 模式（中位 `~243 ms`，提速 `26.1x`，零 `bin/*.dll` 文件锁，支持无 `.csproj` 独立 `.wowui` 直编），配备双端保留焦点的交互式 **`Props (N · M*)` 控制面板**（`0.57 ms` 实时更新 `Signal<T>`）、设计时智能注水与零 PNG 四层矢量盒模型。
   - **F12 DevTools v2 工作台**：一行 `builder.UseDeveloperTools()` 接入 Debug 双路径热重载与应用内停靠 / 独立原生 GPU 窗口（`Win↗` / `DockIn`）/ 远程浏览器（含移动端 `adb forward`）F12 调试器——支持编译期零反射 `@param` & `Signal<T>` 实时编辑、临时预览与数值 Scrubbing、鼠标滚轮重叠层穿透拾取、业务弹层与动画时钟冻结单步，以及带 `.wowui:line` 源码直跳和一键导出 AI 诊断 Markdown 的 `Changes` 变更账本（Release / Native AOT 自动零字节裁剪）。
 
 ---
@@ -66,13 +66,13 @@
 
 ---
 
-### 2. 安装 IDE 插件（Visual Studio / VS Code `v0.4.1`）
+### 2. 安装 IDE 插件（Visual Studio / VS Code `v0.4.2`）
 
 每次发版 CI 会自动编译 **Visual Studio VSIX** 与三平台 **VS Code VSIX**（均内嵌对应平台的 Native AOT `wowui-lsp` 语言服务器与集成进程内 Roslyn 热编译器的 `wowui-preview-host` 实时设计器宿主），并上传至 [GitHub Releases](https://github.com/joesdu/wow-ui/releases) 资产列表。
 
 #### Visual Studio 2022 / 2026（`amd64`）
 
-1. 前往 [GitHub Releases](https://github.com/joesdu/wow-ui/releases) 下载 `WowUI.VisualStudio-<version>.vsix`（当前扩展版本 `0.4.1`）。
+1. 前往 [GitHub Releases](https://github.com/joesdu/wow-ui/releases) 下载 `WowUI.VisualStudio-<version>.vsix`（当前扩展版本 `0.4.2`）。
 2. 关闭 Visual Studio 后**双击 `.vsix` 文件**完成安装（支持原位覆盖升级，无需先卸载旧版）。
 3. 打开任意 `.wowui` 文件即可获得：
    - TextMate 语法高亮与 LSP v2 增量智能感知（自动 `@using`、跨文件 C# 补全、基类继承参数识别、键入 `;`/`}`/`Enter` 格式化、F2 跨区重命名）；
@@ -87,7 +87,7 @@
 2. 通过命令行或在 VS Code 扩展面板（右上角 `...` -> **Install from VSIX...**）安装：
 
 ```powershell
-code --install-extension wowui-vscode-win32-x64-0.4.1.vsix
+code --install-extension wowui-vscode-win32-x64-0.4.2.vsix
 ```
 
 3. 打开 `.wowui` 文件后，点击编辑器标题栏右上角的 **Open Live Preview to the Side** / **Open Live Preview Below** 图标即可开启实时设计器（支持无 `.csproj` 独立 `.wowui` 内存直编 `LIVE` 交互、未保存代码 ~243ms 增量热编译、`Props` 交互控制抽屉、主题/视口切换及四层矢量盒模型点击跳转源码）。
@@ -104,7 +104,7 @@ code --install-extension wowui-vscode-win32-x64-0.4.1.vsix
 安装官方脚手架包 `WowUI.Templates`（内置 5 套标准 `<PackageReference>` 项目模板，可直接在 IDE NuGet 包管理器中一键升级版本）：
 
 ```powershell
-# 安装最新版本官方模板包（或指定版本：dotnet new install WowUI.Templates::0.1.20）
+# 安装最新版本官方模板包（或指定版本：dotnet new install WowUI.Templates::0.1.21）
 dotnet new install WowUI.Templates
 
 # 查看已安装的 WowUI 模板
@@ -148,15 +148,15 @@ WowUI 采用对标 **Avalonia** 的单包聚合与编译期资产自动传递设
 
   <ItemGroup>
     <!-- 默认内置轻量 WowUI.Rendering.Gpu（Win D3D11 / Mac Metal / Linux GLES3，零外部原生 DLL） -->
-    <PackageReference Include="WowUI.Desktop" Version="0.1.20" />
+    <PackageReference Include="WowUI.Desktop" Version="0.1.21" />
     <!-- 可选开发期 F12 工作台与热重载：无需写 Condition，Release 构建/发布自动 0 DLL 剥离 -->
-    <PackageReference Include="WowUI.Desktop.DevTools" Version="0.1.20" />
+    <PackageReference Include="WowUI.Desktop.DevTools" Version="0.1.21" />
     <!-- 按需选择 UI 组件库与可选能力 -->
-    <PackageReference Include="WowUI.AntDesign" Version="0.1.20" />
-    <PackageReference Include="WowUI.Router" Version="0.1.20" />
-    <PackageReference Include="WowUI.Reactive.R3" Version="0.1.20" />
+    <PackageReference Include="WowUI.AntDesign" Version="0.1.21" />
+    <PackageReference Include="WowUI.Router" Version="0.1.21" />
+    <PackageReference Include="WowUI.Reactive.R3" Version="0.1.21" />
     <!-- 可选：如需切换至 Flutter Impeller（Vulkan / Metal）后端，按需添加 WowUI.Rendering.Impeller -->
-    <!-- <PackageReference Include="WowUI.Rendering.Impeller" Version="0.1.20" /> -->
+    <!-- <PackageReference Include="WowUI.Rendering.Impeller" Version="0.1.21" /> -->
   </ItemGroup>
 </Project>
 ```
@@ -169,7 +169,7 @@ WowUI 采用对标 **Avalonia** 的单包聚合与编译期资产自动传递设
   </PropertyGroup>
   <ItemGroup>
     <!-- 仅需 1 个顶层包（若类库直接使用 ArcDesign / AntDesign，也可只引对应 UI 库 1 个包） -->
-    <PackageReference Include="WowUI" Version="0.1.20" />
+    <PackageReference Include="WowUI" Version="0.1.21" />
   </ItemGroup>
 </Project>
 ```
@@ -182,7 +182,7 @@ WowUI 采用对标 **Avalonia** 的单包聚合与编译期资产自动传递设
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="WowUI" Version="0.1.20" ExcludeAssets="runtime" />
+    <PackageReference Include="WowUI" Version="0.1.21" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>
 ```
@@ -391,7 +391,7 @@ flowchart TD
         SFC[".wowui 单文件组件 + .less / .svg"]
         CS["纯 C# 15 组件 / CSS-in-C# / ViewModel"]
         GEN["WowUI.Compiler (Roslyn Incremental Source Generator)"]
-        IDE["LSP v2 (wowui-lsp) + Roslyn Live Designer (v0.4.1) + VS / VS Code"]
+        IDE["LSP v2 (wowui-lsp) + Roslyn Live Designer (v0.4.2) + VS / VS Code"]
     end
 
     subgraph CORE["WowUI 核心运行时 (.NET 11 Native AOT / Zero Reflection)"]
@@ -580,7 +580,7 @@ flowchart LR
 - `src/WowUI.Compiler.Core` / `WowUI.Compiler`：`.wowui` 与 CSS/LESS/SVG 解析器及 Roslyn 增量源生成器。
 - `src/WowUI.LanguageServer` / `WowUI.HotReload` / `WowUI.DevTools*`：Native AOT LSP v2 服务器、双路径热重载与 F12 DevTools v2 工作台。
 - `src/WowUI.Templates` / `templates/`：5 套官方 `dotnet new` 脚手架模板。
-- `tooling/`：`WowUI.PreviewHost`（集成进程内 Roslyn 增量热编译器与 `PreviewPropsInspector`）、`grammars/` 唯一真源 TextMate 语法、`vscode-wowui` 与 `vs-wowui` `v0.4.1` IDE 扩展。
+- `tooling/`：`WowUI.PreviewHost`（集成进程内 Roslyn 增量热编译器与 `PreviewPropsInspector`）、`grammars/` 唯一真源 TextMate 语法、`vscode-wowui` 与 `vs-wowui` `v0.4.2` IDE 扩展。
 - `samples/` / `tests/` / `benchmarks/` / `build/`：桌面/画廊/R3/热重载/移动/浏览器全套示例、3 个测试工程、BenchmarkDotNet 微基准与自动化校验/打包脚本。
 
 ---

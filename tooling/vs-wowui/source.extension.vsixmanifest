@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
-    <Identity Id="WowUI.VisualStudio.8f1c7a4d-9e32-4a6b-b1f8-2c5d9e0f4112" Version="0.4.1" Language="en-US" Publisher="WowUI Team" />
+    <Identity Id="WowUI.VisualStudio.8f1c7a4d-9e32-4a6b-b1f8-2c5d9e0f4112" Version="0.4.2" Language="en-US" Publisher="WowUI Team" />
     <DisplayName>WowUI (.wowui) Language &amp; Live Preview</DisplayName>
     <Description xml:space="preserve">TextMate syntax highlighting, LSP v2 IntelliSense with auto-@using, C# completion, full/range/on-type formatting (; } Enter), F2 rename, folding, highlights (shared wowui-lsp), in-process Roslyn incremental hot compilation, interactive Props &amp; Signal control panel, and collapsible dual-mode Live Preview split pane for WowUI .wowui single-file components.</Description>
     <MoreInfo>https://github.com/joesdu/wow-ui</MoreInfo>

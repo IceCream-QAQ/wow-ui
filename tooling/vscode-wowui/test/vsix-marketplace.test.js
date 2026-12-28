@@ -29,7 +29,7 @@ describe('WowUI Marketplace Packaging & Release Readiness (M27-03)', () => {
   test('tooling/vscode-wowui/package.json contains complete VS Code Marketplace metadata', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(EXT_DIR, 'package.json'), 'utf8'));
 
-    expect(pkg.version).toBe('0.4.1');
+    expect(pkg.version).toBe('0.4.2');
     expect(pkg.publisher).toBe('wowui');
     expect(pkg.license).toBe('MIT');
     expect(pkg.repository).toEqual({
@@ -52,8 +52,8 @@ describe('WowUI Marketplace Packaging & Release Readiness (M27-03)', () => {
     expect(licenseText).toContain('Permission is hereby granted, free of charge');
 
     const changelogText = fs.readFileSync(path.join(EXT_DIR, 'CHANGELOG.md'), 'utf8');
-    expect(changelogText).toContain('0.4.1');
-    expect(changelogText).toContain('0.1.20');
+    expect(changelogText).toContain('0.4.2');
+    expect(changelogText).toContain('0.1.21');
 
     const dims = readPngDimensions(path.join(EXT_DIR, 'icon.png'));
     expect(dims.width).toBe(128);
@@ -61,13 +61,13 @@ describe('WowUI Marketplace Packaging & Release Readiness (M27-03)', () => {
     expect(dims.colorType).toBe(6); // RGBA
   });
 
-  test('package-vsix.js --target win32-x64 --version 0.4.1 --no-auto-version produces Marketplace-ready OPC .vsix', () => {
+  test('package-vsix.js --target win32-x64 --version 0.4.2 --no-auto-version produces Marketplace-ready OPC .vsix', () => {
     const tmpOut = path.join(os.tmpdir(), `wowui-vscode-marketplace-${Date.now()}.vsix`);
     try {
       const cliProc = Bun.spawnSync([
         'bun', 'run', path.join(EXT_DIR, 'scripts', 'package-vsix.js'),
         '--target', 'win32-x64',
-        '--version', '0.4.1',
+        '--version', '0.4.2',
         '--no-auto-version',
         '--out', tmpOut
       ]);
@@ -91,7 +91,7 @@ describe('WowUI Marketplace Packaging & Release Readiness (M27-03)', () => {
       expect(/Extension="\./.test(contentTypesXml)).toBe(false);
 
       const manifestXml = files.get('extension.vsixmanifest').toString('utf8');
-      expect(manifestXml).toContain('Version="0.4.1"');
+      expect(manifestXml).toContain('Version="0.4.2"');
       expect(manifestXml).toContain('TargetPlatform="win32-x64"');
       expect(manifestXml).toContain('<Icon>extension/icon.png</Icon>');
       expect(manifestXml).toContain('<License>extension/LICENSE</License>');
@@ -100,7 +100,7 @@ describe('WowUI Marketplace Packaging & Release Readiness (M27-03)', () => {
       expect(manifestXml).toContain('Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/icon.png"');
 
       const archivedPkg = JSON.parse(files.get('extension/package.json').toString('utf8'));
-      expect(archivedPkg.version).toBe('0.4.1');
+      expect(archivedPkg.version).toBe('0.4.2');
       expect(archivedPkg.icon).toBe('icon.png');
       expect(archivedPkg.license).toBe('MIT');
     } finally {
@@ -121,7 +121,7 @@ describe('WowUI Marketplace Packaging & Release Readiness (M27-03)', () => {
         outputPath: tmpOut,
         targetPlatform: 'linux-x64',
         bundlePreviewDir: tmpPreviewDir,
-        version: '0.4.1',
+        version: '0.4.2',
         autoVersion: false
       });
       expect(res.targetPlatform).toBe('linux-x64');

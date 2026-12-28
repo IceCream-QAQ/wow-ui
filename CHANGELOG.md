@@ -5,6 +5,31 @@ All notable changes to **WowUI** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.1.21] - 2026-12-28
+
+Full-stack mobile hardware UX & performance suite (`MOB-10`: GPU `backdrop-filter: blur()`, inertial touch physics & `LongPress` teardrop text selection handles/floating menu, dual-zone `15%/85%` status-bar contrast scrim, 120 FPS IME keyboard lift & nested scroll handoff, interactive predictive back preview, `ImageDiskCache` 128 MiB persistent LRU, `<AdmVirtualList />`, and Android NativeAOT DWARF `.dbg.so` symbol archiving), plus critical NuGet packaging, WebAssembly interop export, and CSS typography rendering fixes (**Issues #27, #28, #29**), synchronized with **Visual Studio & VS Code extensions `v0.4.2`**.
+
+### Added
+
+- **Hardware Frosted-Glass `backdrop-filter: blur(<px>)` Across All 6 Platforms (`MOB-10a`)**:
+  - End-to-end CSS `backdrop-filter` / `-webkit-backdrop-filter` (`blur(<px>)` & `none`) support across `WowUI.Compiler.Core`, `WowUI.Style` (`StyleDeclaration` / `ComputedStyle` / `RuleBuilder.BackdropFilterBlur`), `WowUI.LanguageServer`, `WowUI.HotReload`, `DevToolsCssEngine`, `DisplayListCommandKind.DrawBackdropBlurRRect`, `WowUI.Rendering.Gpu` (half-resolution separable 9-tap Gaussian FBO blur across Direct3D 11, Metal, OpenGL ES 3.0, and WebGL 2.0), `ImpellerRenderBackend`, and `SkiaWasmRenderBackend`.
+- **Native Touch Physics, GPU Teardrop Selection Handles & `<input>` Keyboard Hints (`MOB-10b`)**:
+  - Added 20-sample least-squares `TouchVelocityTracker`, `EventKind.LongPress` (`500 ms` hold timer, `8 dp` slop), `MobileTouchSelectionController` (GPU-rendered left/right teardrop handles, handle drag selection, and `Cut` / `Copy` / `Paste` / `Select All` floating pill bar), and `TextInputOptions` / `MobileKeyboardType` / `MobileImeAction` / `IsPasswordMasked` (`●` visual masking) bridged to Android `EditorInfo` and iOS `UITextInputTraits`.
+- **Advanced Mobile Chrome, 120 FPS Keyboard Lift, Nested Scroll & Predictive Back (`MOB-10c`)**:
+  - Dual-zone (`15%` left / `85%` right) horizontal header gradient luminance conflict detection with automatic protective top scrim (`AutoTopScrim`), landscape `Left`/`Right` safe-area sampling & `HorizontalImmersive`, Android API 30+ `WindowInsetsAnimation.Callback` frame-accurate IME lift + automatic `EnsureFocusedInputVisible`, innermost-to-outermost nested scroll handoff, Android API 34+ `IOnBackAnimationCallback` / iOS interactive edge-swipe parallax back preview, OS accessibility `FontScale` clamping, foldable `MobileDisplayPosture`, and automatic Android NativeAOT `*.dbg.so` symbol archiving via `buildTransitive/WowUI.Mobile.targets`.
+- **Persistent 2-Tier `ImageDiskCache` & Virtualized `<AdmVirtualList />` (`MOB-10d`)**:
+  - Zero-reflection SHA-256 atomic-rename persistent LRU disk cache (`128 MiB` default, automatic on mobile) with reference-counted single-flight `CancellationToken` viewport eviction in `AsyncImageLoader`, plus `AdmVirtualList<TItem>` combining pull-to-refresh, `O(visible)` fixed/variable-height slot recycling, and re-entrancy-guarded `OnLoadMoreAsync` infinite scrolling.
+
+### Changed
+
+- **Synchronized Visual Studio (`WowUI.VisualStudio.vsix`) & VS Code (`wowui-vscode`) Extensions to `v0.4.2` (`REL-21`)** — bundled `wowui-lsp` (`0.4.2`) and `wowui-preview-host` (`0.4.2`) include `backdrop-filter: blur()` IntelliSense & Live Preview rendering, `<AdmVirtualList />` metadata, and automatic CSS `font-weight` / `line-height` paragraph preview fidelity.
+
+### Fixed
+
+- **Multi-Target Mobile NuGet Packaging (`lib/net11.0-android*/` & `lib/net11.0-ios*/`) (`FIX-26`, #27)** — `build/pack.ps1`, `.github/workflows/release.yml`, and `.github/workflows/ci.yml` now build and verify multi-target `WowUI.Platform.Mobile` and `WowUI.Mobile` packages with Android & iOS workloads enabled (exporting `WowUiAndroidActivity`, `DefaultConfigurationChanges`, `AndroidSurfaceHost`, `WowUiAndroidSurfaceView`, and `WowUiIosViewController`), backed by an out-of-repo `net11.0-android` NuGet consumer smoke gate.
+- **Unconditional WebAssembly `[JSExport]` / `[JSImport]` Interop Exports & Transitive `wowui-skwasm.js` Asset Flow (`FIX-27`, #28)** — replaced compile-time `#if BROWSER` guards in `WowUI.Platform.Browser` and `WowUI.Browser` with `[SupportedOSPlatform("browser")]` + `OperatingSystem.IsBrowser()` so standard `lib/net11.0/WowUI.Platform.Browser.dll` unconditionally exports `WasmBrowserJsHost` and all 13 `BrowserWasmJsNative` callbacks for `dotnet.js` `getAssemblyExports`, and added `buildTransitive/WowUI.Platform.Browser.targets` + out-of-repo `browser-wasm` `AppBundle` publish smoke verification.
+- **Automatic CSS `ComputedStyle.FontWeight` & `LineHeight` Propagation to Layout & Paragraph Rendering (`FIX-28`, #29)** — `FlexLayoutEngine.MeasureNodeText` and `RenderFramePipeline` (`RecordNodeContent`, `HitTestCaretIndex`, `TryMeasureNodeText`, `TryMeasureNodeAlphabeticBaseline`) now automatically inherit and apply direct and parent-cascaded CSS `font-weight` (`100..900`) and `line-height` via a zero-allocation `CssFontMetricsStyleKey` snapshot cache whenever `SetNodeTextStyle` has not explicitly overridden them, while preserving natural font metrics on unstyled text.
+
 ## [0.1.20] - 2026-12-28
 
 Cross-platform Android & iOS edge-to-edge system-bar adaptation (`MOB-09`: zero-config `Auto` header/gradient color sampling, WCAG 2.1 luminance status/navigation icon contrast switching, custom colors, and full-bleed `BottomImmersive` floating-dock penetration), mobile GPU vector chart rendering & 120 FPS scroll optimizations (`FIX-24`), cross-platform CSS half-leading text & single-line `<input>` vertical centering (`FIX-25`), unified in-repo/template source-generator & DevTools pruning (`PKG-02`), default Release Android NativeAOT showcase configuration (`MOB-05`), and synchronized **Visual Studio & VS Code extensions `v0.4.1`**.
