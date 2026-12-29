@@ -2,6 +2,7 @@ using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;
+using WowUI.Rendering.Gpu;
 using WowUI.Style;
 using Xunit;
 
@@ -94,6 +95,31 @@ public sealed class PerfZeroAllocTests(ITestOutputHelper output)
         Assert.Equal(Updates, processed);
         Assert.Equal(Warmup + Updates, observed);
         Assert.Equal(1, signal.SubscriberCount);
+    }
+
+    /// <summary>Repeated headless GPU text compilation reuses typography scratch buffers after warmup.</summary>
+    [Fact]
+    public void GpuBatchCompiler_TextSteadyState_AllocatesNothing()
+    {
+        var compiler = new GpuBatchCompiler(new GpuShelfAtlas(), new GpuTextureCache(), new Lock());
+        using var textEngine = new ManagedFallbackTextEngine(FontRegistryOptions.Default, isHeadless: true);
+        var displayList = new DisplayList();
+        displayList.DrawText(new LayoutRect(20f, 20f, 500f, 40f), "GPU batch compiler text benchmark", 16f, 0xFFFFFFFFu);
+
+        for (var i = 0; i < Warmup; i++)
+        {
+            compiler.Compile(displayList, device: null, textEngine, 800, 600, 1f, 1f, isOnRasterThread: true);
+        }
+
+        Assert.True(compiler.RootInstances.Length > 0);
+        var before = Counters.Read();
+        for (var i = 0; i < Frames; i++)
+        {
+            compiler.Compile(displayList, device: null, textEngine, 800, 600, 1f, 1f, isOnRasterThread: true);
+        }
+        var after = Counters.Read();
+
+        AssertSteady("GPU text compilation", Frames, before, after);
     }
 
     /// <summary>Repeated style resolution must not dirty the tree or force any new layout work.</summary>

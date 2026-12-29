@@ -189,6 +189,10 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
     private readonly List<TrueTypeFontFace> _symbolFallbackFaces = [with(4)];
     private bool _symbolFallbackProbed;
     private readonly List<FontRegistration> _deferred = [];
+    // All callers hold _lock, so these parser buffers can be reused across cached text frames.
+    private readonly List<StyledCharCluster> _clusterScratch = [with(128)];
+    private readonly List<LaidOutLine> _lineScratch = [with(16)];
+    private readonly List<string> _fallbackChainScratch = [with(8)];
     private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = [];
     private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = [];
     private readonly Dictionary<ulong, CachedGlyphBearing> _glyphBearings = [];
@@ -535,7 +539,8 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 return;
             }
 
-            var clusters = new List<StyledCharCluster>(Math.Max(16, text?.Length ?? 16));
+            var clusters = _clusterScratch;
+            clusters.Clear();
             BuildStyledClustersLocked(text ?? string.Empty, baseSize, defaultColorRgba, style, clusters);
             if (clusters.Count == 0)
             {
@@ -545,7 +550,8 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
             var maxWidthLogical = drawBoxPhys.Width > 0f && float.IsFinite(drawBoxPhys.Width)
                 ? (drawBoxPhys.Width / scale) + 1e-3f
                 : float.PositiveInfinity;
-            var lines = BuildWrappedClusterLines(clusters, baseSize, maxWidthLogical, style);
+            var lines = _lineScratch;
+            BuildWrappedClusterLines(clusters, baseSize, maxWidthLogical, style, lines);
             if (lines.Count == 0)
             {
                 return;
@@ -948,11 +954,13 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         }
 
         _ = EnsureFontsForTextLocked(runText.AsSpan(), forceCjk: false, forceEmoji: false, requestedFamily);
-        var chain = FontFallbackResolver.BuildFallbackChain(
+        FontFallbackResolver.BuildFallbackChain(
             requestedFamily,
             explicitFallbackChain,
             FontOptions.DefaultFallbackChain,
+            _fallbackChainScratch,
             FontOptions.PrimaryFamily);
+        var chain = _fallbackChainScratch;
 
         var idx = 0;
         while (idx < runText.Length)
@@ -1051,13 +1059,14 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         }
     }
 
-    private static List<LaidOutLine> BuildWrappedClusterLines(
+    private static void BuildWrappedClusterLines(
         List<StyledCharCluster> clusters,
         float baseFontSize,
         float maxWidthLogical,
-        TextParagraphStyle? style)
+        TextParagraphStyle? style,
+        List<LaidOutLine> lines)
     {
-        var lines = new List<LaidOutLine>(4);
+        lines.Clear();
         var hasConstraint = float.IsFinite(maxWidthLogical) && maxWidthLogical > 0f;
         var letterSpacing = style?.LetterSpacing ?? 0f;
         var breakAll = (style?.WordBreak ?? CssWordBreak.Normal) == CssWordBreak.BreakAll;
@@ -1203,8 +1212,6 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         {
             lines.Add(new LaidOutLine(lineStart, clusters.Count - lineStart, curW, maxH, maxAsc));
         }
-
-        return lines;
     }
 
     private TextMetrics MeasureWithTrueTypeLocked(
@@ -1226,7 +1233,8 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
             return new TextMetrics(0f, lineHeight, baseline, 1, 0f, 0f);
         }
 
-        var clusters = new List<StyledCharCluster>(text.Length);
+        var clusters = _clusterScratch;
+        clusters.Clear();
         AppendTextRunClustersLocked(
             text,
             0,
@@ -1252,13 +1260,14 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
             OverflowWrap = request.OverflowWrap
         };
 
-        var unwrappedLines = BuildWrappedClusterLines(clusters, fontSize, float.PositiveInfinity, style);
+        var lines = _lineScratch;
+        BuildWrappedClusterLines(clusters, fontSize, float.PositiveInfinity, style, lines);
         var maxIntrinsic = 0f;
-        for (var i = 0; i < unwrappedLines.Count; i++)
+        for (var i = 0; i < lines.Count; i++)
         {
-            if (unwrappedLines[i].WidthLogical > maxIntrinsic)
+            if (lines[i].WidthLogical > maxIntrinsic)
             {
-                maxIntrinsic = unwrappedLines[i].WidthLogical;
+                maxIntrinsic = lines[i].WidthLogical;
             }
         }
 
@@ -1266,21 +1275,21 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         var hasMaxWidth = float.IsFinite(request.MaxWidth) && request.MaxWidth > 0f;
         if (!hasMaxWidth)
         {
-            var lineCount = Math.Max(1, unwrappedLines.Count);
+            var lineCount = Math.Max(1, lines.Count);
             return new TextMetrics(maxIntrinsic, lineCount * lineHeight, baseline, lineCount, minIntrinsic, maxIntrinsic);
         }
 
-        var wrappedLines = BuildWrappedClusterLines(clusters, fontSize, request.MaxWidth, style);
+        BuildWrappedClusterLines(clusters, fontSize, request.MaxWidth, style, lines);
         var longestWrapped = 0f;
-        for (var i = 0; i < wrappedLines.Count; i++)
+        for (var i = 0; i < lines.Count; i++)
         {
-            if (wrappedLines[i].WidthLogical > longestWrapped)
+            if (lines[i].WidthLogical > longestWrapped)
             {
-                longestWrapped = wrappedLines[i].WidthLogical;
+                longestWrapped = lines[i].WidthLogical;
             }
         }
 
-        var totalLines = Math.Max(1, wrappedLines.Count);
+        var totalLines = Math.Max(1, lines.Count);
         return new TextMetrics(longestWrapped, totalLines * lineHeight, baseline, totalLines, minIntrinsic, maxIntrinsic);
     }
 
