@@ -236,6 +236,134 @@ public sealed class GpuRenderBackendTests
     }
 
     [Fact]
+    public void GpuTextureCache_SameFrameReplacement_PremultipliesPayloadOnce()
+    {
+        const int imageSize = 128;
+        var pixels = new byte[imageSize * imageSize * 4];
+        Array.Fill(pixels, (byte)200);
+        var firstImage = DecodedImage.CreateFromOwnedBuffer(imageSize, imageSize, pixels, isPremultiplied: false);
+        var replacementImage = DecodedImage.CreateFromOwnedBuffer(imageSize, imageSize, pixels, isPremultiplied: false);
+        var key = ImageKey.FromId(0xCACEu);
+        var cache = new GpuTextureCache();
+        using var device = new RecordingLiveGpuDevice(256, 256, 1f);
+
+        cache.BeginFrame();
+        var firstHandle = cache.GetOrUpload(device, key, 1u, firstImage, out var firstTransient);
+        Assert.NotEqual(0UL, firstHandle);
+        Assert.False(firstTransient);
+
+        var allocatedBeforeReplacement = GC.GetAllocatedBytesForCurrentThread();
+        var replacementHandle = cache.GetOrUpload(device, key, 2u, replacementImage, out var replacementTransient);
+        var allocatedForReplacement = GC.GetAllocatedBytesForCurrentThread() - allocatedBeforeReplacement;
+        cache.EndFrame();
+
+        Assert.NotEqual(0UL, replacementHandle);
+        Assert.True(replacementTransient);
+        Assert.Equal(2, device.TotalTextureUploads);
+        Assert.True(
+            allocatedForReplacement < replacementImage.ByteSize * 2,
+            $"Same-frame replacement allocated {allocatedForReplacement} bytes; expected one premultiplication buffer ({replacementImage.ByteSize} bytes), not two.");
+    }
+
+    [Fact]
+    public void GpuBatchCompiler_SaveLayerAnalysis_PairsGroupsOnce_AndPreservesTransparentAndSingleDrawFastPaths()
+    {
+        var compiler = new GpuBatchCompiler(new GpuShelfAtlas(), new GpuTextureCache(), new Lock());
+        using var textEngine = new ManagedFallbackTextEngine(FontRegistryOptions.Default, isHeadless: true);
+        var displayList = new DisplayList();
+
+        displayList.PushSaveLayer(new LayoutRect(0f, 0f, 100f, 100f), 0f);
+        displayList.DrawRect(new LayoutRect(0f, 0f, 40f, 40f), 0xFFFFFFFFu);
+        displayList.PopSaveLayer();
+        displayList.PushSaveLayer(new LayoutRect(0f, 0f, 100f, 100f), 0.5f);
+        displayList.DrawRect(new LayoutRect(10f, 10f, 40f, 40f), 0xFFFFFFFFu);
+        displayList.PopSaveLayer();
+        displayList.PushSaveLayer(new LayoutRect(0f, 0f, 100f, 100f), 0.5f);
+        displayList.DrawLine(0f, 0f, 80f, 0f, 1f, 0xFFFFFFFFu);
+        displayList.PopSaveLayer();
+
+        compiler.Compile(displayList, device: null, textEngine, 100, 100, 1f, 1f, isOnRasterThread: true);
+
+        Assert.Equal(1, compiler.SaveLayerAnalysisBuildCount);
+        Assert.Equal(displayList.CommandCount, compiler.SaveLayerAnalysisCommandsScanned);
+        Assert.Equal(0, compiler.OffscreenPasses.Length);
+        Assert.Equal(2, compiler.RootInstances.Length);
+    }
+
+    [Fact]
+    public void GpuBatchCompiler_SaveLayerAnalysis_PreservesMultiDrawOffscreenPass()
+    {
+        var compiler = new GpuBatchCompiler(new GpuShelfAtlas(), new GpuTextureCache(), new Lock());
+        using var textEngine = new ManagedFallbackTextEngine(FontRegistryOptions.Default, isHeadless: true);
+        var displayList = new DisplayList();
+        displayList.PushSaveLayer(new LayoutRect(0f, 0f, 100f, 100f), 0.5f);
+        displayList.DrawRect(new LayoutRect(0f, 0f, 60f, 60f), 0xFFFFFFFFu);
+        displayList.DrawRRect(new LayoutRect(20f, 20f, 60f, 60f), 8f, 0xFF0000FFu);
+        displayList.PopSaveLayer();
+
+        compiler.Compile(displayList, device: null, textEngine, 100, 100, 1f, 1f, isOnRasterThread: true);
+
+        Assert.Single(compiler.OffscreenPasses.ToArray());
+        Assert.NotEmpty(compiler.RootInstances.ToArray());
+    }
+
+    [Fact]
+    public void GpuBatchCompiler_NestedDisplayListWithoutSaveLayer_UsesCappedDirectCount()
+    {
+        var compiler = new GpuBatchCompiler(new GpuShelfAtlas(), new GpuTextureCache(), new Lock());
+        using var textEngine = new ManagedFallbackTextEngine(FontRegistryOptions.Default, isHeadless: true);
+        var nested = new DisplayList();
+        nested.DrawRect(new LayoutRect(0f, 0f, 20f, 20f), 0xFFFFFFFFu);
+        nested.DrawRRect(new LayoutRect(10f, 10f, 20f, 20f), 4f, 0xFF00FFFFu);
+
+        var displayList = new DisplayList();
+        displayList.RegisterLayer(11u, nested);
+        displayList.PushSaveLayer(new LayoutRect(0f, 0f, 100f, 100f), 0.5f);
+        displayList.DrawLayer(new LayoutRect(0f, 0f, 30f, 30f), 11u, 1u);
+        displayList.PopSaveLayer();
+
+        compiler.Compile(displayList, device: null, textEngine, 100, 100, 1f, 1f, isOnRasterThread: true);
+
+        Assert.Single(compiler.OffscreenPasses.ToArray());
+        Assert.Equal(1, compiler.SaveLayerAnalysisBuildCount);
+        Assert.Equal(displayList.CommandCount, compiler.SaveLayerAnalysisCommandsScanned);
+    }
+
+    [Fact]
+    public void GpuBatchCompiler_SaveLayerAnalysis_RetiresActiveArraysAcrossLayerVersionChanges_AndTrimsPool()
+    {
+        var compiler = new GpuBatchCompiler(new GpuShelfAtlas(), new GpuTextureCache(), new Lock());
+        using var textEngine = new ManagedFallbackTextEngine(FontRegistryOptions.Default, isHeadless: true);
+
+        var firstLayer = new DisplayList();
+        firstLayer.DrawRect(new LayoutRect(0f, 0f, 20f, 20f), 0xFFFFFFFFu);
+        var firstFrame = new DisplayList();
+        firstFrame.RegisterLayer(7u, firstLayer);
+        firstFrame.PushSaveLayer(new LayoutRect(0f, 0f, 100f, 100f), 0.5f);
+        firstFrame.DrawLayer(new LayoutRect(0f, 0f, 20f, 20f), 7u, 1u);
+        firstFrame.DrawRect(new LayoutRect(20f, 20f, 20f, 20f), 0xFFFFFFFFu);
+        firstFrame.PopSaveLayer();
+
+        compiler.Compile(firstFrame, device: null, textEngine, 100, 100, 1f, 1f, isOnRasterThread: true);
+        Assert.Single(compiler.OffscreenPasses.ToArray());
+
+        var secondLayer = new DisplayList();
+        secondLayer.DrawRRect(new LayoutRect(0f, 0f, 20f, 20f), 4f, 0xFF00FFFFu);
+        var secondFrame = new DisplayList();
+        secondFrame.RegisterLayer(7u, secondLayer);
+        secondFrame.PushSaveLayer(new LayoutRect(0f, 0f, 100f, 100f), 0.5f);
+        secondFrame.DrawLayer(new LayoutRect(0f, 0f, 20f, 20f), 7u, 2u);
+        secondFrame.DrawRect(new LayoutRect(20f, 20f, 20f, 20f), 0xFFFFFFFFu);
+        secondFrame.PopSaveLayer();
+
+        compiler.Compile(secondFrame, device: null, textEngine, 100, 100, 1f, 1f, isOnRasterThread: true);
+        Assert.Single(compiler.OffscreenPasses.ToArray());
+
+        compiler.ClearCaches(trimScratchArrays: true);
+        Assert.Equal(0, compiler.SaveLayerAnalysisPoolCount);
+    }
+
+    [Fact]
     public void PrecompiledDxbcShaders_AreEmbeddedWithValidDxbcMagicHeaders()
     {
         var vs = GpuShaders.PrecompiledVsDxbc;

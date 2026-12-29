@@ -20,5 +20,6 @@
     <ProjectReference Include="..\..\src\WowUI.Controls\WowUI.Controls.csproj" />
     <ProjectReference Include="..\..\src\WowUI.AntDesign\WowUI.AntDesign.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Rendering.Abstractions\WowUI.Rendering.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\WowUI.Rendering.Gpu\WowUI.Rendering.Gpu.csproj" />
   </ItemGroup>
 </Project>

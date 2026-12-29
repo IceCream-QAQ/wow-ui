@@ -89,10 +89,42 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         public bool CanFastBlitInstances;
     }
 
+    private sealed class SaveLayerAnalysis
+    {
+        public int[] MatchingPopIndices = [];
+        public int[] VisibleDrawPrefixes = [];
+        public int[] SaveLayerStack = [];
+        public int CommandCount;
+        public bool IsBuilding;
+
+        public void Reset(int commandCount)
+        {
+            if (MatchingPopIndices.Length < commandCount)
+            {
+                MatchingPopIndices = new int[commandCount];
+            }
+            if (VisibleDrawPrefixes.Length < commandCount + 1)
+            {
+                VisibleDrawPrefixes = new int[commandCount + 1];
+            }
+            if (SaveLayerStack.Length < commandCount)
+            {
+                SaveLayerStack = new int[commandCount];
+            }
+
+            CommandCount = commandCount;
+            IsBuilding = true;
+        }
+    }
+
     private readonly GpuShelfAtlas _atlas = atlas;
     private readonly GpuTextureCache _textureCache = textureCache;
     private readonly Lock _typographyLock = typographyLock;
     private readonly Dictionary<uint, CachedGpuLayer> _layerCache = [];
+    private readonly Stack<ClipState[]> _clipStackPool = new(4);
+    private readonly Dictionary<DisplayList, SaveLayerAnalysis> _saveLayerAnalyses = [];
+    private readonly Stack<SaveLayerAnalysis> _saveLayerAnalysisPool = new(4);
+    private readonly Stack<SaveLayerAnalysis> _retiredSaveLayerAnalyses = new(4);
     private readonly List<PositionedGlyphQuad> _glyphScratch = [with(128)];
     private readonly List<PositionedDecorationRect> _decoScratch = [with(16)];
     private readonly List<ulong> _transientTextures = [with(4)];
@@ -128,6 +160,9 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
     public int CachedLayerCount => _layerCache.Count;
     public long DisplayListCacheHits => Volatile.Read(ref _displayListCacheHits);
     public long DisplayListCacheMisses => Volatile.Read(ref _displayListCacheMisses);
+    internal int SaveLayerAnalysisBuildCount { get; private set; }
+    internal int SaveLayerAnalysisCommandsScanned { get; private set; }
+    internal int SaveLayerAnalysisPoolCount => _saveLayerAnalysisPool.Count;
 
     /// <summary>Releases any transient oversized textures uploaded during the frame after GPU presentation finishes.</summary>
     public void ReleaseTransientTextures(IGpuDeviceBackend? device)
@@ -158,6 +193,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
     /// <summary>Clears cached RepaintBoundary layers and shrinks oversized frame buffers on memory trim.</summary>
     public void ClearCaches(bool trimScratchArrays)
     {
+        ResetSaveLayerAnalyses();
         foreach (var layer in _layerCache.Values)
         {
             layer.FrozenIr.Clear();
@@ -195,6 +231,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
             _glyphScratch.TrimExcess();
             _decoScratch.Clear();
             _decoScratch.TrimExcess();
+            _saveLayerAnalysisPool.Clear();
         }
     }
 
@@ -209,6 +246,9 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         float scaleY,
         bool isOnRasterThread)
     {
+        ResetSaveLayerAnalyses();
+        SaveLayerAnalysisBuildCount = 0;
+        SaveLayerAnalysisCommandsScanned = 0;
         _atlas.BeginFrame();
         _textureCache.BeginFrame();
 
@@ -302,6 +342,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         }
         finally
         {
+            RecycleRetiredSaveLayerAnalyses();
             _textureCache.EndFrame();
         }
     }
@@ -326,7 +367,9 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         var transformDepth = 0;
         var curTransform = baseTransform;
 
-        var clipStack = ArrayPool<ClipState>.Shared.Rent(MaxStackDepth);
+        // Each active recursive CompileCommandList owns a distinct stack from the per-compiler pool;
+        // a shared single stack would corrupt parent clips while compiling nested offscreen ranges.
+        var clipStack = RentClipStack();
         var clipDepth = 0;
         var curClip = baseClip;
 
@@ -416,7 +459,8 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
                     case DisplayListCommandKind.PushSaveLayer:
                     {
                         var layerAlpha = Math.Clamp(cmd.Opacity, 0f, 1f);
-                        var matchingPopIdx = FindMatchingPopSaveLayer(commands, i);
+                        var saveLayerAnalysis = GetSaveLayerAnalysis(rootFrameList, currentList);
+                        var matchingPopIdx = saveLayerAnalysis.MatchingPopIndices[i];
 
                         if (layerAlpha <= 0.001f)
                         {
@@ -425,7 +469,8 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
                             break;
                         }
 
-                        var visibleDrawsInGroup = CountVisibleDrawsInRange(rootFrameList, commands, i + 1, matchingPopIdx);
+                        var visibleDrawsInGroup = saveLayerAnalysis.VisibleDrawPrefixes[matchingPopIdx]
+                            - saveLayerAnalysis.VisibleDrawPrefixes[i + 1];
                         if (layerAlpha >= 0.999f || visibleDrawsInGroup <= 1)
                         {
                             // Zero-offscreen exact fast path: 0 or 1 draw call inside group cannot self-overlap!
@@ -550,7 +595,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         }
         finally
         {
-            ArrayPool<ClipState>.Shared.Return(clipStack);
+            ReturnClipStack(clipStack);
         }
     }
 
@@ -628,21 +673,28 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
             SecondaryRadiiPhys: Vector4.Zero,
             TertiaryDiffRectPhys: Vector4.Zero);
 
-        CompileCommandList(
-            rootFrameList: rootFrameList,
-            currentList: sliceList,
-            device: device,
-            textEngine: textEngine,
-            targetPass: offPassBuf,
-            isOffscreenTarget: true,
-            baseTransform: offTransform,
-            baseClip: in offClip,
-            inheritedGroupOpacity: 1f,
-            scaleX: scaleX,
-            scaleY: scaleY,
-            isOnRasterThread: isOnRasterThread,
-            layerRecursionDepth: layerRecursionDepth,
-            ref nextOffscreenLayerIndex);
+        try
+        {
+            CompileCommandList(
+                rootFrameList: rootFrameList,
+                currentList: sliceList,
+                device: device,
+                textEngine: textEngine,
+                targetPass: offPassBuf,
+                isOffscreenTarget: true,
+                baseTransform: offTransform,
+                baseClip: in offClip,
+                inheritedGroupOpacity: 1f,
+                scaleX: scaleX,
+                scaleY: scaleY,
+                isOnRasterThread: isOnRasterThread,
+                layerRecursionDepth: layerRecursionDepth,
+                ref nextOffscreenLayerIndex);
+        }
+        finally
+        {
+            ReleaseSaveLayerAnalysis(sliceList);
+        }
 
         FlushOpenBatch(offPassBuf);
         var childBatchCount = offPassBuf.Batches.Count;
@@ -716,6 +768,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
                 cached = new CachedGpuLayer();
                 _layerCache[cmd.LayerId] = cached;
             }
+            InvalidateSaveLayerAnalyses();
             cached.Version = cmd.LayerVersion;
             cached.FrozenIr.CopyFrom(liveIr);
             cached.CanFastBlitInstances = false;
@@ -949,7 +1002,8 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
 
         // General replay path (handles group opacity < 1 via SaveLayer if multi-draw, rotation, images, nested rounded clips).
         var subCommands = cached.FrozenIr.Commands;
-        if (layerOpacity < 0.999f && CountVisibleDrawsInRange(rootFrameList, subCommands, 0, subCommands.Count) > 1)
+        if (layerOpacity < 0.999f
+            && GetVisibleDrawCount(rootFrameList, cached.FrozenIr, depth: 0) > 1)
         {
             var layerLogicalRect = new LayoutRect(0f, 0f, cmd.Rect.Width, cmd.Rect.Height);
             CompileOffscreenSaveLayerRange(
@@ -3293,90 +3347,193 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         }
     }
 
-    private static int FindMatchingPopSaveLayer(IReadOnlyList<DisplayListCommand> commands, int pushIndex)
+    private ClipState[] RentClipStack()
+        => _clipStackPool.Count > 0 ? _clipStackPool.Pop() : new ClipState[MaxStackDepth];
+
+    private void ReturnClipStack(ClipState[] clipStack) => _clipStackPool.Push(clipStack);
+
+    private SaveLayerAnalysis GetSaveLayerAnalysis(DisplayList rootFrameList, DisplayList currentList)
     {
-        var depth = 1;
-        for (var j = pushIndex + 1; j < commands.Count; j++)
+        if (_saveLayerAnalyses.TryGetValue(currentList, out var existing))
         {
-            var kind = commands[j].Kind;
-            if (kind == DisplayListCommandKind.PushSaveLayer)
+            return existing;
+        }
+
+        var analysis = _saveLayerAnalysisPool.Count > 0
+            ? _saveLayerAnalysisPool.Pop()
+            : new SaveLayerAnalysis();
+        var commands = currentList.Commands;
+        analysis.Reset(commands.Count);
+        _saveLayerAnalyses.Add(currentList, analysis);
+
+        var unmatchedPopIndex = commands.Count - 1;
+        Array.Fill(analysis.MatchingPopIndices, unmatchedPopIndex, 0, commands.Count);
+        var saveLayerDepth = 0;
+        for (var i = 0; i < commands.Count; i++)
+        {
+            switch (commands[i].Kind)
             {
-                depth++;
-            }
-            else if (kind == DisplayListCommandKind.PopSaveLayer)
-            {
-                depth--;
-                if (depth <= 0) return j;
+                case DisplayListCommandKind.PushSaveLayer:
+                    analysis.SaveLayerStack[saveLayerDepth++] = i;
+                    break;
+                case DisplayListCommandKind.PopSaveLayer when saveLayerDepth > 0:
+                    analysis.MatchingPopIndices[analysis.SaveLayerStack[--saveLayerDepth]] = i;
+                    break;
             }
         }
-        return commands.Count - 1;
+
+        analysis.VisibleDrawPrefixes[0] = 0;
+        for (var i = 0; i < commands.Count; i++)
+        {
+            analysis.VisibleDrawPrefixes[i + 1] = analysis.VisibleDrawPrefixes[i]
+                + GetVisibleDrawContribution(rootFrameList, commands[i], depth: 0);
+        }
+
+        analysis.IsBuilding = false;
+        SaveLayerAnalysisBuildCount++;
+        SaveLayerAnalysisCommandsScanned += commands.Count;
+        return analysis;
     }
 
-    private int CountVisibleDrawsInRange(
-        DisplayList rootFrameList,
-        IReadOnlyList<DisplayListCommand> commands,
-        int start,
-        int endExclusive,
-        int depth = 0)
+    private int GetVisibleDrawCount(DisplayList rootFrameList, DisplayList currentList, int depth)
     {
-        var draws = 0;
-        for (var i = start; i < endExclusive && i < commands.Count; i++)
+        if (depth >= 4)
         {
-            var c = commands[i];
-            switch (c.Kind)
+            return 2;
+        }
+
+        if (_saveLayerAnalyses.TryGetValue(currentList, out var existing))
+        {
+            return existing.IsBuilding ? 2 : existing.VisibleDrawPrefixes[existing.CommandCount];
+        }
+
+        // Most nested RepaintBoundary lists have no SaveLayer at all. Count those directly and cap at 2;
+        // allocating matching/prefix/stack arrays for them only recreates the scan this optimization removes.
+        if (TryCountVisibleDrawsWithoutSaveLayers(rootFrameList, currentList, out var directCount))
+        {
+            return directCount;
+        }
+
+        var analysis = GetSaveLayerAnalysis(rootFrameList, currentList);
+        return analysis.IsBuilding ? 2 : analysis.VisibleDrawPrefixes[analysis.CommandCount];
+    }
+
+    private bool TryCountVisibleDrawsWithoutSaveLayers(
+        DisplayList rootFrameList,
+        DisplayList currentList,
+        out int visibleDraws)
+    {
+        visibleDraws = 0;
+        var commands = currentList.Commands;
+        for (var i = 0; i < commands.Count; i++)
+        {
+            var command = commands[i];
+            if (command.Kind == DisplayListCommandKind.PushSaveLayer)
             {
-                case DisplayListCommandKind.DrawRect:
-                case DisplayListCommandKind.DrawRRect:
-                case DisplayListCommandKind.DrawBorderRRect:
-                case DisplayListCommandKind.DrawLine:
-                    if ((c.ColorRgba >> 24) != 0) draws++;
-                    break;
-                case DisplayListCommandKind.DrawBoxShadow:
-                    if (c.BoxShadow.IsVisible) draws++;
-                    break;
-                case DisplayListCommandKind.DrawBackdropBlurRRect:
-                    if (c.BlurRadius > 0.05f) draws += 2;
-                    break;
-                case DisplayListCommandKind.DrawLinearGradientRRect:
-                case DisplayListCommandKind.DrawRadialGradientRRect:
-                case DisplayListCommandKind.DrawImage:
-                    draws++;
-                    break;
-                case DisplayListCommandKind.DrawPath:
-                    draws += ((c.VectorPath.FillRgba >> 24) != 0 ? 1 : 0)
-                           + (((c.VectorPath.StrokeRgba >> 24) != 0 && c.VectorPath.StrokeWidth > 0f) ? 1 : 0);
-                    break;
-                case DisplayListCommandKind.DrawText:
-                    if ((c.TextStyle?.Spans is { Count: > 0 }) || !string.IsNullOrEmpty(c.Text))
-                    {
-                        draws += (c.TextStyle?.Spans is { Count: > 1 } || c.TextStyle?.Decorations is not (null or TextDecorations.None) || c.TextStyle?.TextShadow.HasShadow == true)
-                            ? 2
-                            : 1;
-                    }
-                    break;
-                case DisplayListCommandKind.DrawLayer:
-                    if (depth >= 4)
-                    {
-                        draws += 2;
-                    }
-                    else if (_layerCache.TryGetValue(c.LayerId, out var cached) && cached.Version == c.LayerVersion)
-                    {
-                        draws += CountVisibleDrawsInRange(rootFrameList, cached.FrozenIr.Commands, 0, cached.FrozenIr.CommandCount, depth + 1);
-                    }
-                    else if (rootFrameList.TryGetLayer(c.LayerId, out var sub) && sub is not null)
-                    {
-                        draws += CountVisibleDrawsInRange(rootFrameList, sub.Commands, 0, sub.CommandCount, depth + 1);
-                    }
-                    else
-                    {
-                        draws += 2;
-                    }
-                    break;
+                return false;
             }
 
-            if (draws > 1) return draws;
+            visibleDraws += GetVisibleDrawContribution(rootFrameList, command, depth: 0);
+            if (visibleDraws > 1)
+            {
+                visibleDraws = 2;
+            }
         }
-        return draws;
+
+        return true;
+    }
+
+    private int GetVisibleDrawContribution(
+        DisplayList rootFrameList,
+        in DisplayListCommand command,
+        int depth)
+    {
+        switch (command.Kind)
+        {
+            case DisplayListCommandKind.DrawRect:
+            case DisplayListCommandKind.DrawRRect:
+            case DisplayListCommandKind.DrawBorderRRect:
+            case DisplayListCommandKind.DrawLine:
+                return (command.ColorRgba >> 24) != 0 ? 1 : 0;
+            case DisplayListCommandKind.DrawBoxShadow:
+                return command.BoxShadow.IsVisible ? 1 : 0;
+            case DisplayListCommandKind.DrawBackdropBlurRRect:
+                return command.BlurRadius > 0.05f ? 2 : 0;
+            case DisplayListCommandKind.DrawLinearGradientRRect:
+            case DisplayListCommandKind.DrawRadialGradientRRect:
+            case DisplayListCommandKind.DrawImage:
+                return 1;
+            case DisplayListCommandKind.DrawPath:
+                return ((command.VectorPath.FillRgba >> 24) != 0 ? 1 : 0)
+                     + ((command.VectorPath.StrokeRgba >> 24) != 0 && command.VectorPath.StrokeWidth > 0f ? 1 : 0);
+            case DisplayListCommandKind.DrawText:
+                if ((command.TextStyle?.Spans is not { Count: > 0 }) && string.IsNullOrEmpty(command.Text))
+                {
+                    return 0;
+                }
+                return command.TextStyle?.Spans is { Count: > 1 }
+                    || command.TextStyle?.Decorations is not (null or TextDecorations.None)
+                    || command.TextStyle?.TextShadow.HasShadow == true
+                    ? 2
+                    : 1;
+            case DisplayListCommandKind.DrawLayer:
+                if (depth >= 4)
+                {
+                    return 2;
+                }
+
+                if (_layerCache.TryGetValue(command.LayerId, out var cached)
+                    && cached.Version == command.LayerVersion)
+                {
+                    return GetVisibleDrawCount(rootFrameList, cached.FrozenIr, depth + 1);
+                }
+
+                if (rootFrameList.TryGetLayer(command.LayerId, out var sub) && sub is not null)
+                {
+                    return GetVisibleDrawCount(rootFrameList, sub, depth + 1);
+                }
+
+                return 2;
+            default:
+                return 0;
+        }
+    }
+
+    private void ResetSaveLayerAnalyses()
+    {
+        foreach (var analysis in _saveLayerAnalyses.Values)
+        {
+            _saveLayerAnalysisPool.Push(analysis);
+        }
+        _saveLayerAnalyses.Clear();
+        RecycleRetiredSaveLayerAnalyses();
+    }
+
+    private void InvalidateSaveLayerAnalyses()
+    {
+        // Keep analyses held by recursive callers alive until Compile unwinds; ReleaseSaveLayerAnalysis
+        // may run after this invalidation and must not leave their reusable arrays unrooted.
+        foreach (var analysis in _saveLayerAnalyses.Values)
+        {
+            _retiredSaveLayerAnalyses.Push(analysis);
+        }
+        _saveLayerAnalyses.Clear();
+    }
+
+    private void RecycleRetiredSaveLayerAnalyses()
+    {
+        while (_retiredSaveLayerAnalyses.Count > 0)
+        {
+            _saveLayerAnalysisPool.Push(_retiredSaveLayerAnalyses.Pop());
+        }
+    }
+
+    private void ReleaseSaveLayerAnalysis(DisplayList displayList)
+    {
+        if (_saveLayerAnalyses.Remove(displayList, out var analysis))
+        {
+            _saveLayerAnalysisPool.Push(analysis);
+        }
     }
 
     private static ulong ComputeSyntheticVectorImageKey(in GpuVectorMaskKey key)

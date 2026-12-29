@@ -99,7 +99,7 @@ internal sealed class GpuTextureCache(long maxBytes = GpuTextureCache.DefaultMax
             if (_activeFrameId != 0UL && existing.LastUsedFrameId == _activeFrameId && existing.Handle != 0UL)
             {
                 // Preserve the in-flight GPU texture handle already referenced earlier in this frame; upload replacement transiently.
-                var replacement = device?.UploadTexture(0UL, image.IsPremultiplied ? image.Width : image.ToPremultiplied().Width, image.Height, (image.IsPremultiplied ? image : image.ToPremultiplied()).PixelSpan) ?? 0UL;
+                var replacement = device is not null ? UploadToDevice(device, image) : 0UL;
                 if (replacement != 0UL)
                 {
                     Uploads++;

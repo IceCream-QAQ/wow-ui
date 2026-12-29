@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="WowUI.Tests" />
+    <InternalsVisibleTo Include="WowUI.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>
