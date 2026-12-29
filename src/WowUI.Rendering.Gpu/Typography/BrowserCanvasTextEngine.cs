@@ -40,6 +40,9 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     private readonly List<CanvasStyledCluster> _ellipsisClusterScratch = [with(16)];
     private readonly List<CanvasLaidOutLine> _lineScratch = [with(16)];
     private byte[] _wrapFlagsScratch = new byte[128];
+    private float[] _wrapAdvanceScratch = new float[129];
+    private int[] _wrapHeightQueue = new int[128];
+    private int[] _wrapAscentQueue = new int[128];
 
     private ushort _nextFamilyAtom;
     private bool _disposed;
@@ -1330,6 +1333,117 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     }
 
     private void BuildWrappedClusterLines(
+        List<CanvasStyledCluster> clusters,
+        float baseFontSize,
+        float maxWidthLogical,
+        TextParagraphStyle? style,
+        List<CanvasLaidOutLine> lines)
+    {
+        var hasConstraint = float.IsFinite(maxWidthLogical) && maxWidthLogical > 0f;
+        if (!hasConstraint)
+        {
+            BuildWrappedClusterLinesLegacy(clusters, baseFontSize, maxWidthLogical, style, lines);
+            return;
+        }
+
+        for (var i = 0; i < clusters.Count; i++)
+        {
+            if (clusters[i].FirstCodePoint is '\r' or '\n')
+            {
+                BuildWrappedClusterLinesLegacy(clusters, baseFontSize, maxWidthLogical, style, lines);
+                return;
+            }
+        }
+
+        var count = clusters.Count;
+        if (_wrapFlagsScratch.Length < count) Array.Resize(ref _wrapFlagsScratch, Math.Max(count, _wrapFlagsScratch.Length * 2));
+        if (_wrapAdvanceScratch.Length < count + 1) Array.Resize(ref _wrapAdvanceScratch, Math.Max(count + 1, _wrapAdvanceScratch.Length * 2));
+        if (_wrapHeightQueue.Length < count)
+        {
+            Array.Resize(ref _wrapHeightQueue, Math.Max(count, _wrapHeightQueue.Length * 2));
+            Array.Resize(ref _wrapAscentQueue, Math.Max(count, _wrapAscentQueue.Length * 2));
+        }
+
+        lines.Clear();
+        var flags = _wrapFlagsScratch.AsSpan(0, count);
+        var prefix = _wrapAdvanceScratch.AsSpan(0, count + 1);
+        prefix[0] = 0f;
+        for (var i = 0; i < count; i++)
+        {
+            var codePoint = clusters[i].FirstCodePoint;
+            flags[i] = (byte)((codePoint <= 0xFFFF && char.IsWhiteSpace((char)codePoint) ? 1 : 0)
+                | (clusters[i].IsEmoji || FontFallbackResolver.IsCjkOrWideCodePoint(codePoint) ? 2 : 0));
+            prefix[i + 1] = prefix[i] + clusters[i].AdvanceLogical;
+        }
+
+        var letterSpacing = style?.LetterSpacing ?? 0f;
+        var breakAll = (style?.WordBreak ?? CssWordBreak.Normal) == CssWordBreak.BreakAll;
+        var lineStart = 0;
+        var curW = 0f;
+        var lastBreakPosition = -1;
+        var heightHead = 0;
+        var heightTail = 0;
+        var ascentHead = 0;
+        var ascentTail = 0;
+
+        for (var i = 0; i < count; i++)
+        {
+            var flag = flags[i];
+            var isSpace = (flag & 1) != 0;
+            var isWide = (flag & 2) != 0;
+            if (!breakAll && i > 0 && (flags[i - 1] & 1) == 0 && (isSpace || isWide))
+            {
+                lastBreakPosition = i;
+            }
+
+            var addW = (i > lineStart ? letterSpacing : 0f) + clusters[i].AdvanceLogical;
+            if (i > lineStart && curW + addW > maxWidthLogical + 0.01f && !isSpace)
+            {
+                if (lastBreakPosition <= lineStart) lastBreakPosition = -1;
+                var maxH = heightHead < heightTail ? clusters[_wrapHeightQueue[heightHead]].LineHeightLogical : baseFontSize * 1.4f;
+                var maxAsc = ascentHead < ascentTail ? clusters[_wrapAscentQueue[ascentHead]].AscentLogical : baseFontSize * 0.8f;
+                if (lastBreakPosition > lineStart)
+                {
+                    var breakPosition = lastBreakPosition;
+                    lines.Add(new CanvasLaidOutLine(lineStart, breakPosition - lineStart, ComputeWrapWidth(prefix, lineStart, breakPosition, letterSpacing), maxH, maxAsc));
+                    lineStart = breakPosition;
+                    while (lineStart < i && (flags[lineStart] & 1) != 0) lineStart++;
+                }
+                else
+                {
+                    lines.Add(new CanvasLaidOutLine(lineStart, i - lineStart, curW, maxH, maxAsc));
+                    lineStart = i;
+                }
+
+                while (heightHead < heightTail && _wrapHeightQueue[heightHead] < lineStart) heightHead++;
+                while (ascentHead < ascentTail && _wrapAscentQueue[ascentHead] < lineStart) ascentHead++;
+                if (heightHead == heightTail) heightHead = heightTail = 0;
+                if (ascentHead == ascentTail) ascentHead = ascentTail = 0;
+                lastBreakPosition = -1;
+                curW = ComputeWrapWidth(prefix, lineStart, i, letterSpacing);
+            }
+
+            while (heightTail > heightHead && clusters[_wrapHeightQueue[heightTail - 1]].LineHeightLogical <= clusters[i].LineHeightLogical) heightTail--;
+            _wrapHeightQueue[heightTail++] = i;
+            while (ascentTail > ascentHead && clusters[_wrapAscentQueue[ascentTail - 1]].AscentLogical <= clusters[i].AscentLogical) ascentTail--;
+            _wrapAscentQueue[ascentTail++] = i;
+            curW = ComputeWrapWidth(prefix, lineStart, i + 1, letterSpacing);
+
+            if (!breakAll && !isSpace && isWide) lastBreakPosition = i + 1;
+        }
+
+        var finalH = heightHead < heightTail ? clusters[_wrapHeightQueue[heightHead]].LineHeightLogical : baseFontSize * 1.4f;
+        var finalAsc = ascentHead < ascentTail ? clusters[_wrapAscentQueue[ascentHead]].AscentLogical : baseFontSize * 0.8f;
+        lines.Add(new CanvasLaidOutLine(lineStart, count - lineStart, ComputeWrapWidth(prefix, lineStart, count, letterSpacing), finalH, finalAsc));
+    }
+
+    private static float ComputeWrapWidth(ReadOnlySpan<float> prefix, int start, int end, float letterSpacing)
+    {
+        var itemCount = end - start;
+        return prefix[end] - prefix[start] + (letterSpacing * Math.Max(0, itemCount - 1));
+    }
+
+    private void BuildWrappedClusterLinesLegacy(
         List<CanvasStyledCluster> clusters,
         float baseFontSize,
         float maxWidthLogical,
