@@ -1340,7 +1340,18 @@ internal sealed class ArenaStyleState
     }
 
     public bool HasAnyVisibilityHidden { get; private set; }
+    public bool HasAnyCornerRadii { get; private set; }
+    public bool HasAnyBackdropBlur { get; private set; }
+    public bool HasAnyBoxShadows { get; private set; }
+
     public void MarkVisibilityHiddenPresent() => HasAnyVisibilityHidden = true;
+    public void TrackPaintEffects(in ComputedStyle style)
+    {
+        HasAnyVisibilityHidden |= style.Visibility == CssVisibility.Hidden;
+        HasAnyCornerRadii |= style.BorderRadius > 0f || style.CornerRadii.HasAnyOverride;
+        HasAnyBackdropBlur |= style.BackdropBlurRadius > 0.05f;
+        HasAnyBoxShadows |= style.BoxShadow.LayerCount > 0;
+    }
     private Dictionary<string, string>?[]? _customProps;
     private Dictionary<string, string>?[]? _inlineCustomProps;
 
@@ -2179,6 +2190,18 @@ internal sealed class ArenaStyleState
     {
         var idx = EnsureSlot(arena, node);
         return _hasComputed[idx] ? _computed[idx] : ComputedStyle.FromArena(arena, node);
+    }
+
+    public bool TryGetComputedStyle(NodeId node, out ComputedStyle style)
+    {
+        var idx = node.Index;
+        if ((uint)idx < (uint)_generations.Length && _generations[idx] == node.Generation && _hasComputed[idx])
+        {
+            style = _computed[idx];
+            return true;
+        }
+        style = default;
+        return false;
     }
 
     public bool TryGetComputedBoxShadow(NodeId node, out BoxShadowToken shadow)

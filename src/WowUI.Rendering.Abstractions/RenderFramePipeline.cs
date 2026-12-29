@@ -144,6 +144,11 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     }
     private readonly Dictionary<uint, NodeClipSpec> _nodeClips = [];
     private readonly Dictionary<uint, NodeTransformSpec> _nodeTransforms = [];
+    private bool _hasStyleCompositorTransforms;
+    private bool _hasStyleVisibilityHidden;
+    private bool _hasStyleCornerRadii;
+    private bool _hasStyleBackdropBlur;
+    private bool _hasStyleBoxShadows;
     private readonly Dictionary<uint, BoxShadowEffect[]> _nodeBoxShadows = [];
     private readonly Dictionary<uint, GradientBrush> _nodeGradients = [];
     private readonly Dictionary<uint, NodeImageSpec> _nodeImages = [];
@@ -1337,6 +1342,11 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         _promotedZNodes.Clear();
         _currentScaleFactor = scaleFactor > 0f && float.IsFinite(scaleFactor) ? scaleFactor : 1f;
+        _hasStyleCompositorTransforms = StyleResolver.HasAnyCompositorTransforms(_arena);
+        _hasStyleVisibilityHidden = StyleResolver.HasAnyVisibilityHidden(_arena);
+        _hasStyleCornerRadii = StyleResolver.HasAnyCornerRadii(_arena);
+        _hasStyleBackdropBlur = StyleResolver.HasAnyBackdropBlur(_arena);
+        _hasStyleBoxShadows = StyleResolver.HasAnyBoxShadows(_arena);
         UnderlayPaintHook?.Invoke(_displayList);
         RecordSubtree(
             root,
@@ -1694,7 +1704,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         NodeTransformSpec matrixSpec = default;
         var hasMatrix = _nodeTransforms.Count > 0 && _nodeTransforms.TryGetValue(node.RawValue, out matrixSpec);
-        if (!hasMatrix && StyleResolver.TryGetCompositorTransform(_arena, node, out var styleTransform))
+        if (!hasMatrix && _hasStyleCompositorTransforms && StyleResolver.TryGetCompositorTransform(_arena, node, out var styleTransform))
         {
             matrixSpec = new NodeTransformSpec(styleTransform.ToMatrix3x2(), styleTransform.OriginXRatio, styleTransform.OriginYRatio);
             hasMatrix = true;
@@ -1839,7 +1849,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         var hasTranslate = visual.TranslateX != 0f || visual.TranslateY != 0f;
         NodeTransformSpec matrixSpec = default;
         var hasMatrixTransform = _nodeTransforms.Count > 0 && _nodeTransforms.TryGetValue(node.RawValue, out matrixSpec);
-        if (!hasMatrixTransform && StyleResolver.TryGetCompositorTransform(_arena, node, out var styleTransform))
+        if (!hasMatrixTransform && _hasStyleCompositorTransforms && StyleResolver.TryGetCompositorTransform(_arena, node, out var styleTransform))
         {
             matrixSpec = new NodeTransformSpec(styleTransform.ToMatrix3x2(), styleTransform.OriginXRatio, styleTransform.OriginYRatio);
             hasMatrixTransform = true;
@@ -1999,7 +2009,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             var effTy = (includeSelfCompositorState ? visual.TranslateY : 0f) + stickyDy;
             NodeTransformSpec matrixSpec = default;
             var hasMatrix = includeSelfCompositorState && _nodeTransforms.Count > 0 && _nodeTransforms.TryGetValue(node.RawValue, out matrixSpec);
-            if (includeSelfCompositorState && !hasMatrix && StyleResolver.TryGetCompositorTransform(_arena, node, out var styleTransform))
+            if (includeSelfCompositorState && !hasMatrix && _hasStyleCompositorTransforms && StyleResolver.TryGetCompositorTransform(_arena, node, out var styleTransform))
             {
                 matrixSpec = new NodeTransformSpec(styleTransform.ToMatrix3x2(), styleTransform.OriginXRatio, styleTransform.OriginYRatio);
                 hasMatrix = true;
@@ -2016,14 +2026,28 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
             }
         }
 
-        var isSelfHidden = StyleResolver.IsVisibilityHidden(_arena, node);
+        var hasPaintStyleEffects = _hasStyleVisibilityHidden
+            || _hasStyleCornerRadii
+            || _hasStyleBackdropBlur
+            || _hasStyleBoxShadows;
+        ComputedStyle computedPaintStyle = default;
+        var hasComputedPaintStyle = hasPaintStyleEffects
+            && StyleResolver.TryGetComputedStyle(_arena, node, out computedPaintStyle);
+        var isSelfHidden = hasComputedPaintStyle && computedPaintStyle.Visibility == CssVisibility.Hidden;
         CornerRadii cornerRadii = default;
-        var hasCornerRadii = !isSelfHidden && StyleResolver.TryGetComputedCornerRadii(_arena, node, out cornerRadii);
-        var backdropBlurRadius = 0f;
+        var hasCornerRadii = !isSelfHidden
+            && hasComputedPaintStyle
+            && _hasStyleCornerRadii
+            && (computedPaintStyle.BorderRadius > 0f || computedPaintStyle.CornerRadii.HasAnyOverride);
+        if (hasCornerRadii)
+        {
+            cornerRadii = computedPaintStyle.CornerRadii;
+        }
+        var backdropBlurRadius = hasComputedPaintStyle ? computedPaintStyle.BackdropBlurRadius : 0f;
         var hasBackdropBlur = !isSelfHidden
+            && _hasStyleBackdropBlur
             && borderBox.Width > 0f
             && borderBox.Height > 0f
-            && StyleResolver.TryGetComputedBackdropBlur(_arena, node, out backdropBlurRadius)
             && backdropBlurRadius > 0.05f;
         CornerRadii backdropBlurRadii = default;
         if (hasBackdropBlur)
@@ -2042,9 +2066,11 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         var hasExplicitShadows = _nodeBoxShadows.Count > 0
             && _nodeBoxShadows.TryGetValue(node.RawValue, out explicitShadows)
             && explicitShadows is { Length: > 0 };
-        var styledShadowToken = BoxShadowToken.None;
+        var styledShadowToken = hasComputedPaintStyle ? computedPaintStyle.BoxShadow : BoxShadowToken.None;
         var hasStyledShadows = !hasExplicitShadows
-            && StyleResolver.TryGetComputedBoxShadow(_arena, node, out styledShadowToken);
+            && _hasStyleBoxShadows
+            && hasComputedPaintStyle
+            && styledShadowToken.LayerCount > 0;
 
         var pushedSaveLayer = includeSelfCompositorState && visual.Opacity < 0.999f;
         if (pushedSaveLayer && hasBackdropBlur)

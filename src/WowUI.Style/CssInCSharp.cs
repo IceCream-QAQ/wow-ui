@@ -5002,6 +5002,7 @@ public static class StyleResolver
             }
             arenaState.SetRulePendingUnchecked(slot, in rulePending);
             arenaState.SetRelativeDepsUnchecked(slot, rulePending.Deps);
+            arenaState.TrackPaintEffects(in finalComputed);
             if (arena.GetTopology(node).Parent.IsNone)
             {
                 arenaState.UpdateImplicitRootFontSize(finalComputed.FontSize);
@@ -5114,6 +5115,7 @@ public static class StyleResolver
         }
 
         arenaState.SetRulePendingUnchecked(slot, in resolvedRulePending);
+        arenaState.TrackPaintEffects(in finalComputed);
         var finalPct = StylePercentDimensions.FromPending(in finalPending, finalComputed.FontSize, rootFontSize);
         var percentDimsChanged = arenaState.SetPercentDimensionsUnchecked(slot, in finalPct);
         arenaState.SetRelativeDepsUnchecked(slot, finalPending.Deps);
@@ -5325,6 +5327,16 @@ public static class StyleResolver
         return false;
     }
 
+    public static bool TryGetComputedStyle(NodeArena arena, NodeId node, out ComputedStyle style)
+    {
+        if (ArenaStyleState.TryGet(arena, out var state) && state is not null)
+        {
+            return state.TryGetComputedStyle(node, out style);
+        }
+        style = default;
+        return false;
+    }
+
     /// <summary>
     /// Zero-allocation lookup returning the node's computed <see cref="BoxShadowToken"/> when styled with at least one layer.
     /// </summary>
@@ -5439,6 +5451,15 @@ public static class StyleResolver
     /// <summary>Zero-allocation check returning <see langword="true"/> when at least one node in <paramref name="arena"/> has <c>visibility: hidden</c>.</summary>
     public static bool HasAnyVisibilityHidden(NodeArena arena)
         => ArenaStyleState.TryGet(arena, out var state) && state is not null && state.HasAnyVisibilityHidden;
+
+    public static bool HasAnyCornerRadii(NodeArena arena)
+        => ArenaStyleState.TryGet(arena, out var state) && state is not null && state.HasAnyCornerRadii;
+
+    public static bool HasAnyBackdropBlur(NodeArena arena)
+        => ArenaStyleState.TryGet(arena, out var state) && state is not null && state.HasAnyBackdropBlur;
+
+    public static bool HasAnyBoxShadows(NodeArena arena)
+        => ArenaStyleState.TryGet(arena, out var state) && state is not null && state.HasAnyBoxShadows;
 
     /// <summary>Zero-allocation check returning <see langword="true"/> when <paramref name="node"/> has <c>visibility: hidden</c>.</summary>
     public static bool IsVisibilityHidden(NodeArena arena, NodeId node)

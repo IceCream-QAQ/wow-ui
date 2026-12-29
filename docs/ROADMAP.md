@@ -144,6 +144,14 @@
 
 - [x] **PERF-12** Managed/Browser 文本换行单次扫描实现（2026-12-29）：在无显式 CR/LF 且存在宽度约束的 `ManagedFallbackTextEngine` 与 `BrowserCanvasTextEngine` 路径中，用 advance prefix、断点游标与高度/基线单调队列替代溢出后的整段回扫；CR/LF 仍保留 legacy 路径以确保特殊行语义不变。布局快照与 baseline 全部保持一致。adversarial 短跑相对 PERF-11：Latin **4.77→4.50 ms**、CJK **5.11→4.61 ms**、Spaces **4.96→4.08 ms**，Mixed 当前 **4.65 ms**（短跑噪声/回归需继续观察）。验证：`TextWrappingAdversarialTests` 1/1、文本回归 32/32、`verify.ps1 -Gpu` 0 警告/1,534/1,534/GPU 45/45，截图人工目检通过；Apple CoreText 保留 legacy 断点语义，待独立 macOS 实机门禁后再切换。
 
+- [x] **PERF-13** Paint 阶段无样式 compositor transform 快路径（2026-12-29）：`RenderFramePipeline` 在进入 `RecordSubtree` 前缓存 `StyleResolver.HasAnyCompositorTransforms`，无任何 CSS compositor transform 时跳过每个节点的 `TryGetCompositorTransform` 查找；显式 `_nodeTransforms` 仍优先保留。验证：`PerfZeroAllocTests`/`GpuRenderBackendTests`/`RenderOnDemandTests` 39/39，`verify.ps1 -Gpu` 0 警告、1,534/1,534、GPU 45/45，截图人工目检通过。全脏帧探针确认当前首要瓶颈仍是 Style 全量解析，后续需独立设计 computed-style 批量缓存。
+
+- [x] **PERF-14** Paint 视觉效果全局守卫（2026-12-29）：`ArenaStyleState` 追踪 arena 是否存在 visibility-hidden、corner-radii、backdrop-blur、box-shadow 与 compositor transform；`RenderFramePipeline.RecordNodeContent` 在对应特性不存在时跳过每节点 computed paint 属性查询，保持有特性节点的渲染路径不变。验证：专项 39/39，`verify.ps1 -Gpu` 0 警告、1,534/1,534、GPU 45/45，截图人工检查通过。
+
+- [x] **PERF-15** computed stylesheet/paint 查询缓存收敛（2026-12-29）：`ArenaStyleState.GetCombinedSheetsSpan` 按全局 stylesheet 版本与 scoped sheet 复用组合表，且全局表替换/移除时失效；`RenderFramePipeline`/`ArenaStyleState` 增加 compositor、visibility、corner-radii、backdrop-blur、box-shadow 的全局存在性守卫，普通节点跳过无效特性查询。曾验证 full ResolveTree skip 方案会破坏 DevTools 状态变化，已撤回；保留语义安全的组合表与 Paint guard。验证：Style/Theme 专项 17/17、Paint 专项 39/39，`verify.ps1 -Gpu` 0 警告、1,534/1,534、GPU 45/45，截图人工检查通过。
+
+- [x] **PERF-16** Paint computed-style 单次快照查询（2026-12-29）：`RenderFramePipeline.RecordNodeContent` 在存在视觉特效时一次读取 arena computed style，复用 visibility/corner-radii/backdrop-blur/box-shadow 数据，避免同一节点多次进入 `ArenaStyleState` 侧表查询；无视觉特效 arena 仍由全局守卫直接短路。验证：专项 `PerfZeroAllocTests`/`GpuRenderBackendTests` 31/31，`verify.ps1 -Gpu` 0 警告、1,534/1,534、GPU 45/45，截图人工检查通过。
+
 ## 使用规则
 
 1. 按里程碑顺序推进（M0 → M10），里程碑内按编号顺序推进；除非用户明确调整优先级。
