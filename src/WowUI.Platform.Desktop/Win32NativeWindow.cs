@@ -864,7 +864,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
             CompositionSurface = Win32DirectCompositionSurface.TryCreate(HInstance, Hwnd, PhysicalWidth, PhysicalHeight);
         }
 
-        DropTarget = options?.EnableDropTarget == false ? null : Win32DropTarget.TryAttach(this);
+        DropTarget = Win32DropTarget.TryAttach(this);
 
         if (hasInitialOpacity)
         {

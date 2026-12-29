@@ -140,9 +140,6 @@ public sealed class WindowCreateOptions
     /// (subject to OS foreground/focus-stealing rules). Set to <see langword="false"/> for non-activating utility windows.
     /// </summary>
     public bool ActivateOnShow { get; init; } = true;
-
-    /// <summary>When <see langword="true"/> (default), attaches the platform file-drop target to the native window.</summary>
-    public bool EnableDropTarget { get; init; } = true;
 }
 
 /// <summary>Shared normalization and quantization helpers for native desktop window opacity.</summary>

@@ -28,8 +28,7 @@ internal sealed class GalleryStartupSplash : IDisposable
                 {
                     ChromeMode = WindowChromeMode.Borderless,
                     CenterOnScreen = false,
-                    ActivateOnShow = false,
-                    EnableDropTarget = false
+                    ActivateOnShow = false
                 });
             _readyTimestamp = Stopwatch.GetTimestamp();
         }

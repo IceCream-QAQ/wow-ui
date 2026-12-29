@@ -24,7 +24,7 @@ Gallery startup UX and renderer comparison release.
 - Desktop `WowUI.Gpu` (Direct3D 11) and NImpeller (Vulkan) smoke runs passed.
 - Gallery WowUI.Gpu and NImpeller both rendered/presented 24/24 frames with identical scene metrics (10,000 table rows, 11 mounted virtual rows, 742 active nodes).
 - `build/verify.ps1 -Gpu`: 0 warnings, 1,534/1,534 tests passed, GPU 45/45 presented.
-- Direct Release Gallery measurements: opaque splash visible in **92.5–96.4 ms** across 10 post-build runs (cold OS scheduling can spike); complete GPU first frame remains backend-dependent (about 0.8 s for WowUI.Gpu and 1.2 s for NImpeller).
+- Direct Release Gallery measurements: opaque splash visible in a **93.5–99.7 ms** steady sample range (median about 97 ms across 10 post-build runs; cold OS scheduling can spike); complete GPU first frame remains backend-dependent (about 0.8 s for WowUI.Gpu and 1.2 s for NImpeller).
 
 ## [0.1.23] - 2026-12-29
 
