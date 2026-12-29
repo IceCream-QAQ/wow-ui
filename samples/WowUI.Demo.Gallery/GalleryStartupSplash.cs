@@ -26,9 +26,10 @@ internal sealed class GalleryStartupSplash : IDisposable
                 enableDirectComposition: false,
                 new WindowCreateOptions
                 {
-                    ChromeMode = WindowChromeMode.System,
+                    ChromeMode = WindowChromeMode.Borderless,
                     CenterOnScreen = false,
-                    ActivateOnShow = false
+                    ActivateOnShow = false,
+                    EnableDropTarget = false
                 });
             _readyTimestamp = Stopwatch.GetTimestamp();
         }
