@@ -4,6 +4,23 @@ using WowUI.Rendering.Abstractions;
 
 namespace WowUI.Rendering.Gpu;
 
+/// <summary>Measured <c>WowUI.Gpu</c> startup phase timings (all durations are milliseconds).</summary>
+public readonly record struct GpuStartupTimings(
+    double DeviceCreateMs,
+    double TextEngineCreateMs,
+    double SurfaceSetupMs,
+    double FontFileReadMs,
+    double FontRegisterMs,
+    long FontBytesLoaded,
+    int FontsLoaded)
+{
+    /// <summary>Total font loading time reported by the typography engine.</summary>
+    public double TotalFontLoadMs => FontFileReadMs + FontRegisterMs;
+
+    /// <summary>Total measured backend initialization time, including device creation, typography, and initial surface setup.</summary>
+    public double TotalAttachMs => DeviceCreateMs + TextEngineCreateMs + SurfaceSetupMs;
+}
+
 /// <summary>
 /// Cross-platform <c>1x</c> analytical SDF hardware GPU rendering backend (<c>WowUI.Gpu</c>).
 /// Combines Direct3D 11 + DirectWrite on Windows, Metal + CoreText on macOS/iOS, and Vulkan 1x / GLES + TrueType
@@ -64,6 +81,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
     private long _headlessDisplayListHits;
     private long _headlessDisplayListMisses;
     private GpuCacheStats _publishedStats;
+    private GpuStartupTimings _startupTimings;
     private int _disposedFlag;
 
     /// <summary>Creates an unattached (headless) <see cref="GpuRenderBackend"/> ready for unit tests or subsequent <see cref="AttachSurface"/>.</summary>
@@ -103,11 +121,29 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
 
         var hasLiveSystemTypography = surface.SystemTypographyBridge is { SupportsSystemTypography: true };
         var isHeadless = surface.Kind == NativeRenderSurfaceKind.Headless && !hasLiveSystemTypography;
+        var deviceStart = Stopwatch.GetTimestamp();
         _device = GpuPlatformFactory.CreateDevice(in surface, _preferUncappedPresentMode);
+        var deviceCreated = Stopwatch.GetTimestamp();
+        var textEngineStart = deviceCreated;
         _textEngine = GpuPlatformFactory.CreateTextEngine(_fontOptions, isHeadless, in surface);
+        var textEngineCreated = Stopwatch.GetTimestamp();
         _textEngineIsHeadless = isHeadless;
 
+        var surfaceSetupStart = textEngineCreated;
         ApplyInitialSurfaceMetadata(in surface);
+        var surfaceSetupCompleted = Stopwatch.GetTimestamp();
+        if (surface.Kind != NativeRenderSurfaceKind.Headless && _device.IsLiveHardware)
+        {
+            var fontMetrics = _textEngine.GetFontMetrics();
+            _startupTimings = new GpuStartupTimings(
+                DeviceCreateMs: ElapsedMs(deviceStart, deviceCreated),
+                TextEngineCreateMs: ElapsedMs(textEngineStart, textEngineCreated),
+                SurfaceSetupMs: ElapsedMs(surfaceSetupStart, surfaceSetupCompleted),
+                FontFileReadMs: fontMetrics.StartupReadMs,
+                FontRegisterMs: fontMetrics.StartupRegisterMs,
+                FontBytesLoaded: fontMetrics.StartupBytesLoaded,
+                FontsLoaded: fontMetrics.StartupFontsLoaded);
+        }
 
         if (ExecutionMode == RenderExecutionMode.DualThreadPipelined)
         {
@@ -159,6 +195,9 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
 
     /// <inheritdoc />
     public RenderExecutionMode ExecutionMode { get; private set; }
+
+    /// <summary>Measured startup phases from the most recent backend construction (zero for the explicit mock constructor).</summary>
+    public GpuStartupTimings StartupTimings => _startupTimings;
 
     /// <inheritdoc />
     public ITextMeasurer TextMeasurer => _textMeasurer;
@@ -409,9 +448,13 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
         _lastAtlasSyncedDevice = null;
 
         var previousKind = ActiveSurfaceKind;
+        var deviceStart = Stopwatch.GetTimestamp();
         _device = GpuPlatformFactory.CreateDevice(in surface, _preferUncappedPresentMode);
+        var deviceCreated = Stopwatch.GetTimestamp();
 
         var switchedWebGl2Family = (previousKind == NativeRenderSurfaceKind.WebGl2) != (surface.Kind == NativeRenderSurfaceKind.WebGl2);
+        var textEngineStart = deviceCreated;
+        var textEngineCreated = textEngineStart;
         if (_textEngineIsHeadless != isNewHeadless || switchedWebGl2Family)
         {
             lock (_typographyLock)
@@ -419,6 +462,7 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
                 _textEngine.Dispose();
                 _textEngine = GpuPlatformFactory.CreateTextEngine(_fontOptions, isNewHeadless, in surface);
                 _textEngineIsHeadless = isNewHeadless;
+                textEngineCreated = Stopwatch.GetTimestamp();
             }
             _atlas.Clear(releaseBuffers: false);
             _batchCompiler.InvalidateLayerInstanceSnapshots();
@@ -428,10 +472,21 @@ public sealed class GpuRenderBackend : IRenderBackend, IRichTextMeasurer, ITextC
             _atlas.MarkAllDirtyForDeviceSync();
         }
 
+        var surfaceSetupStart = textEngineCreated;
         ApplyInitialSurfaceMetadata(in surface);
+        var surfaceSetupCompleted = Stopwatch.GetTimestamp();
         if (surface.Kind != NativeRenderSurfaceKind.Headless && _device.IsLiveHardware)
         {
             Interlocked.Increment(ref _surfaceReattachCount);
+            var fontMetrics = _textEngine.GetFontMetrics();
+            _startupTimings = new GpuStartupTimings(
+                DeviceCreateMs: ElapsedMs(deviceStart, deviceCreated),
+                TextEngineCreateMs: ElapsedMs(textEngineStart, textEngineCreated),
+                SurfaceSetupMs: ElapsedMs(surfaceSetupStart, surfaceSetupCompleted),
+                FontFileReadMs: fontMetrics.StartupReadMs,
+                FontRegisterMs: fontMetrics.StartupRegisterMs,
+                FontBytesLoaded: fontMetrics.StartupBytesLoaded,
+                FontsLoaded: fontMetrics.StartupFontsLoaded);
         }
         PublishCacheStats();
     }

@@ -1,3 +1,4 @@
+using WowUI.Rendering.Gpu;
 using WowUI.Rendering.Impeller;
 using Xunit;
 
@@ -24,5 +25,26 @@ public sealed class RenderStartupTimingTests
 
         Assert.Equal(32.0, sample.TotalFontLoadMs, precision: 4);
         Assert.Equal(92.0, sample.TotalAttachMs, precision: 4);
+    }
+
+    [Fact]
+    public void GpuStartupTimings_ComputesTotalsAndDefaultsToZeroInHeadlessMode()
+    {
+        using var backend = new GpuRenderBackend();
+        Assert.Equal(0.0, backend.StartupTimings.TotalAttachMs);
+        Assert.Equal(0, backend.StartupTimings.FontsLoaded);
+        Assert.Equal(0L, backend.StartupTimings.FontBytesLoaded);
+
+        var sample = new GpuStartupTimings(
+            DeviceCreateMs: 8.5,
+            TextEngineCreateMs: 16.0,
+            SurfaceSetupMs: 0.5,
+            FontFileReadMs: 4.0,
+            FontRegisterMs: 7.5,
+            FontBytesLoaded: 11_000_000,
+            FontsLoaded: 3);
+
+        Assert.Equal(11.5, sample.TotalFontLoadMs, precision: 4);
+        Assert.Equal(25.0, sample.TotalAttachMs, precision: 4);
     }
 }
