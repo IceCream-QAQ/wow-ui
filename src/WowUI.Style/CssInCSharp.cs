@@ -4668,7 +4668,7 @@ public static class StyleResolver
         }
 
         var previous = arenaState.GetPreviousComputedOrArena(arena, node, slot);
-        var inherited = arenaState.GetInheritedFromParent(arena, node);
+        var inherited = arenaState.GetInheritedFromParent(arena, node, out var isRoot);
         var rootFontSize = arenaState.RootFontSize;
 
         var ruleComputed = ComputedStyle.FromInherited(in inherited, sheet.ThemeHash);
@@ -4738,7 +4738,7 @@ public static class StyleResolver
             ruleTransitions, in ruleAnimation, checkMotion,
             inherited.FontSize, rootFontSize,
             nodeState, nodeClassMask, packedClasses, classesExact, classCount, nodeAttrMask, nodeScope,
-            propagateToChildren, out finalComputed, out changedInherited,
+            propagateToChildren, isRoot, out finalComputed, out changedInherited,
             ruleCustomProps, ruleVarBindings, importantAfterInline);
     }
 
@@ -4804,7 +4804,7 @@ public static class StyleResolver
         }
 
         var previous = arenaState.GetPreviousComputedOrArena(arena, node, slot);
-        var inherited = arenaState.GetInheritedFromParent(arena, node);
+        var inherited = arenaState.GetInheritedFromParent(arena, node, out var isRoot);
         var rootFontSize = arenaState.RootFontSize;
         var ruleComputed = ComputedStyle.FromInherited(in inherited, themeHash);
         var ruleExplicit = InheritedPropertyFlags.None;
@@ -4881,7 +4881,7 @@ public static class StyleResolver
             ruleTransitions, in ruleAnimation, checkMotion,
             inherited.FontSize, rootFontSize,
             nodeState, nodeClassMask, packedClasses, classesExact, classCount, nodeAttrMask, nodeScope,
-            propagateToChildren, out finalComputed, out changedInherited,
+            propagateToChildren, isRoot, out finalComputed, out changedInherited,
             ruleCustomProps, ruleVarBindings, importantAfterInline);
     }
 
@@ -4981,6 +4981,7 @@ public static class StyleResolver
         ulong nodeAttrMask,
         ushort nodeScope,
         bool propagateToChildren,
+        bool isRoot,
         out ComputedStyle finalComputed,
         out InheritedPropertyFlags changedInherited,
         Dictionary<string, string>? ruleCustomProps = null,
@@ -5003,7 +5004,7 @@ public static class StyleResolver
             arenaState.SetRulePendingUnchecked(slot, in rulePending);
             arenaState.SetRelativeDepsUnchecked(slot, rulePending.Deps);
             arenaState.TrackPaintEffects(in finalComputed);
-            if (arena.GetTopology(node).Parent.IsNone)
+            if (isRoot)
             {
                 arenaState.UpdateImplicitRootFontSize(finalComputed.FontSize);
             }
@@ -5084,7 +5085,7 @@ public static class StyleResolver
         }
 
         // Update implicit root font-size BEFORE resolving rem units on the root node itself.
-        if (arena.GetTopology(node).Parent.IsNone)
+        if (isRoot)
         {
             arenaState.UpdateImplicitRootFontSize(finalComputed.FontSize);
             rootFontSize = arenaState.RootFontSize;

@@ -158,6 +158,8 @@
 
 - [x] **PERF-20** 延迟揭示路径去重与自定义循环修复（2026-12-30）：`WowUIDesktopApplication` 在已挂载根组件的 `DeferShow` 路径中只记录一次首帧，改为 `Show → Flush → RequestFrame`，移除重复同步 `RenderFrame`；`WowUI.Demo.Desktop` 使用自定义循环时在首次完整 GPU Flush 后显式揭示窗口（此前只标记了 session 内部 deferred 状态，自定义循环不会消费该状态）。Release `--smoke-test 3 --exit-after 3` 运行 5 次：最终 `TimeToFirstFrame` 为 **1014/972/942/973/948ms**；此前同命令非冷启动为 **993/1026/994/1036ms**（中位数约 **1026→973ms，-5.2%**，但 Vulkan Context 同时 **598–638→563–589ms**，受 OS/驱动缓存和调度噪声影响，不能将全部差异归因于本改动）。帧压力基线未改变且保持零分配：Idle **87.36ns / 0B**、One dirty **1.395ms / 0B**、Full **4.320ms / 0B**；验证：窗口运行时 `MainWindowTitle` 可见，截图人工检查通过，`verify.ps1 -Gpu -Screenshot artifacts\verify\startup-reveal-fixed.bmp` 0 警告、1,534/1,534、GPU 45/45。
 
+- [x] **PERF-21** 样式根节点拓扑读取复用（2026-12-30）：`ArenaStyleState.GetInheritedFromParent` 新增 `out isRoot` 快路径，`ApplySingleSheetCore` / `ApplyMultiSheetCore` 将已读取的 `Parent.IsNone` 结果传给 `FinalizeAndCommit`，移除每个节点两处重复的 `GetTopology(node).Parent` 读取；保留旧两参数 API 委托以维持兼容性。Release BDN `StyleRecalc10kBenchmarks`（同机、5 次迭代、0B/GC）：Full ResolveTree **2.515→2.499ms（-0.64%）**，Incremental ResolveDirtyTree **5.233→4.981µs（-4.82%）**；样式专项 **48/48** 通过，未改变 RTL/继承/动画语义。
+
 ## 使用规则
 
 1. 按里程碑顺序推进（M0 → M10），里程碑内按编号顺序推进；除非用户明确调整优先级。

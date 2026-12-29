@@ -2323,9 +2323,13 @@ internal sealed class ArenaStyleState
         => _hasComputed[slot] ? _computed[slot] : ComputedStyle.FromArena(arena, node);
 
     public InheritedStyle GetInheritedFromParent(NodeArena arena, NodeId node)
+        => GetInheritedFromParent(arena, node, out _);
+
+    public InheritedStyle GetInheritedFromParent(NodeArena arena, NodeId node, out bool isRoot)
     {
         var parent = arena.GetTopology(node).Parent;
-        if (parent.IsNone || !arena.IsAlive(parent))
+        isRoot = parent.IsNone;
+        if (isRoot || !arena.IsAlive(parent))
         {
             return InheritedStyle.Default;
         }
