@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>WowUI.Demo.Desktop</RootNamespace>
+    <!-- Keep both WowUI.Gpu and NImpeller linked for runtime renderer comparison. -->
+    <WowUIEnableDefaultGpu>true</WowUIEnableDefaultGpu>
     <!-- Switchable via -p:WowUICompilationMode=Aot|Jit|TrimmedJit (or standard <PublishAot>true/false</PublishAot>).
          WowUI.Core.targets handles PublishAot/PublishTrimmed, WOWUI_AOT/WOWUI_JIT symbols, GC tuning, and HotReload trimming. -->
     <WowUICompilationMode Condition="'$(WowUICompilationMode)' == '' and '$(PublishAot)' == '' and '$(WowUIVerifyTrimmed)' != 'true'">Aot</WowUICompilationMode>

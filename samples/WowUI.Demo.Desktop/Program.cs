@@ -13,6 +13,7 @@ using WowUI.Platform.Abstractions;
 using WowUI.Platform.Desktop;
 using WowUI.Reactive;
 using WowUI.Rendering.Abstractions;
+using WowUI.Rendering.Gpu;
 using WowUI.Rendering.Impeller;
 using WowUI.Style;
 
@@ -102,8 +103,19 @@ if (paceIdx < 0 && fpsIdx >= 0 && fpsIdx + 1 < args.Length && WowUIDesktopOption
 }
 
 WowUI.Platform.Desktop.Linux.LinuxSessionInfo? linuxSession = OperatingSystem.IsLinux() ? WowUI.Platform.Desktop.Linux.LinuxSessionDetector.Detect() : null;
+var rendererArg = GetOptionValue(args, "--renderer") ?? GetOptionValue(args, "--engine");
+var useImpeller = ParseRenderer(rendererArg, defaultImpeller: true);
+var rendererLabel = useImpeller ? "NImpeller" : "WowUI.Gpu";
 var builder = WowUIDesktopApplication.CreateSlimBuilder(args);
-builder.UseImpeller();
+if (useImpeller)
+{
+    builder.UseImpeller();
+}
+else
+{
+    builder.UseGpuRenderer();
+}
+Console.WriteLine($"[Renderer] Requested={rendererLabel}");
 builder.Window.Headless |= linuxSession is { Backend: WowUI.Platform.Desktop.Linux.LinuxDisplayServer.Unknown }
     || !(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
 // Hover / press / picker handling is tied to the in-app DevTools panel, so the default input router stays off.
@@ -122,10 +134,10 @@ if (OperatingSystem.IsWindows())
     var isAnyAutomatedTest = isAutomatedLegacyTest || perfShowcaseTest || compatShowcaseTest || liveResizeTest;
     var startInPerfLab = !basicDemoMode && requestedScene is null && (perfShowcaseTest || compatShowcaseTest || liveResizeTest || !isAutomatedLegacyTest);
     builder.Window.Title = !isAnyAutomatedTest
-        ? "WowUI Desktop Demo — Interactive Scene & Engine Switcher (.NET 11 + NImpeller Vulkan)"
+        ? $"WowUI Desktop Demo — Interactive Scene & Engine Switcher (.NET 11 + {rendererLabel})"
         : startInPerfLab
-            ? "WowUI — GPU Performance Lab (.NET 11 + Avalonia.NImpeller Vulkan)"
-            : "WowUI — .NET 11 + Avalonia.NImpeller (Vulkan) + AntD Token";
+            ? $"WowUI — GPU Performance Lab (.NET 11 + {rendererLabel})"
+            : $"WowUI — .NET 11 + {rendererLabel} + AntD Token";
     builder.Window.Width = !isAnyAutomatedTest ? 1280 : (startInPerfLab ? 1280 : 960);
     builder.Window.Height = !isAnyAutomatedTest ? 820 : (startInPerfLab ? 780 : 540);
     builder.Window.EnableDirectComposition = !dualThreadTest;
@@ -133,11 +145,11 @@ if (OperatingSystem.IsWindows())
 }
 else if (OperatingSystem.IsLinux())
 {
-    builder.Window.Title = $"WowUI — .NET 11 + Avalonia.NImpeller (Linux {linuxSession?.Backend} Vulkan)";
+    builder.Window.Title = $"WowUI — .NET 11 + {rendererLabel} (Linux {linuxSession?.Backend})";
 }
 else if (OperatingSystem.IsMacOS())
 {
-    builder.Window.Title = "WowUI — .NET 11 + Avalonia.NImpeller (macOS Metal)";
+    builder.Window.Title = $"WowUI — .NET 11 + {rendererLabel} (macOS Metal)";
     if (!string.IsNullOrWhiteSpace(screenshotPath))
     {
         builder.Window.ConfigureNativeWindow = static window =>
@@ -158,28 +170,107 @@ if (app.Options.Headless)
 
 if (OperatingSystem.IsLinux())
 {
-    return app.Run(desktop => RunNativeLinuxImpellerDemo(
-        desktop,
-        linuxSession!.Value,
-        smokeTestFrames > 0 ? smokeTestFrames : 30,
-        linuxThemeDark,
-        holdMs,
-        screenshotPath,
-        mainEntryTimestamp));
+    return app.Run(desktop => !useImpeller
+        ? RunNativeGpuDemo(desktop, smokeTestFrames > 0 ? smokeTestFrames : 30, screenshotPath)
+        : RunNativeLinuxImpellerDemo(
+            desktop,
+            linuxSession!.Value,
+            smokeTestFrames > 0 ? smokeTestFrames : 30,
+            linuxThemeDark,
+            holdMs,
+            screenshotPath,
+            mainEntryTimestamp));
 }
 
 if (OperatingSystem.IsMacOS())
 {
-    return app.Run(desktop => RunNativeMacOsImpellerDemo(
-        desktop,
-        smokeTestFrames > 0 ? smokeTestFrames : 30,
-        linuxThemeDark,
-        holdMs,
-        screenshotPath,
-        mainEntryTimestamp));
+    return app.Run(desktop => !useImpeller
+        ? RunNativeGpuDemo(desktop, smokeTestFrames > 0 ? smokeTestFrames : 30, screenshotPath)
+        : RunNativeMacOsImpellerDemo(
+            desktop,
+            smokeTestFrames > 0 ? smokeTestFrames : 30,
+            linuxThemeDark,
+            holdMs,
+            screenshotPath,
+            mainEntryTimestamp));
 }
 
-return app.Run(desktop => !OperatingSystem.IsWindows() ? 1 : RunNativeWin32ImpellerDemo(desktop, smokeTestFrames, idleTestMs, resizeTest, inputTest, textMeasureTest, textTypographyTest, repaintBoundaryTest, dualThreadTest, compositorTest, effectsTest, imageTest, animationTest, a11yTest, devtoolsTest, perfShowcaseTest, compatShowcaseTest, liveResizeTest, trayNotifyTest, basicDemoMode, requestedScene, linuxThemeDark, explicitLightTheme, explicitCompactTheme, requestedPace, singleThreadMode, eagerFonts, interactiveExitAfterFrames, screenshotPath, mainEntryTimestamp, mainEntryWallUtc));
+return app.Run(desktop => !OperatingSystem.IsWindows()
+    ? 1
+    : !useImpeller
+        ? RunNativeGpuDemo(desktop, smokeTestFrames, screenshotPath)
+        : RunNativeWin32ImpellerDemo(desktop, smokeTestFrames, idleTestMs, resizeTest, inputTest, textMeasureTest, textTypographyTest, repaintBoundaryTest, dualThreadTest, compositorTest, effectsTest, imageTest, animationTest, a11yTest, devtoolsTest, perfShowcaseTest, compatShowcaseTest, liveResizeTest, trayNotifyTest, basicDemoMode, requestedScene, linuxThemeDark, explicitLightTheme, explicitCompactTheme, requestedPace, singleThreadMode, eagerFonts, interactiveExitAfterFrames, screenshotPath, mainEntryTimestamp, mainEntryWallUtc));
+
+static int RunNativeGpuDemo(WowUIDesktopSession desktop, int smokeTestFrames, string? screenshotPath)
+{
+    var arena = desktop.Arena;
+    var root = desktop.Context.Root;
+    var backend = desktop.Backend;
+
+    arena.GetLayoutSpec(root) = new NodeLayoutSpec
+    {
+        Padding = EdgeInsets.All(24f),
+        Gap = 14f
+    };
+    arena.GetVisualStyle(root).BackgroundRgba = ColorRgba.FromHex("#141414").Packed;
+
+    var header = arena.CreateNode(ElementTag.Div, "RendererCompareHeader");
+    arena.GetLayoutSpec(header) = new NodeLayoutSpec
+    {
+        HasExplicitHeight = true,
+        Height = 112f,
+        Padding = EdgeInsets.All(18f),
+        Border = EdgeInsets.All(1f),
+        Gap = 8f
+    };
+    arena.GetVisualStyle(header).BackgroundRgba = ColorRgba.FromHex("#1F1F1F").Packed;
+    arena.GetVisualStyle(header).BorderColorRgba = ColorRgba.FromHex("#1677FF").Packed;
+    arena.GetVisualStyle(header).BorderRadius = 10f;
+    arena.AppendChild(root, header);
+
+    var title = arena.CreateNode(ElementTag.Text, "RendererCompareTitle");
+    arena.GetVisualStyle(title).FontSize = 24f;
+    arena.GetVisualStyle(title).TextColorRgba = ColorRgba.FromHex("#FFFFFF").Packed;
+    arena.SetText(title, "WowUI Renderer Comparison");
+    arena.AppendChild(header, title);
+
+    var subtitle = arena.CreateNode(ElementTag.Text, "RendererCompareSubtitle");
+    arena.GetVisualStyle(subtitle).FontSize = 14f;
+    arena.GetVisualStyle(subtitle).TextColorRgba = ColorRgba.FromHex("#91CAFF").Packed;
+    arena.SetText(subtitle, $"Active engine: {backend.BackendName} · use --renderer impeller or --renderer gpu to compare");
+    arena.AppendChild(header, subtitle);
+
+    var card = arena.CreateNode(ElementTag.Div, "RendererCompareCard");
+    arena.GetLayoutSpec(card) = new NodeLayoutSpec
+    {
+        HasExplicitHeight = true,
+        Height = 220f,
+        Padding = EdgeInsets.All(18f),
+        Border = EdgeInsets.All(1f),
+        Gap = 10f
+    };
+    arena.GetVisualStyle(card).BackgroundRgba = ColorRgba.FromHex("#1F1F1F").Packed;
+    arena.GetVisualStyle(card).BorderColorRgba = ColorRgba.FromHex("#303030").Packed;
+    arena.GetVisualStyle(card).BorderRadius = 10f;
+    arena.AppendChild(root, card);
+
+    var status = arena.CreateNode(ElementTag.Text, "RendererCompareStatus");
+    arena.GetVisualStyle(status).FontSize = 18f;
+    arena.GetVisualStyle(status).TextColorRgba = ColorRgba.FromHex("#95DE64").Packed;
+    arena.SetText(status, "Same WowUI layout pipeline · alternate backend selected at process start");
+    arena.AppendChild(card, status);
+
+    var detail = arena.CreateNode(ElementTag.Text, "RendererCompareDetail");
+    arena.GetVisualStyle(detail).FontSize = 14f;
+    arena.GetVisualStyle(detail).TextColorRgba = ColorRgba.FromHex("#D9D9D9").Packed;
+    arena.SetText(detail, "This path keeps the default WowUI.Gpu backend visible without relying on Impeller-only diagnostics.");
+    arena.AppendChild(card, detail);
+
+    desktop.Pipeline.RequestFrame();
+    var result = desktop.Run();
+    Console.WriteLine($"[RendererDemo] {(result == 0 ? "PASS" : "FAIL")} | Engine={backend.BackendName} | RequestedFrames={smokeTestFrames}");
+    return result;
+}
 
 static int RunNativeWin32ImpellerDemo(
     WowUIDesktopSession desktop,
@@ -4637,6 +4728,20 @@ static int RunNativeMacOsImpellerDemo(
     window.RequestClose();
     return ok ? 0 : 1;
 }
+
+static string? GetOptionValue(string[] arguments, string optionName)
+{
+    var idx = Array.FindIndex(arguments, a => string.Equals(a, optionName, StringComparison.OrdinalIgnoreCase));
+    return idx >= 0 && idx + 1 < arguments.Length ? arguments[idx + 1] : null;
+}
+
+static bool ParseRenderer(string? value, bool defaultImpeller)
+    => value?.Trim().ToLowerInvariant() switch
+    {
+        "gpu" or "default" => false,
+        "impeller" or "nimpeller" => true,
+        _ => defaultImpeller
+    };
 
 static void SaveBgraBufferAsBmp(string outputPath, byte[] bgraPixels, int width, int height)
 {

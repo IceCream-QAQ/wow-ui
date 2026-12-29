@@ -3,6 +3,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>WowUI.Demo.Gallery</RootNamespace>
+    <!-- Keep both WowUI.Gpu and NImpeller linked for runtime renderer comparison. -->
+    <WowUIEnableDefaultGpu>true</WowUIEnableDefaultGpu>
     <WowUICompilationMode Condition="'$(WowUICompilationMode)' == '' and '$(PublishAot)' == '' and '$(WowUIVerifyTrimmed)' != 'true'">Aot</WowUICompilationMode>
     <PublishAot Condition="'$(WowUICompilationMode)' == 'Aot' and '$(PublishAot)' == ''">true</PublishAot>
   </PropertyGroup>
@@ -13,7 +15,9 @@
     <ProjectReference Include="..\..\src\WowUI.AntDesign.X\WowUI.AntDesign.X.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Lucide.Icons\WowUI.Lucide.Icons.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Desktop\WowUI.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\WowUI.Rendering.Impeller\WowUI.Rendering.Impeller.csproj" />
     <ProjectReference Include="..\..\src\WowUI.Desktop.DevTools\WowUI.Desktop.DevTools.csproj" />
   </ItemGroup>
+  <Import Project="..\..\src\WowUI.Rendering.Impeller\buildTransitive\WowUI.Rendering.Impeller.targets" />
   <Import Project="..\..\src\WowUI.Desktop.DevTools\buildTransitive\WowUI.Desktop.DevTools.targets" />
 </Project>

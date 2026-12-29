@@ -7,6 +7,8 @@ using WowUI.DevTools;
 using WowUI.Platform.Abstractions;
 using WowUI.Platform.Desktop;
 using WowUI.Rendering.Abstractions;
+using WowUI.Rendering.Gpu;
+using WowUI.Rendering.Impeller;
 using WowUI.Style;
 
 var startTimestamp = Stopwatch.GetTimestamp();
@@ -23,6 +25,9 @@ var focusInputArg = GetOptionValue(args, "--focus-input");
 var chromeStyleArg = GetOptionValue(args, "--chrome-style");
 var screenshotPath = GetOptionValue(args, "--screenshot");
 var screenshotDir = GetOptionValue(args, "--screenshot-dir");
+var rendererArg = GetOptionValue(args, "--renderer") ?? GetOptionValue(args, "--engine");
+var useImpeller = ParseRenderer(rendererArg, defaultImpeller: false);
+var rendererLabel = useImpeller ? "NImpeller" : "WowUI.Gpu";
 
 var initialMode = ParseThemeMode(themeArg);
 var initialPrimary = ParsePrimaryColor(primaryArg, initialMode);
@@ -33,9 +38,18 @@ var initialScrollY = float.TryParse(scrollArg, System.Globalization.NumberStyles
     : 0f;
 
 var builder = WowUIDesktopApplication.CreateSlimBuilder(args);
+if (useImpeller)
+{
+    builder.UseImpeller();
+}
+else
+{
+    builder.UseGpuRenderer();
+}
+Console.WriteLine($"[Renderer] Requested={rendererLabel}");
 // The GPU gallery and its Win32 message-driven smoke runners are Windows-only; other platforms run the headless check.
 builder.Window.Headless |= !OperatingSystem.IsWindows();
-builder.Window.Title = "WowUI — Ant Design Ecosystem Gallery (Core + Charts + Web3 + X · .NET 11 + Vulkan Impeller)";
+builder.Window.Title = $"WowUI — Ant Design Ecosystem Gallery (Core + Charts + Web3 + X · .NET 11 + {rendererLabel})";
 builder.Window.Width = 1360;
 builder.Window.Height = 840;
 builder.Window.MinWidth = 960f;
@@ -129,13 +143,13 @@ int RunHeadlessGallerySmoke(WowUIDesktopSession session)
     }
 
     Console.WriteLine(
-        $"[GalleryHeadless] PASS | Page={gallery.ActivePage} | PagesVerified=10/10 | Theme={gallery.ThemeMode} | TableRows={tableRows} | MountedVirtualRows={mountedRows} | ActiveArenaNodes={activeNodes} | Frame1Cmds={m1.DrawCommands} | Frame2Cmds={m2.DrawCommands}");
+        $"[GalleryHeadless] PASS | Engine={session.Backend.BackendName} | Page={gallery.ActivePage} | PagesVerified=10/10 | Theme={gallery.ThemeMode} | TableRows={tableRows} | MountedVirtualRows={mountedRows} | ActiveArenaNodes={activeNodes} | Frame1Cmds={m1.DrawCommands} | Frame2Cmds={m2.DrawCommands}");
     return 0;
 }
 
 int RunGpuGalleryWindow(WowUIDesktopSession session)
 {
-    Console.WriteLine($"=== WowUI AntD Ecosystem Gallery (Win32 + Avalonia.NImpeller Vulkan) | Mode={initialMode} | Primary={initialPrimary.ToHex()} | Motion={initialMotion} ===");
+    Console.WriteLine($"=== WowUI AntD Ecosystem Gallery (Win32 | Engine={session.Backend.BackendName}) | Mode={initialMode} | Primary={initialPrimary.ToHex()} | Motion={initialMotion} ===");
 
     var window = session.Window;
     var win32 = session.Platform.Window!;
@@ -450,6 +464,14 @@ static string? GetOptionValue(string[] arguments, string optionName)
     var idx = Array.FindIndex(arguments, a => string.Equals(a, optionName, StringComparison.OrdinalIgnoreCase));
     return idx >= 0 && idx + 1 < arguments.Length ? arguments[idx + 1] : null;
 }
+
+static bool ParseRenderer(string? value, bool defaultImpeller)
+    => value?.Trim().ToLowerInvariant() switch
+    {
+        "gpu" or "default" => false,
+        "impeller" or "nimpeller" => true,
+        _ => defaultImpeller
+    };
 
 static GalleryThemeMode ParseThemeMode(string? theme)
 {
