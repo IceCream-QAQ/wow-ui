@@ -5,6 +5,22 @@ All notable changes to **WowUI** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.1.23] - 2026-12-29
+
+Mobile touch-scroll gesture reliability and desktop `WowUI.Rendering.Gpu` DirectWrite glyph-atlas & hover stability maintenance release, covering GitHub Issues **#35** and **#36**.
+
+### Fixed
+
+- **Mobile mid-scroll swipe rebound & overscroll boundary guards (`FIX-34`, #35)** — `TouchInputRouter` no longer injects `TouchPhase.Ended` (`ACTION_UP`) contact-collapse coordinates into `TouchVelocityTracker` and resets the remaining contact's baseline/axis-lock/velocity history when returning from two-finger `Pinching` to a single contact; `TouchVelocityTracker` tracks zero-allocation per-axis directional runs across ring-buffer wraparound (120–480 Hz), filtering brief lift-off thumb-pad peel recoil (`<= 8 dp` within `<= 28 ms`) while clamping unconfirmed reversals (`< 16 dp`) and post-pause (`> 45 ms`) micro-shifts (`< 8 dp`) to `0` so mid-page upward swipes never launch opposite-direction flings; `WowUIMobileSession` clears stale overscroll immediately whenever `_overscrollNode` leaves the corresponding top/bottom boundary and resets `outermostBoundaryYNode` whenever an outer scrollable ancestor still has vertical scroll room.
+- **Stable DirectWrite font-face identity, lossless mid-frame atlas growth & hover text stability (`FIX-35`, #36)** — `Win32DirectWriteTextEngine` replaces transient COM `(nuint)glyphRun->FontFace` pointer hashing with a stable content-addressed 64-bit face identity (`IDWriteFontFace::GetType` / `GetIndex` / `GetSimulations` + `IDWriteFontFile::GetLoader` canonical `IUnknown` + `GetReferenceKey` bytes), eliminating per-frame CJK glyph cache misses and periodic `2048×2048` `R8` atlas saturation flickers during continuous dynamic `VectorPath` repaints; `GpuShelfAtlas` and `GpuBatchCompiler` isolate vector masks onto dedicated `IsVectorShelf` rows (capped at 256 entries / 60% height) and support in-place mid-frame `R8`/`RGBA8` growth with automatic UV rescaling of already-emitted frame instances; `EmitText` and all four GPU text engines eliminate double Banker's Rounding in favor of exact physical float boxes, single monotonic `Floor(y + 0.5)` vertical snapping, and centered `Floor(x * 4 + 0.5)` (`±0.125 px` deadband) quarter-pixel horizontal positioning.
+
+### Validation
+
+- Full rebuild: 0 warnings, 0 errors.
+- Full test suite: 1,591/1,591 passed (`WowUI.Tests` 1,524 + `WowUI.ArcDesign.Tests` 55 + `WowUI.PreviewHost.Tests` 12).
+- Headless demo, GPU smoke (45/45 presented), Native AOT publish (0 IL warnings), and AOT smoke (45/45 presented) passed.
+- NuGet packaging (`build/pack.ps1 -Configuration Release`): all 38 `.nupkg` + 35 `.snupkg` packages and out-of-repo consumer/template smoke checks passed.
+
 ## [0.1.22] - 2026-12-29
 
 Desktop GPU typography consistency and mobile render scheduling maintenance release, covering GitHub Issues **#30–#34** and the cross-platform CI configuration fix.
