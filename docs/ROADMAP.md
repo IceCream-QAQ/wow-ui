@@ -152,6 +152,10 @@
 
 - [x] **PERF-16** Paint computed-style 单次快照查询（2026-12-29）：`RenderFramePipeline.RecordNodeContent` 在存在视觉特效时一次读取 arena computed style，复用 visibility/corner-radii/backdrop-blur/box-shadow 数据，避免同一节点多次进入 `ArenaStyleState` 侧表查询；无视觉特效 arena 仍由全局守卫直接短路。验证：专项 `PerfZeroAllocTests`/`GpuRenderBackendTests` 31/31，`verify.ps1 -Gpu` 0 警告、1,534/1,534、GPU 45/45，截图人工检查通过。
 
+- [x] **PERF-18** 建立 Release 帧压力基线（2026-12-30）：新增 `FramePipelinePressureBenchmarks`，明确区分 10k 节点 Idle no-op、单节点 dirty style 与全量 style/layout/paint 三种压力场景。短跑基线：Idle **87.70 ns / 0 B**，One dirty style **1.402 ms / 0 B**，Full frame **4.245 ms / 0 B**。这为后续优化提供了可复现的 A/B 门禁，避免把空闲帧与全量脏帧混为一谈。
+
+- [x] **PERF-19** Demo 冷启动窗口延迟揭示（2026-12-30）：`WowUI.Demo.Desktop` 默认开启 `Window.DeferShow`，原生窗口保持隐藏直到第一帧 GPU 渲染并 Flush 完成，消除启动期间可见的白屏/透明半成品窗口。AOT 实机 smoke 日志保留完整 StartupPhases（Process/Main、Window、Vulkan Context、Swapchain、Mount/Theme、Frame1）。验证：现有 DeferShow 窗口测试 + `verify.ps1 -Gpu` 0 警告、1,534/1,534、GPU 45/45；冷启动窗口不再提前显示空白帧。注意：该项优化的是用户可见体验，不把不同冷/热 OS 缓存运行的 TimeToFirstFrame 误报为纯代码加速。
+
 ## 使用规则
 
 1. 按里程碑顺序推进（M0 → M10），里程碑内按编号顺序推进；除非用户明确调整优先级。

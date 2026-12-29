@@ -108,6 +108,8 @@ builder.Window.Headless |= linuxSession is { Backend: WowUI.Platform.Desktop.Lin
     || !(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
 // Hover / press / picker handling is tied to the in-app DevTools panel, so the default input router stays off.
 builder.Window.EnableInputRouting = false;
+// Keep the native window hidden until the first fully rendered GPU frame is flushed; this removes the visible white/partial cold-start frame.
+builder.Window.DeferShow = true;
 builder.Window.CenterOnScreen = false;
 builder.Window.ExecutionMode = singleThreadMode ? RenderExecutionMode.SingleThreaded : RenderExecutionMode.DualThreadPipelined;
 builder.Window.Width = 960;
