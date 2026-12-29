@@ -1343,12 +1343,13 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
 
         _promotedZNodes.Clear();
         _currentScaleFactor = scaleFactor > 0f && float.IsFinite(scaleFactor) ? scaleFactor : 1f;
-        _hasStyleCompositorTransforms = StyleResolver.HasAnyCompositorTransforms(_arena);
-        _hasStyleVisibilityHidden = StyleResolver.HasAnyVisibilityHidden(_arena);
-        _hasStyleCornerRadii = StyleResolver.HasAnyCornerRadii(_arena);
-        _hasStyleBackdropBlur = StyleResolver.HasAnyBackdropBlur(_arena);
-        _hasStyleBoxShadows = StyleResolver.HasAnyBoxShadows(_arena);
-        _hasStyleTypographyExtras = StyleResolver.HasAnyTypographyExtras(_arena);
+        var paintFeatureMask = StyleResolver.GetPaintFeatureMask(_arena);
+        _hasStyleCompositorTransforms = (paintFeatureMask & 1) != 0;
+        _hasStyleVisibilityHidden = (paintFeatureMask & 2) != 0;
+        _hasStyleCornerRadii = (paintFeatureMask & 4) != 0;
+        _hasStyleBackdropBlur = (paintFeatureMask & 8) != 0;
+        _hasStyleBoxShadows = (paintFeatureMask & 16) != 0;
+        _hasStyleTypographyExtras = (paintFeatureMask & 32) != 0;
         UnderlayPaintHook?.Invoke(_displayList);
         RecordSubtree(
             root,

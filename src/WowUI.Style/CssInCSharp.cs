@@ -5637,8 +5637,13 @@ public static class StyleResolver
     }
 
     /// <summary>Zero-allocation check returning <see langword="true"/> when at least one node in <paramref name="arena"/> has a compositor transform.</summary>
+    public static byte GetPaintFeatureMask(NodeArena arena)
+        => ArenaStyleState.TryGet(arena, out var arenaState) && arenaState is not null
+            ? arenaState.PaintFeatureMask
+            : (byte)0;
+
     public static bool HasAnyCompositorTransforms(NodeArena arena)
-        => ArenaStyleState.TryGet(arena, out var arenaState) && arenaState is not null && arenaState.HasAnyCompositorTransforms;
+        => (GetPaintFeatureMask(arena) & 1) != 0;
 
     /// <summary>Zero-allocation lookup returning <see langword="true"/> when <paramref name="node"/> has a non-identity compositor transform.</summary>
     public static bool TryGetCompositorTransform(NodeArena arena, NodeId node, out NodeCompositorTransform transform)

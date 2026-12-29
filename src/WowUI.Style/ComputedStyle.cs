@@ -1345,6 +1345,14 @@ internal sealed class ArenaStyleState
     public bool HasAnyBoxShadows { get; private set; }
     public bool HasAnyTypographyExtras { get; private set; }
 
+    public byte PaintFeatureMask
+        => (byte)((HasAnyCompositorTransforms ? 1 : 0)
+            | (HasAnyVisibilityHidden ? 2 : 0)
+            | (HasAnyCornerRadii ? 4 : 0)
+            | (HasAnyBackdropBlur ? 8 : 0)
+            | (HasAnyBoxShadows ? 16 : 0)
+            | (HasAnyTypographyExtras ? 32 : 0));
+
     public void MarkVisibilityHiddenPresent() => HasAnyVisibilityHidden = true;
     public void TrackPaintEffects(in ComputedStyle style)
     {
