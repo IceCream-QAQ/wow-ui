@@ -53,6 +53,8 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
     private readonly KeyedItemMount<TItem> _userMountItem;
     private readonly KeyedItemUpdate<TItem>? _userUpdateItem;
     private readonly KeyedListReconciler<IndexedVirtualItem, TKey> _reconciler;
+    // Reuse the untracked callback because every materialized window shift reaches reconciliation.
+    private readonly Func<byte> _reconcileUntracked;
 
     private readonly float _fixedItemHeight;
     private readonly Func<int, float>? _itemHeightProvider;
@@ -172,6 +174,7 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             UpdateIndexedItem,
             trailingAnchor: SlotAnchor.BeforeNode(BottomSpacerNode),
             keyComparer: comparer);
+        _reconcileUntracked = ReconcileWindowUntracked;
 
         ScrollController.Scrolled += OnScrolled;
     }
@@ -286,9 +289,8 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             return;
         }
 
-        if (_pendingScrollOffsetY.HasValue)
+        if (_pendingScrollOffsetY is { } pendingY)
         {
-            var pendingY = _pendingScrollOffsetY.Value;
             var state = LayoutStyleTable.GetScrollState(Arena, ScrollContainerNode);
             if (state.HasComputedBounds)
             {
@@ -640,7 +642,10 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
             }
         }
 
-        RunUntrackedInScope(_scheduler, () => _reconciler.Reconcile(_windowBuffer));
+        using (var scope = _scheduler.EnterScope())
+        {
+            _ = ReactiveScheduler.RunUntracked(_reconcileUntracked);
+        }
 
         _nextMountedState.Clear();
         for (var i = 0; i < _windowBuffer.Count; i++)
@@ -743,15 +748,10 @@ public sealed class VirtualListHost<TItem, TKey> : IDisposable
         _collectionChangedHandler = null;
     }
 
-    private static void RunUntrackedInScope(ReactiveScheduler scheduler, Action action)
+    private byte ReconcileWindowUntracked()
     {
-        using var scope = scheduler.EnterScope();
-        using var shield = new Computed<byte>(() =>
-        {
-            action();
-            return 0;
-        }, scheduler);
-        _ = shield.Peek();
+        _reconciler.Reconcile(_windowBuffer);
+        return 0;
     }
 
     private readonly record struct IndexedVirtualItem(TItem Item, int GlobalIndex);

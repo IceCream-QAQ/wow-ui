@@ -1463,4 +1463,86 @@ public sealed class ControlsPrimitivesZeroAllocTests(ITestOutputHelper output)
         Assert.Equal(0, deltaGen1);
         Assert.Equal(0, deltaGen2);
     }
+
+    [Fact]
+    public void VirtualListHost_ScrollWindow_ReusesUntrackedReconciliationState()
+    {
+        var scheduler = new ReactiveScheduler();
+        using var scope = scheduler.EnterScope();
+
+        var arena = new NodeArena(initialCapacity: 256);
+        var layout = new FlexLayoutEngine();
+        var root = arena.CreateNode(ElementTag.Root, "Root");
+        var scroller = arena.CreateNode(ElementTag.ScrollView, "Scroller");
+        arena.GetLayoutSpec(scroller) = new NodeLayoutSpec
+        {
+            HasExplicitWidth = true,
+            HasExplicitHeight = true,
+            Width = 400f,
+            Height = 600f
+        };
+        arena.AppendChild(root, scroller);
+
+        const int totalItems = 100_000;
+        const float itemHeight = 40f;
+        var items = new ScrollItem[totalItems];
+        for (var i = 0; i < items.Length; i++)
+        {
+            items[i] = new ScrollItem(i, $"Row #{i}");
+        }
+
+        using var host = new VirtualListHost<ScrollItem, int>(
+            arena,
+            scroller,
+            keySelector: static item => item.Id,
+            mountItem: static (ScrollItem item, int _, ref ComponentMountContext ctx, NodeId parent, NodeId insertBefore, ref DisposableBag _) =>
+            {
+                var row = ctx.CreateElement(ElementTag.Div);
+                ref var spec = ref ctx.Arena.GetLayoutSpec(row);
+                spec.HasExplicitHeight = true;
+                spec.Height = itemHeight;
+                ctx.AttachChild(parent, row, insertBefore);
+                ctx.CreateText(row, item.Title);
+            },
+            options: new VirtualListOptions
+            {
+                FixedItemHeight = itemHeight,
+                Overscan = 3
+            },
+            scheduler: scheduler);
+
+        host.SetItems(items);
+        layout.ComputeLayout(arena, root, 400f, 600f);
+        host.SyncWithLayout();
+
+        const int warmup = 64;
+        const int iterations = 64;
+        for (var i = 0; i < warmup; i++)
+        {
+            Assert.True(host.ScrollController.ScrollBy(0f, 120f));
+            _ = layout.ComputeLayout(arena, root, 400f, 600f);
+            host.SyncWithLayout();
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < iterations; i++)
+        {
+            Assert.True(host.ScrollController.ScrollBy(0f, 120f));
+            _ = layout.ComputeLayout(arena, root, 400f, 600f);
+            host.SyncWithLayout();
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        output.WriteLine(FormattableString.Invariant(
+            $"VirtualListHost steady scroll: iterations={iterations}, bytes={allocated}, bytesPerStep={(double)allocated / iterations:F1}, startIndex={host.CurrentRange.StartIndex}, mounted={host.MountedItemCount}"));
+
+        Assert.True(host.CurrentRange.StartIndex > 0);
+        Assert.InRange(host.MountedItemCount, 6, 32);
+        // Keep this below the pre-optimization ~2 KB/step benchmark while allowing the reconciler's item churn.
+        Assert.True(
+            allocated <= iterations * 1_800L,
+            $"Expected the steady scroll window to stay below 1,800 B/step after warmup, got {allocated / (double)iterations:F1} B/step ({allocated} B total).");
+    }
+
+    private readonly record struct ScrollItem(int Id, string Title);
 }
