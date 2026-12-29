@@ -122,6 +122,39 @@ public sealed class PerfZeroAllocTests(ITestOutputHelper output)
         AssertSteady("GPU text compilation", Frames, before, after);
     }
 
+    /// <summary>Repeated browser-native GPU text compilation reuses cluster and line scratch buffers after warmup.</summary>
+    [Fact]
+    public void BrowserCanvasTextEngine_TextSteadyState_AllocatesNothing()
+    {
+        using var engine = new BrowserCanvasTextEngine(
+            new AllocationTypographyBridge(),
+            new FontRegistryOptions { IncludeSystemDefaultFonts = false });
+        var atlas = new GpuShelfAtlas();
+        var glyphs = new List<PositionedGlyphQuad>();
+        var decorations = new List<PositionedDecorationRect>();
+        const string text = "Browser GPU text benchmark";
+        var box = new LayoutRect(0f, 0f, 500f, 40f);
+
+        for (var i = 0; i < Warmup; i++)
+        {
+            glyphs.Clear();
+            decorations.Clear();
+            engine.LayoutAndRasterizeParagraph(text, box, 16f, 0xFFFFFFFFu, 1f, null, atlas, glyphs, decorations);
+        }
+
+        Assert.NotEmpty(glyphs);
+        var before = Counters.Read();
+        for (var i = 0; i < Frames; i++)
+        {
+            glyphs.Clear();
+            decorations.Clear();
+            engine.LayoutAndRasterizeParagraph(text, box, 16f, 0xFFFFFFFFu, 1f, null, atlas, glyphs, decorations);
+        }
+        var after = Counters.Read();
+
+        AssertSteady("Browser GPU text compilation", Frames, before, after);
+    }
+
     /// <summary>Repeated style resolution must not dirty the tree or force any new layout work.</summary>
     [Fact]
     public void ResolveTreeAndComputeLayout_CleanTree_AllocateNothing()
@@ -247,6 +280,50 @@ public sealed class PerfZeroAllocTests(ITestOutputHelper output)
         Assert.Equal(0, gen0);
         Assert.Equal(0, gen1);
         Assert.Equal(0, gen2);
+    }
+
+    private sealed class AllocationTypographyBridge : INativeSystemTypographyBridge
+    {
+        public bool SupportsSystemTypography => true;
+
+        public float MeasureSystemTextAdvance(string text, string fontFamily, float fontSizePx, int fontWeight, bool italic)
+            => text.Length * fontSizePx * 0.5f;
+
+        public bool TryGetSystemFontVerticalMetrics(
+            string fontFamily,
+            float fontSizePx,
+            int fontWeight,
+            bool italic,
+            out float ascentPx,
+            out float descentPx,
+            out float lineGapPx)
+        {
+            ascentPx = fontSizePx * 0.8f;
+            descentPx = fontSizePx * 0.2f;
+            lineGapPx = fontSizePx * 0.1f;
+            return true;
+        }
+
+        public bool TryRasterizeSystemGlyph(
+            string clusterText,
+            string fontFamily,
+            float fontSizePhysPx,
+            int fontWeight,
+            bool italic,
+            Span<byte> destinationBuffer,
+            out WebGl2SystemGlyphMetrics metrics)
+        {
+            var width = Math.Clamp((int)MathF.Ceiling(fontSizePhysPx * 0.6f), 1, 32);
+            var height = Math.Clamp((int)MathF.Ceiling(fontSizePhysPx), 1, 32);
+            metrics = new WebGl2SystemGlyphMetrics(width, height, 0f, -height, width, false);
+            if (destinationBuffer.Length < width * height)
+            {
+                return false;
+            }
+
+            destinationBuffer[..(width * height)].Fill(255);
+            return true;
+        }
     }
 
     // Isolate DisplayList recording from the headless Impeller backend's formatted paragraph cache keys.

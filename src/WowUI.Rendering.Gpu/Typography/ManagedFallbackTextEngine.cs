@@ -193,6 +193,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
     private readonly List<StyledCharCluster> _clusterScratch = [with(128)];
     private readonly List<LaidOutLine> _lineScratch = [with(16)];
     private readonly List<string> _fallbackChainScratch = [with(8)];
+    private byte[] _wrapFlagsScratch = new byte[128];
     private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = [];
     private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = [];
     private readonly Dictionary<ulong, CachedGlyphBearing> _glyphBearings = [];
@@ -1059,7 +1060,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         }
     }
 
-    private static void BuildWrappedClusterLines(
+    private void BuildWrappedClusterLines(
         List<StyledCharCluster> clusters,
         float baseFontSize,
         float maxWidthLogical,
@@ -1067,6 +1068,19 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         List<LaidOutLine> lines)
     {
         lines.Clear();
+        if (_wrapFlagsScratch.Length < clusters.Count)
+        {
+            Array.Resize(ref _wrapFlagsScratch, Math.Max(clusters.Count, _wrapFlagsScratch.Length * 2));
+        }
+
+        var flags = _wrapFlagsScratch.AsSpan(0, clusters.Count);
+        for (var i = 0; i < clusters.Count; i++)
+        {
+            var codePoint = clusters[i].CodePoint;
+            flags[i] = (byte)((codePoint <= 0xFFFF && char.IsWhiteSpace((char)codePoint) ? 1 : 0)
+                | (FontFallbackResolver.IsEmojiCodePoint(codePoint) || FontFallbackResolver.IsCjkOrWideCodePoint(codePoint) ? 2 : 0));
+        }
+
         var hasConstraint = float.IsFinite(maxWidthLogical) && maxWidthLogical > 0f;
         var letterSpacing = style?.LetterSpacing ?? 0f;
         var breakAll = (style?.WordBreak ?? CssWordBreak.Normal) == CssWordBreak.BreakAll;
@@ -1100,9 +1114,9 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 continue;
             }
 
-            var isSpace = cl.CodePoint <= 0xFFFF && char.IsWhiteSpace((char)cl.CodePoint);
-            var isWide = FontFallbackResolver.IsEmojiCodePoint(cl.CodePoint)
-                || FontFallbackResolver.IsCjkOrWideCodePoint(cl.CodePoint);
+            var flag = flags[i];
+            var isSpace = (flag & 1) != 0;
+            var isWide = (flag & 2) != 0;
             if (!breakAll && isWide && i > lineStart && !prevWasSpace)
             {
                 lastBreakCount = i - lineStart;
@@ -1137,9 +1151,9 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
                 for (var r = lineStart; r <= i; r++)
                 {
                     var rc = clusters[r];
-                    var rSpace = rc.CodePoint <= 0xFFFF && char.IsWhiteSpace((char)rc.CodePoint);
-                    var rWide = FontFallbackResolver.IsEmojiCodePoint(rc.CodePoint)
-                        || FontFallbackResolver.IsCjkOrWideCodePoint(rc.CodePoint);
+                    var rFlag = flags[r];
+                    var rSpace = (rFlag & 1) != 0;
+                    var rWide = (rFlag & 2) != 0;
                     if (!breakAll && rWide && r > lineStart && !prevWasSpace)
                     {
                         lastBreakCount = r - lineStart;

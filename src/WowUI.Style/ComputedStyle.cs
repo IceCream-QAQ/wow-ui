@@ -863,6 +863,9 @@ internal sealed class ArenaStyleState
     private Optional<AnimationSpec>[]? _nodeAnimations;
     private bool _hasExplicitRootFontSize;
     private ResolvedStyleSheet[]? _combinedSheetsScratch;
+    private readonly Dictionary<ResolvedStyleSheet, ResolvedStyleSheet[]> _combinedSheetsByScope = [];
+    private int _combinedSheetsGlobalVersion = -1;
+    private int _globalSheetsVersion;
     private readonly Dictionary<ushort, ResolvedStyleSheet> _scopedSheets = [];
     private readonly List<ResolvedStyleSheet> _globalSheets = [];
     private List<ResolvedStyleSheet>? _liveEditedSheets;
@@ -1643,19 +1646,42 @@ internal sealed class ArenaStyleState
     {
         var globalCount = _globalSheets.Count;
         var total = globalCount + (scopedSheet is not null ? 1 : 0);
-        if (_combinedSheetsScratch is null || _combinedSheetsScratch.Length < total)
+        if (_combinedSheetsGlobalVersion != _globalSheetsVersion)
         {
-            _combinedSheetsScratch = new ResolvedStyleSheet[Math.Max(4, total)];
+            _combinedSheetsByScope.Clear();
+            _combinedSheetsScratch = null;
+            _combinedSheetsGlobalVersion = _globalSheetsVersion;
         }
+
+        if (scopedSheet is not null
+            && _combinedSheetsByScope.TryGetValue(scopedSheet, out var scopedCombined)
+            && scopedCombined.Length >= total)
+        {
+            return scopedCombined.AsSpan(0, total);
+        }
+
+        if (scopedSheet is null
+            && _combinedSheetsScratch is not null
+            && _combinedSheetsScratch.Length >= total)
+        {
+            return _combinedSheetsScratch.AsSpan(0, total);
+        }
+
+        var combined = new ResolvedStyleSheet[Math.Max(4, total)];
         for (var i = 0; i < globalCount; i++)
         {
-            _combinedSheetsScratch[i] = _globalSheets[i];
+            combined[i] = _globalSheets[i];
         }
         if (scopedSheet is not null)
         {
-            _combinedSheetsScratch[globalCount] = scopedSheet;
+            combined[globalCount] = scopedSheet;
+            _combinedSheetsByScope[scopedSheet] = combined;
         }
-        return _combinedSheetsScratch.AsSpan(0, total);
+        else
+        {
+            _combinedSheetsScratch = combined;
+        }
+        return combined.AsSpan(0, total);
     }
 
     public static bool TryPackClassAtoms(IReadOnlyCollection<ushort> classes, out ulong packed)
@@ -1921,12 +1947,29 @@ internal sealed class ArenaStyleState
         if (!_globalSheets.Contains(sheet))
         {
             _globalSheets.Add(sheet);
+            _globalSheetsVersion++;
         }
     }
 
-    public bool RemoveGlobalSheet(ResolvedStyleSheet sheet) => _globalSheets.Remove(sheet);
+    public bool RemoveGlobalSheet(ResolvedStyleSheet sheet)
+    {
+        var removed = _globalSheets.Remove(sheet);
+        if (removed)
+        {
+            _globalSheetsVersion++;
+        }
+        return removed;
+    }
 
-    public void ClearGlobalSheets() => _globalSheets.Clear();
+    public void ClearGlobalSheets()
+    {
+        if (_globalSheets.Count == 0)
+        {
+            return;
+        }
+        _globalSheets.Clear();
+        _globalSheetsVersion++;
+    }
 
     public bool TryGetEditableStyleRule(ushort scopeId, int sheetIndex, int ruleIndex, out StyleRule? rule)
     {
@@ -1968,6 +2011,7 @@ internal sealed class ArenaStyleState
         {
             var cloned = sheet.CloneForLiveEditing();
             _globalSheets[sheetIndex] = cloned;
+            _globalSheetsVersion++;
             (_liveEditedSheets ??= [with(2)]).Add(cloned);
             sheet = cloned;
         }

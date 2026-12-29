@@ -778,20 +778,19 @@ public sealed class KeyedListReconciler<TItem, TKey> : ISlotAnchorHost, IDisposa
 
         try
         {
-            if (items is not null)
+            if (items is IReadOnlyList<TItem> snapshot)
+            {
+                for (var idx = 0; idx < snapshot.Count; idx++)
+                {
+                    CollectReconcileItem(snapshot[idx], idx);
+                }
+            }
+            else if (items is not null)
             {
                 var idx = 0;
                 foreach (var item in items)
                 {
-                    var key = _keySelector(item);
-                    if (!_newKeyToIndex.TryAdd(key, idx))
-                    {
-                        throw new InvalidOperationException(
-                            $"Duplicate key '{key}' encountered in KeyedListReconciler at index {idx}.");
-                    }
-                    _nextItems.Add(item);
-                    _nextKeys.Add(key);
-                    idx++;
+                    CollectReconcileItem(item, idx++);
                 }
             }
 
@@ -896,6 +895,18 @@ public sealed class KeyedListReconciler<TItem, TKey> : ISlotAnchorHost, IDisposa
             _nextKeys.Clear();
             _newKeyToIndex.Clear();
         }
+    }
+
+    private void CollectReconcileItem(TItem item, int index)
+    {
+        var key = _keySelector(item);
+        if (!_newKeyToIndex.TryAdd(key, index))
+        {
+            throw new InvalidOperationException(
+                $"Duplicate key '{key}' encountered in KeyedListReconciler at index {index}.");
+        }
+        _nextItems.Add(item);
+        _nextKeys.Add(key);
     }
 
     /// <summary>

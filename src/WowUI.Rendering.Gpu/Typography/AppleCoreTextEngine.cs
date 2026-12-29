@@ -160,6 +160,11 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
     private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = [];
     private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = [];
     private readonly Dictionary<ulong, CachedGlyphBearing> _glyphBearings = [];
+    private readonly List<StyledGlyphCluster> _clusterScratch = [with(128)];
+    private readonly List<StyledGlyphCluster> _ellipsisClusterScratch = [with(16)];
+    private readonly List<LaidOutLine> _lineScratch = [with(16)];
+    private readonly List<string> _fallbackChainScratch = [with(8)];
+    private byte[] _wrapFlagsScratch = new byte[128];
 
     private byte[] _alphaScratch = new byte[4096];
     private byte[] _rgbaScratch = new byte[16384];
@@ -518,7 +523,8 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
                 return;
             }
 
-            var clusters = new List<StyledGlyphCluster>(Math.Max(16, text?.Length ?? 16));
+            var clusters = _clusterScratch;
+            clusters.Clear();
             BuildStyledClustersLocked(text ?? string.Empty, baseSize, defaultColorRgba, style, clusters);
             if (clusters.Count == 0)
             {
@@ -528,7 +534,8 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
             var maxWidthLogical = drawBoxPhys.Width > 0f && float.IsFinite(drawBoxPhys.Width)
                 ? (drawBoxPhys.Width / scale) + 1e-3f
                 : float.PositiveInfinity;
-            var lines = BuildWrappedClusterLines(clusters, baseSize, maxWidthLogical, style);
+            var lines = _lineScratch;
+            BuildWrappedClusterLines(clusters, baseSize, maxWidthLogical, style, lines);
             if (lines.Count == 0)
             {
                 return;
@@ -726,7 +733,8 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var templateFamily = line.Count > 0 ? clusters[line.StartCluster + line.Count - 1].Family : (style.FontFamily ?? FontOptions.PrimaryFamily);
         var templateColor = line.Count > 0 ? clusters[line.StartCluster + line.Count - 1].ColorRgba : defaultColorRgba;
 
-        var ellipsisClusters = new List<StyledGlyphCluster>(ellipsisText.Length);
+        var ellipsisClusters = _ellipsisClusterScratch;
+        ellipsisClusters.Clear();
         AppendTextRunClustersLocked(
             ellipsisText,
             0,
@@ -1130,7 +1138,8 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
             return new TextMetrics(0f, lineHeight, baseline, 1, 0f, 0f);
         }
 
-        var clusters = new List<StyledGlyphCluster>(text.Length);
+        var clusters = _clusterScratch;
+        clusters.Clear();
         AppendTextRunClustersLocked(
             text,
             0,
@@ -1156,51 +1165,52 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
             OverflowWrap = request.OverflowWrap
         };
 
-        var unwrappedLines = BuildWrappedClusterLines(clusters, fontSize, float.PositiveInfinity, style);
+        var lines = _lineScratch;
+        BuildWrappedClusterLines(clusters, fontSize, float.PositiveInfinity, style, lines);
         var maxIntrinsic = 0f;
-        for (var i = 0; i < unwrappedLines.Count; i++)
+        for (var i = 0; i < lines.Count; i++)
         {
-            if (unwrappedLines[i].WidthLogical > maxIntrinsic)
+            if (lines[i].WidthLogical > maxIntrinsic)
             {
-                maxIntrinsic = unwrappedLines[i].WidthLogical;
+                maxIntrinsic = lines[i].WidthLogical;
             }
         }
 
         var minIntrinsic = ComputeMinIntrinsicWidth(clusters, request.LetterSpacing, request.WordBreak, request.OverflowWrap);
         if (!hasMaxWidth)
         {
-            var unwrappedCount = Math.Max(1, unwrappedLines.Count);
+            var unwrappedCount = Math.Max(1, lines.Count);
             var totalH = 0f;
-            for (var i = 0; i < unwrappedLines.Count; i++)
+            for (var i = 0; i < lines.Count; i++)
             {
-                totalH += unwrappedLines[i].HeightLogical;
+                totalH += lines[i].HeightLogical;
             }
             return new TextMetrics(
                 maxIntrinsic,
                 totalH > 0f ? totalH : unwrappedCount * lineHeight,
-                unwrappedLines.Count > 0 ? unwrappedLines[0].BaselineLogical : baseline,
+                lines.Count > 0 ? lines[0].BaselineLogical : baseline,
                 unwrappedCount,
                 minIntrinsic,
                 maxIntrinsic);
         }
 
-        var wrappedLines = BuildWrappedClusterLines(clusters, fontSize, request.MaxWidth, style);
+        BuildWrappedClusterLines(clusters, fontSize, request.MaxWidth, style, lines);
         var longestWrapped = 0f;
         var wrappedHeight = 0f;
-        for (var i = 0; i < wrappedLines.Count; i++)
+        for (var i = 0; i < lines.Count; i++)
         {
-            if (wrappedLines[i].WidthLogical > longestWrapped)
+            if (lines[i].WidthLogical > longestWrapped)
             {
-                longestWrapped = wrappedLines[i].WidthLogical;
+                longestWrapped = lines[i].WidthLogical;
             }
-            wrappedHeight += wrappedLines[i].HeightLogical;
+            wrappedHeight += lines[i].HeightLogical;
         }
 
-        var totalLines = Math.Max(1, wrappedLines.Count);
+        var totalLines = Math.Max(1, lines.Count);
         return new TextMetrics(
             longestWrapped,
             wrappedHeight > 0f ? wrappedHeight : totalLines * lineHeight,
-            wrappedLines.Count > 0 ? wrappedLines[0].BaselineLogical : baseline,
+            lines.Count > 0 ? lines[0].BaselineLogical : baseline,
             totalLines,
             minIntrinsic,
             maxIntrinsic);
@@ -1225,20 +1235,22 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         var singleAlpha = baseFont.Ascent + ((singleH - (baseFont.Ascent + baseFont.Descent)) * 0.5f);
         var singleIdeo = MathF.Min(singleH, singleAlpha + (baseSize * 0.12f));
 
-        var clusters = new List<StyledGlyphCluster>(Math.Max(16, plainText.Length));
+        var clusters = _clusterScratch;
+        clusters.Clear();
         BuildStyledClustersLocked(plainText, baseSize, 0xFFFF_FFFFu, style, clusters);
         if (clusters.Count == 0)
         {
             return new RichTextMetrics(0f, singleH, singleAlpha, singleIdeo, 1, 0f, 0f, DidExceedMaxLines: false);
         }
 
-        var unwrapped = BuildWrappedClusterLines(clusters, baseSize, float.PositiveInfinity, style);
+        var lines = _lineScratch;
+        BuildWrappedClusterLines(clusters, baseSize, float.PositiveInfinity, style, lines);
         var maxIntrinsic = 0f;
-        for (var i = 0; i < unwrapped.Count; i++)
+        for (var i = 0; i < lines.Count; i++)
         {
-            if (unwrapped[i].WidthLogical > maxIntrinsic)
+            if (lines[i].WidthLogical > maxIntrinsic)
             {
-                maxIntrinsic = unwrapped[i].WidthLogical;
+                maxIntrinsic = lines[i].WidthLogical;
             }
         }
 
@@ -1248,7 +1260,10 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
             style?.WordBreak ?? CssWordBreak.Normal,
             style?.OverflowWrap ?? CssOverflowWrap.Normal);
 
-        var lines = hasMaxWidth ? BuildWrappedClusterLines(clusters, baseSize, maxWidth, style) : unwrapped;
+        if (hasMaxWidth)
+        {
+            BuildWrappedClusterLines(clusters, baseSize, maxWidth, style, lines);
+        }
         var maxLines = style?.MaxLines ?? 0u;
         var didExceed = maxLines > 0u && lines.Count > (int)maxLines;
         var visibleCount = didExceed ? (int)maxLines : lines.Count;
@@ -1371,11 +1386,13 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         }
 
         _ = EnsureFontsForTextLocked(runText.AsSpan(), forceCjk: false, forceEmoji: false, requestedFamily);
-        var chain = FontFallbackResolver.BuildFallbackChain(
+        FontFallbackResolver.BuildFallbackChain(
             requestedFamily,
             explicitFallbackChain,
             FontOptions.DefaultFallbackChain,
+            _fallbackChainScratch,
             FontOptions.PrimaryFamily);
+        var chain = _fallbackChainScratch;
 
         var primaryFamily = chain.Count > 0 ? chain[0] : FontOptions.PrimaryFamily;
         var primaryFont = GetOrCreateLogicalFontLocked(primaryFamily, fontSize, weight, fontStyle);
@@ -1857,13 +1874,27 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         }
     }
 
-    private static List<LaidOutLine> BuildWrappedClusterLines(
+    private void BuildWrappedClusterLines(
         List<StyledGlyphCluster> clusters,
         float baseFontSize,
         float maxWidthLogical,
-        TextParagraphStyle? style)
+        TextParagraphStyle? style,
+        List<LaidOutLine> lines)
     {
-        var lines = new List<LaidOutLine>(4);
+        lines.Clear();
+        if (_wrapFlagsScratch.Length < clusters.Count)
+        {
+            Array.Resize(ref _wrapFlagsScratch, Math.Max(clusters.Count, _wrapFlagsScratch.Length * 2));
+        }
+
+        var flags = _wrapFlagsScratch.AsSpan(0, clusters.Count);
+        for (var i = 0; i < clusters.Count; i++)
+        {
+            var codePoint = clusters[i].CodePoint;
+            flags[i] = (byte)((codePoint <= 0xFFFF && char.IsWhiteSpace((char)codePoint) ? 1 : 0)
+                | (FontFallbackResolver.IsEmojiCodePoint(codePoint) || FontFallbackResolver.IsCjkOrWideCodePoint(codePoint) ? 2 : 0));
+        }
+
         var hasConstraint = float.IsFinite(maxWidthLogical) && maxWidthLogical > 0f;
         var letterSpacing = style?.LetterSpacing ?? 0f;
         var breakAll = (style?.WordBreak ?? CssWordBreak.Normal) == CssWordBreak.BreakAll;
@@ -1911,8 +1942,9 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
                 }
             }
 
-            var isSpace = cl.CodePoint <= 0xFFFF && char.IsWhiteSpace((char)cl.CodePoint);
-            var isWide = FontFallbackResolver.IsCjkOrWideCodePoint(cl.CodePoint) || cl.IsColorGlyph;
+            var flag = flags[i];
+            var isSpace = (flag & 1) != 0;
+            var isWide = (flag & 2) != 0;
             if (isSpace || isWide)
             {
                 lastBreakCluster = i;
@@ -1984,7 +2016,6 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
             lines.Add(new LaidOutLine(lineStart, clusters.Count - lineStart, curW, maxH, maxAsc));
         }
 
-        return lines;
     }
 
     private static float ComputeMinIntrinsicWidth(

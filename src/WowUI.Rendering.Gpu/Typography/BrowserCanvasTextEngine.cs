@@ -24,6 +24,8 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     private const float FallbackDescentRatio = 0.24f;
     private const float DefaultMinLineHeightRatio = 1.35f;
 
+    private static readonly string[] s_asciiGlyphStrings = CreateAsciiGlyphStrings();
+
     private readonly Lock _lock = new();
     private readonly INativeSystemTypographyBridge _bridge;
     private readonly ManagedFallbackTextEngine _fallback;
@@ -34,6 +36,10 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
     private readonly Dictionary<MeasureCacheKey, TextMetrics> _measureCache = [];
     private readonly Dictionary<RichMeasureCacheKey, RichTextMetrics> _richMeasureCache = [];
     private readonly Dictionary<ulong, CachedCanvasGlyph> _glyphMetricsCache = [];
+    private readonly List<CanvasStyledCluster> _clusterScratch = [with(128)];
+    private readonly List<CanvasStyledCluster> _ellipsisClusterScratch = [with(16)];
+    private readonly List<CanvasLaidOutLine> _lineScratch = [with(16)];
+    private byte[] _wrapFlagsScratch = new byte[128];
 
     private ushort _nextFamilyAtom;
     private bool _disposed;
@@ -112,6 +118,16 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
         float WidthLogical,
         float HeightLogical,
         float BaselineLogical);
+
+    private static string[] CreateAsciiGlyphStrings()
+    {
+        var result = new string[128];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = ((char)i).ToString();
+        }
+        return result;
+    }
 
     public BrowserCanvasTextEngine(
         INativeWebGl2GpuBridge bridge,
@@ -450,7 +466,8 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                 return;
             }
 
-            var clusters = new List<CanvasStyledCluster>(Math.Max(16, text?.Length ?? 16));
+            var clusters = _clusterScratch;
+            clusters.Clear();
             BuildStyledClustersLocked(text ?? string.Empty, baseSize, defaultColorRgba, style, clusters);
             if (clusters.Count == 0)
             {
@@ -460,7 +477,8 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             var maxWidthLogical = drawBoxPhys.Width > 0f && float.IsFinite(drawBoxPhys.Width)
                 ? (drawBoxPhys.Width / scale) + 1e-3f
                 : float.PositiveInfinity;
-            var lines = BuildWrappedClusterLines(clusters, baseSize, maxWidthLogical, style);
+            var lines = _lineScratch;
+            BuildWrappedClusterLines(clusters, baseSize, maxWidthLogical, style, lines);
             if (lines.Count == 0)
             {
                 return;
@@ -990,7 +1008,8 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             return new TextMetrics(0f, lineHeight, baseline, 1, 0f, 0f);
         }
 
-        var clusters = new List<CanvasStyledCluster>(text.Length);
+        var clusters = _clusterScratch;
+        clusters.Clear();
         AppendTextRunClustersLocked(
             text,
             baseUtf16Offset: 0,
@@ -1015,13 +1034,14 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             OverflowWrap = request.OverflowWrap
         };
 
-        var unwrappedLines = BuildWrappedClusterLines(clusters, fontSize, float.PositiveInfinity, style);
+        var lines = _lineScratch;
+        BuildWrappedClusterLines(clusters, fontSize, float.PositiveInfinity, style, lines);
         var maxIntrinsic = 0f;
-        for (var i = 0; i < unwrappedLines.Count; i++)
+        for (var i = 0; i < lines.Count; i++)
         {
-            if (unwrappedLines[i].WidthLogical > maxIntrinsic)
+            if (lines[i].WidthLogical > maxIntrinsic)
             {
-                maxIntrinsic = unwrappedLines[i].WidthLogical;
+                maxIntrinsic = lines[i].WidthLogical;
             }
         }
 
@@ -1029,21 +1049,21 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
         var hasMaxWidth = float.IsFinite(request.MaxWidth) && request.MaxWidth > 0f;
         if (!hasMaxWidth)
         {
-            var lineCount = Math.Max(1, unwrappedLines.Count);
+            var lineCount = Math.Max(1, lines.Count);
             return new TextMetrics(maxIntrinsic, lineCount * lineHeight, baseline, lineCount, minIntrinsic, maxIntrinsic);
         }
 
-        var wrappedLines = BuildWrappedClusterLines(clusters, fontSize, request.MaxWidth, style);
+        BuildWrappedClusterLines(clusters, fontSize, request.MaxWidth, style, lines);
         var longestWrapped = 0f;
-        for (var i = 0; i < wrappedLines.Count; i++)
+        for (var i = 0; i < lines.Count; i++)
         {
-            if (wrappedLines[i].WidthLogical > longestWrapped)
+            if (lines[i].WidthLogical > longestWrapped)
             {
-                longestWrapped = wrappedLines[i].WidthLogical;
+                longestWrapped = lines[i].WidthLogical;
             }
         }
 
-        var totalLines = Math.Max(1, wrappedLines.Count);
+        var totalLines = Math.Max(1, lines.Count);
         return new TextMetrics(longestWrapped, totalLines * lineHeight, baseline, totalLines, minIntrinsic, maxIntrinsic);
     }
 
@@ -1177,7 +1197,9 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             ReadNextGraphemeCluster(span, idx, out var firstCp, out var clusterLen, out var isEmoji);
             var clusterStr = idx == 0 && clusterLen == runText.Length
                 ? runText
-                : runText.Substring(idx, clusterLen);
+                : clusterLen == 1 && runText[idx] < 0x80
+                    ? s_asciiGlyphStrings[runText[idx]]
+                    : runText.Substring(idx, clusterLen);
             var measureFamily = isEmoji ? FontRegistryOptions.DefaultEmojiFamily : requestedFamily;
             var advance = MeasureSegmentAdvanceLocked(clusterStr, measureFamily, fontSize, weight, isItalic);
 
@@ -1235,7 +1257,8 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                 line.HeightLogical,
                 line.BaselineLogical);
 
-        var ellipsisClusters = new List<CanvasStyledCluster>(ellipsisText.Length);
+        var ellipsisClusters = _ellipsisClusterScratch;
+        ellipsisClusters.Clear();
         AppendTextRunClustersLocked(
             ellipsisText,
             baseUtf16Offset: 0,
@@ -1306,13 +1329,27 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             line.BaselineLogical);
     }
 
-    private static List<CanvasLaidOutLine> BuildWrappedClusterLines(
+    private void BuildWrappedClusterLines(
         List<CanvasStyledCluster> clusters,
         float baseFontSize,
         float maxWidthLogical,
-        TextParagraphStyle? style)
+        TextParagraphStyle? style,
+        List<CanvasLaidOutLine> lines)
     {
-        var lines = new List<CanvasLaidOutLine>(4);
+        lines.Clear();
+        if (_wrapFlagsScratch.Length < clusters.Count)
+        {
+            Array.Resize(ref _wrapFlagsScratch, Math.Max(clusters.Count, _wrapFlagsScratch.Length * 2));
+        }
+
+        var flags = _wrapFlagsScratch.AsSpan(0, clusters.Count);
+        for (var i = 0; i < clusters.Count; i++)
+        {
+            var codePoint = clusters[i].FirstCodePoint;
+            flags[i] = (byte)((codePoint <= 0xFFFF && char.IsWhiteSpace((char)codePoint) ? 1 : 0)
+                | (clusters[i].IsEmoji || FontFallbackResolver.IsCjkOrWideCodePoint(codePoint) ? 2 : 0));
+        }
+
         var hasConstraint = float.IsFinite(maxWidthLogical) && maxWidthLogical > 0f;
         var letterSpacing = style?.LetterSpacing ?? 0f;
         var breakAll = (style?.WordBreak ?? CssWordBreak.Normal) == CssWordBreak.BreakAll;
@@ -1346,8 +1383,9 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                 continue;
             }
 
-            var isSpace = cl.FirstCodePoint <= 0xFFFF && char.IsWhiteSpace((char)cl.FirstCodePoint);
-            var isWide = cl.IsEmoji || FontFallbackResolver.IsCjkOrWideCodePoint(cl.FirstCodePoint);
+            var flag = flags[i];
+            var isSpace = (flag & 1) != 0;
+            var isWide = (flag & 2) != 0;
             if (!breakAll && isWide && i > lineStart && !prevWasSpace)
             {
                 lastBreakCount = i - lineStart;
@@ -1383,8 +1421,9 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                 for (var r = lineStart; r <= i; r++)
                 {
                     var rc = clusters[r];
-                    var rSpace = rc.FirstCodePoint <= 0xFFFF && char.IsWhiteSpace((char)rc.FirstCodePoint);
-                    var rWide = rc.IsEmoji || FontFallbackResolver.IsCjkOrWideCodePoint(rc.FirstCodePoint);
+                    var rFlag = flags[r];
+                    var rSpace = (rFlag & 1) != 0;
+                    var rWide = (rFlag & 2) != 0;
                     if (!breakAll && rWide && r > lineStart && !prevWasSpace)
                     {
                         lastBreakCount = r - lineStart;
@@ -1458,7 +1497,6 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             lines.Add(new CanvasLaidOutLine(lineStart, clusters.Count - lineStart, curW, maxH, maxAsc));
         }
 
-        return lines;
     }
 
     private static float ComputeMinIntrinsicWidth(

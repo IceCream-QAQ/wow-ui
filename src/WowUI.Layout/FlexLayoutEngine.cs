@@ -1331,7 +1331,17 @@ public sealed class FlexLayoutEngine(ITextMeasurer? textMeasurer = null)
         var topology = arena.GetTopology(node);
         var itemCount = topology.ChildCount;
         var items = ArrayPool<FlexItem>.Shared.Rent(itemCount);
-        var lines = ArrayPool<FlexLine>.Shared.Rent(Math.Max(1, itemCount));
+        FlexLine[]? rentedLines = null;
+        scoped Span<FlexLine> lines;
+        if (!isWrap || !mainAvail.IsDefinite)
+        {
+            lines = stackalloc FlexLine[1];
+        }
+        else
+        {
+            rentedLines = ArrayPool<FlexLine>.Shared.Rent(Math.Max(1, itemCount));
+            lines = rentedLines;
+        }
         NodeId[]? outOfFlow = null;
         var outOfFlowCount = 0;
 
@@ -2060,7 +2070,10 @@ public sealed class FlexLayoutEngine(ITextMeasurer? textMeasurer = null)
         finally
         {
             ArrayPool<FlexItem>.Shared.Return(items, clearArray: false);
-            ArrayPool<FlexLine>.Shared.Return(lines, clearArray: false);
+            if (rentedLines is not null)
+            {
+                ArrayPool<FlexLine>.Shared.Return(rentedLines, clearArray: false);
+            }
             if (outOfFlow is not null)
             {
                 ArrayPool<NodeId>.Shared.Return(outOfFlow, clearArray: false);
