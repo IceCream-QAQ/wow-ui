@@ -530,6 +530,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
     private static readonly ConcurrentDictionary<CursorKind, nint> _systemCursors = new();
     private static readonly Lock _classRegistrationLock = new();
     private static ushort _registeredClassAtom;
+    private static nint _registeredBackgroundBrush;
 
     private readonly string _className = "WowUI_Win32_NativeWindow";
     private readonly Win32CallbackExceptionTrap _callbackExceptions = new();
@@ -2292,7 +2293,15 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                 break; // Delegate to DefWindowProcW so Win32 assigns keyboard focus (SetFocus) on activation.
 
             case WM_ERASEBKGND:
-                return 1; // Impeller clears and draws the entire client area on GPU
+                if (CompositionSurface is null && wParam != 0 && _registeredBackgroundBrush != 0)
+                {
+                    var backgroundRect = new RECT();
+                    if (GetClientRect(hwnd, &backgroundRect) != 0)
+                    {
+                        _ = FillRect((nint)wParam, &backgroundRect, _registeredBackgroundBrush);
+                    }
+                }
+                return 1; // GPU backends clear and draw over the opaque startup background
 
             case WM_PAINT:
                 _ = ValidateRect(hwnd, null);
@@ -3011,6 +3020,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
 
             fixed (char* pClass = className)
             {
+                _registeredBackgroundBrush = CreateSolidBrush(0x00141414u);
                 var wc = new WNDCLASSEXW
                 {
                     cbSize = (uint)sizeof(WNDCLASSEXW),
@@ -3018,6 +3028,7 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
                     lpfnWndProc = &StaticWndProc,
                     hInstance = hInstance,
                     hCursor = LoadCursorW(0, (nint)IDC_ARROW),
+                    hbrBackground = _registeredBackgroundBrush,
                     lpszClassName = pClass
                 };
                 var atom = RegisterClassExW(&wc);
@@ -3529,6 +3540,12 @@ public sealed unsafe partial class Win32NativeWindow : IDisposable
 
     [LibraryImport("user32.dll")]
     private static partial int ReleaseDC(nint hWnd, nint hDC);
+
+    [LibraryImport("gdi32.dll")]
+    private static partial nint CreateSolidBrush(uint colorRef);
+
+    [LibraryImport("user32.dll")]
+    private static partial int FillRect(nint hDC, RECT* lprc, nint hbr);
 
     [LibraryImport("gdi32.dll")]
     private static partial nint CreateCompatibleDC(nint hdc);

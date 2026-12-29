@@ -28,6 +28,14 @@ var screenshotDir = GetOptionValue(args, "--screenshot-dir");
 var rendererArg = GetOptionValue(args, "--renderer") ?? GetOptionValue(args, "--engine");
 var useImpeller = ParseRenderer(rendererArg, defaultImpeller: false);
 var rendererLabel = useImpeller ? "NImpeller" : "WowUI.Gpu";
+var headlessRequested = args.Contains("--headless", StringComparer.OrdinalIgnoreCase);
+using var startupSplash = !headlessRequested && OperatingSystem.IsWindows()
+    ? new GalleryStartupSplash(1360, 840)
+    : null;
+if (startupSplash is not null)
+{
+    Console.WriteLine($"[GallerySplash] Ready={startupSplash.IsReady} | VisibleMs={startupSplash.ReadyMsFrom(startTimestamp):F1}");
+}
 
 var initialMode = ParseThemeMode(themeArg);
 var initialPrimary = ParsePrimaryColor(primaryArg, initialMode);
@@ -257,11 +265,13 @@ int RunGpuGalleryWindow(WowUIDesktopSession session)
         var renderedFrames = session.RenderedFrames;
         if (renderedFrames == 1)
         {
+            startupSplash?.Close();
             gallery.SyncAfterLayout();
             StyleResolver.ResolveDirtyTree(arena, root);
             pipeline.RequestFrame();
             var ttff = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
-            Console.WriteLine($"[GalleryStartup] TimeToFirstFrame={ttff:F0}ms | Backend={backend.BackendName} | Window={window.PhysicalWidth}x{window.PhysicalHeight} ({window.ScaleFactor:F2}x)");
+            var windowVisibleMs = Stopwatch.GetElapsedTime(startTimestamp, session.StartupTimestamps.WindowCreated).TotalMilliseconds;
+            Console.WriteLine($"[GalleryStartup] WindowVisible={windowVisibleMs:F0}ms | TimeToFirstFrame={ttff:F0}ms | Backend={backend.BackendName} | Window={window.PhysicalWidth}x{window.PhysicalHeight} ({window.ScaleFactor:F2}x)");
         }
         else if (renderedFrames == 2 || needsPostLayoutSync)
         {

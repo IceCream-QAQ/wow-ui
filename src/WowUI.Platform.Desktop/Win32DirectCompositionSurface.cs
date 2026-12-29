@@ -36,6 +36,7 @@ public sealed unsafe partial class Win32DirectCompositionSurface : IDisposable
 
     private static readonly Lock s_classLock = new();
     private static ushort s_childClassAtom;
+    private static nint s_childBackgroundBrush;
     private const string ChildClassName = "WowUI_Win32_DCompSurface";
 
     private readonly nint _hostHwnd;
@@ -325,12 +326,16 @@ public sealed unsafe partial class Win32DirectCompositionSurface : IDisposable
             if (Volatile.Read(ref s_childClassAtom) != 0) return;
             fixed (char* pClass = ChildClassName)
             {
+                // Keep the host opaque and visually stable while the first GPU backend is still initializing.
+                // The class brush is only exposed before the DComp/Vulkan child surface presents its first pixels.
+                s_childBackgroundBrush = CreateSolidBrush(0x00141414u);
                 var wc = new WNDCLASSEXW
                 {
                     cbSize = (uint)sizeof(WNDCLASSEXW),
                     style = 0,
                     lpfnWndProc = &ChildSurfaceWndProc,
                     hInstance = hInstance,
+                    hbrBackground = s_childBackgroundBrush,
                     lpszClassName = pClass
                 };
                 var atom = RegisterClassExW(&wc);
@@ -437,6 +442,9 @@ public sealed unsafe partial class Win32DirectCompositionSurface : IDisposable
         nint renderingDevice,
         Guid* iid,
         nint* dcompositionDevice);
+
+    [LibraryImport("gdi32.dll")]
+    private static partial nint CreateSolidBrush(uint colorRef);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     private static partial ushort RegisterClassExW(WNDCLASSEXW* lpwcx);

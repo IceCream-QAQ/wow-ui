@@ -5,6 +5,27 @@ All notable changes to **WowUI** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.2.0] - 2026-12-30
+
+Gallery startup UX and renderer comparison release.
+
+### Added
+
+- **Gallery startup splash (`STARTUP-01`)** — displays an opaque native loading window before synchronous renderer/backend initialization, closes immediately after the first Gallery frame, and reports separate splash-visible and full-page first-frame timings.
+- **Runtime renderer selection (`DEMO-01`)** — Desktop and Gallery demos accept `--renderer gpu|impeller` (and `--engine` as an alias), while retaining their existing defaults. Gallery runs the same full ecosystem scene on both backends; Desktop uses a renderer-comparison scene for the default GPU path because its diagnostic suite is Impeller-specific.
+
+### Fixed
+
+- **Transparent cold-start window** — Win32 host and DirectComposition child surfaces now have an opaque dark startup background instead of exposing a transparent/empty client surface while the renderer initializes.
+- **Deferred reveal path** — removed duplicate synchronous first-frame work and fixed the custom Desktop demo loop so a deferred window is revealed after the first complete GPU flush.
+
+### Validation
+
+- Desktop `WowUI.Gpu` (Direct3D 11) and NImpeller (Vulkan) smoke runs passed.
+- Gallery WowUI.Gpu and NImpeller both rendered/presented 24/24 frames with identical scene metrics (10,000 table rows, 11 mounted virtual rows, 742 active nodes).
+- `build/verify.ps1 -Gpu`: 0 warnings, 1,534/1,534 tests passed, GPU 45/45 presented.
+- Direct Release Gallery measurements: opaque splash visible at approximately 104–107 ms; complete GPU first frame remains backend-dependent (about 0.8 s for WowUI.Gpu and 1.2 s for NImpeller).
+
 ## [0.1.23] - 2026-12-29
 
 Mobile touch-scroll gesture reliability and desktop `WowUI.Rendering.Gpu` DirectWrite glyph-atlas & hover stability maintenance release, covering GitHub Issues **#35** and **#36**.
