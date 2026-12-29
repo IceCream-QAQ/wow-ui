@@ -174,21 +174,21 @@ public sealed class WowUIDesktopApplication : IDisposable
                 installSyncContext: true,
                 owner: null,
                 isModal: false,
-                windowManager: _windowManager);
-            session.StartupTimestamps = new WowUIDesktopStartupTimestamps(windowCreateStart, windowCreated, backendCreated);
+                windowManager: _windowManager)
+            {
+                StartupTimestamps = new WowUIDesktopStartupTimestamps(windowCreateStart, windowCreated, backendCreated)
+            };
             _desktopServices.Attach(session);
             _windowManager.RegisterMainWindow(session);
             mount?.Invoke(session, _host.Services);
             if (deferShow && mount is not null)
             {
-                // Mirror CreateSecondarySessionCore: warm layout/shaders/text before reveal so Borderless + DComp
-                // never flashes a transparent blank frame on cold start.
+                // Record the complete first frame while hidden, then reveal before the synchronous flush. The UI thread
+                // does not pump messages between Show and Flush, so the first presented frame is already fully rendered;
+                // this avoids recording the same static scene a second time during cold startup.
                 _ = session.RenderFrame(0.0);
-                session.Backend.Flush();
                 window.Show();
                 _windowManager.ActivateNewlyOpenedWindow(session, activateOnShow: true);
-                session.Pipeline.RequestFrame();
-                _ = session.RenderFrame(0.0);
                 session.Backend.Flush();
                 session.Pipeline.RequestFrame();
             }
@@ -279,7 +279,7 @@ public sealed class WowUIDesktopApplication : IDisposable
         IRenderBackend? backend = null;
         WowUIDesktopSession? session = null;
         var dedicatedScheduler = new ReactiveScheduler();
-        Action wakeMain = () => _windowManager.MainWindow?.Window.PostWakeUp();
+        void wakeMain() => _windowManager.MainWindow?.Window.PostWakeUp();
         dedicatedScheduler.FrameWorkEnqueued += wakeMain;
         try
         {
@@ -307,8 +307,10 @@ public sealed class WowUIDesktopApplication : IDisposable
                 installSyncContext: false,
                 owner: owner,
                 isModal: isModal,
-                windowManager: _windowManager);
-            session.StartupTimestamps = new WowUIDesktopStartupTimestamps(windowCreateStart, windowCreated, backendCreated);
+                windowManager: _windowManager)
+            {
+                StartupTimestamps = new WowUIDesktopStartupTimestamps(windowCreateStart, windowCreated, backendCreated)
+            };
 
             _windowManager.RegisterSecondaryWindow(session);
             if (mount is not null)
@@ -319,15 +321,11 @@ public sealed class WowUIDesktopApplication : IDisposable
 
             if (deferShow)
             {
-                // Warm layout, shaders, and text shaping before reveal, reveal the window, synchronously present
-                // once to bind the newly visible swapchain to DWM, and queue one post-pump frame so DWM flips
-                // the final pixels even for 100%-static dialogs.
+                // Record the complete first frame before reveal, then flush it after Show without pumping the UI
+                // thread. This binds the visible swapchain to DWM without a duplicate synchronous frame.
                 _ = session.RenderFrame(0.0);
-                session.Backend.Flush();
                 window.Show();
                 _windowManager.ActivateNewlyOpenedWindow(session, activateOnShow);
-                session.Pipeline.RequestFrame();
-                _ = session.RenderFrame(0.0);
                 session.Backend.Flush();
                 session.Pipeline.RequestFrame();
                 wakeMain();

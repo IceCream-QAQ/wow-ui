@@ -1603,6 +1603,14 @@ static int RunNativeWin32ImpellerDemo(
                 if (renderedFrames == 1)
                 {
                     backend.Flush();
+                    if (!window.IsVisible)
+                    {
+                        // This demo drives a custom loop instead of WowUIDesktopSession.Run, so reveal the deferred
+                        // window here after the fully rendered first frame has completed.
+                        window.Show();
+                        pipeline.RequestFrame();
+                    }
+
                     // Cold-start metric: OS process creation -> first GPU frame presented + per-phase breakdown (TD-15)
                     var procStartUtc = currentProcess.StartTime.ToUniversalTime();
                     var processToMainMs = Math.Max(0.0, (mainEntryWallUtc - procStartUtc).TotalMilliseconds);
