@@ -526,7 +526,7 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
             }
 
             var maxWidthLogical = drawBoxPhys.Width > 0f && float.IsFinite(drawBoxPhys.Width)
-                ? drawBoxPhys.Width / scale
+                ? (drawBoxPhys.Width / scale) + 1e-3f
                 : float.PositiveInfinity;
             var lines = BuildWrappedClusterLines(clusters, baseSize, maxWidthLogical, style);
             if (lines.Count == 0)
@@ -804,10 +804,20 @@ internal sealed unsafe partial class AppleCoreTextEngine : IGpuTextEngine, IText
         }
 
         var isColor = physFont.IsColorFont;
-        var intX = (int)MathF.Floor(originPhysX);
-        var fracX = originPhysX - intX;
-        var subBin = isColor ? 0u : (uint)(((int)(fracX * 4f)) & 3);
-        var intY = (int)MathF.Round(baselinePhysY);
+        int intX;
+        uint subBin;
+        if (isColor)
+        {
+            intX = (int)MathF.Floor(originPhysX + 0.5f);
+            subBin = 0u;
+        }
+        else
+        {
+            var snappedQuarterX = (int)MathF.Floor((originPhysX * 4f) + 0.5f);
+            intX = snappedQuarterX >> 2;
+            subBin = (uint)(snappedQuarterX & 3);
+        }
+        var intY = (int)MathF.Floor(baselinePhysY + 0.5f);
 
         var cacheKey = (((ulong)physFont.FontId & 0xFFFFFUL) << 44)
             | (((ulong)cl.GlyphId & 0xFFFFUL) << 28)

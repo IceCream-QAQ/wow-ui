@@ -708,7 +708,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         var scale = MathF.Max(0.25f, scaleFactor);
         var baseSizeLogical = defaultFontSizeLogical > 0f ? defaultFontSizeLogical : 14f;
         var hasBoxWidth = float.IsFinite(drawBoxPhys.Width) && drawBoxPhys.Width > 0f;
-        var maxWidthLogical = hasBoxWidth ? drawBoxPhys.Width / scale : UnconstrainedLayoutDimension;
+        var maxWidthLogical = hasBoxWidth ? (drawBoxPhys.Width / scale) + 1e-3f : UnconstrainedLayoutDimension;
 
         lock (_lock)
         {
@@ -1620,6 +1620,7 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         var scale = session.ScaleFactor;
 
         var fontFace = glyphRun->FontFace;
+        var faceIdentity = ComputeStableFontFaceIdentity(fontFace);
         var fontSizePhys = MathF.Max(1f, glyphRun->FontEmSize * scale);
         var sizeQuarterPx = (uint)Math.Clamp((int)MathF.Round(fontSizePhys * 4f), 4, 4095);
 
@@ -1657,12 +1658,12 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
             }
 
             var glyphOriginPhysY = basePhysY - offAscPhys;
-            var intX = (int)MathF.Floor(glyphOriginPhysX);
-            var fracX = glyphOriginPhysX - intX;
-            var subBin = (uint)(((int)(fracX * 4f)) & 3);
-            var intY = (int)MathF.Round(glyphOriginPhysY);
+            var snappedQuarterX = (int)MathF.Floor((glyphOriginPhysX * 4f) + 0.5f);
+            var intX = snappedQuarterX >> 2;
+            var subBin = (uint)(snappedQuarterX & 3);
+            var intY = (int)MathF.Floor(glyphOriginPhysY + 0.5f);
 
-            var cacheKey = ComputeGlyphCacheKey(fontFace, glyphIndex, sizeQuarterPx, subBin);
+            var cacheKey = ComputeGlyphCacheKey(faceIdentity, glyphIndex, sizeQuarterPx, subBin);
 
             if (atlas.TryGetGlyph(cacheKey, out var cachedRegion)
                 && _glyphBearings.TryGetValue(cacheKey, out var cachedBearing))
@@ -1719,17 +1720,97 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         }
     }
 
-    private ulong ComputeGlyphCacheKey(nint fontFace, ushort glyphIndex, uint sizeQuarterPx, uint subBin)
+    private ulong ComputeGlyphCacheKey(ulong faceIdentity, ushort glyphIndex, uint sizeQuarterPx, uint subBin)
     {
-        // Include the full DirectWrite face identity and typography generation. A truncated pointer hash can
-        // alias two fallback faces, while lazy font materialization can change the outline behind one face key.
+        // Hash canonical content-addressed DirectWrite face identity (font file loader + reference key + TTC index + simulations)
+        // plus typography generation rather than the transient COM IDWriteFontFace* wrapper pointer, which DirectWrite
+        // reallocates across per-frame IDWriteTextLayout lifecycles for fallback/CJK runs.
         var hash = 14695981039346656037UL;
-        hash = (hash ^ unchecked((ulong)(nuint)fontFace)) * 1099511628211UL;
+        hash = (hash ^ faceIdentity) * 1099511628211UL;
         hash = (hash ^ glyphIndex) * 1099511628211UL;
         hash = (hash ^ sizeQuarterPx) * 1099511628211UL;
         hash = (hash ^ subBin) * 1099511628211UL;
         hash = (hash ^ _glyphCacheGeneration) * 1099511628211UL;
         return hash;
+    }
+
+    private static ulong ComputeStableFontFaceIdentity(nint fontFace)
+    {
+        const ulong fnvOffset = 14695981039346656037UL;
+        const ulong fnvPrime = 1099511628211UL;
+
+        if (fontFace == 0)
+        {
+            return 0UL;
+        }
+
+        var hash = fnvOffset;
+        var faceType = (uint)FontFaceGetType(fontFace);
+        var faceIndex = FontFaceGetIndex(fontFace);
+        var simulations = (uint)FontFaceGetSimulations(fontFace);
+
+        hash = (hash ^ faceType) * fnvPrime;
+        hash = (hash ^ faceIndex) * fnvPrime;
+        hash = (hash ^ simulations) * fnvPrime;
+
+        uint fileCount = 0u;
+        if (FontFaceGetFiles(fontFace, &fileCount, null) >= 0 && fileCount > 0u)
+        {
+            var stackFiles = stackalloc nint[4];
+            var heapFiles = fileCount > 4u ? new nint[fileCount] : null;
+            uint fetchedCount = fileCount;
+            fixed (nint* pHeap = heapFiles)
+            {
+                var pFiles = heapFiles is null ? stackFiles : pHeap;
+                if (FontFaceGetFiles(fontFace, &fetchedCount, pFiles) >= 0 && fetchedCount > 0u)
+                {
+                    var inspectCount = Math.Min(fetchedCount, 4u);
+                    for (uint f = 0u; f < inspectCount; f++)
+                    {
+                        var file = pFiles[f];
+                        if (file == 0)
+                        {
+                            continue;
+                        }
+
+                        nint loader = 0;
+                        if (FontFileGetLoader(file, &loader) >= 0 && loader != 0)
+                        {
+                            nint loaderUnk = 0;
+                            var iidUnk = IidIUnknown;
+                            var canonicalLoader = ComQueryInterface(loader, &iidUnk, &loaderUnk) >= 0 && loaderUnk != 0
+                                ? loaderUnk
+                                : loader;
+                            hash = (hash ^ unchecked((ulong)(nuint)canonicalLoader)) * fnvPrime;
+                            ComRelease(ref loaderUnk);
+                            ComRelease(ref loader);
+                        }
+
+                        void* refKey = null;
+                        uint refKeySize = 0u;
+                        if (FontFileGetReferenceKey(file, &refKey, &refKeySize) >= 0 && refKey != null && refKeySize > 0u)
+                        {
+                            hash = (hash ^ refKeySize) * fnvPrime;
+                            var keyBytes = new ReadOnlySpan<byte>(refKey, (int)refKeySize);
+                            for (var b = 0; b < keyBytes.Length; b++)
+                            {
+                                hash = (hash ^ keyBytes[b]) * fnvPrime;
+                            }
+                        }
+                    }
+
+                    for (uint f = 0u; f < fetchedCount; f++)
+                    {
+                        var file = pFiles[f];
+                        ComRelease(ref file);
+                    }
+
+                    return hash;
+                }
+            }
+        }
+
+        return (hash ^ unchecked((ulong)(nuint)fontFace)) * fnvPrime;
     }
 
     private bool TryRasterizeSingleGlyphLocked(
@@ -2953,6 +3034,29 @@ internal sealed unsafe partial class Win32DirectWriteTextEngine : IGpuTextEngine
         obj = 0;
         _ = ((delegate* unmanaged[Stdcall]<nint, uint>)(*(nint**)ptr)[2])(ptr);
     }
+
+    // IDWriteFontFile: GetReferenceKey (3), GetLoader (4)
+    private static int FontFileGetReferenceKey(nint fontFile, void** fontFileReferenceKey, uint* fontFileReferenceKeySize)
+        => ((delegate* unmanaged[Stdcall]<nint, void**, uint*, int>)(*(nint**)fontFile)[3])(
+            fontFile, fontFileReferenceKey, fontFileReferenceKeySize);
+
+    private static int FontFileGetLoader(nint fontFile, nint* fontFileLoader)
+        => ((delegate* unmanaged[Stdcall]<nint, nint*, int>)(*(nint**)fontFile)[4])(
+            fontFile, fontFileLoader);
+
+    // IDWriteFontFace: GetType (3), GetFiles (4), GetIndex (5), GetSimulations (6)
+    private static int FontFaceGetType(nint fontFace)
+        => ((delegate* unmanaged[Stdcall]<nint, int>)(*(nint**)fontFace)[3])(fontFace);
+
+    private static int FontFaceGetFiles(nint fontFace, uint* numberOfFiles, nint* fontFiles)
+        => ((delegate* unmanaged[Stdcall]<nint, uint*, nint*, int>)(*(nint**)fontFace)[4])(
+            fontFace, numberOfFiles, fontFiles);
+
+    private static uint FontFaceGetIndex(nint fontFace)
+        => ((delegate* unmanaged[Stdcall]<nint, uint>)(*(nint**)fontFace)[5])(fontFace);
+
+    private static int FontFaceGetSimulations(nint fontFace)
+        => ((delegate* unmanaged[Stdcall]<nint, int>)(*(nint**)fontFace)[6])(fontFace);
 
     // IDWriteFontCollection::FindFamilyName (slot 5)
     private static int FontCollectionFindFamilyName(nint collection, char* familyName, uint* index, int* exists)

@@ -737,8 +737,8 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         Matrix3x2 childTransform;
         if (isPureScaleTranslate)
         {
-            layerTxPhys = MathF.Round((cmd.Rect.X * curTransform.M11) + curTransform.M31);
-            layerTyPhys = MathF.Round((cmd.Rect.Y * curTransform.M22) + curTransform.M32);
+            layerTxPhys = MathF.Floor((cmd.Rect.X * curTransform.M11) + curTransform.M31 + 0.5f);
+            layerTyPhys = MathF.Floor((cmd.Rect.Y * curTransform.M22) + curTransform.M32 + 0.5f);
             childTransform = new Matrix3x2(scaleX, 0f, 0f, scaleY, layerTxPhys, layerTyPhys);
         }
         else
@@ -1715,6 +1715,8 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         Vector4 v2;
         Vector4 v3;
         float rampParam;
+        var prevRgbaW = _atlas.RgbaWidth;
+        var prevRgbaH = _atlas.RgbaHeight;
         if (stops.Length == 2
             && stops[0].Offset <= 0.0001f
             && stops[1].Offset >= 0.9999f
@@ -1726,6 +1728,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         }
         else if (_atlas.TryGetOrInsertGradientRamp(gradient, out var ramp))
         {
+            SyncMidFrameRgbaAtlasGrowth(prevRgbaW, prevRgbaH);
             var a = Math.Clamp(opacity, 0f, 1f);
             v2 = new Vector4(a, a, a, a);
             v3 = new Vector4(ramp.U0, ramp.U1, (float)gradient.TileMode, 0f);
@@ -1733,6 +1736,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         }
         else
         {
+            SyncMidFrameRgbaAtlasGrowth(prevRgbaW, prevRgbaH);
             v2 = ToPremulVector4(stops[0].ColorRgba, opacity);
             v3 = ToPremulVector4(stops[^1].ColorRgba, opacity);
             rampParam = -1f;
@@ -1777,6 +1781,8 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         Vector4 v2;
         Vector4 v3;
         float rampParam;
+        var prevRgbaW = _atlas.RgbaWidth;
+        var prevRgbaH = _atlas.RgbaHeight;
         if (stops.Length == 2
             && stops[0].Offset <= 0.0001f
             && stops[1].Offset >= 0.9999f
@@ -1788,6 +1794,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         }
         else if (_atlas.TryGetOrInsertGradientRamp(gradient, out var ramp))
         {
+            SyncMidFrameRgbaAtlasGrowth(prevRgbaW, prevRgbaH);
             var a = Math.Clamp(opacity, 0f, 1f);
             v2 = new Vector4(a, a, a, a);
             v3 = new Vector4(ramp.U0, ramp.U1, (float)gradient.TileMode, 0f);
@@ -1795,6 +1802,7 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         }
         else
         {
+            SyncMidFrameRgbaAtlasGrowth(prevRgbaW, prevRgbaH);
             v2 = ToPremulVector4(stops[0].ColorRgba, opacity);
             v3 = ToPremulVector4(stops[^1].ColorRgba, opacity);
             rampParam = -1f;
@@ -2630,31 +2638,36 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
         LayoutRect drawBoxPhys;
         if (isAxisAligned)
         {
-            var snappedPhysX = MathF.Round((cmd.Rect.X * transform.M11) + transform.M31);
-            var snappedPhysY = MathF.Round((cmd.Rect.Y * transform.M22) + transform.M32);
-            var boxPhysW = cmd.Rect.Width > 0f ? MathF.Ceiling(cmd.Rect.Width * transform.M11) : 0f;
-            var boxPhysH = cmd.Rect.Height > 0f ? MathF.Ceiling(cmd.Rect.Height * transform.M22) : 0f;
+            var exactPhysX = (cmd.Rect.X * transform.M11) + transform.M31;
+            var exactPhysY = (cmd.Rect.Y * transform.M22) + transform.M32;
+            var boxPhysW = cmd.Rect.Width > 0f ? cmd.Rect.Width * transform.M11 : 0f;
+            var boxPhysH = cmd.Rect.Height > 0f ? cmd.Rect.Height * transform.M22 : 0f;
 
             // Fast vertical AABB reject when an explicit clip is small and the text box is far off-screen.
-            if (boxPhysH > 0f && (snappedPhysY + boxPhysH + (cmd.FontSize * effScale) < clip.PrimaryAabbPhys.Y
-                                  || snappedPhysY - (cmd.FontSize * effScale) > clip.PrimaryAabbPhys.W))
+            if (boxPhysH > 0f && (exactPhysY + boxPhysH + (cmd.FontSize * effScale) < clip.PrimaryAabbPhys.Y
+                                  || exactPhysY - (cmd.FontSize * effScale) > clip.PrimaryAabbPhys.W))
             {
                 return;
             }
 
-            drawBoxPhys = new LayoutRect(snappedPhysX, snappedPhysY, boxPhysW, boxPhysH);
+            drawBoxPhys = new LayoutRect(exactPhysX, exactPhysY, boxPhysW, boxPhysH);
         }
         else
         {
             drawBoxPhys = new LayoutRect(
                 0f,
                 0f,
-                cmd.Rect.Width > 0f ? MathF.Ceiling(cmd.Rect.Width * effScale) : 0f,
-                cmd.Rect.Height > 0f ? MathF.Ceiling(cmd.Rect.Height * effScale) : 0f);
+                cmd.Rect.Width > 0f ? cmd.Rect.Width * effScale : 0f,
+                cmd.Rect.Height > 0f ? cmd.Rect.Height * effScale : 0f);
         }
 
         _glyphScratch.Clear();
         _decoScratch.Clear();
+
+        var prevR8W = _atlas.R8Width;
+        var prevR8H = _atlas.R8Height;
+        var prevRgbaW = _atlas.RgbaWidth;
+        var prevRgbaH = _atlas.RgbaHeight;
 
         lock (_typographyLock)
         {
@@ -2669,6 +2682,9 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
                 _glyphScratch,
                 _decoScratch);
         }
+
+        SyncMidFrameR8AtlasGrowth(prevR8W, prevR8H);
+        SyncMidFrameRgbaAtlasGrowth(prevRgbaW, prevRgbaH);
 
         if (_glyphScratch.Count == 0 && _decoScratch.Count == 0)
         {
@@ -3198,6 +3214,83 @@ internal sealed class GpuBatchCompiler(GpuShelfAtlas atlas, GpuTextureCache text
 
         version = cmd.ImageVersion;
         return null;
+    }
+
+    private void SyncMidFrameR8AtlasGrowth(int prevWidth, int prevHeight)
+    {
+        if (prevWidth <= 0 || prevHeight <= 0)
+        {
+            return;
+        }
+
+        var curW = _atlas.R8Width;
+        var curH = _atlas.R8Height;
+        if (curW == prevWidth && curH == prevHeight)
+        {
+            return;
+        }
+
+        var scaleU = prevWidth / (float)curW;
+        var scaleV = prevHeight / (float)curH;
+        RescaleAlphaMaskUvs(_rootInstances.AsSpan(0, _rootInstanceCount), scaleU, scaleV);
+        RescaleAlphaMaskUvs(_offscreenInstances.AsSpan(0, _offscreenInstanceCount), scaleU, scaleV);
+        CheckLayerAtlasCompatibility();
+    }
+
+    private void SyncMidFrameRgbaAtlasGrowth(int prevWidth, int prevHeight)
+    {
+        if (prevWidth <= 0 || prevHeight <= 0)
+        {
+            return;
+        }
+
+        var curW = _atlas.RgbaWidth;
+        var curH = _atlas.RgbaHeight;
+        if (curW == prevWidth && curH == prevHeight)
+        {
+            return;
+        }
+
+        var scaleU = prevWidth / (float)curW;
+        var scaleV = prevHeight / (float)curH;
+        RescaleRgbaAtlasUvs(_rootInstances.AsSpan(0, _rootInstanceCount), scaleU, scaleV);
+        RescaleRgbaAtlasUvs(_offscreenInstances.AsSpan(0, _offscreenInstanceCount), scaleU, scaleV);
+        CheckLayerAtlasCompatibility();
+    }
+
+    private static void RescaleAlphaMaskUvs(Span<GpuPrimitiveInstance> instances, float scaleU, float scaleV)
+    {
+        var uvScale = new Vector4(scaleU, scaleV, scaleU, scaleV);
+        for (var i = 0; i < instances.Length; i++)
+        {
+            ref var inst = ref instances[i];
+            var kind = (GpuPrimitiveKind)(int)MathF.Round(inst.V6.Z);
+            if (kind == GpuPrimitiveKind.AlphaMaskQuad)
+            {
+                inst.V4 *= uvScale;
+            }
+        }
+    }
+
+    private static void RescaleRgbaAtlasUvs(Span<GpuPrimitiveInstance> instances, float scaleU, float scaleV)
+    {
+        var uvScale = new Vector4(scaleU, scaleV, scaleU, scaleV);
+        for (var i = 0; i < instances.Length; i++)
+        {
+            ref var inst = ref instances[i];
+            var kind = (GpuPrimitiveKind)(int)MathF.Round(inst.V6.Z);
+            if (kind == GpuPrimitiveKind.RgbaTextureQuad && inst.V6.W < 0f)
+            {
+                inst.V4 *= uvScale;
+            }
+            else if (kind is GpuPrimitiveKind.LinearGradientRRect or GpuPrimitiveKind.RadialGradientRRect
+                     && inst.V6.W >= 0f)
+            {
+                inst.V3.X *= scaleU;
+                inst.V3.Y *= scaleU;
+                inst.V6.W *= scaleV;
+            }
+        }
     }
 
     private static int FindMatchingPopSaveLayer(IReadOnlyList<DisplayListCommand> commands, int pushIndex)

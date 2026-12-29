@@ -60,15 +60,17 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
     private const int GradientRampSampleCount = 254;
     private const int GutterPixels = 1;
     private const int MaxShelfHeightSlack = 12;
-    // VectorPath instances are immutable and dynamic canvases commonly replace them every frame, so their
-    // process-unique PathIds can otherwise consume all R8 shelves before static text gets a chance to rasterize.
-    private const int MaxVectorMaskAtlasHeightPercent = 75;
+    // VectorPath instances are immutable and dynamic canvases commonly replace them every frame, so isolate
+    // vector masks onto dedicated shelves with both an entry cap and a height partition to keep glyph rows pure.
+    private const int MaxVectorMaskAtlasHeightPercent = 60;
+    private const int MaxVectorMaskEntries = 256;
 
     private struct ShelfRow
     {
         public int Y;
         public int Height;
         public int CursorX;
+        public bool IsVectorShelf;
     }
 
     private readonly Dictionary<ulong, GpuAtlasRegion> _r8Glyphs = [with(256)];
@@ -137,13 +139,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         {
             if (R8Width < MaxR8Width || R8Height < MaxR8Height)
             {
-                var nextW = R8Width < MaxR8Width ? R8Width * 2 : R8Width;
-                var nextH = nextW == R8Width && R8Height < MaxR8Height ? R8Height * 2 : R8Height;
-                if (nextW == R8Width && nextH == R8Height && R8Height < MaxR8Height)
-                {
-                    nextH = R8Height * 2;
-                }
-                GrowR8Plane(nextW, nextH);
+                _ = TryGrowR8PlaneNextStep();
             }
             else if (_r8OverflowedInFrame)
             {
@@ -156,24 +152,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         {
             if (RgbaWidth < MaxRgbaWidth || RgbaHeight < MaxRgbaHeight)
             {
-                int nextW;
-                int nextH;
-                if (RgbaHeight < RgbaWidth && RgbaHeight < MaxRgbaHeight)
-                {
-                    nextW = RgbaWidth;
-                    nextH = RgbaHeight * 2;
-                }
-                else if (RgbaWidth < MaxRgbaWidth)
-                {
-                    nextW = RgbaWidth * 2;
-                    nextH = RgbaHeight;
-                }
-                else
-                {
-                    nextW = RgbaWidth;
-                    nextH = Math.Min(MaxRgbaHeight, RgbaHeight * 2);
-                }
-                GrowRgbaPlane(nextW, nextH);
+                _ = TryGrowRgbaPlaneNextStep();
             }
             else if (_rgbaOverflowedInFrame)
             {
@@ -343,7 +322,7 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
             return true;
         }
 
-        if (width <= 0 || height <= 0 || alphaPixels.Length < width * height)
+        if (width <= 0 || height <= 0 || alphaPixels.Length < width * height || _vectorMasks.Count >= MaxVectorMaskEntries)
         {
             region = default;
             return false;
@@ -356,7 +335,8 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
                 alphaPixels,
                 out region,
                 maxAllocationY: (R8Height * MaxVectorMaskAtlasHeightPercent) / 100,
-                markOverflowOnFailure: false))
+                markOverflowOnFailure: false,
+                isVectorAllocation: true))
         {
             return false;
         }
@@ -383,8 +363,15 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         const int allocW = GradientRampSampleCount + 2; // 256 px total (2 ramps per 512 px row)
         const int allocH = 3;                           // 3 identical rows eliminate vertical bilinear bleed
 
-        if (!TryAllocateShelfRect(ref _rgbaShelves, ref _rgbaShelfCount, ref _rgbaNextShelfY, RgbaWidth, RgbaHeight, allocW, allocH, out var allocX, out var allocY))
+        int allocX;
+        int allocY;
+        while (!TryAllocateShelfRect(ref _rgbaShelves, ref _rgbaShelfCount, ref _rgbaNextShelfY, RgbaWidth, RgbaHeight, allocW, allocH, out allocX, out allocY))
         {
+            if (TryGrowRgbaPlaneNextStep())
+            {
+                continue;
+            }
+
             _rgbaOverflowedInFrame = true;
             ramp = default;
             return false;
@@ -429,23 +416,26 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         ReadOnlySpan<byte> alphaPixels,
         out GpuAtlasRegion region,
         int maxAllocationY = int.MaxValue,
-        bool markOverflowOnFailure = true)
+        bool markOverflowOnFailure = true,
+        bool isVectorAllocation = false)
     {
         EnsureR8Initialized();
 
         var paddedW = width + (GutterPixels * 2);
         var paddedH = height + (GutterPixels * 2);
-        if (paddedW > R8Width || paddedH > R8Height)
+        while (paddedW > R8Width || paddedH > R8Height)
         {
-            if (markOverflowOnFailure && (R8Width < MaxR8Width || R8Height < MaxR8Height))
+            if (markOverflowOnFailure && TryGrowR8PlaneNextStep())
             {
-                _r8OverflowedInFrame = true;
+                continue;
             }
             region = default;
             return false;
         }
 
-        if (!TryAllocateShelfRect(
+        int allocX;
+        int allocY;
+        while (!TryAllocateShelfRect(
                 ref _r8Shelves,
                 ref _r8ShelfCount,
                 ref _r8NextShelfY,
@@ -453,10 +443,16 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
                 R8Height,
                 paddedW,
                 paddedH,
-                out var allocX,
-                out var allocY,
-                maxAllocationY))
+                out allocX,
+                out allocY,
+                maxAllocationY,
+                isVectorAllocation))
         {
+            if (markOverflowOnFailure && TryGrowR8PlaneNextStep())
+            {
+                continue;
+            }
+
             if (markOverflowOnFailure)
             {
                 _r8OverflowedInFrame = true;
@@ -499,18 +495,25 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
 
         var paddedW = width + (GutterPixels * 2);
         var paddedH = height + (GutterPixels * 2);
-        if (paddedW > RgbaWidth || paddedH > RgbaHeight)
+        while (paddedW > RgbaWidth || paddedH > RgbaHeight)
         {
-            if (RgbaWidth < MaxRgbaWidth || RgbaHeight < MaxRgbaHeight)
+            if (TryGrowRgbaPlaneNextStep())
             {
-                _rgbaOverflowedInFrame = true;
+                continue;
             }
             region = default;
             return false;
         }
 
-        if (!TryAllocateShelfRect(ref _rgbaShelves, ref _rgbaShelfCount, ref _rgbaNextShelfY, RgbaWidth, RgbaHeight, paddedW, paddedH, out var allocX, out var allocY))
+        int allocX;
+        int allocY;
+        while (!TryAllocateShelfRect(ref _rgbaShelves, ref _rgbaShelfCount, ref _rgbaNextShelfY, RgbaWidth, RgbaHeight, paddedW, paddedH, out allocX, out allocY))
         {
+            if (TryGrowRgbaPlaneNextStep())
+            {
+                continue;
+            }
+
             _rgbaOverflowedInFrame = true;
             region = default;
             return false;
@@ -556,14 +559,16 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         int paddedH,
         out int allocX,
         out int allocY,
-        int maxAllocationY = int.MaxValue)
+        int maxAllocationY = int.MaxValue,
+        bool isVectorAllocation = false)
     {
         var bestIdx = -1;
         var bestHeight = int.MaxValue;
         for (var i = 0; i < shelfCount; i++)
         {
             ref readonly var s = ref shelves[i];
-            if (s.Height >= paddedH
+            if (s.IsVectorShelf == isVectorAllocation
+                && s.Height >= paddedH
                 && s.Height <= paddedH + MaxShelfHeightSlack
                 && s.Y + s.Height <= maxAllocationY
                 && s.CursorX + paddedW <= atlasWidth
@@ -604,9 +609,57 @@ internal sealed class GpuShelfAtlas : IGpuGlyphAtlasSink
         {
             Y = nextShelfY,
             Height = paddedH,
-            CursorX = paddedW
+            CursorX = paddedW,
+            IsVectorShelf = isVectorAllocation
         };
         nextShelfY += paddedH;
+        return true;
+    }
+
+    private bool TryGrowR8PlaneNextStep()
+    {
+        if (R8Width >= MaxR8Width && R8Height >= MaxR8Height)
+        {
+            return false;
+        }
+
+        var nextW = R8Width < MaxR8Width ? R8Width * 2 : R8Width;
+        var nextH = nextW == R8Width && R8Height < MaxR8Height ? R8Height * 2 : R8Height;
+        if (nextW == R8Width && nextH == R8Height && R8Height < MaxR8Height)
+        {
+            nextH = R8Height * 2;
+        }
+
+        GrowR8Plane(nextW, nextH);
+        return true;
+    }
+
+    private bool TryGrowRgbaPlaneNextStep()
+    {
+        if (RgbaWidth >= MaxRgbaWidth && RgbaHeight >= MaxRgbaHeight)
+        {
+            return false;
+        }
+
+        int nextW;
+        int nextH;
+        if (RgbaHeight < RgbaWidth && RgbaHeight < MaxRgbaHeight)
+        {
+            nextW = RgbaWidth;
+            nextH = RgbaHeight * 2;
+        }
+        else if (RgbaWidth < MaxRgbaWidth)
+        {
+            nextW = RgbaWidth * 2;
+            nextH = RgbaHeight;
+        }
+        else
+        {
+            nextW = RgbaWidth;
+            nextH = Math.Min(MaxRgbaHeight, RgbaHeight * 2);
+        }
+
+        GrowRgbaPlane(nextW, nextH);
         return true;
     }
 

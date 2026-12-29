@@ -458,7 +458,7 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             }
 
             var maxWidthLogical = drawBoxPhys.Width > 0f && float.IsFinite(drawBoxPhys.Width)
-                ? drawBoxPhys.Width / scale
+                ? (drawBoxPhys.Width / scale) + 1e-3f
                 : float.PositiveInfinity;
             var lines = BuildWrappedClusterLines(clusters, baseSize, maxWidthLogical, style);
             if (lines.Count == 0)
@@ -794,8 +794,8 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
             if (!cachedMetrics.IsEmpty && cachedRegion.PixelWidth > 0 && cachedRegion.PixelHeight > 0)
             {
                 outputGlyphs.Add(new PositionedGlyphQuad(
-                    MathF.Round(originPhysX + cachedMetrics.BearingXPhys),
-                    MathF.Round(baselinePhysY + cachedMetrics.BearingYPhys),
+                    MathF.Floor(originPhysX + cachedMetrics.BearingXPhys + 0.5f),
+                    MathF.Floor(baselinePhysY + cachedMetrics.BearingYPhys + 0.5f),
                     cachedRegion.PixelWidth,
                     cachedRegion.PixelHeight,
                     cachedRegion.U0,
@@ -867,8 +867,8 @@ internal sealed class BrowserCanvasTextEngine : IGpuTextEngine, ITextMeasurer
                             IsEmpty: false);
 
                         outputGlyphs.Add(new PositionedGlyphQuad(
-                            MathF.Round(originPhysX + gm.BearingXPhys),
-                            MathF.Round(baselinePhysY + gm.BearingYPhys),
+                            MathF.Floor(originPhysX + gm.BearingXPhys + 0.5f),
+                            MathF.Floor(baselinePhysY + gm.BearingYPhys + 0.5f),
                             insertedRegion.PixelWidth,
                             insertedRegion.PixelHeight,
                             insertedRegion.U0,

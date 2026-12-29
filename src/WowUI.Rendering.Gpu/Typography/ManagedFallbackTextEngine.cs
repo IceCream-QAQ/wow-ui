@@ -543,7 +543,7 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
             }
 
             var maxWidthLogical = drawBoxPhys.Width > 0f && float.IsFinite(drawBoxPhys.Width)
-                ? drawBoxPhys.Width / scale
+                ? (drawBoxPhys.Width / scale) + 1e-3f
                 : float.PositiveInfinity;
             var lines = BuildWrappedClusterLines(clusters, baseSize, maxWidthLogical, style);
             if (lines.Count == 0)
@@ -707,10 +707,20 @@ internal sealed class ManagedFallbackTextEngine : IGpuTextEngine, ITextMeasurer
         var fontSizePhys = MathF.Max(1f, cl.FontSizeLogical * scale);
         var sizeQuarterPx = (uint)Math.Clamp((int)MathF.Round(fontSizePhys * 4f), 4, 4095);
         var isColorGlyph = cl.Face is not null && cl.GlyphIndex != 0 && cl.Face.HasColorGlyph(cl.GlyphIndex);
-        var intX = (int)MathF.Floor(originPhysX);
-        var fracX = originPhysX - intX;
-        var subBin = isColorGlyph ? 0u : (uint)(((int)(fracX * 4f)) & 3);
-        var intY = (int)MathF.Round(baselinePhysY);
+        int intX;
+        uint subBin;
+        if (isColorGlyph)
+        {
+            intX = (int)MathF.Floor(originPhysX + 0.5f);
+            subBin = 0u;
+        }
+        else
+        {
+            var snappedQuarterX = (int)MathF.Floor((originPhysX * 4f) + 0.5f);
+            intX = snappedQuarterX >> 2;
+            subBin = (uint)(snappedQuarterX & 3);
+        }
+        var intY = (int)MathF.Floor(baselinePhysY + 0.5f);
 
         var faceId = cl.Face?.FaceId ?? 0u;
         var glyphOrCp = cl.Face is not null && cl.GlyphIndex != 0 ? cl.GlyphIndex : (uint)cl.CodePoint;

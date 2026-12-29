@@ -561,6 +561,235 @@ public sealed class GpuRenderBackendTests
     }
 
     [Fact]
+    public void Issue36_StaticCjkTextAndUiElements_NeverLeakGlyphsOrFlicker_DuringContinuousDynamicVectorRepaint()
+    {
+        var arena = new NodeArena();
+        var root = arena.CreateNode(ElementTag.Root, "Root");
+        var waveNode = arena.CreateNode(ElementTag.Div, "Wave");
+        arena.SetBoundaries(waveNode, NodeBoundaryFlags.RepaintBoundary);
+
+        var cardNode = arena.CreateNode(ElementTag.Div, "PeersCard");
+        var headingNode = arena.CreateNode(ElementTag.Text, "Heading");
+        arena.SetText(headingNode, "附近设备");
+        var emptyStateNode = arena.CreateNode(ElementTag.Text, "EmptyState");
+        arena.SetText(emptyStateNode, "尚未发现共享设备");
+        var subTitleNode = arena.CreateNode(ElementTag.Text, "SubTitle");
+        arena.SetText(subTitleNode, "在同一局域网的另一台设备上开启共享 · 48 kHz / 16 bit");
+
+        arena.AppendChild(cardNode, headingNode);
+        arena.AppendChild(cardNode, emptyStateNode);
+        arena.AppendChild(cardNode, subTitleNode);
+        arena.AppendChild(root, waveNode);
+        arena.AppendChild(root, cardNode);
+
+        var clsRoot = CssAtomRegistry.Intern("fix36-root");
+        var clsWave = CssAtomRegistry.Intern("fix36-wave");
+        var clsCard = CssAtomRegistry.Intern("fix36-card");
+        var clsH2 = CssAtomRegistry.Intern("fix36-h2");
+        var clsH3 = CssAtomRegistry.Intern("fix36-h3");
+        var clsQuiet = CssAtomRegistry.Intern("fix36-quiet");
+
+        arena.ToggleClass(root, clsRoot, true);
+        arena.ToggleClass(waveNode, clsWave, true);
+        arena.ToggleClass(cardNode, clsCard, true);
+        arena.ToggleClass(headingNode, clsH2, true);
+        arena.ToggleClass(emptyStateNode, clsH3, true);
+        arena.ToggleClass(subTitleNode, clsQuiet, true);
+
+        var css = new StyleSheetBuilder(scopeId: 0);
+        css.Rule(clsRoot).FlexColumn().Width(960f).Height(540f).Padding(24f).Gap(16f).Background(new ColorRgba(12, 16, 24, 255));
+        css.Rule(clsWave).Width(440f).Height(142f);
+        css.Rule(clsCard).FlexColumn().Padding(20f).Gap(10f).BorderRadius(16f).Background(new ColorRgba(19, 23, 34, 255));
+        css.Rule(clsH2).FontSize(17f).FontWeight(650).Color(new ColorRgba(240, 244, 250, 255));
+        css.Rule(clsH3).FontSize(15f).FontWeight(600).Color(new ColorRgba(240, 244, 250, 255));
+        css.Rule(clsQuiet).FontSize(13f).FontWeight(400).Color(new ColorRgba(164, 177, 194, 255));
+        StyleResolver.ApplyStyleTree(arena, root, css.Build());
+
+        var surface = new NativeRenderSurface
+        {
+            Kind = NativeRenderSurfaceKind.OpenGles,
+            PhysicalWidth = 1200,
+            PhysicalHeight = 675,
+            ScaleFactor = 1.25f
+        };
+        var device = new RecordingLiveGpuDevice(1200, 675, 1.25f);
+        var textEngine = GpuPlatformFactory.CreateTextEngine(FontRegistryOptions.Default, isHeadless: false, in surface);
+        using var backend = new GpuRenderBackend(device, textEngine, in surface, RenderExecutionMode.SingleThreaded);
+        var scheduler = new ReactiveScheduler();
+        var layout = new FlexLayoutEngine(backend.TextMeasurer);
+        var pipeline = new RenderFramePipeline(arena, scheduler, layout, backend);
+
+        static NodeVectorPathSpec BuildWaveSpec(float phase)
+        {
+            const float w = 440f;
+            const float h = 142f;
+            const float mid = h * 0.51f;
+            const float top = h * 0.39f;
+            var swell = 0.72f * MathF.Sin(phase * 17f);
+            var layers = new VectorPathLayer[10];
+            for (var j = 0; j < 8; j++)
+            {
+                var pb = VectorPath.CreateBuilder(49);
+                for (var i = 0; i <= 48; i++)
+                {
+                    var u = i / 48f;
+                    var s = MathF.Sin(u * MathF.PI);
+                    var y = mid + (top * s * s * MathF.Sin((11f * u) + (j * 0.4f) + swell));
+                    if (i == 0) pb.MoveTo(u * w, y);
+                    else pb.LineTo(u * w, y);
+                }
+                layers[j] = new VectorPathLayer(pb.Build(), w, h, 0u, false, 0x8856E2C2u, false, 1.4f, StrokeCap: VectorStrokeCap.Round);
+            }
+
+            // Compact center bar buckets (<= 160px tight bounding box) exercising the R8 vector partition
+            for (var bk = 0; bk < 2; bk++)
+            {
+                var bb = VectorPath.CreateBuilder(16);
+                for (var b = 0; b < 8; b++)
+                {
+                    var x = 180f + (bk * 20f) + (b * 8f);
+                    var bh = 8f + (18f * MathF.Abs(MathF.Sin(phase * 9f + b)));
+                    bb.MoveTo(x, mid - bh);
+                    bb.LineTo(x, mid + bh);
+                }
+                layers[8 + bk] = new VectorPathLayer(bb.Build(), w, h, 0u, false, 0xCC56E2C2u, false, 2.2f, StrokeCap: VectorStrokeCap.Round);
+            }
+
+            return new NodeVectorPathSpec(layers);
+        }
+
+        VectorPathTable.For(arena).Set(arena, waveNode, BuildWaveSpec(0f));
+        var frame1 = pipeline.TickFrame(root, 960f, 540f, 1.25f);
+        Assert.False(frame1.Skipped);
+
+        var cardPhysTop = arena.GetBoxModel(cardNode).BorderBox.Y * 1.25f;
+        static List<(Vector4 Quad, Vector4 Uv)> ExtractStaticCardGlyphQuads(ReadOnlySpan<GpuPrimitiveInstance> instances, float minPhysY)
+        {
+            var result = new List<(Vector4, Vector4)>();
+            for (var i = 0; i < instances.Length; i++)
+            {
+                ref readonly var inst = ref instances[i];
+                var kind = (GpuPrimitiveKind)(int)MathF.Round(inst.V6.Z);
+                if (kind == GpuPrimitiveKind.AlphaMaskQuad && inst.V6.W < 0f && inst.V0.Y >= minPhysY)
+                {
+                    result.Add((inst.V0, inst.V4));
+                }
+            }
+            return result;
+        }
+
+        var baselineGlyphs = ExtractStaticCardGlyphQuads(device.LastRootInstances, cardPhysTop);
+        Assert.True(baselineGlyphs.Count >= 20, $"Expected static CJK labels to emit >= 20 glyph quads, got {baselineGlyphs.Count}.");
+        var glyphsAfterFirstFrame = backend.GetCacheStats().CachedParagraphs;
+        Assert.True(glyphsAfterFirstFrame > 0);
+
+        // Repaint dynamic vector waveform for 500 frames: static CJK glyphs must NEVER re-insert per frame (0 leak)
+        // and every static glyph quad + card primitive must remain pixel- and UV-identical on every single frame.
+        for (var f = 1; f <= 500; f++)
+        {
+            VectorPathTable.For(arena).Set(arena, waveNode, BuildWaveSpec(f * 0.031f));
+            var tick = pipeline.TickFrame(root, 960f, 540f, 1.25f);
+            Assert.False(tick.Skipped);
+            Assert.Equal(0, device.DanglingTextureBatchCount);
+
+            var currentGlyphs = ExtractStaticCardGlyphQuads(device.LastRootInstances, cardPhysTop);
+            Assert.Equal(baselineGlyphs.Count, currentGlyphs.Count);
+            for (var g = 0; g < baselineGlyphs.Count; g++)
+            {
+                Assert.Equal(baselineGlyphs[g].Quad, currentGlyphs[g].Quad);
+                Assert.Equal(baselineGlyphs[g].Uv, currentGlyphs[g].Uv);
+            }
+        }
+
+        var glyphsAfter500Frames = backend.GetCacheStats().CachedParagraphs;
+        Assert.Equal(glyphsAfterFirstFrame, glyphsAfter500Frames);
+    }
+
+    [Fact]
+    public void Issue36_MidFrameAtlasGrowth_PreservesAllGlyphsAndRescalesUvs_AndHoverHighlightHasZeroSubpixelJitter()
+    {
+        // 1. Mid-frame R8 atlas growth (1024x1024 -> 2048x1024): pre-fill an R8 atlas close to 1024x1024 capacity,
+        //    then compile a frame emitting two DrawText commands that cross the 1024x1024 boundary mid-frame.
+        //    Earlier emitted glyph quads in the same frame must have their UVs rescaled cleanly and zero glyphs dropped.
+        var atlas = new GpuShelfAtlas();
+        var block = new byte[120 * 120];
+        Array.Fill(block, (byte)200);
+        // 8 blocks per 1024px row (122px padded each = 976px), 8 rows = 976px Y -> leaves < 122px vertical space in 1024x1024.
+        for (var i = 0; i < 64; i++)
+        {
+            Assert.True(atlas.TryInsertAlphaGlyph(0x900000UL + (ulong)i, 120, 120, block, out _));
+        }
+        Assert.Equal(1024, atlas.R8Width);
+        Assert.Equal(1024, atlas.R8Height);
+
+        var texCache = new GpuTextureCache();
+        var typoLock = new Lock();
+        var compiler = new GpuBatchCompiler(atlas, texCache, typoLock);
+        var surface = new NativeRenderSurface
+        {
+            Kind = NativeRenderSurfaceKind.OpenGles,
+            PhysicalWidth = 1000,
+            PhysicalHeight = 400,
+            ScaleFactor = 1.25f
+        };
+        var device = new RecordingLiveGpuDevice(1000, 400, 1.25f);
+        using var textEngine = GpuPlatformFactory.CreateTextEngine(FontRegistryOptions.Default, isHeadless: false, in surface);
+
+        var dl = new DisplayList();
+        // Force enough large distinct glyphs in one frame to overflow the remaining ~48px bottom strip of 1024x1024 mid-frame.
+        dl.DrawText(new LayoutRect(10f, 10f, 900f, 80f), "第一行静态标题附近设备尚未发现", 44f, 0xFFFFFFFFu);
+        dl.DrawText(new LayoutRect(10f, 110f, 900f, 80f), "第二行动态扩容验证共享传输音频路由设置", 44f, 0xFFFFFFFFu);
+
+        compiler.Compile(dl, device, textEngine, 1000, 400, 1.25f, 1.25f, isOnRasterThread: true);
+        Assert.True(atlas.R8Width > 1024 || atlas.R8Height > 1024, "Expected mid-frame glyph insertions to grow R8 plane in-place.");
+
+        var rootInsts = compiler.RootInstances;
+        Assert.True(rootInsts.Length >= 25, $"Expected all glyphs across both lines to survive mid-frame growth, got {rootInsts.Length}.");
+        for (var i = 0; i < rootInsts.Length; i++)
+        {
+            ref readonly var inst = ref rootInsts[i];
+            // First-line glyphs packed in [0..1024] of the newly widened 2048px atlas must have rescaled U1 <= 0.5f!
+            if (inst.V0.Y < 110f * 1.25f && atlas.R8Width == 2048)
+            {
+                Assert.True(inst.V4.Z <= 0.501f, $"Expected pre-growth glyph U1 to rescale into left half (<= 0.5), got U1={inst.V4.Z:F4}.");
+            }
+        }
+
+        // 2. Hover highlight & half-pixel (.5) 1px translation stability:
+        //    (a) Color-only highlight must produce bit-identical glyph positions;
+        //    (b) +/- 0.0004px floating-point ULP perturbation around an integer X coordinate must NOT flip quarter-pixel subBin;
+        //    (c) A -1.0 physical-pixel hover lift from Y=15.5 -> 14.5 must shift glyph Y by strictly -1px (never -2px Banker's Rounding jump).
+        var dlNormal = new DisplayList();
+        dlNormal.DrawText(new LayoutRect(101.0001f, 15.5f, 240f, 39f), "刷新附近设备", 14f, 0xFFA4B1C2u);
+        compiler.Compile(dlNormal, device, textEngine, 1000, 400, 1f, 1f, isOnRasterThread: true);
+        var normalQuads = compiler.RootInstances.ToArray();
+
+        var dlHighlightUlp = new DisplayList();
+        dlHighlightUlp.DrawText(new LayoutRect(100.9999f, 15.5f, 240f, 39f), "刷新附近设备", 14f, 0xFFFFFFFFu);
+        compiler.Compile(dlHighlightUlp, device, textEngine, 1000, 400, 1f, 1f, isOnRasterThread: true);
+        var highlightQuads = compiler.RootInstances.ToArray();
+
+        Assert.Equal(normalQuads.Length, highlightQuads.Length);
+        for (var i = 0; i < normalQuads.Length; i++)
+        {
+            Assert.Equal(normalQuads[i].V0, highlightQuads[i].V0);
+            Assert.Equal(normalQuads[i].V4, highlightQuads[i].V4);
+        }
+
+        var dlHoverLift1Px = new DisplayList();
+        dlHoverLift1Px.DrawText(new LayoutRect(101.0001f, 14.5f, 240f, 39f), "刷新附近设备", 14f, 0xFFFFFFFFu);
+        compiler.Compile(dlHoverLift1Px, device, textEngine, 1000, 400, 1f, 1f, isOnRasterThread: true);
+        var liftedQuads = compiler.RootInstances.ToArray();
+
+        Assert.Equal(normalQuads.Length, liftedQuads.Length);
+        for (var i = 0; i < normalQuads.Length; i++)
+        {
+            Assert.Equal(normalQuads[i].V0.X, liftedQuads[i].V0.X);
+            Assert.Equal(normalQuads[i].V0.Y - 1f, liftedQuads[i].V0.Y);
+        }
+    }
+
+    [Fact]
     public void TrueTypeFontParser_DecodesOpenTypeCff1AndCff2CubicOutlines_WithoutTofuFallback()
     {
         // 1. OpenType 'OTTO' + 'CFF ' (v1) cubic glyph mapped to '中' (U+4E2D) and '•' (U+2022)
@@ -1498,6 +1727,7 @@ public sealed class GpuRenderBackendTests
         public int LineSegmentInstanceCount { get; private set; }
         public int AlphaMaskInstanceCount { get; private set; }
         public int RgbaTextureInstanceCount { get; private set; }
+        public GpuPrimitiveInstance[] LastRootInstances { get; private set; } = [];
         public bool R8AtlasSynced { get; private set; }
         public int R8AtlasSyncCount { get; private set; }
         public bool RgbaAtlasSynced { get; private set; }
@@ -1562,6 +1792,7 @@ public sealed class GpuRenderBackendTests
         {
             capturedFrame = default;
             PresentCount++;
+            LastRootInstances = rootInstances.ToArray();
             LineSegmentInstanceCount = 0;
             AlphaMaskInstanceCount = 0;
             RgbaTextureInstanceCount = 0;
