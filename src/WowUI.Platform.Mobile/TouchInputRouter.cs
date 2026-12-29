@@ -53,6 +53,7 @@ public sealed class TouchInputRouter
         public double LastTimeMs;
         public NodeId DownTarget;
         public bool ExceededTapSlop;
+        public bool SuppressTap;
         public bool LongPressTriggered;
         public bool SuppressLongPress;
         public bool PanSuppressedByCapture;
@@ -432,11 +433,9 @@ public sealed class TouchInputRouter
             TriggerLongPress(ref liveSlot, nowMs - liveSlot.StartTimeMs);
         }
 
-        if (float.Hypot(touch.LogicalX - liveSlot.LastX, touch.LogicalY - liveSlot.LastY) > 0.25f)
-        {
-            liveSlot.VelocityTracker.AddSample(touch.LogicalX, touch.LogicalY, nowMs);
-        }
-
+        // Do not push TouchPhase.Ended (ACTION_UP) coordinates into VelocityTracker: on capacitive screens,
+        // thumb release collapses the contact patch toward the trailing lower pad and shifts the reported
+        // centroid backward in the final 1-6ms, which would corrupt or invert pan release velocity.
         var slot = liveSlot;
         _slots[slotIdx] = default;
         ActiveTouchCount = Math.Max(0, ActiveTouchCount - 1);
@@ -456,7 +455,7 @@ public sealed class TouchInputRouter
         var wasPinching = GestureState == TouchGestureState.Pinching;
         var wasPanning = GestureState == TouchGestureState.Panning;
 
-        if (!slot.ExceededTapSlop && !slot.LongPressTriggered && !wasPinching && !wasPanning)
+        if (!slot.ExceededTapSlop && !slot.SuppressTap && !slot.LongPressTriggered && !wasPinching && !wasPanning)
         {
             var clickTarget = !upHit.IsNone && _arena.IsAlive(upHit) ? upHit : slot.DownTarget;
             if (!clickTarget.IsNone && _arena.IsAlive(clickTarget))
@@ -518,7 +517,9 @@ public sealed class TouchInputRouter
         }
         else if (ActiveTouchCount == 1 && wasPinching)
         {
-            GestureState = TouchGestureState.Panning;
+            ResetRemainingSlotAfterPinch();
+            GestureState = TouchGestureState.PendingTap;
+            ActivePanAxis = TouchPanAxisLock.None;
             _initialPinchDistance = 0f;
             _lastPinchDistance = 0f;
         }
@@ -543,6 +544,12 @@ public sealed class TouchInputRouter
         {
             _initialPinchDistance = 0f;
             _lastPinchDistance = 0f;
+            if (ActiveTouchCount == 1)
+            {
+                ResetRemainingSlotAfterPinch();
+                GestureState = TouchGestureState.PendingTap;
+                ActivePanAxis = TouchPanAxisLock.None;
+            }
         }
 
         if (ActiveTouchCount == 0)
@@ -563,8 +570,10 @@ public sealed class TouchInputRouter
 
         GestureState = TouchGestureState.Pinching;
         ActivePanAxis = TouchPanAxisLock.None;
-        _slots[firstIdx].ExceededTapSlop = true;
-        _slots[secondIdx].ExceededTapSlop = true;
+        _slots[firstIdx].SuppressTap = true;
+        _slots[secondIdx].SuppressTap = true;
+        _slots[firstIdx].SuppressLongPress = true;
+        _slots[secondIdx].SuppressLongPress = true;
         _slots[firstIdx].LockedAxis = TouchPanAxisLock.None;
         _slots[secondIdx].LockedAxis = TouchPanAxisLock.None;
 
@@ -576,6 +585,29 @@ public sealed class TouchInputRouter
             _slots[secondIdx].LastY - _slots[firstIdx].LastY);
         _initialPinchDistance = MathF.Max(1f, dist);
         _lastPinchDistance = _initialPinchDistance;
+    }
+
+    private void ResetRemainingSlotAfterPinch()
+    {
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            if (!_slots[i].Occupied)
+            {
+                continue;
+            }
+
+            ref var rem = ref _slots[i];
+            rem.StartX = rem.LastX;
+            rem.StartY = rem.LastY;
+            rem.VelocityX = 0f;
+            rem.VelocityY = 0f;
+            rem.ExceededTapSlop = false;
+            rem.SuppressTap = true;
+            rem.SuppressLongPress = true;
+            rem.LockedAxis = TouchPanAxisLock.None;
+            rem.VelocityTracker.Reset();
+            rem.VelocityTracker.AddSample(rem.LastX, rem.LastY, rem.LastTimeMs);
+        }
     }
 
     private void UpdatePinchGesture()

@@ -5,6 +5,7 @@ using WowUI.Core;
 using WowUI.Layout;
 using WowUI.Mobile;
 using WowUI.Platform.Abstractions;
+using WowUI.Platform.Mobile;
 using WowUI.Platform.Mobile.Ios;
 using WowUI.Rendering.Abstractions;
 using WowUI.Router;
@@ -380,6 +381,277 @@ public sealed class MobileAdvancedHostTests
         Assert.Equal(100f, LayoutStyleTable.GetScrollState(session.Arena, root.OuterScrollNode).ScrollOffsetY, 1.5f);
 
         session.DispatchTouch(new TouchPoint(7, startX, curY, 0f, TouchPhase.Ended), timestampMs: 40);
+    }
+
+    [Fact]
+    public void Issue35_MidScrollUpwardSwipe_WithTouchReleasePeelRecoil_ContinuesUpwardWithoutBackwardRebound()
+    {
+        var builder = WowUIMobileApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.ConfigureMobile(m =>
+        {
+            m.Platform = TargetPlatformKind.Android;
+            m.InitialSafeArea = new SafeAreaInsets(0f, 0f, 0f, 0f);
+            m.EnableFlingMomentum = true;
+            m.EnableOverscrollBounce = true;
+        });
+
+        using var app = builder.Build();
+        using var session = app.CreateSession<MidScrollStageRoot>();
+        var root = Assert.IsType<MidScrollStageRoot>(session.RootComponent);
+
+        session.Platform.OnAppLifecycleChanged(MobileAppLifecycleState.Resumed);
+        session.Platform.OnSurfaceCreated(0x3501, physicalWidth: 1440, physicalHeight: 3200, scaleFactor: 3.5f);
+        _ = session.RenderFrame(forceRender: true);
+
+        var initialBounds = LayoutStyleTable.GetScrollState(session.Arena, root.StageNode);
+        Assert.True(initialBounds.MaxScrollY > 1000f, $"Expected tall scrollable stage, got MaxScrollY={initialBounds.MaxScrollY:F1}.");
+
+        // Position scroll offset squarely in the middle of the page.
+        Assert.True(LayoutStyleTable.SetScrollOffset(session.Arena, root.StageNode, 0f, 420f));
+        _ = session.RenderFrame(forceRender: true);
+
+        // Case A: 120Hz upward swipe in mid-page with ACTION_UP (+6.5dp downward contact-collapse centroid jump in 3ms).
+        var t = 1000.0;
+        var y = 520f;
+        session.DispatchTouch(new TouchPoint(0, 200f, y, 1f, TouchPhase.Began), timestampMs: t);
+        for (var step = 0; step < 6; step++)
+        {
+            t += 8.333;
+            y -= 22f;
+            session.DispatchTouch(new TouchPoint(0, 200f, y, 1f, TouchPhase.Moved), timestampMs: t);
+        }
+
+        var offsetAtSwipeEndA = LayoutStyleTable.GetScrollState(session.Arena, root.StageNode).ScrollOffsetY;
+        Assert.True(offsetAtSwipeEndA > 520f && offsetAtSwipeEndA < initialBounds.MaxScrollY - 300f);
+
+        // Finger lifts off with a +6.5dp downward shift on TouchPhase.Ended (ACTION_UP).
+        session.DispatchTouch(new TouchPoint(0, 200f, y + 6.5f, 0f, TouchPhase.Ended), timestampMs: t + 3.0);
+
+        Assert.Equal(0f, session.ActiveOverscrollOffsetY, precision: 3);
+        Assert.False(session.IsOverscrollRebounding);
+        Assert.True(session.IsFlingActive);
+
+        var prevOffsetA = offsetAtSwipeEndA;
+        for (var frame = 0; frame < 15; frame++)
+        {
+            _ = session.RenderFrame(forceRender: false, deltaMs: 8.333);
+            var curOffset = LayoutStyleTable.GetScrollState(session.Arena, root.StageNode).ScrollOffsetY;
+            Assert.True(curOffset >= prevOffsetA - 0.01f, $"Expected monotonic upward coasting (no backward rebound), got {prevOffsetA:F2} -> {curOffset:F2}.");
+            Assert.Equal(0f, session.ActiveOverscrollOffsetY, precision: 3);
+            prevOffsetA = curOffset;
+        }
+        Assert.True(prevOffsetA > offsetAtSwipeEndA + 40f);
+
+        // Case B: Reset to mid-page; 120Hz upward swipe where final 2 ACTION_MOVE samples exhibit +3.8dp and +2.6dp thumb-pad peel recoil.
+        session.CancelFlingMomentum();
+        Assert.True(LayoutStyleTable.SetScrollOffset(session.Arena, root.StageNode, 0f, 400f));
+        _ = session.RenderFrame(forceRender: true);
+
+        t = 2000.0;
+        y = 540f;
+        session.DispatchTouch(new TouchPoint(0, 200f, y, 1f, TouchPhase.Began), timestampMs: t);
+        for (var step = 0; step < 6; step++)
+        {
+            t += 8.333;
+            y -= 24f;
+            session.DispatchTouch(new TouchPoint(0, 200f, y, 1f, TouchPhase.Moved), timestampMs: t);
+        }
+        // Final two ACTION_MOVE peel samples (+3.8dp, +2.6dp = +6.4dp <= 8dp over ~14ms) right before lift.
+        t += 7.0;
+        y += 3.8f;
+        session.DispatchTouch(new TouchPoint(0, 200f, y, 0.4f, TouchPhase.Moved), timestampMs: t);
+        t += 7.0;
+        y += 2.6f;
+        session.DispatchTouch(new TouchPoint(0, 200f, y, 0.2f, TouchPhase.Moved), timestampMs: t);
+        var offsetBeforeReleaseB = LayoutStyleTable.GetScrollState(session.Arena, root.StageNode).ScrollOffsetY;
+        session.DispatchTouch(new TouchPoint(0, 200f, y + 2.0f, 0f, TouchPhase.Ended), timestampMs: t + 2.5);
+
+        Assert.False(session.IsOverscrollRebounding);
+        Assert.Equal(0f, session.ActiveOverscrollOffsetY, precision: 3);
+        Assert.True(session.IsFlingActive);
+
+        var prevOffsetB = offsetBeforeReleaseB;
+        for (var frame = 0; frame < 15; frame++)
+        {
+            _ = session.RenderFrame(forceRender: false, deltaMs: 8.333);
+            var curOffset = LayoutStyleTable.GetScrollState(session.Arena, root.StageNode).ScrollOffsetY;
+            Assert.True(curOffset >= prevOffsetB - 0.01f, $"Expected upward fling recovery instead of downward rebound, got {prevOffsetB:F2} -> {curOffset:F2}.");
+            prevOffsetB = curOffset;
+        }
+        Assert.True(prevOffsetB > offsetBeforeReleaseB + 30f);
+
+        // Case C: 480Hz high-sampling digitizer upward swipe followed by 8 peel micro-samples (+0.8dp each = +6.4dp) wrapping the 8-slot ring buffer.
+        var highRate = default(TouchVelocityTracker);
+        var ht = 3000.0;
+        var hy = 600f;
+        highRate.AddSample(180f, hy, ht);
+        for (var i = 0; i < 20; i++)
+        {
+            ht += 2.08;
+            hy -= 6.5f;
+            highRate.AddSample(180f, hy, ht);
+        }
+        for (var i = 0; i < 8; i++)
+        {
+            ht += 2.08;
+            hy += 0.8f;
+            highRate.AddSample(180f, hy, ht);
+        }
+        var (_, highRateVy) = highRate.GetVelocity(ht + 1.5);
+        Assert.True(highRateVy < -1200f, $"Expected preserved negative (upward) velocity after 480Hz peel wraparound, got {highRateVy:F1}.");
+
+        // Case D: Mid-page upward drag -> stationary pause (> 45ms) -> thumb peel on lift (+5.5dp Moved + +3.5dp Ended) must stay still (0 fling).
+        session.CancelFlingMomentum();
+        Assert.True(LayoutStyleTable.SetScrollOffset(session.Arena, root.StageNode, 0f, 450f));
+        _ = session.RenderFrame(forceRender: true);
+
+        t = 4000.0;
+        y = 500f;
+        session.DispatchTouch(new TouchPoint(0, 200f, y, 1f, TouchPhase.Began), timestampMs: t);
+        for (var step = 0; step < 5; step++)
+        {
+            t += 8.333;
+            y -= 20f;
+            session.DispatchTouch(new TouchPoint(0, 200f, y, 1f, TouchPhase.Moved), timestampMs: t);
+        }
+        // Hold stationary for 65ms (> 45ms), then peel off (+5.5dp < 8dp slop).
+        t += 65.0;
+        y += 5.5f;
+        session.DispatchTouch(new TouchPoint(0, 200f, y, 0.3f, TouchPhase.Moved), timestampMs: t);
+        var settledOffsetD = LayoutStyleTable.GetScrollState(session.Arena, root.StageNode).ScrollOffsetY;
+        session.DispatchTouch(new TouchPoint(0, 200f, y + 3.5f, 0f, TouchPhase.Ended), timestampMs: t + 3.0);
+
+        Assert.False(session.IsFlingActive);
+        Assert.False(session.IsOverscrollRebounding);
+        _ = session.RenderFrame(forceRender: false, deltaMs: 8.333);
+        Assert.Equal(settledOffsetD, LayoutStyleTable.GetScrollState(session.Arena, root.StageNode).ScrollOffsetY, precision: 2);
+
+        // Case E: Medium unconfirmed recoil (+11dp, between 8dp peel cap and 16dp confirmed reversal) brakes cleanly to 0 (never flings backward).
+        var mediumBrake = default(TouchVelocityTracker);
+        mediumBrake.AddSample(180f, 500f, 5000.0);
+        mediumBrake.AddSample(180f, 470f, 5010.0);
+        mediumBrake.AddSample(180f, 435f, 5020.0);
+        mediumBrake.AddSample(180f, 400f, 5030.0);
+        mediumBrake.AddSample(180f, 411f, 5038.0); // +11dp (< 16dp confirmed reversal)
+        var (_, brakeVy) = mediumBrake.GetVelocity(5040.0);
+        Assert.Equal(0f, brakeVy, precision: 3);
+    }
+
+    [Fact]
+    public void Issue35_MidScrollOverscrollGuards_ClearStaleOverscrollOnDynamicGrowth_AndPreventInnerBoundaryOverscrollWhenOuterCanScroll()
+    {
+        var builder = WowUIMobileApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.ConfigureMobile(m =>
+        {
+            m.Platform = TargetPlatformKind.Android;
+            m.InitialSafeArea = new SafeAreaInsets(0f, 0f, 0f, 0f);
+            m.EnableFlingMomentum = true;
+            m.EnableOverscrollBounce = true;
+        });
+
+        using var app = builder.Build();
+        using var session = app.CreateSession<NestedScrollRoot>();
+        var root = Assert.IsType<NestedScrollRoot>(session.RootComponent);
+
+        session.Platform.OnAppLifecycleChanged(MobileAppLifecycleState.Resumed);
+        session.Platform.OnSurfaceCreated(0x3502, physicalWidth: 1200, physicalHeight: 2400, scaleFactor: 3f); // 400 x 800 logical
+        _ = session.RenderFrame(forceRender: true);
+
+        // 1. Sub-epsilon upward delta when inner container is at bottom boundary but outer container is in mid-range
+        //    must NEVER engage overscroll on the inner container.
+        Assert.True(LayoutStyleTable.SetScrollOffset(session.Arena, root.InnerScrollNode, 0f, 150f));
+        Assert.True(LayoutStyleTable.SetScrollOffset(session.Arena, root.OuterScrollNode, 0f, 200f));
+        _ = session.RenderFrame(forceRender: true);
+
+        var hitBox = session.Arena.GetBoxModel(root.InnerItemTarget).BorderBox;
+        var tx = hitBox.X + 30f;
+        var ty = 180f; // viewport Y inside scrolled inner box (320 layout bottom - 200 outer scroll = 120..320? header=120, inner=120..320 -> screen -80..120 -> set outer=100 so inner is at 20..220!)
+        Assert.True(LayoutStyleTable.SetScrollOffset(session.Arena, root.OuterScrollNode, 0f, 100f));
+        _ = session.RenderFrame(forceRender: true);
+        ty = 120f;
+
+        session.DispatchTouch(new TouchPoint(3, tx, ty, 1f, TouchPhase.Began), timestampMs: 100);
+        ty -= 12f; // cross pan slop upward (outer scrolls 100 -> 112)
+        session.DispatchTouch(new TouchPoint(3, tx, ty, 1f, TouchPhase.Moved), timestampMs: 108);
+        ty -= 0.0005f; // sub-epsilon move (> 0.0001f, <= ScrollChangeEpsilon 0.001f)
+        session.DispatchTouch(new TouchPoint(3, tx, ty, 1f, TouchPhase.Moved), timestampMs: 116);
+        Assert.Equal(0f, session.ActiveOverscrollOffsetY, precision: 4);
+        session.DispatchTouch(new TouchPoint(3, tx, ty, 0f, TouchPhase.Ended), timestampMs: 180);
+        Assert.False(session.IsOverscrollRebounding);
+
+        // 2. Catching a bottom overscroll rebound on PointerDown, followed by dynamic content expansion (placing ScrollOffsetY in mid-page),
+        //    must immediately clear the stale overscroll instead of cancelling upward fling and rebounding mid-page.
+        session.CancelFlingMomentum();
+        var outerMax = LayoutStyleTable.GetScrollState(session.Arena, root.OuterScrollNode).MaxScrollY;
+        Assert.True(LayoutStyleTable.SetScrollOffset(session.Arena, root.OuterScrollNode, 0f, outerMax));
+        _ = session.RenderFrame(forceRender: true);
+
+        session.DispatchTouch(new TouchPoint(4, 200f, 400f, 1f, TouchPhase.Began), timestampMs: 300);
+        session.DispatchTouch(new TouchPoint(4, 200f, 340f, 1f, TouchPhase.Moved), timestampMs: 316);
+        Assert.True(session.ActiveOverscrollOffsetY < -5f);
+        session.DispatchTouch(new TouchPoint(4, 200f, 340f, 0f, TouchPhase.Ended), timestampMs: 332);
+        Assert.True(session.IsOverscrollRebounding);
+
+        // Touch down mid-rebound (pauses IsOverscrollRebounding while ActiveOverscrollOffsetY < 0), then dynamically grow content height.
+        session.DispatchTouch(new TouchPoint(5, 200f, 400f, 1f, TouchPhase.Began), timestampMs: 340);
+        var extraBlock = session.Arena.CreateNode(ElementTag.Div, "dynamic-extra-content");
+        StyleResolver.SetInlineStyle(session.Arena, extraBlock, new StyleDeclaration
+        {
+            WidthLength = CssLength.Percent(100f),
+            Height = 800f
+        });
+        ref var extraExt = ref LayoutStyleTable.Edit(session.Arena, extraBlock);
+        extraExt.HasFlexShrink = true;
+        extraExt.FlexShrink = 0f;
+        session.Arena.AppendChild(root.OuterScrollNode, extraBlock);
+        _ = session.RenderFrame(forceRender: true);
+
+        // Now ScrollOffsetY (~outerMax) is in the middle of the expanded page; swipe upward and release.
+        session.DispatchTouch(new TouchPoint(5, 200f, 370f, 1f, TouchPhase.Moved), timestampMs: 348);
+        session.DispatchTouch(new TouchPoint(5, 200f, 330f, 1f, TouchPhase.Moved), timestampMs: 356);
+        var midExpandedOffset = LayoutStyleTable.GetScrollState(session.Arena, root.OuterScrollNode).ScrollOffsetY;
+        session.DispatchTouch(new TouchPoint(5, 200f, 330f, 0f, TouchPhase.Ended), timestampMs: 360);
+
+        Assert.Equal(0f, session.ActiveOverscrollOffsetY, precision: 3);
+        Assert.False(session.IsOverscrollRebounding);
+        Assert.True(session.IsFlingActive);
+        _ = session.RenderFrame(forceRender: false, deltaMs: 16.0);
+        Assert.True(LayoutStyleTable.GetScrollState(session.Arena, root.OuterScrollNode).ScrollOffsetY > midExpandedOffset);
+    }
+
+    [Fact]
+    public void Issue35_MultiTouchPinchReleaseToSingleFinger_ResetsBaselineWithoutSpuriousBackwardFling()
+    {
+        var arena = new NodeArena();
+        var root = arena.CreateNode(ElementTag.Root, "Root");
+        var router = new TouchInputRouter(arena, root);
+        var flings = new List<TouchScrollImpulse>();
+        router.ScrollImpulseGenerated += imp =>
+        {
+            if (imp.IsFling)
+            {
+                flings.Add(imp);
+            }
+        };
+
+        // Primary finger (id=0) swipes upward, then palm edge (id=1) touches down and primary finger lifts first.
+        router.ProcessTouch(new TouchPoint(0, 180f, 500f, 1f, TouchPhase.Began), timestampMs: 100);
+        router.ProcessTouch(new TouchPoint(0, 180f, 460f, 1f, TouchPhase.Moved), timestampMs: 110);
+        router.ProcessTouch(new TouchPoint(0, 180f, 410f, 1f, TouchPhase.Moved), timestampMs: 120);
+        router.ProcessTouch(new TouchPoint(1, 380f, 700f, 1f, TouchPhase.Began), timestampMs: 125);
+        Assert.Equal(TouchGestureState.Pinching, router.GestureState);
+
+        router.ProcessTouch(new TouchPoint(0, 180f, 410f, 0f, TouchPhase.Ended), timestampMs: 130);
+        Assert.Equal(1, router.ActiveTouchCount);
+        Assert.NotEqual(TouchGestureState.Panning, router.GestureState);
+
+        // Palm shifts +5dp downward (< 8dp TouchSlopLogicalPx) and lifts -> must NOT pan or emit a downward fling.
+        router.ProcessTouch(new TouchPoint(1, 380f, 705f, 0.5f, TouchPhase.Moved), timestampMs: 136);
+        router.ProcessTouch(new TouchPoint(1, 380f, 706f, 0f, TouchPhase.Ended), timestampMs: 140);
+
+        Assert.Empty(flings);
     }
 
     [Fact]
@@ -777,6 +1049,71 @@ public sealed class MobileAdvancedHostTests
             ctx.Arena.SetText(text, label);
             ctx.AttachChild(card, text);
             return card;
+        }
+    }
+
+    private sealed class MidScrollStageRoot : WowComponent
+    {
+        public NodeId StageNode { get; private set; } = NodeId.None;
+
+        protected override NodeId Build(ref ComponentMountContext ctx, ref DisposableBag disposables)
+        {
+            var shell = ctx.CreateElement(ElementTag.Div, "app-shell");
+            StyleResolver.SetInlineStyle(ctx.Arena, shell, new StyleDeclaration
+            {
+                WidthLength = CssLength.Percent(100f),
+                HeightLength = CssLength.Percent(100f),
+                IsFlexRow = false
+            });
+
+            var topBar = ctx.CreateElement(ElementTag.Div, "top-bar");
+            StyleResolver.SetInlineStyle(ctx.Arena, topBar, new StyleDeclaration
+            {
+                WidthLength = CssLength.Percent(100f),
+                Height = 68f
+            });
+            ref var topExt = ref LayoutStyleTable.Edit(ctx.Arena, topBar);
+            topExt.HasFlexShrink = true;
+            topExt.FlexShrink = 0f;
+            ctx.AttachChild(shell, topBar);
+
+            var stage = ctx.CreateElement(ElementTag.Div, "stage");
+            StageNode = stage;
+            StyleResolver.SetInlineStyle(ctx.Arena, stage, new StyleDeclaration
+            {
+                WidthLength = CssLength.Percent(100f),
+                FlexGrow = 1f,
+                IsFlexRow = false
+            });
+            ref var stageExt = ref LayoutStyleTable.Edit(ctx.Arena, stage);
+            stageExt.MinHeight = LayoutLength.Px(0f);
+            stageExt.OverflowX = OverflowMode.Hidden;
+            stageExt.OverflowY = OverflowMode.Scroll;
+            ctx.AttachChild(shell, stage);
+
+            var body = ctx.CreateElement(ElementTag.Div, "stage-body");
+            StyleResolver.SetInlineStyle(ctx.Arena, body, new StyleDeclaration
+            {
+                WidthLength = CssLength.Percent(100f),
+                Height = 2400f
+            });
+            ref var bodyExt = ref LayoutStyleTable.Edit(ctx.Arena, body);
+            bodyExt.HasFlexShrink = true;
+            bodyExt.FlexShrink = 0f;
+            ctx.AttachChild(stage, body);
+
+            var bottomNav = ctx.CreateElement(ElementTag.Div, "bottom-nav");
+            StyleResolver.SetInlineStyle(ctx.Arena, bottomNav, new StyleDeclaration
+            {
+                WidthLength = CssLength.Percent(100f),
+                Height = 56f
+            });
+            ref var navExt = ref LayoutStyleTable.Edit(ctx.Arena, bottomNav);
+            navExt.HasFlexShrink = true;
+            navExt.FlexShrink = 0f;
+            ctx.AttachChild(shell, bottomNav);
+
+            return shell;
         }
     }
 

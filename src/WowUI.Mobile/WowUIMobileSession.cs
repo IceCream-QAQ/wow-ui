@@ -1162,6 +1162,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         }
 
         CancelFlingMomentum();
+        ClearOverscrollIfAwayFromBoundary();
         IsOverscrollRebounding = false;
         _lastScrolledNode = NodeId.None;
 
@@ -1454,6 +1455,8 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
             return;
         }
 
+        ClearOverscrollIfAwayFromBoundary();
+
         // 1. Unwind active rubber-band stretch back toward zero first when finger reverses direction.
         if (_options.EnableOverscrollBounce
             && !_overscrollNode.IsNone
@@ -1518,6 +1521,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
                         }
 
                         anyScrolled = true;
+                        outermostBoundaryYNode = NodeId.None;
                         _lastScrolledNode = cur;
                         if (Pipeline.EnableAutoFadingScrollbars)
                         {
@@ -1536,6 +1540,12 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
                             {
                                 outermostBoundaryYNode = cur;
                             }
+                            else
+                            {
+                                // An outer scrollable ancestor still has vertical room in this direction,
+                                // so an inner container at its own boundary must never engage edge overscroll.
+                                outermostBoundaryYNode = NodeId.None;
+                            }
                         }
                     }
                 }
@@ -1546,6 +1556,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
 
         if (anyScrolled)
         {
+            ClearOverscrollIfAwayFromBoundary();
             MobileTouchSelectionController.TryGetActiveForArena(Arena)?.RefreshLayout();
             evt.PreventDefault();
             Pipeline.RequestFrame();
@@ -1707,6 +1718,7 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         _flingNode = activeTarget;
         if (anyMoved)
         {
+            ClearOverscrollIfAwayFromBoundary();
             Pipeline.RequestFrame();
         }
 
@@ -1716,8 +1728,38 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
         }
     }
 
+    private void ClearOverscrollIfAwayFromBoundary()
+    {
+        if (_overscrollNode.IsNone && MathF.Abs(ActiveOverscrollOffsetY) <= 0.0001f && !IsOverscrollRebounding)
+        {
+            return;
+        }
+
+        if (!_options.EnableOverscrollBounce || _overscrollNode.IsNone || !Arena.IsAlive(_overscrollNode))
+        {
+            ClearOverscrollImmediate();
+            return;
+        }
+
+        var ext = LayoutStyleTable.GetStyle(Arena, _overscrollNode);
+        var state = LayoutStyleTable.GetScrollState(Arena, _overscrollNode);
+        if (!ext.IsScrollableY || !state.HasComputedBounds || state.MaxScrollY <= 1f)
+        {
+            ClearOverscrollImmediate();
+            return;
+        }
+
+        var validAtTop = ActiveOverscrollOffsetY > 0f && state.ScrollOffsetY <= 0.5f;
+        var validAtBottom = ActiveOverscrollOffsetY < 0f && state.ScrollOffsetY >= state.MaxScrollY - 0.5f;
+        if (!validAtTop && !validAtBottom)
+        {
+            ClearOverscrollImmediate();
+        }
+    }
+
     private void StartOverscrollReboundIfReleased()
     {
+        ClearOverscrollIfAwayFromBoundary();
         if (TouchRouter.ActiveTouchCount == 0
             && !_overscrollNode.IsNone
             && MathF.Abs(ActiveOverscrollOffsetY) > 0.1f)
@@ -1743,9 +1785,9 @@ public sealed class WowUIMobileSession : IMobileSystemBarsController, IDisposabl
             return;
         }
 
-        if (_overscrollNode.IsNone || !Arena.IsAlive(_overscrollNode))
+        ClearOverscrollIfAwayFromBoundary();
+        if (!IsOverscrollRebounding || _overscrollNode.IsNone || !Arena.IsAlive(_overscrollNode))
         {
-            ClearOverscrollImmediate();
             return;
         }
 

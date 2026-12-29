@@ -28,7 +28,33 @@ public struct TouchVelocityTracker
 
     private const float MinMovementEpsilonPx = 0.25f;
     private const float ReversalThresholdPx = 1.5f;
+    private const float PostPauseMinFlingDistancePx = 8f;
+    private const float ConfirmedReversalDistancePx = 16f;
+    private const double ConfirmedReversalMinDurationMs = 14.0;
+    private const float PrimarySwipeMinDistanceForPeelRecoveryPx = 20f;
+    private const float PeelArtifactMaxDistancePx = 8f;
+    private const double PeelArtifactMaxDurationMs = 28.0;
     private const double CoalesceDeltaMs = 0.5;
+
+    private struct AxisRunTracker
+    {
+        public int CurrentSign;
+        public float CurrentDisplacement;
+        public double CurrentStartTimeMs;
+        public double CurrentEndTimeMs;
+        public int CurrentSegmentCount;
+
+        public float PendingReverseDisplacement;
+        public double PendingReverseStartTimeMs;
+        public int PendingReverseSegments;
+        public float CandidatePrevVelocity;
+        public double CandidatePrevEndTimeMs;
+
+        public int PrevSign;
+        public float PrevDisplacement;
+        public float PrevVelocity;
+        public double PrevEndTimeMs;
+    }
 
     [InlineArray(Capacity)]
     private struct SampleRingBuffer
@@ -39,6 +65,9 @@ public struct TouchVelocityTracker
     private SampleRingBuffer _samples;
     private int _head;
     private int _count;
+    private AxisRunTracker _runX;
+    private AxisRunTracker _runY;
+    private bool _hadStationaryReset;
 
     /// <summary>Number of samples currently retained in the ring buffer (<c>0..8</c>).</summary>
     public readonly int SampleCount => _count;
@@ -55,6 +84,9 @@ public struct TouchVelocityTracker
         _samples = default;
         _head = 0;
         _count = 0;
+        _runX = default;
+        _runY = default;
+        _hadStationaryReset = false;
         LastSampleTimeMs = 0.0;
         LastMovementTimeMs = 0.0;
     }
@@ -72,6 +104,9 @@ public struct TouchVelocityTracker
             _head = 0;
             _count = 1;
             _samples[0] = new TouchVelocitySample(x, y, timestampMs);
+            _runX = default;
+            _runY = default;
+            _hadStationaryReset = false;
             LastSampleTimeMs = timestampMs;
             LastMovementTimeMs = timestampMs;
             return;
@@ -91,6 +126,9 @@ public struct TouchVelocityTracker
             _count = 1;
             _samples[0] = prev;
             lastIdx = 0;
+            _runX = default;
+            _runY = default;
+            _hadStationaryReset = true;
         }
 
         if (!moved)
@@ -101,6 +139,9 @@ public struct TouchVelocityTracker
                 _head = 0;
                 _count = 1;
                 _samples[0] = new TouchVelocitySample(x, y, timestampMs);
+                _runX = default;
+                _runY = default;
+                _hadStationaryReset = true;
                 LastSampleTimeMs = timestampMs;
                 return;
             }
@@ -118,8 +159,12 @@ public struct TouchVelocityTracker
             return;
         }
 
+        var coalescedInPlace = dtMs < CoalesceDeltaMs && _count >= 2;
+        UpdateAxisRun(ref _runX, x - prev.X, prev.TimestampMs, timestampMs, coalescedInPlace, isXAxis: true);
+        UpdateAxisRun(ref _runY, y - prev.Y, prev.TimestampMs, timestampMs, coalescedInPlace, isXAxis: false);
+
         // Coalesce sub-0.5ms same-frame events in-place to avoid division by near-zero dt spikes.
-        if (dtMs < CoalesceDeltaMs && _count >= 2)
+        if (coalescedInPlace)
         {
             _samples[lastIdx] = new TouchVelocitySample(x, y, timestampMs);
         }
@@ -149,6 +194,9 @@ public struct TouchVelocityTracker
             _head = 0;
             _count = 1;
             _samples[0] = new TouchVelocitySample(last.X, last.Y, timestampMs);
+            _runX = default;
+            _runY = default;
+            _hadStationaryReset = true;
         }
 
         LastSampleTimeMs = timestampMs;
@@ -197,12 +245,203 @@ public struct TouchVelocityTracker
             return (0f, 0f);
         }
 
-        var vx = ComputeAxisVelocity(firstValid, queryTimeMs, isXAxis: true);
-        var vy = ComputeAxisVelocity(firstValid, queryTimeMs, isXAxis: false);
+        var vx = EvaluateAxisVelocity(firstValid, queryTimeMs, isXAxis: true);
+        var vy = EvaluateAxisVelocity(firstValid, queryTimeMs, isXAxis: false);
         return (vx, vy);
     }
 
-    private readonly float ComputeAxisVelocity(int firstValidIndex, double queryTimeMs, bool isXAxis)
+    private void UpdateAxisRun(
+        ref AxisRunTracker run,
+        float delta,
+        double prevTimestampMs,
+        double timestampMs,
+        bool coalescedInPlace,
+        bool isXAxis)
+    {
+        if (MathF.Abs(delta) <= MinMovementEpsilonPx)
+        {
+            return;
+        }
+
+        var sign = delta > 0f ? 1 : -1;
+
+        if (run.CurrentSign == 0)
+        {
+            run.CurrentSign = sign;
+            run.CurrentDisplacement = delta;
+            run.CurrentStartTimeMs = prevTimestampMs;
+            run.CurrentEndTimeMs = timestampMs;
+            run.CurrentSegmentCount = 1;
+            run.PendingReverseDisplacement = 0f;
+            run.PendingReverseSegments = 0;
+            return;
+        }
+
+        if (sign == run.CurrentSign)
+        {
+            if (run.PendingReverseDisplacement != 0f)
+            {
+                run.CurrentDisplacement += run.PendingReverseDisplacement + delta;
+                run.PendingReverseDisplacement = 0f;
+                run.PendingReverseSegments = 0;
+            }
+            else
+            {
+                run.CurrentDisplacement += delta;
+            }
+
+            run.CurrentEndTimeMs = timestampMs;
+            if (!coalescedInPlace)
+            {
+                run.CurrentSegmentCount++;
+            }
+            return;
+        }
+
+        if (run.PendingReverseDisplacement == 0f)
+        {
+            run.CandidatePrevVelocity = SnapshotCurrentAxisVelocity(prevTimestampMs, isXAxis);
+            run.CandidatePrevEndTimeMs = prevTimestampMs;
+            run.PendingReverseStartTimeMs = prevTimestampMs;
+            run.PendingReverseSegments = 0;
+        }
+
+        run.PendingReverseDisplacement += delta;
+        if (!coalescedInPlace || run.PendingReverseSegments == 0)
+        {
+            run.PendingReverseSegments++;
+        }
+
+        if (MathF.Abs(run.PendingReverseDisplacement) > ReversalThresholdPx)
+        {
+            // If returning to the original swipe direction after a brief unconfirmed detour (< 16px),
+            // re-merge into the primary swipe rather than fragmenting its cumulative travel.
+            if (sign == run.PrevSign
+                && MathF.Abs(run.CurrentDisplacement) < ConfirmedReversalDistancePx
+                && (timestampMs - run.PrevEndTimeMs) <= HorizonWindowMs)
+            {
+                run.CurrentSign = sign;
+                run.CurrentDisplacement = run.PrevDisplacement + run.CurrentDisplacement + run.PendingReverseDisplacement;
+                run.CurrentEndTimeMs = timestampMs;
+                run.CurrentSegmentCount = Math.Max(2, run.CurrentSegmentCount + run.PendingReverseSegments);
+                run.PrevSign = 0;
+                run.PrevDisplacement = 0f;
+                run.PrevVelocity = 0f;
+                run.PrevEndTimeMs = 0.0;
+            }
+            else
+            {
+                run.PrevSign = run.CurrentSign;
+                run.PrevDisplacement = run.CurrentDisplacement;
+                run.PrevVelocity = run.CandidatePrevVelocity;
+                run.PrevEndTimeMs = run.CandidatePrevEndTimeMs;
+
+                run.CurrentSign = sign;
+                run.CurrentDisplacement = run.PendingReverseDisplacement;
+                run.CurrentStartTimeMs = run.PendingReverseStartTimeMs;
+                run.CurrentEndTimeMs = timestampMs;
+                run.CurrentSegmentCount = Math.Max(1, run.PendingReverseSegments);
+            }
+
+            run.PendingReverseDisplacement = 0f;
+            run.PendingReverseSegments = 0;
+        }
+    }
+
+    private readonly float SnapshotCurrentAxisVelocity(double snapshotTimeMs, bool isXAxis)
+    {
+        if (_count < 2)
+        {
+            return 0f;
+        }
+
+        var cutoffMs = snapshotTimeMs - HorizonWindowMs;
+        var firstValid = -1;
+        for (var i = 0; i < _count; i++)
+        {
+            if (GetSampleAt(i).TimestampMs >= cutoffMs)
+            {
+                firstValid = i;
+                break;
+            }
+        }
+
+        if (firstValid < 0 || (_count - firstValid) < 2)
+        {
+            return 0f;
+        }
+
+        return ComputeRingAxisVelocity(firstValid, snapshotTimeMs, isXAxis);
+    }
+
+    private readonly float EvaluateAxisVelocity(int firstValidIndex, double queryTimeMs, bool isXAxis)
+    {
+        ref readonly var run = ref (isXAxis ? ref _runX : ref _runY);
+        var ringVelocity = ComputeRingAxisVelocity(firstValidIndex, queryTimeMs, isXAxis);
+
+        // After a mid-gesture stationary pause (> 45ms), require at least TouchSlop (8px) of net post-pause
+        // travel so thumb peel-off on release cannot launch a spurious backward fling.
+        if (_hadStationaryReset
+            && run.PrevSign == 0
+            && MathF.Abs(run.CurrentDisplacement) < PostPauseMinFlingDistancePx)
+        {
+            return 0f;
+        }
+
+        var timeSincePrevEndMs = queryTimeMs - run.PrevEndTimeMs;
+        var hasRecentOpposingRun = run.PrevSign != 0
+            && run.CurrentSign != 0
+            && run.PrevSign != run.CurrentSign
+            && timeSincePrevEndMs >= 0.0
+            && timeSincePrevEndMs <= HorizonWindowMs
+            && MathF.Abs(run.PrevDisplacement) > ReversalThresholdPx;
+
+        if (!hasRecentOpposingRun)
+        {
+            if (run.CurrentSign != 0 && ringVelocity != 0f && MathF.Sign(ringVelocity) != run.CurrentSign)
+            {
+                var pendingAgeMs = Math.Max(0.0, queryTimeMs - run.CandidatePrevEndTimeMs);
+                if (MathF.Abs(run.CurrentDisplacement) >= PrimarySwipeMinDistanceForPeelRecoveryPx
+                    && pendingAgeMs <= PeelArtifactMaxDurationMs
+                    && MathF.Abs(run.CandidatePrevVelocity) > 0.01f)
+                {
+                    var factor = (float)(1.0 - (0.35 * Math.Clamp(pendingAgeMs / PeelArtifactMaxDurationMs, 0.0, 1.0)));
+                    return Math.Clamp(run.CandidatePrevVelocity * factor, -MaxAxisVelocityPxPerSec, MaxAxisVelocityPxPerSec);
+                }
+
+                return 0f;
+            }
+
+            return ringVelocity;
+        }
+
+        var revDist = MathF.Abs(run.CurrentDisplacement);
+        var revDurMs = Math.Max(0.0, run.CurrentEndTimeMs - run.CurrentStartTimeMs);
+        var prevDist = MathF.Abs(run.PrevDisplacement);
+
+        var confirmedReversal = revDist >= ConfirmedReversalDistancePx
+            && (run.CurrentSegmentCount >= 2 || revDurMs >= ConfirmedReversalMinDurationMs || revDist >= prevDist);
+        if (confirmedReversal)
+        {
+            return ringVelocity;
+        }
+
+        // Unconfirmed trailing reversal (< 16px): never fling in the opposite direction.
+        // If it is a brief thumb-pad peel-off shift (<= 8px within <= 28ms) at the end of a strong swipe (>= 20px),
+        // preserve the primary swipe's momentum smoothly attenuated by peel elapsed time.
+        if (prevDist >= PrimarySwipeMinDistanceForPeelRecoveryPx
+            && revDist <= PeelArtifactMaxDistancePx
+            && timeSincePrevEndMs <= PeelArtifactMaxDurationMs
+            && MathF.Abs(run.PrevVelocity) > 0.01f)
+        {
+            var attenuation = (float)(1.0 - (0.35 * Math.Clamp(timeSincePrevEndMs / PeelArtifactMaxDurationMs, 0.0, 1.0)));
+            return Math.Clamp(run.PrevVelocity * attenuation, -MaxAxisVelocityPxPerSec, MaxAxisVelocityPxPerSec);
+        }
+
+        return 0f;
+    }
+
+    private readonly float ComputeRingAxisVelocity(int firstValidIndex, double queryTimeMs, bool isXAxis)
     {
         // Determine latest non-trivial movement direction so mid-gesture reversals do not cancel out.
         var latestSign = 0;
