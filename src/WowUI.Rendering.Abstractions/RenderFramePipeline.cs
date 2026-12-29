@@ -149,6 +149,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
     private bool _hasStyleCornerRadii;
     private bool _hasStyleBackdropBlur;
     private bool _hasStyleBoxShadows;
+    private bool _hasStyleTypographyExtras;
     private readonly Dictionary<uint, BoxShadowEffect[]> _nodeBoxShadows = [];
     private readonly Dictionary<uint, GradientBrush> _nodeGradients = [];
     private readonly Dictionary<uint, NodeImageSpec> _nodeImages = [];
@@ -1347,6 +1348,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
         _hasStyleCornerRadii = StyleResolver.HasAnyCornerRadii(_arena);
         _hasStyleBackdropBlur = StyleResolver.HasAnyBackdropBlur(_arena);
         _hasStyleBoxShadows = StyleResolver.HasAnyBoxShadows(_arena);
+        _hasStyleTypographyExtras = StyleResolver.HasAnyTypographyExtras(_arena);
         UnderlayPaintHook?.Invoke(_displayList);
         RecordSubtree(
             root,
@@ -2321,7 +2323,11 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 content.Width,
                 content.Height);
 
-            var hasCssTextStyle = StyleResolver.TryGetComputedTextStyle(_arena, node, out var cssTextAlign, out var cssWhiteSpace, out var cssTextOverflow);
+            var cssTextAlign = CssTextAlign.Unset;
+            var cssWhiteSpace = CssWhiteSpace.Normal;
+            var cssTextOverflow = CssTextOverflow.Clip;
+            var hasCssTextStyle = _hasStyleTypographyExtras
+                && StyleResolver.TryGetComputedTextStyle(_arena, node, out cssTextAlign, out cssWhiteSpace, out cssTextOverflow);
             var isSingleLineScrollInput = IsSingleLineScrollingInput(node, hasCssTextStyle, cssWhiteSpace, cssTextOverflow, nodeTextStyle);
 
             var effectiveStyle = nodeTextStyle;
@@ -2352,7 +2358,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                 effectiveStyle = ApplyCssTextStyle(node, effectiveStyle, nodeTextStyle, cssTextAlign, cssWhiteSpace, cssTextOverflow);
             }
 
-            if (StyleResolver.TryGetComputedFontWeightAndLineHeight(
+            if (_hasStyleTypographyExtras && StyleResolver.TryGetComputedFontWeightAndLineHeight(
                     _arena, node,
                     out var cssFontWeight, out var cssLineHeight,
                     out var hasCssFontWeight, out var hasCssLineHeight))
@@ -2363,7 +2369,7 @@ public sealed class RenderFramePipeline : IAnimationTransformSink, INodeTextMeas
                     cssLineHeight, hasCssLineHeight);
             }
 
-            if (StyleResolver.TryGetComputedTypographyExtras(
+            if (_hasStyleTypographyExtras && StyleResolver.TryGetComputedTypographyExtras(
                     _arena, node,
                     out var cssFontStyle, out var cssDecoLine, out var cssDecoColor,
                     out var cssTextTransform, out var cssLetterSpacing,

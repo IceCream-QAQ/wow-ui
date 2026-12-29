@@ -5461,6 +5461,9 @@ public static class StyleResolver
     public static bool HasAnyBoxShadows(NodeArena arena)
         => ArenaStyleState.TryGet(arena, out var state) && state is not null && state.HasAnyBoxShadows;
 
+    public static bool HasAnyTypographyExtras(NodeArena arena)
+        => ArenaStyleState.TryGet(arena, out var state) && state is not null && state.HasAnyTypographyExtras;
+
     /// <summary>Zero-allocation check returning <see langword="true"/> when <paramref name="node"/> has <c>visibility: hidden</c>.</summary>
     public static bool IsVisibilityHidden(NodeArena arena, NodeId node)
         => ArenaStyleState.TryGet(arena, out var state) && state is not null && state.IsVisibilityHidden(node);

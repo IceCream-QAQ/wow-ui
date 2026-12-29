@@ -1343,6 +1343,7 @@ internal sealed class ArenaStyleState
     public bool HasAnyCornerRadii { get; private set; }
     public bool HasAnyBackdropBlur { get; private set; }
     public bool HasAnyBoxShadows { get; private set; }
+    public bool HasAnyTypographyExtras { get; private set; }
 
     public void MarkVisibilityHiddenPresent() => HasAnyVisibilityHidden = true;
     public void TrackPaintEffects(in ComputedStyle style)
@@ -1351,6 +1352,20 @@ internal sealed class ArenaStyleState
         HasAnyCornerRadii |= style.BorderRadius > 0f || style.CornerRadii.HasAnyOverride;
         HasAnyBackdropBlur |= style.BackdropBlurRadius > 0.05f;
         HasAnyBoxShadows |= style.BoxShadow.LayerCount > 0;
+        HasAnyTypographyExtras |= style.TextAlign != CssTextAlign.Unset
+            || style.WhiteSpace != CssWhiteSpace.Normal
+            || style.TextOverflow != CssTextOverflow.Clip
+            || style.FontWeight != ComputedStyle.DefaultFontWeight
+            || style.LineHeight != ComputedStyle.DefaultLineHeight
+            || style.FontFamilyAtom != 0
+            || style.FontStyle != CssFontStyle.Normal
+            || style.TextDecorationLine != CssTextDecorationLine.None
+            || style.TextDecorationColorRgba != 0u
+            || style.TextTransform != CssTextTransform.None
+            || style.LetterSpacing != 0f
+            || style.WordBreak != CssWordBreak.Normal
+            || style.OverflowWrap != CssOverflowWrap.Normal
+            || style.TextShadow.HasShadow;
     }
     private Dictionary<string, string>?[]? _customProps;
     private Dictionary<string, string>?[]? _inlineCustomProps;
